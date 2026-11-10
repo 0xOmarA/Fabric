@@ -120,8 +120,10 @@ final class AgentJob: Sendable {
     let plist: URL
 
     /// Renders the job of `bundle` on `root`, Keychain run `keychainRun`, with the template's environment
-    /// (`AgentLaunchEnvironment`, the agent's allocator mode) and `environment` added, declaring `machServices` as the
-    /// bundle's own plist declares its agent-access service (`<bundle id>.mcp`, agent access 3.4).
+    /// (`AgentLaunchEnvironment`, the agent's allocator mode), the run's window-screen request (`WindowScreenRequest`:
+    /// launchd passes none of the run's environment on, and the agent forwards the request to the UI roles it
+    /// launches) and `environment` added, declaring `machServices` as the bundle's own plist declares its agent-access
+    /// service (`<bundle id>.mcp`, agent access 3.4).
     init(
         bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:], machServices: [String] = []
     ) throws {
@@ -130,6 +132,7 @@ final class AgentJob: Sendable {
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
         let variables = try AgentLaunchEnvironment.variables()
             .merging(["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun]) { _, new in new }
+            .merging(WindowScreenRequest.forwarded()) { _, new in new }
             .merging(environment) { _, new in new }
         var job: [String: Any] = [
             "Label": label, "ProgramArguments": [executable, LaunchRole.agentArgument], "EnvironmentVariables": variables,

@@ -137,8 +137,12 @@ package struct PrefsFieldRow: View {
         _draft = State(initialValue: PrefsFieldDraft(stored: value.wrappedValue))
     }
 
-    /// The entry error's glyph (C69).
-    package static let errorSymbol = SymbolUse(.exclamationmarkTriangle, 13)
+    /// The entry error's glyph (C69): Slack's 12 × 10 pt field error triangle (`RefusalTriangle`), as every error line of
+    /// the app draws it.
+    @MainActor
+    package static func errorGlyph() -> NSImage {
+        RefusalTriangle.image()
+    }
 
     /// The row.
     package var body: some View {
@@ -161,7 +165,7 @@ package struct PrefsFieldRow: View {
                 .accessibilityLabel(label)
             if let error = notes.error {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(nsImage: FabricSymbol.image(Self.errorSymbol) ?? NSImage()).renderingMode(.template)
+                    Image(nsImage: Self.errorGlyph()).renderingMode(.template)
                         .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
                     PrefsText(error, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                 }

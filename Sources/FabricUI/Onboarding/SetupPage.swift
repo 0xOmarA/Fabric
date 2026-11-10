@@ -198,7 +198,7 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case qrCode(String)
     /// The device grant's code in 28 pt Semibold monospaced digits.
     case grantCode(String)
-    /// A 16 pt spinner 16 pt under the title ("Setting up your account…").
+    /// Slack's spinner (`SetupSpinner`) at 16 pt under the title ("Setting up your account…").
     case spinner
     /// A terms row: the checkbox "I agree to the" and the policy's name as a link.
     case agreement(SetupAgreement)
@@ -254,6 +254,12 @@ nonisolated package enum SetupFieldID: String, Sendable, Hashable, CaseIterable 
     case code
     /// The recovery key's last group, typed back on Keep Your Messages Safe.
     case lastGroup
+    /// The registration token an interactive-authentication stage asks for (3.22.12).
+    case registrationToken
+    /// The email address an interactive-authentication stage validates.
+    case emailAddress
+    /// The phone number an interactive-authentication stage validates, dialled from the region pop-up's country.
+    case phoneNumber
 }
 
 /// How a field takes text (3.22.2).
@@ -353,7 +359,8 @@ nonisolated package enum SetupAlignment: Sendable, Equatable {
 
 /// The notice slot's one notice (3.22.2): a status line, a refusal of input, a weather line or an inline callout.
 nonisolated package enum SetupNotice: Sendable, Equatable {
-    /// A 12 pt spinner and the words in 13 pt `metaText` ("Looking up example.org…").
+    /// Slack's 12 pt spinner (`SetupSpinner`) and the words in `metaText` ("Looking up example.org…"); the words alone
+    /// while the page's primary carries the spinner.
     case status(String)
     /// The outline triangle and the sentence, both in `inputError`: what the user typed was refused.
     case refusal(String)
@@ -419,7 +426,7 @@ nonisolated package struct SetupCheckbox: Sendable, Equatable {
 nonisolated package struct SetupFooter: Sendable, Equatable {
     /// The leading button: the outlined secondary that Escape presses (Back, Cancel, Skip for Now, Later, Not Now).
     package let leading: SetupFooterButton?
-    /// The trailing button: the green primary, the window's default button that Return presses.
+    /// The trailing button: the aubergine primary, the window's default button that Return presses.
     package let trailing: SetupFooterButton?
 
     /// A footer.
@@ -440,12 +447,21 @@ nonisolated package struct SetupFooterButton: Sendable, Equatable {
     package let action: SetupAction
     /// Whether it can be pressed now.
     package let isEnabled: Bool
+    /// Whether the request it sent is running: the primary keeps Slack's aubergine and draws Slack's spinner in place
+    /// of its title, as Slack's sign-in button does while it signs in (DESIGN 3.22.2's busy state).
+    package let isRunning: Bool
 
     /// A button.
-    package init(_ title: String, action: SetupAction, isEnabled: Bool = true) {
+    package init(_ title: String, action: SetupAction, isEnabled: Bool = true, isRunning: Bool = false) {
         self.title = title
         self.action = action
         self.isEnabled = isEnabled
+        self.isRunning = isRunning
+    }
+
+    /// The same button with its request running, so it cannot be pressed again.
+    package func running() -> SetupFooterButton {
+        SetupFooterButton(title, action: action, isEnabled: false, isRunning: true)
     }
 }
 
@@ -519,4 +535,8 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case allowBackgroundItem
     /// First run's Done: close the window and bring the main window forward.
     case finish
+    /// An interactive-authentication stage's primary (3.22.12): answer the stage with what the page holds.
+    case submitStage
+    /// A terms row's checkbox: tick or untick the policy at this position.
+    case toggleAgreement(Int)
 }

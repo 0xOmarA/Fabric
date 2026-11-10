@@ -3169,8 +3169,9 @@ Some sections still cite these components by name, with or without the `C:` pref
 | [Inline error line] | C69's inline error line, drawn as below |
 
 The inline error line, which part 2's C69 names without drawing, is drawn once for every surface that cites it (3.6.6,
-3.13.18, 3.24): an outline `exclamationmark.triangle` at 13 pt in `metaText` (2.8's "beside a failing control"), 6 pt,
-one sentence in 13/18 pt `metaText` saying what failed and ending with a period, then a small outlined Try Again
+3.13.18, 3.24): Slack's 12 × 10 pt outline triangle in `metaText` (2.8's "beside a failing control"), the same
+mark the sign-in pages' field error line draws (3.22.2, `RefusalTriangle`), standing on the sentence's baseline 3.5 pt
+before its ink, then one sentence in 13/18 pt `metaText` saying what failed and ending with a period, then a small outlined Try Again
 button (C67, 22 pt) 8 pt after the sentence when both fit the width the line is given, otherwise under the sentence,
 leading-aligned, 6 pt below it. It sits where the failure happened: under the row, field or photo, or inside the card
 in place of what could not load. It is never red: `failure` belongs to a send that definitely failed (3.0, [C48]),
@@ -14686,8 +14687,10 @@ bottom, each present only where its page says.
   as Fabric writes no all-caps (2.2), where Slack writes "OR".
 - Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives.
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
-  (a 12 pt spinning `NSProgressIndicator`, 6 pt, then 13 pt Regular `metaText`, such as "Looking up example.org…"); a
-  refusal of input as Slack's field error line (`states/030` at 2x: the outline `exclamationmark.triangle`, its ink
+  (Slack's 12 pt spinner, `SetupSpinner`: a ring in `metaText` at 25 percent with a quarter of it at full strength
+  turning once every 0.8 s, standing still under Reduce Motion, never AppKit's spoked wheel; 6 pt, then the words in
+  `metaText`, such as "Looking up example.org…"; the words alone while the page's primary carries the spinner); a
+  refusal of input as Slack's field error line (`states/030` at 2x: Slack's 12 × 10 pt outline triangle, its ink
   1.5 pt in from the box's leading edge and standing on the baseline, and the sentence in 13 pt on 18 with its ink
   17 pt in and its capitals 12.5 pt under the box, both `inputError`); a weather line (3.21.1) in the same geometry in
   `metaText`; or the callout, Slack's yellow note (gallery `02-desktop-onboarding/01`): `signInNoteFill`,
@@ -14696,8 +14699,12 @@ bottom, each present only where its page says.
   in. A new
   notice replaces the old one.
 - Busy state: while a request the page sent is running, the page's inputs and method buttons are disabled (a temporary
-  state), the notice slot shows its status line, the footer's primary is disabled, and the leading button reads
-  Cancel, which cancels the request and returns the page to its state before it. Outside the busy state the primary
+  state), the notice slot shows its status line, and the leading button reads Cancel, which cancels the request and
+  returns the page to its state before it. The primary keeps Slack's aubergine and cannot be pressed: while its own
+  request runs (signing in, looking the server up, a stage's answer) it draws Slack's spinner, 20 pt in `onPrimary`,
+  in place of its title, as Slack's sign-in button does; while another of the page's requests runs (a browser method)
+  its title stays at 60 percent. It never turns grey for a request; Slack's grey disabled button is only for a primary
+  that waits on the user (the terms not all ticked). Outside the busy state the primary
   is always pressable, as Slack's sign-in and sign-up buttons stay aubergine over empty fields (`states/003`): pressed
   over an empty field it sends nothing and refuses that field with the sentence that asks for it ("Enter your
   password.", "Enter the sign-in code.", "Enter an email address.", "Enter a user name.", "Enter the code.", "Enter a
@@ -14749,46 +14756,50 @@ probe rule below).
               │ E │                         server tile, 48 pt
               ╰───╯
        Sign in to example.org               title
+  [        (E) Continue with example.org ]  method buttons, 44 pt, outlined, each with
+  [        (◦) Google                    ]  the picture the server sends for it
+  [            Example SSO               ]
+  [        ▦  Sign In with Another Device… ]
+  ────────────────── OR ──────────────────
   ╭──────────────────────────────────╮
   │ Matrix ID, Email or Phone Number │      account field (step 1 gave a server address)
   ╰──────────────────────────────────╯
   ╭──────────────────────────────────╮
   │ Password                         │
   ╰──────────────────────────────────╯
-                      Forgot Password?      13 pt link, right-aligned
-  ────────────────── or ──────────────────
-  [        (E) Continue with example.org ]  method buttons, 36 pt, outlined
-  [        (◦) Google                    ]
-  [            Example SSO               ]
-  [        ▦  Sign In with Another Device… ]
-     New to example.org? Create Account…    13 pt, centred
-        Other Sign-In Options ⌄             13 pt pull-down
- ──────────────────────────────────────────
-  [ Back ]                    [ Continue ]  Continue only with the password method
+                      Forgot password?      15 pt link, right-aligned
+  [            Continue                  ]  aubergine primary, only with the password method
+     New to example.org? Create Account…    centred
+        Other Sign-In Options ⌄             pull-down
+                    Back                    quiet text button
 ```
 
 - Header: the server's tile. Title "Sign in to example.org" (Slack's "Sign in to" with the workspace's name, here the
   server's). Body, when step 1 gave a Matrix ID: that ID in Semibold `labelColor`, so the user sees which account the
   password is for; when step 1 gave a server address: no body. An insecure local server adds a line under the title in
   place of the body: the outline triangle in `bannerWarningGlyph` and `AuthCopy.insecureWarning` in 13 pt `metaText`.
-- Order, top to bottom, each item drawn only when its own bullet below allows it (Apple Account's sign-in page: the
-  field, then two secondary links, "Forgot Password?" and "Create Apple Account"; Slack's: methods, an "or" divider,
-  then helper lines ending in links):
+- Order, top to bottom, each item drawn only when its own bullet below allows it (Slack's "Sign in to Slack",
+  `states/001` and `preferences/072`: the provider buttons, an "OR" divider, the email field and its primary, then
+  helper lines ending in links):
   1. The server's tile and name (the header and title above).
-  2. The methods, in this order, each drawn when `SignInOptions` offers it: the account field and the password field;
-     the "Continue with example.org" method button and the identity provider buttons; Sign In with Another Device….
+  2. The methods, in this order, each drawn when `SignInOptions` offers it: the "Continue with example.org" method
+     button, the identity provider buttons and Sign In with Another Device…; then the account field and the password
+     field.
      One rule decides the password method (the account field, the password field and the footer's Continue): it is
      drawn exactly when `GET /login` lists `m.login.password` and no flow carries `oauth_aware_preferred: true`.
      Whether `GET /auth_metadata` answers neither adds nor removes it, because "a homeserver may support one of those
      two APIs, or both" (`_index.md` "Client Authentication"), and only `oauth_aware_preferred` asks a client to offer
      one flow alone. So a server with both APIs that lists `m.login.password` without the flag gets the password
      fields and, below them, "Continue with example.org" for its OAuth 2.0 API, as Fabric's `SignInOptions` offers
-     today; signing in with the password gives a legacy session. A page with the password fields and any browser
-     button below them ("Continue with example.org", for OAuth or for an SSO flow that lists no providers, or the
-     provider buttons) has the "or" divider between the two: the password fields first, then the divider, then the
-     browser buttons. The divider is drawn only there; no other pair of methods gets one.
-  3. Forgot Password?, a 13 pt link button right-aligned 6 pt under the password field, the place Apple gives it, so
-     it sits above the divider when providers follow.
+     today; signing in with the password gives a legacy session. A page with the password fields and any method button
+     above them ("Continue with example.org", for OAuth or for an SSO flow that lists no providers, the provider buttons,
+     Sign In with Another Device…) has the "OR" divider between the two, as Slack's: the buttons first, then the
+     divider (its hairline 35 pt under the last button and 35 pt over the account field, `preferences/072`), then the
+     password fields and Continue. The divider is drawn only there; no other pair of methods gets one. The notice slot
+     sits under the buttons when its notice is about one of them (a browser method or the device grant that runs or
+     failed), under the password fields otherwise.
+  3. Forgot password?, a 15 pt link button right-aligned under the password field, the place Apple and Slack give
+     it.
   4. Create Account…, centred 20 pt under the last method: the lead-in "New to example.org?" in 13 pt `metaText`, then
      "Create Account…" as a 13 pt Semibold link button on the same line (Slack's helper line ending in a link,
      `states/004`). The lead-in is static text, not part of the link.
@@ -14896,7 +14907,7 @@ wait, and the gave-up line.
 
 #### 3.22.6 Create Account page
 
-Route 3's page. Header: the server's tile. Title "Create Account". Body "Choose a name and password for your account
+Route 3's page. Header: the server's tile. Title "Create account". Body "Choose a name and password for your account
 on **example.org**." Then:
 
 - User Name: a text field whose trailing end shows ":example.org" inside the field in the field's font at Semibold,
@@ -14921,7 +14932,7 @@ and the limit sentence.
 
 The first of the uncommon ways in (item 5), present only when the server's `m.login.token` flow has `get_login_token:
 true` (v1.7, `login.yaml`) and no flow carries `oauth_aware_preferred: true`. Its page: header the server's tile;
-title "Enter Sign-In Code"; body "Enter the code from a device where you're signed in to **example.org**."; one text
+title "Enter sign-in code"; body "Enter the code from a device where you're signed in to **example.org**."; one text
 field whose text is set in `recoveryKey` (15 pt monospaced), centred (the token's length varies, so there are no fixed
 cells); Continue. A refused code reads "This code is incorrect or has expired." under the field, a refusal of input.
 The name keeps it apart from the OAuth device grant's "Sign In with Another Device…", which is unchanged. Check:
@@ -14961,7 +14972,7 @@ password fields is probed like any other, because the password it resets is the 
   without the password method.
 - Forgot Password? continues in the same window, one step per page, Back and Continue in the footer
   (`password_management.yaml`), each page headed by the server's tile:
-  1. "Reset Your Password", with the field following the probe's media. Email only: "Enter the email address on your
+  1. "Reset your password", with the field following the probe's media. Email only: "Enter the email address on your
      account at **example.org**.", one field "Email Address", `.textContentType(.emailAddress)`; Continue with text
      that is not an email address shows "Enter an email address." under the field and sends nothing. Phone only:
      "Enter the phone number on your account at **example.org**.", the region pop-up (the Mac's region selected) over
@@ -14971,16 +14982,16 @@ password fields is probed like any other, because the password it resets is the 
      text reads as a number. An email address goes to `/account/password/email/requestToken`; a number goes to
      `/account/password/msisdn/requestToken` with `country` from the pop-up and `phone_number` as typed, so a person
      abroad picks the region a national number is dialled from, as on the registration phone page.
-  2. For an email address, "Check Your Email": "If example.org has an account with **alice@example.org**, it sent a
+  2. For an email address, "Check your email": "If example.org has an account with **alice@example.org**, it sent a
      link there. Open the link, then click Continue.", the address shown in full as the user typed it, with Resend
      Email as a 13 pt link button centred 12 pt under the body. The sentence promises no account, because the spec
      lets a server send a sign-up email instead of answering `M_THREEPID_NOT_FOUND`. For a phone number, or when the
-     token response has `submit_url`, "Enter the Code": "If example.org has an account with **+44 7700 900123**, it
+     token response has `submit_url`, "Enter the code": "If example.org has an account with **+44 7700 900123**, it
      sent a code there.", one text field in `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, whose text
      is passed through unchanged, and Resend Code as a 13 pt link button right-aligned 6 pt under it. A phone number
      whose response has no `submit_url` reads "If example.org has an account with **+44 7700 900123**, it sent a text
      message there. Follow its link, then click Continue." with no field.
-  3. "Choose a New Password": New Password and Verify Password with the Create Account page's help line, and a
+  3. "Choose a new password": New Password and Verify Password with the Create Account page's help line, and a
      checkbox "Sign out of your other devices" (3.24.2's wording), 16 pt under the fields, on by default
      (`logout_devices`). The default differs from Change Password's on purpose: the spec defaults `logout_devices` to
      true, and a forgotten password may be one someone else now knows, while Change Password is used by someone signed
@@ -15016,7 +15027,7 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
   weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
-  header the server's tile; title "Sign In with Another Device"; body "Scan with a device where you're signed in"; the
+  header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
   `controlEdge` in dark), made by the CoreImage generator; 16 pt under it the code in 28 pt Semibold monospaced digits
   (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; then the status line "Waiting…" with the
@@ -15028,24 +15039,29 @@ Check: `everySignInStateRenders` (each `SignInState` and `SignInNotice`).
 
 #### 3.22.10 Re-authentication, UIA and retired-session sheets
 
-All three are [C67] modal sheets (Slack's modal, `states/046`), 420 pt wide (C67's short form): the title in 22 pt
-Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the content, and C67's
-buttons at the trailing end, Cancel as C67's outlined secondary button (28 pt, radius 6, 1 pt `controlEdge`) and the
-primary as C67's green primary button (or C67's destructive button for a destructive action), in the HIG order. A
-sheet's contents are content, so nothing inside these sheets is glass. Return presses the primary; Escape and × cancel.
-The system draws the sheet's glass and the window's dim.
+The re-authentication and UIA sheets are sign-in steps, so they are drawn as pages of the sign-in window, as Slack's
+sign-in steps are (`states/001`, `states/002`): `SetupPageView` with 3.22.2's parts in a 520 pt window as tall as its
+page, the 400 pt column in it, the server's 30 pt tile, the `setupTitle` title in Lato in sentence case, the body,
+Slack's 46 pt fields, the full-width aubergine primary under them and the quiet Cancel at the column's foot, on the
+page's `cardBackground` in light and dark; never a stock SwiftUI form (system font, system text field, push buttons
+and checkboxes). The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's
+short form): the title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in
+`metaText`, the content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so
+nothing inside these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the
+sheet's glass and the window's dim.
 
-- Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again): the account's avatar [C28] at 48 pt
-  above the title "Sign in again as @you:example.org" (two lines at most), then AuthCopy's reassurance sentence as the
-  body, then the method in the body's column, built from 3.22.2's parts at the sheet's width: the password field, or
-  the "Continue with example.org" method button. Primary: Sign In. When an app's request started it (an intent of
+- Re-authentication (`session(.softLoggedOut)`, from the banner's Sign In Again, `SetupReauthenticationController`):
+  the server's tile above the title "Sign in again", then AuthCopy's reassurance sentence as the body, then the
+  methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
+  In, which over an empty password refuses it ("Enter your password.") and sends nothing; while an attempt runs the
+  page is busy with Cancel at its foot. When an app's request started it (an intent of
   agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
-- UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22: one field per sheet, the
-  stage's title, Cancel and the primary. A stage appears only when the flow the planner chose names it. During
-  registration each stage is a page of the sign-in window (3.22.12); for an account operation it is this sheet on the
-  window that asked.
+- UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22, `SetupStageController`:
+  one stage per page, the stage's title, Cancel and the primary, the pages of 3.22.12. A stage appears only when the
+  flow the planner chose names it. During registration each stage is a page of the sign-in window (3.22.12); for an
+  account operation it is this sheet on the window that asked, headed by its account's server.
 - Retired or revoked device (MAP §22): the sheet explains that old messages stay readable, with Sign In Again (the
   primary) and Remove from This Mac… (destructive consent), and the keys-at-risk line where 3.30 gives it. Check:
   `dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing` (ES C59).
@@ -15056,7 +15072,7 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
 
 - The method page offers Continue as Guest… as the second of the uncommon ways in (item 5) when the server's legacy
   registration may be used and the server speaks Matrix v1.2 or later.
-- The guest page (Slack's join step, `states/011`, `states/012`): header the server's tile; title "Join as a Guest";
+- The guest page (Slack's join step, `states/011`, `states/012`): header the server's tile; title "Join as a guest";
   two sentences as the body (a guest can read and join rooms that allow guests without a password; it lives only on
   this Mac and can't be signed into again once removed); one text field, placeholder "Name (optional)"; Continue. A
   server that refuses guests gets "example.org doesn't allow guests." as a weather line under the field, and back on
@@ -15114,13 +15130,20 @@ in process where they are built (`registerAnsweredUserInUseBeforeAnyStageIsNotOf
 #### 3.22.12 Registration and UIA stages
 
 A stage appears only when the flow the planner chose names it. During registration each stage is a page in this
-window's column (header the server's tile, Back in the footer, which ends the exchange); for an account operation it
-is the UIA sheet of 3.22.10 on the window that asked, with Cancel. The stages added here:
+window's column, drawn by the window's own page view on its card (header the server's tile, Back at the column's foot,
+which ends the exchange and brings the Create account page back); for an account operation it is the UIA sheet of
+3.22.10 on the window that asked, with Cancel. Every stage page is one of Slack's sign-in steps (`SetupStagePages`):
+the password ("Confirm your password"), the registration token ("Enter your registration token", refused as "This
+token is incorrect or has expired."), the email address ("Add an email address", then "Check your email"), the
+terms, the phone number and a browser step ("Continue in your browser"), each with a sentence-case title, its one
+control and the aubergine Continue. Continue over an empty password, token, address or number sends nothing and
+refuses the field ("Enter your password.", "Enter the registration token.", "Enter an email address.", "Enter a phone
+number."); while its answer is on its way the page keeps showing, busy, its primary spinning. The stages added here:
 
 - Terms (`m.login.terms`, `_index.md` "Terms of service at registration", `m.login.terms_params.yaml`): title "Terms
-  and Conditions", body "example.org asks you to agree to these before creating your account.", then one row per
-  policy, 32 pt apart: a checkbox (`.toggleStyle(.checkbox)`, `.controlSize(.large)`, the system's font) titled "I
-  agree to the" and the policy's name 4 pt after it as a link at the checkbox title's size that opens, in the default
+  and conditions", body "example.org asks you to agree to these before creating your account.", then one row per
+  policy: Slack's checkbox (3.22.2) titled "I agree to the", which ticks that policy, and the policy's name 4 pt after
+  it as a link at the checkbox title's size that opens, in the default
   browser, the translation for the user's first preferred language that the policy has. Matching reads a translation's
   code with "_" as "-" (the schema allows `en_US` for `en-US`) and compares case-insensitively: for each of
   `Locale.preferredLanguages` in order, a translation with the same tag, then one with the same language subtag
@@ -15137,14 +15160,14 @@ is the UIA sheet of 3.22.10 on the window that asked, with Cancel. The stages ad
   no rows and reads "example.org sent terms Fabric can't show, so registration stopped." as a weather line, with Back
   only, and nothing is submitted.
 - Phone number (`m.login.msisdn`, `_index.md`; `registration.yaml` `/register/msisdn/requestToken`), following Apple
-  Account's "Email or Phone Number" and code pages and Slack's code page (`states/005`). Page 1: title "Add a Phone
-  Number", body "example.org will send a code by text message.", the region pop-up (each region with its calling code
+  Account's "Email or Phone Number" and code pages and Slack's code page (`states/005`). Page 1: title "Add a phone
+  number", body "example.org will send a code by text message.", the region pop-up (each region with its calling code
   as Apple Account's phone field shows it, "United Kingdom (+44)"; names from `Locale`, calling codes from a table of
   the ITU-T E.164 country codes that Fabric ships, sorted by name, the Mac's region selected) and 12 pt under it a
   text field, placeholder "Phone Number", `.textContentType(.telephoneNumber)`; Continue shows the status line as step
   1 does. The table is `Sources/FabricPresentation/Session/CallingCodes.swift`, a static region-to-code list in
   W14.11's own folder (no resource, so no `Package.swift` change); the account field and the reset page use the same
-  pop-up. Page 2: title "Enter the Code", body "Enter the code sent to **+44 7700 900123**.", one text field in
+  pop-up. Page 2: title "Enter the code", body "Enter the code sent to **+44 7700 900123**.", one text field in
   `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, a Resend Code link button (13 pt, right-aligned 6 pt
   under the field, where Forgot Password? sits), Continue. A wrong code shows "That code isn't right." under the
   field, a refusal of input; the field shakes (three horizontal swings of 6 pt over 0.3 s) only without Reduce Motion.
@@ -15253,7 +15276,7 @@ In the sign-in window after the account exists, one page each, in this order, ea
    "To get new messages while it's closed, Fabric runs a background item. macOS asks you to allow it in Login Items.",
    buttons Continue, which registers the background item (`SMAppService`) and opens the approval where macOS needs it,
    then Not Now. Each system prompt is explained first, never shown cold.
-4. Done. Title "You're Signed In". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
+4. Done. Title "You're signed in". Body "**@you:example.org** is ready on this Mac." Button: Done (the primary), which
    closes the sign-in window and brings the main window forward.
 
 Layout: 3.22.1's window with each page drawn as Slack's onboarding step (`states/012` at 1x, gallery
@@ -15278,7 +15301,7 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
-- VoiceOver: the kicker is read after the title ("Get Notified, step 3 of 3").
+- VoiceOver: the kicker is read after the title ("Get notified, step 3 of 3").
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the
