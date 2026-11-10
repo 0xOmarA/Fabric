@@ -112,17 +112,17 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
-    /// The window a menu that begins tracking opened in: `menuWindow(of:keyWindow:)` of the event at hand and the key
-    /// window. Tests stand in for the event, which an offscreen window never gets.
+    /// The window a menu that begins tracking opened in: `menuWindow(eventWindow:keyWindow:)` of the window of the event
+    /// at hand and the key window. Tests stand in for the event, which an offscreen window never gets.
     package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
-        MainWindowController.menuWindow(of: NSApplication.shared.currentEvent, keyWindow: NSApplication.shared.keyWindow)
+        MainWindowController.menuWindow(eventWindow: NSApplication.shared.currentEvent?.window, keyWindow: NSApplication.shared.keyWindow)
     }
 
-    /// The window a menu opened in, from `event`, the event at hand when it began tracking, and `keyWindow`: the window
-    /// `event` names (the click on a pop-up, the key that opened a context menu), else the key window (an event that
-    /// names no window, or none).
-    package static func menuWindow(of event: NSEvent?, keyWindow: NSWindow?) -> NSWindow? {
-        event?.window ?? keyWindow
+    /// The window a menu opened in, from `eventWindow`, the window the event at hand names when the menu began tracking,
+    /// and `keyWindow`: the event's window (the click on a pop-up, the key that opened a context menu), else the key
+    /// window (an event that names no window, or none).
+    package static func menuWindow(eventWindow: NSWindow?, keyWindow: NSWindow?) -> NSWindow? {
+        eventWindow ?? keyWindow
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?

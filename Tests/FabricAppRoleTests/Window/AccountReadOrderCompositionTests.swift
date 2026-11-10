@@ -159,7 +159,9 @@ extension AccountReadOrderCompositionTests {
     /// own read then begins, is the newest and applies: the window and Settings list only the new account, and the
     /// removed account's conversation switches went with it, as they go when a change's read sees an account leave. A
     /// sign-in that took only the signed-in rows would keep the switches until the registry next changed; one that did
-    /// not list the accounts again would leave Settings naming the removed account.
+    /// not list the accounts again would leave Settings naming the removed account. Add Account… runs as the menu runs
+    /// it, inside a task of the scene's clock, so the sign-in's model counts its work there (`ModelTasks` takes the
+    /// activity of the task that builds it) and the scene waits for the account's creation.
     @Test func aSignInsReadThatDropsAnAccountListsSettingsAgainAndDropsItsSwitches() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -181,8 +183,6 @@ extension AccountReadOrderCompositionTests {
         open.composition.signInFinished = { _ in
             await signing.pass()
         }
-        // Add Account… as the menu runs it, inside a task of the scene's clock, so the sign-in's model counts its work
-        // there (`ModelTasks` takes the activity of the task that builds it) and the scene waits for the account's creation.
         await open.scene.settled { parts.addAccount() }
         let signIn = try #require(open.composition.signIn)
         signIn.model.submitServer(SignInCompositionTests.server)
