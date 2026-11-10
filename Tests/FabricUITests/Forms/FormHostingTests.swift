@@ -78,7 +78,7 @@ struct FormHostingTests {
         // Act
         let sizes = [
             Self.fittingSize(FormHosting.signIn(signIn)), Self.fittingSize(FormHosting.registration(registration)),
-            Self.fittingSize(FormHosting.reauthentication(reauth)), Self.fittingSize(FormHosting.authenticationStage(stages)),
+            Self.fittingSize(FormHosting.reauthentication(reauth, close: {})), Self.fittingSize(FormHosting.authenticationStage(stages)),
         ]
 
         // Assert

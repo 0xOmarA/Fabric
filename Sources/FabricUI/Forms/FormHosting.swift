@@ -24,9 +24,10 @@ package enum FormHosting {
         NSHostingController(rootView: RegistrationView(model: model))
     }
 
-    /// The re-authentication sheet of a soft-logged-out account.
-    package static func reauthentication(_ model: ReauthenticationModel) -> NSViewController {
-        sheet(ReauthenticationView(model: model))
+    /// The re-authentication sheet of a soft-logged-out account; its close ×, Escape and Cancel stop the attempt that
+    /// runs and call `close`.
+    package static func reauthentication(_ model: ReauthenticationModel, close: @escaping () -> Void) -> NSViewController {
+        sheet(ReauthenticationView(model: model, close: close))
     }
 
     /// The interactive-authentication sheet of an operation that parked for the user.

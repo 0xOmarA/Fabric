@@ -56,6 +56,7 @@ struct UIAStageView: View {
                 } label: {
                     Text(AuthCopy.cancelButton)
                 }
+                .keyboardShortcut(.cancelAction)
                 Spacer()
                 if case .awaitPhoneValidation = request.step {
                     Button {
