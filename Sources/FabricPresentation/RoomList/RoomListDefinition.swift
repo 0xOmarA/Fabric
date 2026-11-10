@@ -274,13 +274,15 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     }
 
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
-    /// media of a message from a device its owner has not cross-signed.
+    /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
     private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: UserText?) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
         }
-        if case .unverifiedDevice(let sender) = latest {
-            return .fromUnverifiedDevice(sender)
+        switch latest {
+        case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
+        case .described(let line): return .event(line)
+        case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
         case (.text(let text), _): .text(text)

@@ -30,7 +30,8 @@ extension MainWindowController {
         showSettingsWindow(on: settingsModel.pane)
     }
 
-    /// Builds the Settings window once and shows it on `pane`, or waits for the process's parts.
+    /// Builds the Settings window once and shows it on `pane` (placed first on the display the run asks for,
+    /// `SurfacePresentation.orderFront`), or waits for the process's parts.
     func showSettingsWindow(on pane: SettingsPane) {
         guard let process = processParts else {
             settingsPending = true
@@ -41,9 +42,7 @@ extension MainWindowController {
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
-        if case .onScreen = parts.presentation {
-            controller.showWindow(nil)
-        }
+        parts.presentation.orderFront(controller, as: .settings)
     }
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
@@ -284,7 +283,8 @@ extension MainWindowController {
                 return
             }
             self.statistics.authenticationSheets += 1
-            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages))
+            let server = session.surface.account.userId.server.rawValue
+            self.present(.authentication(stages), in: session.ui, controller: FormHosting.authenticationStage(stages, server: server))
         }
         session.settings.dismissStage = { [weak self] stages in
             guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {

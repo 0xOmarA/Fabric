@@ -2112,7 +2112,8 @@ a local-network warning, User name and Password fields, Sign In, Create
 Account and Use a Different Server links). `SignInState`: asking server,
 discovering, confirming server, choosing methods, working (password, SSO,
 OAuth, device grant, creating account), device grant (code and QR), and
-registration. `ReauthenticationView`, `UIAStageView`, the retired-session
+registration. The re-authentication and stage sheets (`SetupReauthenticationController`,
+`SetupStageController`, drawn as the sign-in window's pages), the retired-session
 sheet and `SystemWebAuthenticator` (ASWebAuthenticationSession).
 
 **Slack counterpart.** DESIGN.md 3.22 holds the look and placement; the Slack patterns behind it:

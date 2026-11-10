@@ -58,6 +58,24 @@ package final class ShellRootController: NSViewController {
     }
     /// The docked bar's height (2.5 `callCapsule`).
     package static let dockBarHeight: CGFloat = FabricMetric[.callCapsule]
+    /// The banner along the bottom of the list pane and the cards (DESIGN.md 3.20.2, Slack's permission banner,
+    /// `states/038`): the split view stops above it, and it runs from the list pane's leading edge to the window's
+    /// trailing gutter with `cardGutter` of field above and below it (none edge to edge), above the docked call bar.
+    package var footBanner: NSView? {
+        didSet {
+            guard footBanner !== oldValue else {
+                return
+            }
+            oldValue?.removeFromSuperview()
+            footBanner.map(field.addSubview)
+            field.needsLayout = true
+            viewIfLoaded?.needsLayout = true
+        }
+    }
+    /// The foot banner's height.
+    package static var footBannerHeight: CGFloat {
+        NotificationsBannerView.height
+    }
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
@@ -114,12 +132,16 @@ package final class ShellRootController: NSViewController {
         fieldState.direction = rightToLeft ? .rightToLeft : .leftToRight
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let bar = dockBar == nil ? 0 : Self.dockBarHeight
+        let banner = footBanner == nil ? 0 : Self.footBannerHeight + gutter
         let column = placeSpaceColumn(height: max(bounds.height - band - bar, 0), windowWidth: bounds.width, rightToLeft: rightToLeft)
         rail.frame = CGRect(
             x: rightToLeft ? bounds.width - column - railWidth : column, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
         let leading = column + railWidth
         split.view.frame = CGRect(
-            x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar, 0))
+            x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar - banner, 0))
+        footBanner?.frame = CGRect(
+            x: rightToLeft ? gutter : leading, y: bounds.height - bar - gutter - Self.footBannerHeight, width: max(bounds.width - leading - gutter, 0),
+            height: Self.footBannerHeight)
         dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
     }
