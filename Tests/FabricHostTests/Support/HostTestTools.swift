@@ -260,15 +260,17 @@ struct DeleteDevicesRecordProbe: DeleteDevicesRegistration {
         self.command = command
     }
 
+    /// The record sheet `probe`, answered with `sync.editSharedDocument`.
+    static let record = RecordNeedsUser(wait: .forYouInFabric, sentence: "Confirm in Fabric.", sheet: RecordSheetName("probe"), answer: EditSharedDocumentCommand.kind)
+    /// The record sheet's reason, which the reader passes on only because it is declared.
+    static let needsUserReasons = [RegisteredNeedsUser.record(record)]
+
     /// A pending intent waits for the record sheet's answer; any other reads through its intent.
     static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<ProbeSuccess> {
         guard case .pending = intent.state else {
             return .followIntent
         }
-        return .needsUser(
-            NeedsUserReason(
-                wait: .forYouInFabric, sentence: "Confirm in Fabric.", destination: .record(RecordSheetName("probe"), RecordReference("probe")),
-                answer: .command(EditSharedDocumentCommand.kind)))
+        return .needsUser(record.reason(for: RecordReference("probe")))
     }
 }
 

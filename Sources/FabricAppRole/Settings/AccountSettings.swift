@@ -37,7 +37,7 @@ package final class AccountSettings {
     private let verify: @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     /// The authentication sheet every pane's operation asks through.
     package let stages = UIAStageModel()
-    /// Shows the authentication sheet (the window's form window).
+    /// Shows the authentication sheet (the window's form sheet).
     package var presentStage: (UIAStageModel) -> Void = { _ in }
     /// Closes the authentication sheet.
     package var dismissStage: (UIAStageModel) -> Void = { _ in }

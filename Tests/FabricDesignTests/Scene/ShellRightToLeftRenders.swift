@@ -93,8 +93,8 @@ struct ShellRightToLeftRenders {
             let namesAt20 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 20)) < 0.5 }
             #expect(namesAt48.count > namesAt20.count && namesAt48.count + namesAt20.count == rowNames.count, "\(rowNames.map(\.frame))")
             let title = try #require(runs("Design Review").first { $0.view.className == "NSTextField" && $0.view.frame.y < card.y + 40 }).view.frame
-            let capsules = views.filter { $0.identifier == "fabric.design.header-capsules" }.map(\.frame)
-            let star = try #require(capsules.max { $0.x < $1.x })
+            let glyphButtons = views.filter { $0.className.hasSuffix(".HeaderGlyphButton") && $0.frame.y < card.y + 40 }.map(\.frame)
+            let star = try #require(glyphButtons.max { $0.x < $1.x })
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
             #expect(tabs.count == 4 && tabs.allSatisfy { !$0.textRuns.isEmpty }, "\(tabs.map(\.frame))")

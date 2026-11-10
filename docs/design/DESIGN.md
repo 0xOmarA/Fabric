@@ -180,7 +180,7 @@ full.
    meet the window edges [D38]. Checked by the [S3] geometry assertions on the
    render sidecars and rubric items G1 to G3.
 2. **Glass is for what you touch, never for content.** Liquid Glass appears
-   only on the controls 2.9 lists: the toolbar items, the header capsules, the
+   only on the controls 2.9 lists: the toolbar items, the
    composer and the bars that replace it, the hover bar, the jump pills, the
    date pill while it floats, the "Unread mentions" capsule and the call
    capsule, plus the system's menus, popovers, sheets and alerts. Message
@@ -340,7 +340,7 @@ full.
     greyed. Disabled is only for a temporary state. Where hiding would leave
     the person unable to tell why something is missing, one `metaText` line
     sits in its place. Received content always shows. In Slack's layout this
-    reaches the hover bar, the header's capsules, the rail's + menu and the
+    reaches the hover bar, the header's buttons, the rail's + menu and the
     join bar. Checked by each surface's both-sides tests (3.0), parameterised
     over decision 18's server faces (offered under `asIs`, absent under
     `specMinimum` and with an older advertised version), through the
@@ -551,7 +551,7 @@ exclusions of 1.4, is a defect for the rubric.
 | Type | SF Pro, SF Pro Rounded and SF Mono at Slack's sizes and weight contrast; a 14/20 pt body | Lato is Slack's brand face. It would be the only non-system face beside system menus, sheets and glass, has no optical sizes, misaligns with SF Symbols and falls back mid-line for many scripts. SF Pro at 14 pt has about the x-height of Lato at 15 (DIR §7). |
 | Top bar | A transparent 40 pt `.unifiedCompact` toolbar over the field; its items are glass; no history clock and no help button | macOS draws no custom toolbar backgrounds. Fabric has no history view, and Help lives in the menu bar. |
 | Frame and cards | Fabric draws the field as the window's root view; the cards float on 8 pt of it with 12 pt corners, concentric with the 20 pt window corner; edge to edge below 980 pt [D38] | Slack's coloured frame, built so the system's toolbar, sidebar and split view still behave as macOS 27 expects (GLASS §13, DIR §15). |
-| Glass | Toolbar items, header capsules, the composer, the hover bar and the pills are Liquid Glass where Slack draws bordered boxes with shadows | The macOS 27 control layer; content stays opaque. |
+| Glass | Toolbar items, the composer, the hover bar and the pills are Liquid Glass where Slack draws bordered boxes with shadows; the conversation header's buttons are Slack's own, outlined or bare (revised 2026-11-10) | The macOS 27 control layer; content stays opaque. |
 | System presentations | Menus, popovers, sheets, alerts and tooltips are the system's. Only the message menu and the header's ⋯ menu show leading symbols, as Slack's do [D54] | System glass and behaviour; `NSMenuItem.preferredImageVisibility` (macOS 27). |
 | Keyboard | Fabric's menu-bar key equivalents; F6 and ⇧F6 move between rail, list, conversation, right card and composer; Slack's single-key message shortcuts are not added | Mac keyboard conventions: every action is in the menu bar. |
 | One theme | Aubergine only, in light and dark, stored as data; no theme picker [D41] | A picker is a preference Fabric's documents do not have (owner, 2026-10-28). |
@@ -968,7 +968,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D29 | The details sheet, the right card and the profile card are AppKit; forms inside sheets may use SwiftUI `Form` (2.11's sheet forms). | ES 1.8.1: surfaces audited in process are AppKit. | Stands, amended 2026-10-28 (the sheet and right card replace the panel). |
 | D30 | Every run shows its sender's 36 pt avatar and name, in DMs and groups alike, your own included. | Slack's rows have no sides. | Revised 2026-10-28 (was: avatars and names only in groups). |
 | D31 | Consecutive images and videos from one sender, each within 60 s of the last with nothing between them, form one group [C43 Photo group]: two to four as square tiles in one line, five or more as the first four with "+N" on the fourth. `TranscriptRules.photoStackWindow` keeps the 60 s rule. | Matrix sends one event per image; Slack shows several images as one row of tiles (`rich-content/046`). | Revised 2026-10-28 (was: photo stacks). [CP2] |
-| D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal) and, in rooms, the topic in 13 pt `metaText` (DMs show no status message, as Slack's; revised 2026-11-09), with the facepile and actions capsules on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
+| D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal) and, in rooms, the topic in 13 pt `metaText` (DMs show no status message, as Slack's; revised 2026-11-09), with the facepile and call split button (outlined) and the bell, Find and More (bare) on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
 | D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold; "No Threads" with one `metaText` line). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
 | D34 | Light and dark are each designed from Slack's own mode (principle 12): light from the light captures, dark from the dark captures and principle 14's measured anchors [D42]. System colours are used by name only where the role is the system's; body text, hairlines and the reds are Fabric roles with four values (2.6). | The owner asked for both modes, and Slack has its own light look; light values no longer come from the system alone. | Revised 2026-10-28 (owner decision 19 supersedes owner decision 3). |
 | D35 | A person without a photo shows Slack's default avatar: a plain person figure (a round head over rounded shoulders) in one of Slack's 26 background and figure colour pairs, picked by a stable hash of the full Matrix user ID, on a rounded square (radius 8 at 36 pt, in proportion at smaller sizes; C28 keeps 72 pt and larger below proportion, as Slack's profile photos are), drawn as a vector so it is the same at every size. Rooms and spaces without a photo keep a monogram on one of eight hues from the same hash, as Slack's workspace icons are letter tiles. | The owner noticed that Fabric's default user icon differs from Slack's; the bar is Slack's look. | Revised 2026-11-08 by the product owner (replaces owner decision 21's person monograms; owner decision 21 still sets the room and space hues). |
@@ -1384,7 +1384,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `headerLeading` / `headerTrailing` | 18 / 11 | no | the card header's title row (the star button at 18) and tab row; the More button ends 11 before the trailing edge, so its glyph is centred 25 from it | [C35]; channel-header/001 |
 | `headerKindGap` / `headerNameGap` / `headerChevronGap` | 10 / 6, 8 after an avatar / 4 | no | the star to the kind glyph or avatar; the kind to the name; the name to the chevron | [C35]; channel-header/001, channel-header/008 |
 | `headerBadgeGap` / `headerTopicGap` | 6 / 12 | no | the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules | [C35] |
-| `headerCapsuleGap` | 9 | no | between the header's buttons (the container's `spacing` is 0, C35) | [C35]; [SM25]; channel-header/008 |
+| `headerCapsuleGap` | 9 | no | between the header's buttons (C35) | [C35]; [SM25]; channel-header/008 |
 | `tabGap` / `tabSymbolGap` | 20 / 6 | no | between sheet tabs; a header tab's symbol ink to its label's ink (Slack's 6); the tab dot or count 4 after the label. The header's tabs run 22 pt from one label's ink to the next symbol's, the first symbol's ink 25 pt in | [C35]; channel-header/009 |
 | `hoverBarRise` / `hoverBarInset` | 18 / 18 | no | the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge | [C51]; [SM37], [SM38] |
 | `jumpPillTop` | 8 | no | the header's hard edge to the jump pills and the sticky date pill; pills 8 apart | [C45], [C62] |
@@ -1428,7 +1428,7 @@ Density rules:
 | `railRingRadius` | 12 | the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it | [C31] |
 | `listPillRadius` | 6 (8 on standard and Mentions rows) | hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button | [C32], [C33], [C34]; [SM14] |
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
-| `headerButtonRadius` | 6 | the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle | [C35] |
+| `headerButtonRadius` | 6 | the hover fills of the header's bare buttons (the star, the bell, Find and More) and of its title button | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
 | `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
 | `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
@@ -1445,7 +1445,7 @@ Density rules:
 | `skeletonBarRadius` | 4 | skeleton bars (8 pt tall) | [C38] |
 | `focusRadius` | 6 | the 2 pt focus ring Fabric draws around a keyboard-selected row, inset 2 pt | [C34]; [Dir 9] |
 | `selfViewRadius` | 10 | the call window's self view | 3.25.4 |
-| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, header capsules, jump pills, the sticky date pill, the "Unread mentions" capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
+| Capsules | capsule | every 28 and 36 pt glass control (toolbar items, jump pills, the sticky date pill, the "Unread mentions" capsule, Send), the inline date pill, reaction pills, count pills, rail badges and the "Not encrypted" badge | [G 6] |
 | Window, menus, popovers, sheets, alerts, tooltips, segmented controls | system | never set by Fabric | [Sys] |
 
 Concentric rule: a shape whose corner lies inside its container's corner region, meaning both of its insets from that
@@ -1457,7 +1457,6 @@ a capsule [G 6]. The concentric pairs:
 - the window (20) and the trailing card's bottom trailing corner at a zero gutter: 20; in full screen the window is
   square, so the concentric corners fall to their 12 pt minimum (3.3.1);
 - the composer (14) and its fill rows at the 6 pt inset: 8;
-- a header capsule (14) and its 28 pt cells at no inset: 14;
 - the space tile (10) and its ring outside it at 2 and 4 pt: 12 and 14 (concentric outward).
 
 One exception is drawn on purpose: the composer's 28 pt + circle and 40 × 28 pt Send capsule sit 8 pt inside a
@@ -1586,7 +1585,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `searchResultsWidth` | (content width − `cardGutter`) / 2, rounded down, 400 to 600 | the results card beside the chosen conversation | [C64]; [Dir 4.2] |
 | `headerHeight` | 87: title row 50, second row 36 whose last point is the 1 pt hairline | the conversation header and every card header with tabs (search results, search preview); the hard scroll edge sits at 87; the right card's header (thread, profile) is the title row and the hairline, as Slack's side pane's | [C35]; [SM20]; channel-header/001 |
 | `headerStar` | 28 × 28 | the plain favourite button at x 18 | [C35] |
-| `headerCapsule` | 28; buttons 28 wide; corners 8 | the facepile and call split buttons, and the bell and Find buttons, each its own glass shape; More is a plain button; the right card's ⋯ and close are plain | [C35]; [SM25]; channel-header/001 |
+| `headerCapsule` | 28; buttons 28 wide; corners 8 | the facepile and call split buttons, Slack's outlined boxes (1 pt `headerButtonEdge`, the card's colour inside, owner/02); the star, the bell, Find and More are bare 28 pt buttons, as Slack's current header (gallery 2026); the right card's ⋯ and close are plain | [C35]; [SM25]; channel-header/001 |
 | `facepileAvatar` | 20 | three at most, each overlapping the previous by 5 | [C28], [C35] |
 | `headerKindAvatar` | 24 | a one-to-one conversation's avatar, or a group's member stack, in the title row | [C35]; [SM56] |
 | `notEncryptedBadge` | 20 high | 6 leading and 8 trailing padding | [C35] |
@@ -1836,6 +1835,7 @@ hue in any card background (principle 13, [D42]).
 | `rowHover` | #1D1C1D 3%, renders #F8F8F8 | white 3.5%, renders #222529 | #1D1C1D 6% | white 6% | card | see `metaText` | C35, C40, C50, C57, C61, C67 |
 | `tileFill` | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9% | white 12% | card | `metaText` on it L 5.75, D 5.87 | C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip |
 | `controlEdge` | #1D1A20 30%, renders #BBBABC | white 28%, renders #5A5C5F | #6E6874 | white 55% | card | decorative; the title names the control. L IC 5.39, D IC 5.93 | C67 outlined buttons and sheet fields, C69 |
+| `headerButtonEdge` | #E9E9E9 | #2F3234 | #6E6874 | white 55% | card | decorative; the glyph names the control. The interior is the card's own colour, so the edge alone draws the button | C35 the facepile's and the call split button's 1 pt edge and the rule between the call segments: Slack's outlined header buttons (channel-header/011 #E9E9E9 at 2x; owner/02 #2F3234, its interior the background's #1A1E24) |
 | `onPrimary` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `primaryGreen`, `destructiveFill` | L 5.34 m on green, 4.88 on red; D 4.66 on red; IC 7.39 and 8.03 | C67 |
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
@@ -2097,7 +2097,7 @@ The stand-ins used only by the HTML renders, never shipped:
 | Stand-in | Light | Dark | Note |
 |----------|-------|------|------|
 | Toolbar glass | white 24%, blur 9 pt, saturation 110%; renders about #704A71 over the light field (#431044) | white 24%, blur 9 pt, saturation 110%; renders about #704B75 | light was white 10% over variant A's lit field; Slack's light search field measures #734575 (`measured-existing-light.md`, about white 20%). Dark was 14%, rendering #582F5B. Most 2025 and 2026 captures measure Slack's field at #734F77 (`measured-new-dark.md`); CR5's #5B3860 comes from a capture about 10 percent dimmer throughout. [J1] accepted the old value, [J2] asked for this one |
-| Glass on cards (composer, header capsules, hover bar, pills) | #FCFBFD 62%, blur 14 pt, saturation 180% | #26282C 55%, blur 14 pt, saturation 120%; the composer renders about #222529 | was #32353A, lighter and bluer than Slack's #222428 composer [J2] |
+| Glass on cards (composer, hover bar, pills) | #FCFBFD 62%, blur 14 pt, saturation 180% | #26282C 55%, blur 14 pt, saturation 120%; the composer renders about #222529 | was #32353A, lighter and bluer than Slack's #222428 composer [J2] |
 | Menus and popovers | #F9F6FB 60%, blur 26 pt | #24262A 72%, blur 26 pt | the system draws the real ones |
 | Glass under Reduce Transparency and Increase Contrast | toolbar #3B1244, card glass #F4F2F6, menus #F6F4F8 | toolbar #47194D, card glass #2A2D31, menus #26282C | opaque, with a 1 pt rim |
 
@@ -2580,10 +2580,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Show Sidebar | show and hide the list pane | 28 pt circle, alone | `NSToolbarItem.Identifier.toggleSidebar` | none | REC §5.2 [Sys] |
 | Back, Forward | navigation history (3.29) | one 66 x 28 pt capsule; Forward at the disabled alpha when there is nothing forward | `NSToolbarItemGroup` of two `NSToolbarItem`s | none | REC §5.2 [Sys] |
 | Search field | Search All and Find in Conversation (3.6) | 28 pt capsule centred on the window, at the system's width (2.5's `searchFieldWidth`, 325 pt; R4) | `NSSearchToolbarItem` in `centeredItemIdentifiers`; no `preferredWidthForSearchField`, which has no effect on the centred item (R4) | none | REC §4.2 [Sys] |
-| Header members facepile | the member list (3.13) | 28 pt capsule: three 20 pt avatars and the count as one button | `NSGlassEffectView` capsule, `effectIsInteractive = true`, a transparent full-size `NSButton` in its `contentView` | none | REC §5.2 |
-| Header actions: notification level, Find in Conversation, the room's ⋯ menu | 3.7, 3.29 | 28 pt capsule with 30 pt cells, 8 pt after the facepile; facepile and actions in one `NSGlassEffectContainerView` | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView`; container `spacing = 0` | none | REC §5.2 |
-| Call split button | place a one-to-one call, only in a conversation that can place one (3.25, owner decision 15) | its own 28 pt capsule in the header container: a call cell and a chevron cell that opens an `NSMenu` | as the header actions | none | REC §11.7 |
-| Side card header: ⋯ and close | the thread card and the profile in the same slot | one 28 pt capsule | as the header actions | none | REC §10 |
+| Side card header: ⋯ and close | the thread card and the profile in the same slot | one 28 pt capsule | `NSGlassEffectView` capsule with borderless `NSButton`s in its `contentView` | none | REC §10 |
 | Search preview close | close the chosen result's preview | 28 pt circle | `NSButton`, `bezelStyle = .glass`, `borderShape = .circle`, `controlSize = .large` | none | REC §5.2 |
 | Composer | sending (3.11, [C55]) | one rounded rectangle, fixed 14 pt radius, 44 pt at one row and growing per [C55]; plain symbols and the fill rows of [C56] inside; Send inside the shape | `NSGlassEffectContainerView(spacing: 10)` holding an `NSGlassEffectView` (`cornerRadius = 14`, `effectIsInteractive = true`) whose `contentView` holds the text view and the plain buttons, and Send as a sibling `NSButton` (`bezelStyle = .glass`, `borderShape = .capsule`) over the shape's trailing end, so the container merges the two into one surface; growth animates the glass view's frame inside its container (2.10), since AppKit has no glass morph (API §2.2) | Send: `tintProminence = .primary`, `bezelColor` = `primaryGreen`, only while there is something to send, `.none` otherwise | REC §5.2, §10 |
 | Edit in place | editing a message, `m.replace` ([C61]) | the composer's recipe on the edited row, while editing only: the field's glass with its formatting row, and Cancel and Save where [C61] places them, in one container | as the composer | Save, `primaryGreen` | GLASS §3, `message-actions/033` |
@@ -2607,8 +2604,11 @@ system makes this flip; Fabric sets no appearance on glass.
 `GlassScreenCheck` item 1 checks the toolbar's.
 
 In the S1 state (REC §2: a conversation open, a draft in the composer) the
-window shows six glass shapes (Show Sidebar, Back and Forward, search,
-facepile, header actions, composer) and one tint (Send). Checked by
+window shows four glass shapes (Show Sidebar, Back and Forward, search,
+composer) and one tint (Send). The conversation header has none: Slack fills
+none of its header's buttons, so the facepile and the call split button are
+Slack's outlined buttons and the star, bell, Find and More bare glyphs [C35]
+(revised 2026-11-10, owner/02, gallery 2026). Checked by
 `mainWindowGlassInventory`.
 
 #### 2.9.3 Where glass never goes
@@ -2619,15 +2619,16 @@ bar, receipt lines, the typing line and dots, avatars and presence, the rail's
 tiles, badges, + circle and own avatar, the account tile, sidebar rows and
 section headers, the selected row, the list header and its Filter and New
 Message buttons, health lines, the channel title, topic, star, badge slot
-(including "Not encrypted") and tab row, the search scope control and result
+(including "Not encrypted"), tab row and buttons (the facepile, the call split
+button, the bell, Find and More: [C35]), the search scope control and result
 tabs, result cards, code blocks and their copy button, attachments, link
 previews, polls, stickers, banners and the "Only visible to you" band, the
 room intro, empty, loading and locked states, and the contents of sheets,
 forms and the Settings window. The field, the cards and the list pane are
 never glass.
 
-Nothing on glass is glass. Buttons inside the composer, the header capsules,
-the hover bar and the bars are plain controls in the same shape; Send is a
+Nothing on glass is glass. Buttons inside the composer, the hover bar and the
+bars are plain controls in the same shape; Send is a
 sibling in the composer's container, not a child of its glass. Errors are
 never toasts. Checked by `GlassAudit`.
 
@@ -2733,7 +2734,7 @@ The list pane is the only frost surface.
 - Gutters: 8 pt of field between cards and to the window's trailing and
   bottom edges in the floating layout. The split view's divider is clear and
   0 pt thick; its drag area covers the gutter.
-- Glass on a card (header capsules, composer, bars, hover bar, pills)
+- Glass on a card (composer, bars, hover bar, pills)
   separates by its own body and rim. Fabric adds no shadow to it.
 
 #### 2.9.7 Glass rules
@@ -2745,10 +2746,10 @@ The list pane is the only frost surface.
    glass control may sit over Fabric's glass. Checked by `GlassAudit` and, for
    the merge, `GlassScreenCheck` item 5.
 2. Glass shapes that belong together share one `NSGlassEffectContainerView`:
-   the header capsules, the composer and Send, each bar, the jump pills, the
+   the composer and Send, each bar, the jump pills, the
    call window's controls, the audio window's controls, the ended window's actions, the photo grid's controls, an inline editor. Where shapes must read as
    separate at rest, the container's `spacing` is smaller than their gap (0
-   for the header capsules and the jump pills); where they merge (the
+   for the jump pills); where they merge (the
    composer and Send), it is 10. Checked by `GlassAudit` (neighbours share a
    container) and `GlassScreenCheck` item 5 (separate capsules show a gap).
 3. Only the `contentView` of an `NSGlassEffectView` holds subviews (API §2.1).
@@ -2930,12 +2931,10 @@ W0.7's driver). It never uses Instruments. It measures:
    concentric with the 20 pt window corner; no pinched or flared corner.
 4. Clearance: at both resting positions, no text pixels inside the header's
    or the composer's glass.
-5. Grouping: the facepile and actions capsules, and the two jump pills, show
-   card between them; Send reads as a tinted part of the composer, not a
+5. Grouping: the two jump pills show card between them; Send reads as a tinted part of the composer, not a
    second layer.
 6. Reduce Transparency and Increase Contrast: the system's opaque glass, and
-   its border under Increase Contrast, on the toolbar, the header capsules and
-   the composer.
+   its border under Increase Contrast, on the toolbar and the composer.
 7. Inactive window: the glass recedes; Send is untinted.
 8. Traffic lights centred 20 pt from the top at x 19, 42 and 65 within 1 pt
    (where macOS 27 puts them beside the compact toolbar, measured by W14.16's
@@ -3139,7 +3138,7 @@ Each component names its owner, the package that builds it (4.3); other packages
 | C2 Pinned grid | None. Favourites is a list section ([S4] 3.4.3) with the drag and order rules of 3.4.7; its header is [C33 Section header]. |
 | C3 Unread marks | [C29 Marks: unread, counts and presence] |
 | C4 Conversation row | [C34 Sidebar row] |
-| C15 Glass control buttons | The header's capsules are [C35 Channel header]'s. The toolbar items are 3.3.2's system items. The floating buttons are [C62 Jump pills]. `GlassCircleButton` retires. |
+| C15 Glass control buttons | The header's buttons are [C35 Channel header]'s (not glass since 2026-11-10). The toolbar items are 3.3.2's system items. The floating buttons are [C62 Jump pills]. `GlassCircleButton` retires. |
 | C16 Title chip | None. The title is [C35 Channel header]'s title row [D6]. |
 | C17 Details panel shell | [C39 Details sheet and room intro] for the details sheet ([S13], [D7]). The profile panel is the right card under [C35]'s card header (3.13.3). |
 | C19 Status footer line | [C36 Health line] |
@@ -3785,14 +3784,14 @@ Title row, leading to trailing, vertically centred on y 22:
 
 | Part | Drawing | When |
 |------|---------|------|
-| Star | 28 x 28 pt plain button at x 14: `star` 14.5 pt `metaText`, or `star.fill` `favouriteStar` while the conversation carries `m.favourite`; `rowHover` on hover, radius 6 | where Add to Favourites is offered [S4]; absent otherwise, and the kind moves to x 14 |
+| Star | 28 x 28 pt bare button at x 14 (no box, as Slack's current header): `star` in `bodyText`, or `star.fill` `favouriteStar` while the conversation carries `m.favourite`; `rowHover` on hover, radius 6 | where Add to Favourites is offered [S4]; absent otherwise, and the kind moves to x 14 |
 | Kind | 6 pt after the star: `number` or `lock` at 16 pt Semibold `bodyText`, by [C34]'s join-rule rule [D40]; a one-to-one conversation's 24 pt avatar [C28] with presence [C29]; an unnamed group's 24 pt member stack [D23]; the server notices room's 24 pt monogram with the seal | always |
 | Name | 5 pt after the kind: 17 pt Bold, -0.35 tracking, `nameText` (2.6.6: titles take the brighter name colour over the quieter body), one line, tail-truncated | always |
 | Chevron | `chevron.down` 10.5 pt Bold `metaText`, 2 pt after the name | where the conversation has details to open (3.7.1: not in a preview or an invite) |
 | Title button | kind, name and chevron are one button: 4 pt padding, `rowHover` on hover, radius 6; tooltip "Conversation Details ⌥⌘I" | with the chevron; otherwise the three are plain text |
 | Badge slot | 6 pt after the chevron (or the name): the verified seal, then the "Not encrypted" badge | below |
 | Topic | 12 pt after the badge slot: 13 pt `metaText`, one line (a topic's line breaks become spaces, `multiLineTopicDrawsOnOneLine`), tail-truncated; links in `accent`; the whole text as tooltip. A one-to-one conversation shows none, as Slack's DM header: no status message and not the room's topic (round 1, 2026-11-09) [D32] | in a room, while the card is at least 600 pt wide |
-| Capsules | 12 pt after the topic, ending 12 pt before the card's trailing edge | below |
+| Buttons | 12 pt after the topic, ending 12 pt before the card's trailing edge | below |
 
 - Badge slot:
   - Verified seal: `checkmark.seal.fill` at 13 pt in `accent`, in a one-to-one conversation with a verified person,
@@ -3803,26 +3802,29 @@ Title row, leading to trailing, vertically centred on y 22:
     1 pt edge in `hairline`. Shown only where 3.14.3's settling rule says the room has no encryption; it leaves on
     the sync that brings `m.room.encryption`. It never truncates or hides.
 - Truncation, as the card narrows: the topic hides below 600 pt; then the name truncates, never below 120 pt; the
-  badge slot and the capsules never shrink. Below 480 pt the tabs show symbols only with their labels as tooltips;
+  badge slot and the buttons never shrink. Below 480 pt the tabs show symbols only with their labels as tooltips;
   below 420 pt the facepile shows its count only (3.7.4).
-- Capsules, 28 pt tall, centred on the title row, 8 pt apart, in one `NSGlassEffectContainerView` with `spacing = 0`
-  so they stay separate shapes at rest (2.9.7 rule 2). Glyphs and counts on them use the system label colours. None
-  is tinted (2.9.2).
-  - Facepile (rooms and groups, never a one-to-one conversation): an `NSGlassEffectView` capsule
-    (`effectIsInteractive = true` [P]) with a transparent full-size button in its `contentView`; 5 pt leading and
-    10 pt trailing padding; [C28]'s facepile of three 20 pt avatars (who they are is 3.7.2's member order); 6 pt; the
-    joined member count in 13 pt Semibold tabular figures, grouped up to 9,999 and compact above ("12K", the number
-    style's `.compactName` notation). It opens the details sheet's Members tab (3.7.2).
-  - Call split button (a one-to-one conversation where [S25]'s call facts hold): a capsule with a 30 pt cell holding
-    `video` at 14.5 pt and a 16 pt cell holding `chevron.down` at 9 pt Semibold, a 14 pt vibrant separator between
-    them; the chevron opens an `NSMenu` (3.7.2). Its states are [S25]'s: Slack's mint Join pill while a call rings
-    for the user and Slack's green huddle button while the call is under way, each filled inside the capsule
-    (3.25.1); it takes no glass tint.
-  - Actions: a capsule with 3 pt end padding and 30 pt cells holding 14.5 pt symbols: `bell`, or `bell.slash` while
-    alerts are hidden (absent for a guest and over a held conversation); `magnifyingglass` (Find in Conversation
-    ⌥⌘F); `ellipsis` (the header menu, with leading symbols [D54]). A hovered cell shows a 24 pt circle of
-    `labelColor` at 8 percent; a cell whose menu is open keeps 14 percent until it closes. Tooltips with key
-    equivalents after 0.5 s.
+- Buttons, 28 pt, centred on the title row, 9 pt apart, plain views on the card: nothing in the header is glass, as
+  Slack fills none of its header's buttons (revised 2026-11-10; owner/02, channel-header/011, gallery 2026
+  `slack-product-channel-thread`). None is tinted.
+  - Facepile (rooms and groups, never a one-to-one conversation): Slack's outlined button (`HeaderButtonBox`): a 1 pt
+    `headerButtonEdge` edge at 8 pt corners and nothing inside it, so the card's own colour shows through, with a
+    transparent full-size button over it; 5 pt leading and 9 pt trailing padding; [C28]'s facepile of three 20 pt
+    avatars (who they are is 3.7.2's member order); 6 pt; the joined member count in 13 pt Semibold tabular figures
+    in `headerGlyph`, grouped up to 9,999 and compact above ("12K", the number style's `.compactName` notation). It
+    opens the details sheet's Members tab (3.7.2).
+  - Call split button (a one-to-one conversation where [S25]'s call facts hold): Slack's outlined button as the
+    facepile's, 58 pt wide (owner/02): Slack's outlined headphones in the 37 pt main segment, a 1 pt
+    `headerButtonEdge` rule 5 pt from the top and bottom, and `chevron.down` at 10.5 pt Semibold in the 20 pt after
+    it; the chevron opens an `NSMenu` (3.7.2). Its states are [S25]'s: Slack's mint Join pill while a call rings for
+    the user and Slack's green huddle button while the call is under way, each a 32 pt fill that draws the button, the
+    box drawing no edge round it (3.25.1).
+  - The bell, Find and More: bare 28 pt buttons (`HeaderGlyphButton`), no box and no fill at rest: `bell`, or
+    `bell.slash` while alerts are hidden (absent for a guest and over a held conversation); `magnifyingglass` (Find in
+    Conversation ⌥⌘F); Slack's vertical ellipsis (the header menu, with leading symbols [D54]), its glyph centred
+    25 pt from the trailing edge. Tooltips with key equivalents after 0.5 s.
+  - Hover: a hovered button shows `rowHover` behind it (6 pt corners on the bare buttons, the box's 8 pt on the
+    outlined ones).
 - Tab row, in the second row: 14 pt leading inset, tabs 20 pt apart, each a 12.5 pt symbol, 5 pt, and a 13 pt
   Semibold label, centred in the 33 pt above the hairline.
 
@@ -3843,27 +3845,28 @@ Title row, leading to trailing, vertically centred on y 22:
   DC's name); a preview or invitation (plain kind and name, no star, chevron, facepile or bell; Find and More; one
   tab); joining (as the preview); held (no star and no bell; the facepile, Find and More; all four tabs); a name or
   topic change (crossfade over `quick`, at once under Reduce Motion); the narrow card; the window not key (the
-  underline as above; the capsules recede by themselves); Increase Contrast (IC roles, the badge's edge, the
-  system's capsule borders); Reduce Transparency (the system draws the capsules opaque; nothing else changes).
+  underline as above); Increase Contrast (IC roles, `headerButtonEdge`'s among them, and the badge's edge); Reduce
+  Transparency (nothing changes: the header has no glass).
 - Accessibility: the header is a group named "Conversation header"; the title button reads the name, the kind and
   the encryption state with "Conversation Details" as its hint ("design-review, private room, not encrypted"); the
-  topic is static text; the capsules' buttons are labelled, each is in the key-view loop, and the facepile reads its
+  topic is static text; the buttons are labelled, each is in the key-view loop, and the facepile reads its
   count ("12 members"); the tabs are a tab group, each a radio button ("Threads, tab, 2 of 4, unread threads"). The
   window's title is the conversation's name (3.3.1), for the Window menu and VoiceOver.
 - Reuse: [C67]'s sheet tabs (room details' About, Members and Settings) draw this tab row's tab and underline at the
   same sizes.
 - API: `CardHeaderView` in the accessory; `HeaderTitleButton` (an `NSButton` subclass drawing kind, name and
   chevron); `HeaderBadgeSlotView`; `HeaderTopicLabel` (an `NSTextField` label whose links are handled by click);
-  `HeaderCapsuleGroup` (`NSGlassEffectContainerView` holding `NSGlassEffectView` capsules with borderless `NSButton`s
-  in their `contentView`s); `HeaderTabBar` (borderless `NSButton`s with an underline `CALayer`, in an accessibility
+  `HeaderButtonBox` (the facepile's and the call split button's outlined box, its content view holding their
+  borderless `NSButton`s) and `HeaderGlyphButton` (the bare star, bell, Find and More); `HeaderTabBar` (borderless `NSButton`s with an underline `CALayer`, in an accessibility
   tab group; `NSSegmentedControl.role = .tabs` [P] replaces them only if the probe shows it draws exactly this).
 - Checks: 3.7's `headerIsSeventyEightPointsWithAHardEdge`, `headerGeometryMatchesSpec`,
   `headerGlyphFollowsTheJoinRuleNotEncryption`, `notEncryptedBadgeShowsOnlyWithoutEncryption`,
   `verifiedSealShowsAfterTheName`, `headerFacepileOpensTheMembersTab`, `callButtonOnlyWhereACallCanBePlaced`,
-  `headerMenuMatchesTheConversationMenu`, `headerGlassIsOnlyTheCapsules`, `headerTabsAreMessagesThreadsPinsFiles`,
+  `headerMenuMatchesTheConversationMenu`, `headerBoxesOnlyTheFacepileAndTheCallButton`,
+  `headerButtonsAreSlacksOutlinedBoxesAndBareGlyphs`, `headerTabsAreMessagesThreadsPinsFiles`,
   `pinsTabCountsOnlyDisplayablePins` and `threadsTabDotFollowsUnreadThreads`; `headerTruncatesInOrder` (card widths
   1100, 700, 599, 479 and 419 pt with a long name and topic: what hides and what truncates, in that order; the badge
-  and capsules whole); `headerCapsulesShareOneContainerWithZeroSpacing`; `cardHeadersShareOneHeight` (conversation,
+  and buttons whole); `cardHeadersShareOneHeight` (conversation,
   thread, profile and search headers at 78 pt); gallery of every state above at 1440 and 760 pt.
 
 #### C36 Health line (owner W14.13)
@@ -7055,8 +7058,8 @@ Additions of CR-W14-22:
   - Plain button: a symbol with no bezel, a `rowHover` fill while hovered,
     radius 6, with a tooltip and an accessibility label.
   Glass buttons are only where 2.9's table puts glass: the composer [C55], the
-  join bar [C60], the edit-in-place controls [C61], the hover bar [C51], the
-  header capsules and the floating controls.
+  join bar [C60], the edit-in-place controls [C61], the hover bar [C51] and
+  the floating controls.
 - Tabs inside a sheet (room details' About, Members and Settings): text tabs
   in 13 pt Semibold with a 2 pt `tabUnderline` under the selected one, as
   the channel header's tab row [C35]; borderless `NSButton`s in a tab
@@ -7255,7 +7258,7 @@ to the shell. Their look is replaced; these functional rules stay. Each is liste
 states the C16 window-title rule and verified seal ([C35]), C19's timing
 ([C36]) and C21's 150 ms rule ([C38]).
 
-- C15 Glass control buttons, now [C35]'s header capsules and [C62].
+- C15 Glass control buttons, now [C35]'s header buttons and [C62].
   `GlassCircleButton` is retired: glass controls
   are system `.glass` buttons (control sizes 24, 28, 36) or glass views in a
   container, as each component here says. The floating buttons are [C62].
@@ -7493,7 +7496,7 @@ only what is specific to it.
 | Aspect | Rule | Check |
 |--------|------|-------|
 | Layers | Every surface of the main window belongs to one of 2.9.1's four layers. Content: the field, the rail, the cards and everything in them, opaque; the rail is content drawn on the field. Navigation: the list pane, Fabric's drawn frost (2.9.5); nothing on it is vibrant. Controls: Liquid Glass, on the elements of 2.9.2 only. System: menus, popovers, sheets, alerts and tooltips, drawn by the system with nothing set by Fabric. | `GlassAudit`, `MaterialAudit` (2.9.13) over the production window |
-| Glass | Glass appears only on the elements of 2.9.2's table. In the shell these are Show Sidebar, Back and Forward, the search field [C63] and the "Unread mentions" capsule [S4]; in the cards, the header capsules [S7], the composer [C55] and its replacement bars [C60], the hover bar [C51], the jump pills [C62], the date pill while it floats [C45] and toasts [C70]. The docked call bar and the ring mirror [S25] are solid, as Slack's. Never on rows, text, names, avatars, badges, the rail, the account tile, the list pane, the list header's buttons, the selected row, cards, banners, health lines, empty states or forms (2.9.3). Nothing glass sits on glass: buttons inside a glass shape are plain symbols. One tinted glass control per area: green Send, the green forward action of a bar, the red End. Fabric sets no blur, tint colour or shadow on glass and adds nothing for the macOS 27 glass setting. | `GlassAudit`, `GlassTintAudit`, `MaterialAudit` (2.9.13); rubric item G4; `GlassScreenCheck` (2.9.11) for what renders cannot show |
+| Glass | Glass appears only on the elements of 2.9.2's table. In the shell these are Show Sidebar, Back and Forward, the search field [C63] and the "Unread mentions" capsule [S4]; in the cards, the composer [C55] and its replacement bars [C60], the hover bar [C51], the jump pills [C62], the date pill while it floats [C45] and toasts [C70]. The docked call bar and the ring mirror [S25] are solid, as Slack's. Never on rows, text, names, avatars, badges, the rail, the account tile, the list pane, the list header's buttons, the selected row, cards, banners, health lines, empty states or forms (2.9.3). Nothing glass sits on glass: buttons inside a glass shape are plain symbols. One tinted glass control per area: green Send, the green forward action of a bar, the red End. Fabric sets no blur, tint colour or shadow on glass and adds nothing for the macOS 27 glass setting. | `GlassAudit`, `GlassTintAudit`, `MaterialAudit` (2.9.13); rubric item G4; `GlassScreenCheck` (2.9.11) for what renders cannot show |
 | Light and dark | Colours come only from the roles of 2.6, resolved at draw time. No colour is cached across an appearance change: `viewDidChangeEffectiveAppearance` re-resolves layer colours. The first window gets its appearance and the field before content appears (ES 1.8.10). Light and dark are designed separately after Slack's Aubergine theme (2.9.4). Light: a deep aubergine band and rail, the list pane of [D43] (dark aubergine with white text and a near-white selected pill with dark plum text), white cards. Dark: a deep dark aubergine band and rail, a near-black plum list pane darker than the band, neutral graphite cards with no theme hue and a muted selection. No surface in either mode drifts to pink, orchid or magenta (owner, 2026-10-28). The list's views take the pane's tone from its roles, never from a fixed appearance, so a later theme with another pane needs no layout change. | `rolesResolveAtDrawTime` (an appearance switch with the window open: every layer colour equals the new role value); `listPaneTextIsLightInBothModes` (in all four appearances the list text roles `listText`, `listTextUnread` and `listMeta` are light and meet 2.6.12 against `listWash`, and `listSelectedText` meets it against `listSelected`); `ThemeDriftCheck` and `darkCardIsNeutral` (2.9.4); rubric 3.0.b: dark reads as Slack's Aubergine dark (neutral graphite content, near-black plum list, deep aubergine band and rail, muted selection, nothing pink); rubric 3.0.c: light reads as Slack's Aubergine light in the band, rail and cards, and the light list matches Slack's aubergine sidebar [D43] (`sidebar/041`) |
 | Theme | One theme, Aubergine, in light and dark, and no theme picker (owner, 2026-10-28). A theme is data (2.9.4): `fieldBase`, `fieldGlow`, `fieldInactiveVeil`, `listWash`, `listWashOpaque`, the selection roles, the rail tile fills, the badges, the ring gap and the tab underline, each with four values (2.6). Adding a theme later needs no layout change. Focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal use `accent`, which follows the system accent; links and the own reaction pill stay Fabric's blue (2.6.7). Glass never takes the theme colour. | `themeIsData` (a test theme with other values swapped in: offscreen renders differ from Aubergine's only in pixel colours; every view frame is equal); `settingsHasNoThemeChoice` (audit of every Settings pane) |
 | Increase Contrast | Fabric's colours switch to their increased-contrast values by themselves, and the field draws `fieldBase`'s increased-contrast values without glows. Cards gain a 1 pt `cardEdge`. Reaction pills, the inline date pill, code blocks, quote bars and result cards gain their edges, message runs are separated by a hairline, and the selected row gains a 1 pt `listSelectionEdge` inside its pill. Read and muted list rows take their increased-contrast roles. Nothing is separated by a shadow alone. System controls and glass draw their own edges. | `increaseContrastAddsEdges` (2.9.13, render with Fabric's high-contrast resolution injected). `NSAppearance(named:)` answers a high-contrast name with the standard appearance offscreen (5.4), so pairs made only of system colours are listed and not gated (weaker oracle) |
@@ -9231,7 +9234,7 @@ of results with a server page.
   - A space: closes search and chooses the space's rail tile ([S5]).
   - A file: its message, as a message result. Space or a double-click opens Quick Look over the tab's files.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
-  actions capsule, its messages and its composer, which sends as usual. The close circle closes that card, and the
+  header's buttons, its messages and its composer, which sends as usual. The close circle closes that card, and the
   results card widens to the content area. In a right-to-left language the circle mirrors with the header: at its left
   end, More to its right (`besideCardsCloseCircleMirrorsForRightToLeft`).
 - Return or a double-click on a message or conversation result makes that conversation the window's conversation at
@@ -9300,34 +9303,36 @@ References: `channel-header/001`, `channel-header/002`, `channel-header/004`, `c
 S2 and S4.
 
 Revision 2's title chip (C16) (a 40 pt avatar over a glass capsule in the toolbar, P1's build) is retired. The
-conversation's name now sits at the top of the conversation card in Slack's two-row header, drawn by part 1's [C35 Channel header]. The title, topic, badge and tabs are plain content on the card; only the facepile, call and actions capsules
-are glass (DIR §5.2 and §5.3).
+conversation's name now sits at the top of the conversation card in Slack's two-row header, drawn by part 1's [C35 Channel header]. The title, topic, badge, tabs and buttons are plain content on the card: nothing in the header is glass,
+as Slack fills none of its header's buttons (revised 2026-11-10; owner/02, gallery 2026).
 
 #### 3.7.1 Anatomy
 
 > Revision of 2026-11-08 (channel-header/001, /008, owner/01, owner/02, gallery 2026). The header is Slack's: 87 pt, a
 > 50 pt title row and a 36 pt tab row closed by the 1 pt `hairline`. Title row from 18 pt: the star (rooms only; a
-> one-to-one conversation shows none, as owner/01) as a 28 pt glass button, 10 pt, the kind (a room's "#" in the
+> one-to-one conversation shows none, as owner/01) as a bare 28 pt button in `bodyText`, 10 pt, the kind (a room's "#" in the
 > title's face, Slack's filled 13 x 15 pt padlock with its ink 5 pt before the name's, or the person's 24 pt avatar
 > with presence 6 pt before the name's ink, as owner/01), the name
 > in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, then the badge slot and the topic (a room's
 > topic, a person's status) in 13 pt regular `headerSecondary` (#616061), its ink 12 pt after the chevron or the
 > badge, on the name's baseline, truncated 12 pt before the buttons, as channel-header/004 and /005 (current) draw it.
-> Trailing: the facepile (rooms), the call
-> split button (Slack's outlined headphones segment, a 1 pt rule and the chevron, 58 pt), the bell and Find, each its
-> own 28 pt glass button with 8 pt corners, 9 pt apart in one container, then More as a plain vertical ellipsis
-> centred 25 pt from the trailing edge. The glyphs are Slack's 17 pt and, with the member count, More and the
-> unselected tabs, take Slack's grey `headerGlyph` (channel-header/011): glass is the permitted difference, the ink
-> is Slack's. Tabs, by their ink (channel-header/009): the first symbol 25 pt in, its label 6 pt after it, 22 pt from
+> Trailing, 9 pt apart: the facepile (rooms) and the call split button (Slack's outlined headphones segment of 37 pt,
+> a 1 pt rule and the 20 pt chevron segment, 58 pt), Slack's two outlined buttons, 28 pt tall with 8 pt corners, a
+> 1 pt `headerButtonEdge` edge and the card's own colour inside (owner/02: #2F3234 round the background's #1A1E24;
+> channel-header/011); then the bell and Find as bare 28 pt buttons, and More as a bare vertical ellipsis centred
+> 25 pt from the trailing edge, as Slack's current header draws them (gallery 2026). A hovered button shows
+> `rowHover` behind it. Nothing in the header is glass (revised 2026-11-10). The glyphs are Slack's 17 pt and, with
+> the member count, More and the unselected tabs, take Slack's grey `headerGlyph` (channel-header/011). Tabs, by their ink (channel-header/009): the first symbol 25 pt in, its label 6 pt after it, 22 pt from
 > a label to the next symbol, 13 pt Bold labels (the selected one in `nameText`, the others in `headerGlyph`), Slack's
 > own round Messages bubble (14 pt, its tail at the bottom trailing corner) and tilted push-pin for Pins, the 2 pt
 > `tabUnderline` reaching 8.5 pt past the symbol and the label. Checks: `padlockIsSlacksAndSitsFivePointsBeforeTheName`,
-> `tabsAreSpacedAsSlacks`, `headerButtonsTakeSlacksGrey`, `topicFollowsTheTitleAsSlacks`,
+> `tabsAreSpacedAsSlacks`, `headerButtonsTakeSlacksGrey`, `headerButtonsAreSlacksOutlinedBoxesAndBareGlyphs`,
+> `headerBoxesOnlyTheFacepileAndTheCallButton`, `topicFollowsTheTitleAsSlacks`,
 > `directHeaderSpacesAvatarNameAndChevronAsSlacks`, `tabGlyphsAndLabelsAreSlacks`, `headerPresenceIsSlacksDotAndRing`.
 > The right card's header is Slack's side pane header: a 51 pt title row with no rule under it (threads/002, /006,
 > /009), the title in 18 pt Black, the thread's room after it as "# name" in 13 pt `headerSecondary` 11 pt after the
 > title's ink on its baseline (threads/009), plain ⋮ and close in `headerGlyph`. Where the bullets below give 78 pt,
-> the actions capsule or `ellipsis` horizontal, this note wins.
+> glass, the actions capsule or `ellipsis` horizontal, this note wins.
 
 
 ```
@@ -9370,9 +9375,9 @@ are glass (DIR §5.2 and §5.3).
      `dmHeaderShowsNoStatusMessage` (a status set and cleared by presence updates, and a room topic, none shown),
      `multiLineTopicDrawsOnOneLine`; the presence dot is read again while shown once the person's report is five
      minutes old (`dmHeaderReadsAgainWhenThePresenceReportAges`).
-  7. Trailing, 12 pt after the topic: the facepile capsule, the call split button and the actions capsule, placed 8 pt
-     apart, in one container, `let c = NSGlassEffectContainerView(); c.spacing = 0`, so they stay separate shapes
-     at rest (2.9.2, 2.9.7 rule 2, [C35 Channel header]; 3.7.2; GlassScreenCheck item 5).
+  7. Trailing, 12 pt after the topic: the facepile and the call split button (Slack's outlined buttons), the bell and
+     Find (bare), 9 pt apart, then More (bare), as the note above places them; plain views on the card, none of them
+     glass ([C35 Channel header]; 3.7.2).
 - Tab row: 3.7.3.
 - Check: `headerGeometryMatchesSpec` (each inset, size and gap above, in light and dark, at 1440 x 900); render with
   long names and topics at 1440 and 760 pt.
@@ -9396,14 +9401,17 @@ are glass (DIR §5.2 and §5.3).
     before any badge. Never in message rows ([S14]).
   - Check: `notEncryptedBadgeShowsOnlyWithoutEncryption` (encrypted, unencrypted, and a room that turns encryption on
     while open: the badge leaves on that event); `verifiedSealShowsAfterTheName`.
-- Facepile capsule (rooms and groups; never a one-to-one conversation): a 28 pt glass capsule, 5 pt leading and 10 pt
-  trailing padding, three 20 pt [C28 Avatar and monogram] avatars (radius 5) overlapping by 5 pt with [C28]'s cut-outs
-  (1.5 pt, even-odd mask), so the glass shows between avatars, 6 pt, then the joined member count in 13 pt Semibold
+- Facepile (rooms and groups; never a one-to-one conversation): Slack's outlined button, 28 pt tall with 8 pt corners and
+  a 1 pt `headerButtonEdge` edge, the card showing inside it; 5 pt leading and 9 pt trailing padding, three 20 pt [C28
+  Avatar and monogram] avatars (radius 5) overlapping by 5 pt with [C28]'s cut-outs (1.5 pt, even-odd mask), so the
+  card shows between avatars, 6 pt, then the joined member count in 13 pt Semibold
   `bodyText`. The count is the room summary's `m.joined_member_count`, complete even while the member list is
   partial. The avatars are the first three people in the member order of 3.13.5 (recent speakers, then admins, then
   the rest), leaving out the user while three others exist. A click opens the details sheet on its Members tab (`channel-header/064`). Tooltip and VoiceOver label: "12
   members", with ", 3 asked to join" while requests to join wait. Check: `headerFacepileOpensTheMembersTab`.
-- Call split button (one-to-one conversations only): its own 28 pt glass capsule, shown only where [S25]'s call facts
+- Call split button (one-to-one conversations only): Slack's outlined button as the facepile's, 58 pt wide: a 37 pt
+  main segment, a 1 pt rule in `headerButtonEdge` 5 pt from the top and bottom, and the 20 pt chevron segment
+  (owner/02); shown only where [S25]'s call facts
   hold (a joined conversation with exactly two joined members, the user's power to send `m.call.invite` under the room
   version's power rules, and `AccountCapabilities.placeCall`). The main segment, `phone` 14.5 pt in a 30 pt cell,
   places a Voice Call (tooltip "Start Voice Call with Ava Chen"), as Slack's huddle button starts with audio [D26];
@@ -9412,11 +9420,12 @@ are glass (DIR §5.2 and §5.3).
   `callButtonOnlyWhereACallCanBePlaced` (where the facts hold, the main segment is `phone` and places a Voice Call,
   and the chevron's menu holds Video Call, Voice Call, a separator and Share My Screen… in that order; where any fails,
   no button), and 3.29.6's `callSplitButtonAndMenuBarNeverDisagree`.
-- Actions capsule: a 28 pt glass capsule, 3 pt padding, 30 pt cells, 14.5 pt symbols:
+- Actions: bare 28 pt buttons, no box and no fill at rest, `rowHover` with 6 pt corners while hovered, as Slack's
+  current header (gallery 2026):
   - Notifications: `bell`, or `bell.slash` while Hide Alerts is on (`channel-header/010`). It opens the notification
     level menu of 3.13.4. Absent for a guest and over a held conversation.
   - Find in Conversation: `magnifyingglass`, ⌥⌘F. It scopes the toolbar's search field to this conversation (3.6.1).
-  - More: `ellipsis`, the header menu below.
+  - More: Slack's vertical ellipsis, the header menu below.
   Each has a tooltip with its key equivalent after 0.5 s and an accessibility label.
 - Header menu (More): a system menu with its 13.5 pt leading symbols shown, as the message menu [C65] shows them
   (`preferredImageVisibility = .visible`, DIR §10, `channel-header/020`): Conversation Details… ⌥⌘I | Add to
@@ -9428,9 +9437,11 @@ are glass (DIR §5.2 and §5.3).
   Details) and Find in Conversation (Edit > Find), with those commands' selectors and gates (3.29.3). Check:
   `headerMenuMatchesTheConversationMenu` (the same items, titles and gates for a joined room, a one-to-one
   conversation, a held conversation and a guest; it allows exactly those two borrowed items).
-- Glass: the three capsules share one container; the title, kind, badge, topic and tabs are never glass, and nothing
-  glass sits on glass. Check: `headerGlassIsOnlyTheCapsules` (replaces `titleChipHasOneGlassLayer`: the header's view
-  tree holds exactly the facepile, call and actions shapes as glass, in one container).
+- No glass: nothing in the header is glass (revised 2026-11-10). Check: `headerBoxesOnlyTheFacepileAndTheCallButton`
+  (replaces `headerGlassIsOnlyTheCapsules`: the header's view tree holds no glass view or container; the facepile and
+  the call split button are its only boxes and draw their edge; the star, bell, Find and More are bare) and
+  `headerButtonsAreSlacksOutlinedBoxesAndBareGlyphs` (rendered in light and dark: the boxes' edge is
+  `headerButtonEdge`, their inside draws nothing, and nothing is drawn round the star's, bell's and Find's glyphs).
 
 #### 3.7.3 Tabs
 
@@ -9473,23 +9484,23 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | One-to-one | Star, the person's avatar with presence, name, chevron, the seal when verified, the badge when not encrypted; no topic and no status message, as Slack's DM header; no facepile; the call split button where offered. |
 | Unnamed group | The count tile and DC's member-based name. |
 | No avatar | [C28 Avatar and monogram]'s colour monogram, its hue from the Matrix ID. |
-| Preview or invite | Kind and name as plain text, the badge where it applies, the topic; no star, chevron, facepile, bell or Find; an actions capsule holding More, whose menu holds what [S29] offers there (Copy Link to Conversation); the Messages tab only. |
+| Preview or invite | Kind and name as plain text, the badge where it applies, the topic; no star, chevron, facepile, bell or Find; More, whose menu holds what [S29] offers there (Copy Link to Conversation); the Messages tab only. |
 | Joining | As the preview; [C60]'s bar reads "Joining…". |
 | Held (left, removed, banned) | Kind, name, badge, topic, the facepile (its Members tab without Add People), Find and More (Forget Conversation… or Remove from List…); no star and no bell; all four tabs. |
 | Name or topic changes | They crossfade over `quick` (0.15 s); instantly under Reduce Motion. |
 | Narrow card | Below 600 pt the topic hides; below 480 pt the tab labels give way to their symbols with the label as tooltip; below 420 pt the facepile shows its count only. |
-| Inactive window | The tab underline turns `metaText`; the capsules recede by themselves (DIR §5.6). |
-| Increase Contrast | `tabUnderline` and `metaText` take their IC values; the badge gains a 1 pt edge; the system draws the capsules with a contrasting border. |
-| Reduce Transparency | The system draws the capsules opaque. Nothing else changes. |
+| Inactive window | The tab underline turns `metaText`. The buttons stay as they are. |
+| Increase Contrast | `tabUnderline`, `metaText` and `headerButtonEdge` take their IC values; the badge gains a 1 pt edge. |
+| Reduce Transparency | Nothing changes: the header has no glass. |
 
 VoiceOver: the header is a group named "Conversation header". The title button reads the name, the kind and the
 encryption state, then "Conversation Details" as its hint ("design-review, room, not encrypted"). The topic is static
-text. The capsules' buttons have labels; the facepile reads its count.
+text. The buttons have labels; the facepile reads its count.
 
 #### 3.7.5 Checks
 
 All named above (`dmHeaderShowsNoStatusMessage` among them), plus renders of every row of 3.7.4 in light and dark,
-and rubric "the header reads as Slack's two-row channel header with plain title and tabs and glass only on the action capsules".
+and rubric "the header reads as Slack's two-row channel header: plain title and tabs, the facepile and call button outlined, the other buttons bare, no glass".
 
 Retired with the chip: `titleChipGeometryMatchesReference`, `titleChipTakesClicksInItsOverhang`,
 `titleChipHasOneGlassLayer`, P1's build and its `sendEvent(_:)` routing, and revision 2's centred header lines
@@ -15118,8 +15129,9 @@ transparent and holds no buttons, it is not resizable, and it takes the page's s
 The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's short form): the
 title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the
 content, and C67's buttons at the trailing end in the HIG order. A sheet's contents are content, so nothing inside
-these sheets is glass. Return presses the primary; Escape presses Cancel. The system draws the sheet's glass and the
-window's dim. Check: `aPasswordStageIsASignInPageInASheetOnTheSettingsWindow`,
+these sheets is glass. Return presses the primary; Escape presses Cancel wherever the focus is (the page's controller answers
+`cancelOperation`). The system draws the sheet's glass and the window's dim. Each sheet is titled by its page, so
+the Window menu and VoiceOver name the step shown. Check: `escapeClosesEveryFormSheet`, `aPasswordStageIsASignInPageInASheetOnTheSettingsWindow`,
 `signInAgainIsASignInPageInASheetOnTheMainWindow`; `AuthenticationDialogRenders` (the stages and Sign In Again in
 the sheet's window, light and dark, the password stage and Sign In Again beside `preferences/072`, and Sign In
 Again's Cancel closing the sheet once).
@@ -15128,8 +15140,9 @@ Again's Cancel closing the sheet once).
   the server's tile above the title "Sign in again", then AuthCopy's reassurance sentence as the body, then the
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
   In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
-  the sheet, and while an attempt runs the page is busy and Cancel stops the attempt. When an app's request started
-  it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
+  the sheet (also on a server that offers no method) and leaves the account soft logged out with its banner, and
+  while an attempt runs the page is busy and Cancel stops the attempt. Check: `escapeClosesEveryFormSheet`. When an
+  app's request started it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
 - UIA prompts (deleting a device, changing the password, resetting cross-signing) as MAP §22, `SetupStageController`:
@@ -19329,8 +19342,8 @@ title; for every symbol-only control, the tooltip starts with the label).
 
 - Order. The key-view loop runs through the toolbar (Show Sidebar, Back, Forward, search), the rail (account tile,
   tabs, space tiles, +, own avatar), the list pane (Filter, New Message, the outline, the "Unread mentions" capsule,
-  the footer lines' buttons), the conversation card (the header's star, name button, facepile, actions capsule and
-  call split button, the tabs, the message list, the jump pills, the composer and its controls) and the right card
+  the footer lines' buttons), the conversation card (the header's star, name button, facepile, call split button, bell,
+  Find and More, the tabs, the message list, the jump pills, the composer and its controls) and the right card
   (its header capsule, its content, its composer). F6 and ⇧F6 move to each region's first stop (3.0). Check:
   `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and `f6CyclesTheFiveRegions`.
 - Where focus goes (ES 1.8.7): a click on a conversation row moves focus to that conversation's composer; Return in
@@ -20040,7 +20053,16 @@ Known render artefacts. The critic is given this list and never fails a render f
 - The app icon renders flat from its PNG; the critic pass adds a rim and sheen in place of the system's treatment of
   the layered `.icon`.
 - SwiftUI forms render, but their accessibility tree is empty in process (ES E8); lint ES4 and the optional ES-S7
-  cover them.
+  cover them. The design process is the exception: it turns the enhanced interface on (step 6), so its SwiftUI
+  elements exist, and a check that must press a SwiftUI control in process lives there: Settings › Agents' card rows
+  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`). The design suite is outside `all`, `gate`
+  and the daily health run, so those tests sit in a first-level folder of their own, `Tests/FabricDesignTests/Press`,
+  whose entry in `scripts/area-map.json` names `FabricUI/Forms/Settings` and `FabricAppRole/Settings`. A change to the
+  pane or to the Settings composition that answers its press therefore makes `scripts/test.sh affected` (the merge
+  train's run) run them, and a row that loses its action fails before it lands (FabricToolingTests'
+  `agentsPaneOrSettingsCompositionChangeRunsThePanePressTests`). A change elsewhere does not run them.
+  AppKit controls inside SwiftUI (a `PrefsCheckboxRow`'s checkbox, an `NSViewRepresentable`'s view) are views, which
+  any process reads from the view tree, as `AgentApprovalSheetTests` reads the approval sheet's icon and file question.
 - Not artefacts: the field and the list frost are drawn by Fabric in `draw(_:)` and render exactly, so pixel checks
   compare them by value (2.9.11); the selected list row is Fabric's own `NSTableRowView` and renders exactly. Card
   layer shadows in `cacheDisplay` are an open probe (2.9.10); until it settles, the critic does not fail a light
@@ -20649,8 +20671,8 @@ owns the section brings its text in line in its change record (4.5).
    [D9]).
 5. On the selected row the count pill inverts (C29), so it keeps 3:1 on the near-white light pill and the plum dark
    pill; 3.4.4 follows.
-6. The header capsules' container has `spacing = 0` (2.9.7 rule 2), so the capsules never merge; 3.7.1's 8 pt is
-   the layout gap between them.
+6. The header's buttons are not glass (revised 2026-11-10), so nothing in it can merge; 3.7.1's 9 pt is the layout gap
+   between them.
 7. An unnamed group shows the count tile in its header and in compact rows, and a two-avatar stack in standard rows
    ([D23], 3.7.1).
 8. A space without an avatar shows its monogram on the hue its room ID picks (3.5.2, [D8], [D23]).
