@@ -5,8 +5,9 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
-import FabricUI
 import Testing
+
+@testable import FabricUI
 
 /// The timeline table over a real account store (ES 1.8.5): rows measured before insertion, anchored updates, the
 /// live-edge pin and the new-messages pill.
@@ -158,8 +159,13 @@ struct TimelineTableTests {
         let target = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$long5"))) })
         timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY))
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
-        await window.run { (timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)?.textView.text != nil }
+        // The scroll starts the preparation of the rows it brings into view; the controller's own tasks report when their
+        // lines are handed to the row views, so a row that never gets its lines fails below, never hangs.
+        window.layout()
+        await timeline.tasks.untilRunning(atMost: 0)
+        window.layout()
         let view = try #require(timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)
+        try #require(view.textView.text != nil)
         view.layoutSubtreeIfNeeded()
         let line = try #require(view.textFrames.max { $0.width < $1.width })
         let pillMiddle = TimelineRowMetrics.dayRuleTop + 0.5

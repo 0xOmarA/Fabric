@@ -3,8 +3,9 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
-import FabricUI
 import Testing
+
+@testable import FabricUI
 
 /// The message menu as Slack's own card (DESIGN.md C65, `message-actions/015`, `018`, `026`): drawn in the window, not a
 /// system menu; Slack's geometry and keys; the row keeps its hover look and the bar its pressed ⋮ while it shows.
@@ -21,7 +22,8 @@ struct MessageMenuCardTests {
         let room = try RoomId("!card:example.org")
         try await store.join(room, name: "Card", members: [ListsStore.alice, ListsStore.bob])
         try await store.sync([ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000)])
-        let window = TimelineWindow(store: store)
+        // Today is the message's day, so its delivery row reads the time alone and no title widens the card.
+        let window = TimelineWindow(store: store, today: SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14))))
         _ = await window.show(room)
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
         row.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
@@ -43,10 +45,11 @@ struct MessageMenuCardTests {
         let moreFrame = more.convert(more.bounds, to: nil)
         let cardFrame = card.view.convert(card.view.bounds, to: nil)
         _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
+        await window.timeline.tasks.untilRunning(atMost: 0)
 
         // Assert
         #expect(inWindow)
-        #expect(card.view.frame.width == 300)
+        #expect(card.view.frame.width == 300, "\(card.view.frame.width)")
         #expect(card.view.rows.filter { if case .item = $0.kind { true } else { false } }.allSatisfy { $0.frame.height == 28 })
         #expect(titles.first == "Edit message")
         #expect(abs(cardFrame.maxX - moreFrame.minX) < 0.5)
