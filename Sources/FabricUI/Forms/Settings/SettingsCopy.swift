@@ -1,20 +1,22 @@
 internal import FabricCore
 package import FabricPresentation
+internal import FabricStrings
 
-/// The sentences of the Settings window's pane list and headers (DESIGN.md 3.24).
+/// The sentences of the Settings window's pane list and headers (DESIGN.md 3.24). The words the window's frame and its
+/// pane list show come from `Localization/en.strings` in the user's language (ES 1.8.13).
 nonisolated package enum SettingsCopy {
     /// The window's title while an account row is chosen.
-    package static let accounts = "Accounts"
+    package static var accounts: String { L10n.settingsAccounts() }
     /// The name the window's modal header shows, as Slack's shows "Preferences": the app menu's Settings….
-    package static let windowTitle = "Settings"
+    package static var windowTitle: String { L10n.settingsWindowTitle() }
     /// The modal header's close ×.
-    package static let close = "Close"
+    package static var close: String { L10n.settingsClose() }
     /// The command row under the account rows.
-    package static let addAccount = "Add Account…"
+    package static var addAccount: String { L10n.settingsAddAccount() }
     /// A guest account's second line in the pane list.
-    package static let guest = "Guest"
+    package static var guest: String { L10n.settingsGuest() }
     /// The pane list's accessibility label.
-    package static let paneList = "Settings sections"
+    package static var paneList: String { L10n.settingsPaneList() }
     /// The line the account-dependent parts show while no account is signed in.
     package static let signInFirst = "Sign in to change these settings."
     /// The pane list's line under the account rows while the list of accounts on this Mac cannot be read.
@@ -37,14 +39,14 @@ nonisolated package enum SettingsCopy {
     /// The name of a pane of the list.
     package static func title(_ kind: SettingsPaneKind) -> String {
         switch kind {
-        case .notifications: "Notifications"
-        case .appearance: "Appearance"
-        case .messagesAndMedia: "Messages & Media"
-        case .calls: "Calls"
-        case .privacyAndSecurity: "Privacy & Security"
-        case .agents: "Agents"
-        case .storage: "Storage"
-        case .advanced: "Advanced"
+        case .notifications: L10n.settingsPaneNotifications()
+        case .appearance: L10n.settingsPaneAppearance()
+        case .messagesAndMedia: L10n.settingsPaneMessagesAndMedia()
+        case .calls: L10n.settingsPaneCalls()
+        case .privacyAndSecurity: L10n.settingsPanePrivacyAndSecurity()
+        case .agents: L10n.settingsPaneAgents()
+        case .storage: L10n.settingsPaneStorage()
+        case .advanced: L10n.settingsPaneAdvanced()
         }
     }
 

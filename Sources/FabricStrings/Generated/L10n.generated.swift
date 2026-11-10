@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "979db31907543512ddec170e0ded97ab56695dd23ca876d3fe97b914c0c3b713"
+    package static let baseDigest = "0fe128a2c9b28744bc50bec0334e94fba2f0a671ccd5398381da8a4edea27c8e"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2710,6 +2710,87 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The space tile's menu item that opens the space's details.
     case menuSpaceDetails
+
+    /// The name the Settings window's modal header shows, as Slack's shows Preferences (the app menu's Settings…).
+    case settingsWindowTitle
+
+    /// The Settings window's close button, its accessibility label and tooltip.
+    case settingsClose
+
+    /// The Settings window's title while an account row of its pane list is chosen.
+    case settingsAccounts
+
+    /// The command row under the account rows of the Settings pane list.
+    case settingsAddAccount
+
+    /// The second line of a guest account's row in the Settings pane list.
+    case settingsGuest
+
+    /// Accessibility label of the Settings window's pane list.
+    case settingsPaneList
+
+    /// The Settings pane list's row and pane title for notifications.
+    case settingsPaneNotifications
+
+    /// The Settings pane list's row and pane title for the appearance of messages.
+    case settingsPaneAppearance
+
+    /// The Settings pane list's row and pane title for messages and media.
+    case settingsPaneMessagesAndMedia
+
+    /// The Settings pane list's row and pane title for calls.
+    case settingsPaneCalls
+
+    /// The Settings pane list's row and pane title for privacy and security.
+    case settingsPanePrivacyAndSecurity
+
+    /// The Settings pane list's row and pane title for agent access.
+    case settingsPaneAgents
+
+    /// The Settings pane list's row and pane title for storage.
+    case settingsPaneStorage
+
+    /// The Settings pane list's row and pane title for advanced settings.
+    case settingsPaneAdvanced
+
+    /// Settings › Messages & Media: the heading of the media section.
+    case settingsMedia
+
+    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    case settingsDownloadLabel
+
+    /// Settings › Messages & Media: the help under the download limit.
+    case settingsDownloadHelp
+
+    /// Settings › Messages & Media: the download limit's item that downloads no picture by itself.
+    case settingsDownloadNever
+
+    /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
+    case settingsDownloadUpTo
+
+    /// Settings › Messages & Media: the media cache line while its size is measured.
+    case settingsMediaCacheMeasuring
+
+    /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
+    case settingsMediaCacheUsage
+
+    /// Settings › Messages & Media: the media cache line when its size cannot be read.
+    case settingsMediaCacheUnreadable
+
+    /// Settings › Messages & Media: the button that clears downloaded media, after asking.
+    case settingsClearMediaCache
+
+    /// The setup window's first sign-in page: its title.
+    case setupSignInTitle
+
+    /// The setup window's first sign-in page: the line under its title.
+    case setupServerBody
+
+    /// The setup window's first sign-in page: the server field's placeholder.
+    case setupServerPlaceholder
+
+    /// The setup window's primary footer button on most pages.
+    case setupContinue
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -6645,6 +6726,118 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuSpaceDetails:
             L10nTemplate(segments: [
                 .literal("Space Details…"),
+            ])
+        case .settingsWindowTitle:
+            L10nTemplate(segments: [
+                .literal("Settings"),
+            ])
+        case .settingsClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .settingsAccounts:
+            L10nTemplate(segments: [
+                .literal("Accounts"),
+            ])
+        case .settingsAddAccount:
+            L10nTemplate(segments: [
+                .literal("Add Account…"),
+            ])
+        case .settingsGuest:
+            L10nTemplate(segments: [
+                .literal("Guest"),
+            ])
+        case .settingsPaneList:
+            L10nTemplate(segments: [
+                .literal("Settings sections"),
+            ])
+        case .settingsPaneNotifications:
+            L10nTemplate(segments: [
+                .literal("Notifications"),
+            ])
+        case .settingsPaneAppearance:
+            L10nTemplate(segments: [
+                .literal("Appearance"),
+            ])
+        case .settingsPaneMessagesAndMedia:
+            L10nTemplate(segments: [
+                .literal("Messages & Media"),
+            ])
+        case .settingsPaneCalls:
+            L10nTemplate(segments: [
+                .literal("Calls"),
+            ])
+        case .settingsPanePrivacyAndSecurity:
+            L10nTemplate(segments: [
+                .literal("Privacy & Security"),
+            ])
+        case .settingsPaneAgents:
+            L10nTemplate(segments: [
+                .literal("Agents"),
+            ])
+        case .settingsPaneStorage:
+            L10nTemplate(segments: [
+                .literal("Storage"),
+            ])
+        case .settingsPaneAdvanced:
+            L10nTemplate(segments: [
+                .literal("Advanced"),
+            ])
+        case .settingsMedia:
+            L10nTemplate(segments: [
+                .literal("Media"),
+            ])
+        case .settingsDownloadLabel:
+            L10nTemplate(segments: [
+                .literal("Download encrypted pictures automatically"),
+            ])
+        case .settingsDownloadHelp:
+            L10nTemplate(segments: [
+                .literal("Larger pictures, videos and files download when you open them."),
+            ])
+        case .settingsDownloadNever:
+            L10nTemplate(segments: [
+                .literal("Never"),
+            ])
+        case .settingsDownloadUpTo:
+            L10nTemplate(segments: [
+                .literal("Up to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" MB"),
+            ])
+        case .settingsMediaCacheMeasuring:
+            L10nTemplate(segments: [
+                .literal("Measuring the media cache…"),
+            ])
+        case .settingsMediaCacheUsage:
+            L10nTemplate(segments: [
+                .literal("Downloaded media uses "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on this Mac."),
+            ])
+        case .settingsMediaCacheUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read the media cache's size."),
+            ])
+        case .settingsClearMediaCache:
+            L10nTemplate(segments: [
+                .literal("Clear Media Cache…"),
+            ])
+        case .setupSignInTitle:
+            L10nTemplate(segments: [
+                .literal("Sign in to Matrix"),
+            ])
+        case .setupServerBody:
+            L10nTemplate(segments: [
+                .literal("Use your Matrix ID, or the address of your server."),
+            ])
+        case .setupServerPlaceholder:
+            L10nTemplate(segments: [
+                .literal("@you:example.org or example.org"),
+            ])
+        case .setupContinue:
+            L10nTemplate(segments: [
+                .literal("Continue"),
             ])
         }
     }
@@ -14117,5 +14310,223 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuSpaceDetails(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuSpaceDetails, arguments: [])
+    }
+
+    /// The name the Settings window's modal header shows, as Slack's shows Preferences (the app menu's Settings…).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsWindowTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsWindowTitle, arguments: [])
+    }
+
+    /// The Settings window's close button, its accessibility label and tooltip.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsClose, arguments: [])
+    }
+
+    /// The Settings window's title while an account row of its pane list is chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccounts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccounts, arguments: [])
+    }
+
+    /// The command row under the account rows of the Settings pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAddAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAddAccount, arguments: [])
+    }
+
+    /// The second line of a guest account's row in the Settings pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsGuest, arguments: [])
+    }
+
+    /// Accessibility label of the Settings window's pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneList, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneNotifications, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for the appearance of messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for messages and media.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneMessagesAndMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneMessagesAndMedia, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for calls.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneCalls(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneCalls, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for privacy and security.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPanePrivacyAndSecurity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPanePrivacyAndSecurity, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for agent access.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAgents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAgents, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for storage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneStorage, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for advanced settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAdvanced(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAdvanced, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the heading of the media section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMedia, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadLabel, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under the download limit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the download limit's item that downloads no picture by itself.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadNever(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadNever, arguments: [])
+    }
+
+    /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
+    ///
+    /// - Parameters:
+    ///   - megabytes: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadUpTo(megabytes: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadUpTo, arguments: [.integer(megabytes)])
+    }
+
+    /// Settings › Messages & Media: the media cache line while its size is measured.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheMeasuring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheMeasuring, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Messages & Media: the media cache line when its size cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheUnreadable, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the button that clears downloaded media, after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsClearMediaCache(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsClearMediaCache, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupSignInTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupSignInTitle, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: the line under its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupServerBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupServerBody, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: the server field's placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupServerPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupServerPlaceholder, arguments: [])
+    }
+
+    /// The setup window's primary footer button on most pages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupContinue(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupContinue, arguments: [])
     }
 }

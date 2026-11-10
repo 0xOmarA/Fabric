@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestHarness
 import FabricUI
 import Foundation
 
@@ -9,8 +10,16 @@ import Foundation
 /// - A one-line label, button, row line or field placeholder fits when the width its font needs is at most its frame's
 ///   (a truncated label draws "…", so its meaning is cut as surely as a clipped one); a wrapping label fits when the
 ///   height it needs at its width is at most its frame's.
-/// - A view is checked only while it is shown: not hidden, not transparent, inside the window and not scrolled out of
-///   its clip view. A row of a list or a transcript scrolled half out of its clip view is scrolling, not clipping.
+/// - A text is drawn where it shows: inside its own view (a view's drawing is cut at its bounds), inside every ancestor
+///   that clips (`clipsToBounds`, a layer that masks to its bounds) and inside the window. A text drawn anywhere else
+///   is not seen at all, so it is the worst cut there is: a header title laid out at x = -9,911, or a tab whose cell
+///   draws its title outside the tab (W13.2's Arabic S1). Hosted SwiftUI's texts (`DrawnTextReader`) are held to the
+///   window the same way.
+/// - A shown view that has text and was squeezed under a point wide or tall shows none of it (a long neighbour that
+///   collapsed it under Auto Layout).
+/// - A view is checked while it is shown: not hidden and not transparent. Inside a scroll view, a row scrolled out of
+///   its clip view is skipped, and a row scrolled half out of it is scrolling, not clipping, so a clip view's content
+///   is not held to the clip view or the window.
 /// - Two texts overlap when the frames their text takes (the text's own width inside its view, placed by its
 ///   alignment) intersect by more than half a point both ways, unless one view contains the other.
 ///
@@ -29,7 +38,7 @@ enum TextFitAudit {
             return []
         }
         var texts: [ShownText] = []
-        collect(root, into: &texts)
+        collect(root, room: root.convert(root.bounds, to: nil), inScroll: false, into: &texts)
         var findings = texts.compactMap { $0.misfit }
         for (index, first) in texts.enumerated() {
             for second in texts[(index + 1)...] where overlap(first, second) {
@@ -39,7 +48,25 @@ enum TextFitAudit {
                         formatted: first.formatted || second.formatted))
             }
         }
-        return findings
+        return findings + hostedFindings(in: window, root: root)
+    }
+
+    /// The hosted SwiftUI texts of `window` (`DrawnTextReader`, a container's label and a field's placeholder left out:
+    /// the view walk measures placeholders) that are drawn outside the window or squeezed under a point.
+    private static func hostedFindings(in window: NSWindow, root: NSView) -> [TextFitFinding] {
+        let bounds = NSRect(origin: .zero, size: root.bounds.size)
+        let hosted = DrawnTextReader.texts(of: window).filter { $0.role != NSAccessibility.Role.group.rawValue && $0.role != DrawnTextReader.placeholderRole }
+        return hosted.compactMap { drawn in
+            let frame = NSRect(x: drawn.frame.x, y: drawn.frame.y, width: drawn.frame.width, height: drawn.frame.height)
+            let name = "SwiftUI \(drawn.role)"
+            if frame.width < collapsed || frame.height < collapsed {
+                return TextFitFinding(kind: .collapsed, text: drawn.text, view: name, frame: frame, wanted: 0, formatted: false)
+            }
+            guard bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) else {
+                return TextFitFinding(kind: .drawnOutside(bounds), text: drawn.text, view: name, frame: frame, wanted: frame.width, formatted: false)
+            }
+            return nil
+        }
     }
 
     /// The sentences the window's rows draw (each shown `RowTextView` line of a system row, `summary`), in view order.
@@ -48,27 +75,36 @@ enum TextFitAudit {
             return []
         }
         var texts: [ShownText] = []
-        collect(root, into: &texts)
+        collect(root, room: root.convert(root.bounds, to: nil), inScroll: false, into: &texts)
         return texts.filter(\.sentence).map(\.text)
     }
 
-    /// Collects the texts `view` and its subviews show.
-    private static func collect(_ view: NSView, into texts: inout [ShownText]) {
+    /// The width or height, in points, under which a view shows none of its text.
+    static let collapsed: CGFloat = 1
+
+    /// Collects the texts `view` and its subviews show. `room` is the part of the window, in window coordinates, that
+    /// `view`'s ancestors leave it: the window, cut by each ancestor that clips. A clip view's content starts again
+    /// unbounded (`inScroll`): where it scrolled to is the scroll view's business, not a cut.
+    private static func collect(_ view: NSView, room: NSRect, inScroll: Bool, into texts: inout [ShownText]) {
         guard !view.isHidden, view.alphaValue > 0.01 else {
             return
         }
-        texts += shownTexts(of: view)
+        let own = view.convert(view.bounds, to: nil).intersection(room)
+        texts += shownTexts(of: view, room: own, inScroll: inScroll)
         if view is NSTextField || view is NSButton {
             return
         }
+        let isClip = view is NSClipView
+        let clips = view.clipsToBounds || view.layer?.masksToBounds == true
         for subview in view.subviews {
-            collect(subview, into: &texts)
+            collect(subview, room: isClip ? .infinite : clips ? own : room, inScroll: inScroll || isClip, into: &texts)
         }
     }
 
-    /// The texts `view` draws itself, each with what it needs; none while it is out of sight.
-    private static func shownTexts(of view: NSView) -> [ShownText] {
-        guard let window = ViewTreeIsland.window(of: view), isInSight(view) else {
+    /// The texts `view` draws itself, each with what it needs and the part of the window it may draw in (`room`); none
+    /// while it is scrolled out of its clip view.
+    private static func shownTexts(of view: NSView, room: NSRect, inScroll: Bool) -> [ShownText] {
+        guard let window = ViewTreeIsland.window(of: view), !(inScroll && isScrolledOut(view)) else {
             return []
         }
         let name = String(describing: type(of: view)) + (view.identifier.map { " \($0.rawValue)" } ?? "")
@@ -77,7 +113,9 @@ enum TextFitAudit {
             let wraps = cell.wraps && field.maximumNumberOfLines != 1
             let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat.greatestFiniteMagnitude))
             let need = wraps ? NSSize(width: bounds.width, height: wrapped.height) : NSSize(width: oneLineWidth(of: field), height: bounds.height)
-            return [ShownText(view: field, viewName: name, text: field.stringValue, available: bounds.size, needed: need, window: window, alignment: field.alignment)]
+            return [
+                ShownText(view: field, viewName: name, text: field.stringValue, available: bounds.size, needed: need, window: window, room: room, alignment: field.alignment)
+            ]
         }
         if let field = view as? NSTextField, let cell = field.cell, let placeholder = field.placeholderAttributedString ?? field.placeholderString.map({
             NSAttributedString(string: $0, attributes: [.font: field.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)])
@@ -86,8 +124,8 @@ enum TextFitAudit {
             let need = NSSize(width: placeholder.size().width + 2 * TextFieldPadding.horizontal, height: text.height)
             return [
                 ShownText(
-                    view: field, viewName: name, text: placeholder.string, available: text.size, needed: need, window: window, alignment: field.alignment,
-                    origin: text.origin)
+                    view: field, viewName: name, text: placeholder.string, available: text.size, needed: need, window: window, room: room,
+                    alignment: field.alignment, origin: text.origin)
             ]
         }
         if let button = view as? NSButton, let cell = button.cell, !button.title.isEmpty, button.imagePosition != .imageOnly,
@@ -98,7 +136,7 @@ enum TextFitAudit {
             return [
                 ShownText(
                     view: button, viewName: name, text: button.title, available: title.size, needed: NSSize(width: width, height: title.height),
-                    window: window, alignment: .center, origin: title.origin)
+                    window: window, room: room, alignment: .center, origin: title.origin)
             ]
         }
         if let row = view as? RowTextView {
@@ -106,7 +144,7 @@ enum TextFitAudit {
                 let width = NSAttributedString(string: line.text, attributes: [.font: line.style.font]).size().width
                 return ShownText(
                     view: row, viewName: name, text: line.text, available: line.frame.size, needed: NSSize(width: width, height: line.frame.height),
-                    window: window, alignment: .natural, origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style),
+                    window: window, room: room, alignment: .natural, origin: line.frame.origin, formatted: [.separator, .gutterTime].contains(line.style),
                     sentence: line.style == .summary)
             }
         }
@@ -129,10 +167,11 @@ enum TextFitAudit {
         }
     }
 
-    /// Whether `view` is inside its window and not scrolled out of its clip view.
-    private static func isInSight(_ view: NSView) -> Bool {
+    /// Whether `view`, inside a scroll view, is scrolled out of its clip view: it has a size and none of it shows. A view
+    /// without a size was squeezed, not scrolled, and is checked.
+    private static func isScrolledOut(_ view: NSView) -> Bool {
         let visible = view.visibleRect
-        return visible.width > tolerance && visible.height > tolerance
+        return view.bounds.width >= collapsed && view.bounds.height >= collapsed && (visible.width <= tolerance || visible.height <= tolerance)
     }
 
     /// Whether `first` and `second` overlap: their inked frames intersect by more than the tolerance both ways, neither
@@ -165,14 +204,23 @@ private struct ShownText {
     /// Where the text is drawn in window points (top-left origin): its own width inside the view's frame, placed by its
     /// alignment.
     let inked: NSRect
+    /// The same place in window coordinates (bottom-left origin).
+    let drawn: NSRect
+    /// The part of the window the view may draw in, in window coordinates: its bounds, cut by the ancestors that clip
+    /// and by the window.
+    let room: NSRect
+    /// The view's size.
+    let size: NSSize
+    /// The window's height, which turns window coordinates into the top-left ones of a finding.
+    let windowHeight: CGFloat
     /// Whether the locale's formatter wrote it: a date divider's label or a time in the transcript's gutter.
     let formatted: Bool
     /// Whether it is a system row's sentence.
     let sentence: Bool
 
-    /// A text of `view` at `origin` in the view (its bounds' origin when nil).
+    /// A text of `view` at `origin` in the view (its bounds' origin when nil), which may draw inside `room`.
     init(
-        view: NSView, viewName: String, text: String, available: NSSize, needed: NSSize, window: NSWindow, alignment: NSTextAlignment,
+        view: NSView, viewName: String, text: String, available: NSSize, needed: NSSize, window: NSWindow, room: NSRect, alignment: NSTextAlignment,
         origin: NSPoint? = nil, formatted: Bool = false, sentence: Bool = false
     ) {
         self.formatted = formatted
@@ -196,10 +244,22 @@ private struct ShownText {
         let inWindow = view.convert(inView, to: nil)
         let height = FrameView.of(window)?.bounds.height ?? window.frame.height
         inked = NSRect(x: inWindow.minX, y: height - inWindow.maxY, width: inWindow.width, height: inWindow.height)
+        drawn = inWindow
+        self.room = room
+        size = view.bounds.size
+        windowHeight = height
     }
 
-    /// The finding for this text when it does not fit its view.
+    /// The finding for this text when it does not fit its view: its view was squeezed to nothing, it is drawn outside
+    /// the part of the window its view may draw in, or it needs more width or height than its view gives it.
     var misfit: TextFitFinding? {
+        if size.width < TextFitAudit.collapsed || size.height < TextFitAudit.collapsed {
+            return TextFitFinding(kind: .collapsed, text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)
+        }
+        if room.isNull || !room.insetBy(dx: -TextFitAudit.tolerance, dy: -TextFitAudit.tolerance).contains(drawn) {
+            let shown = room.isNull ? NSRect.zero : NSRect(x: room.minX, y: windowHeight - room.maxY, width: room.width, height: room.height)
+            return TextFitFinding(kind: .drawnOutside(shown), text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)
+        }
         if needed.width > available.width + TextFitAudit.tolerance {
             return TextFitFinding(kind: .tooWide(available: available.width), text: text, view: viewName, frame: inked, wanted: needed.width, formatted: formatted)
         }
@@ -232,6 +292,18 @@ struct TextFitFinding: Sendable, Equatable, CustomStringConvertible {
         case .tooWide(let available): return "\"\(text)\" (\(view)) needs \(Int(wanted.rounded(.up))) pt, has \(Int(available)) pt, \(place)"
         case .tooTall(let available): return "\"\(text)\" (\(view)) needs \(Int(wanted.rounded(.up))) pt of height, has \(Int(available)) pt, \(place)"
         case .overlaps(let other): return "\"\(text)\" (\(view)) overlaps \"\(other)\" \(place)"
+        case .drawnOutside(let room):
+            return "\"\(text)\" (\(view)) is drawn \(place), outside where its view shows (\(Int(room.minX)),\(Int(room.minY)) \(Int(room.width))x\(Int(room.height)))"
+        case .collapsed: return "\"\(text)\" (\(view)) is in a view squeezed under 1 pt, \(place)"
+        }
+    }
+
+    /// Whether the text cannot be seen at all, whatever words it holds: drawn outside where its view shows, or in a
+    /// view squeezed to nothing. A truncated name is a design's choice; a vanished one never is.
+    var hidesText: Bool {
+        switch kind {
+        case .drawnOutside, .collapsed: true
+        case .tooWide, .tooTall, .overlaps: false
         }
     }
 }
@@ -244,4 +316,9 @@ enum TextFitKind: Sendable, Equatable {
     case tooTall(available: CGFloat)
     /// It overlaps the text named.
     case overlaps(String)
+    /// It is drawn outside the part of the window its view shows (window points, top-left origin; empty when its view
+    /// is outside the window or a clipping ancestor altogether).
+    case drawnOutside(NSRect)
+    /// Its view was squeezed under a point wide or tall.
+    case collapsed
 }

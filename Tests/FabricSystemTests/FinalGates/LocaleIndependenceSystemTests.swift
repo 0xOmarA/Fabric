@@ -18,7 +18,9 @@ import Testing
 /// A run's requests are compared with the baseline's after the values that differ between any two runs are replaced
 /// by their names (`LocaleWire.normalized`): the user, room, device, tokens and listener port of the run, transaction
 /// IDs, server-issued positions, event IDs, key material and the sign-in page's random reset probe password. Everything
-/// Fabric formats itself stays: numbers, words, booleans, header names and values, JSON layout.
+/// Fabric formats itself stays: numbers, words, booleans, header names and values, JSON layout, and the filters Fabric
+/// sends inline in its `/sync`, `/messages` and `/context` queries (`SyncFilter`, the lazy-members filter), whose
+/// timeline limits are Fabric's own numbers (the run's room and user in them are named like any other of its values).
 ///
 /// The comparison is of what Fabric wrote, piece by piece (`LocaleWire.pieces`): for each method and path, its request
 /// line, every query parameter, every header line and its body. A locale that changed one byte of any of them adds a
@@ -207,8 +209,9 @@ enum LocaleWire {
     }
 
     /// `request` as text (request line, header lines in name order, body as UTF-8) with the values that differ between
-    /// runs named: the run's own (`values`), access tokens, transaction IDs, server-issued positions and filters, event
-    /// IDs, the body's length, key material and the reset probe's password.
+    /// runs named: the run's own (`values`), access tokens, transaction IDs, server-issued positions (`since`, `from`
+    /// and `to`; a `filter` is Fabric's own JSON and stays), event IDs, the body's length, key material and the reset
+    /// probe's password.
     static func normalized(_ request: WireRequest, values: LocaleRunValues) -> String {
         var text = "\(request.method) \(request.target) HTTP/\(request.version)\n"
         text += request.headers.map { "\($0.name): \($0.value)" }.sorted().joined(separator: "\n")
@@ -233,7 +236,7 @@ enum LocaleWire {
         (#"("new_password":)"(?:[^"\\]|\\.)*""#, "$1\"<random>\""),
         (#"((?:ed25519|curve25519|signed_curve25519):)[A-Za-z0-9+/]{32,}"#, "$1<key>"),
         (#"(/send(?:ToDevice)?/[^/?\s]+/)[^/?\s]+"#, "$1<txn>"),
-        (#"([?&](?:since|from|to|filter)=)[^&\s]+"#, "$1<position>"),
+        (#"([?&](?:since|from|to)=)[^&\s]+"#, "$1<position>"),
         (#"(?:\$|%24)[A-Za-z0-9_+/\-]{16,}(?::[A-Za-z0-9.\-]+)?"#, "<event>"),
         (#"(?m)^(Content-Length): \d+$"#, "$1: <length>"),
         (#""[A-Za-z0-9+/_\-]{32,}={0,2}""#, "\"<key>\""),

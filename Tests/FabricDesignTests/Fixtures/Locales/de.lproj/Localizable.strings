@@ -1,7 +1,7 @@
 /*
   German for set G's renders (DESIGN.md 5.3, PLAN W13.2): the base keys of Localization/en.strings that the main
-  window's S1 and S4 show, as a German translator would write them for a Mac app, so the renders measure German's long
-  words in the window's real views. Fabric ships no German yet; these are a test fixture, loaded by the production
+  window's S1 and S4, Settings on Messages & Media and the sign-in server step show, as a German translator would write
+  them for a Mac app, so the renders measure German's long words in the window's real views. Fabric ships no German yet; these are a test fixture, loaded by the production
   L10nResolver.main from the locale child's bundle (LocaleChild). A key left out renders its English base.
 */
 "a11yListSectionExpanded" = "%1$@, %2$d Unterhaltungen, ausgeklappt";
@@ -97,6 +97,33 @@
 "searchTabFiles" = "Dateien";
 "searchTabMessages" = "Nachrichten";
 "searchTryAgain" = "Erneut versuchen";
+"settingsAccounts" = "Accounts";
+"settingsAddAccount" = "Account hinzufügen …";
+"settingsClearMediaCache" = "Medien-Cache leeren …";
+"settingsClose" = "Schließen";
+"settingsDownloadHelp" = "Größere Bilder, Videos und Dateien werden geladen, wenn du sie öffnest.";
+"settingsDownloadLabel" = "Verschlüsselte Bilder automatisch herunterladen";
+"settingsDownloadNever" = "Nie";
+"settingsDownloadUpTo" = "Bis zu %1$d MB";
+"settingsGuest" = "Gast";
+"settingsMedia" = "Medien";
+"settingsMediaCacheMeasuring" = "Größe des Medien-Caches wird ermittelt …";
+"settingsMediaCacheUnreadable" = "Fabric konnte die Größe des Medien-Caches nicht ermitteln.";
+"settingsMediaCacheUsage" = "Heruntergeladene Medien belegen %1$@ auf diesem Mac.";
+"settingsPaneAdvanced" = "Erweitert";
+"settingsPaneAgents" = "Agenten";
+"settingsPaneAppearance" = "Erscheinungsbild";
+"settingsPaneCalls" = "Anrufe";
+"settingsPaneList" = "Einstellungsbereiche";
+"settingsPaneMessagesAndMedia" = "Nachrichten & Medien";
+"settingsPaneNotifications" = "Benachrichtigungen";
+"settingsPanePrivacyAndSecurity" = "Datenschutz & Sicherheit";
+"settingsPaneStorage" = "Speicher";
+"settingsWindowTitle" = "Einstellungen";
+"setupContinue" = "Fortfahren";
+"setupServerBody" = "Verwende deine Matrix-ID oder die Adresse deines Servers.";
+"setupServerPlaceholder" = "@du:example.org oder example.org";
+"setupSignInTitle" = "Bei Matrix anmelden";
 "spacesRailLabel" = "Spaces";
 "stateRoomCreated" = "%1$@ hat den Raum erstellt";
 "timelineFixOptions" = "Optionen";

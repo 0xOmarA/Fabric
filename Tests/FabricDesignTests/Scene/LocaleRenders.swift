@@ -16,17 +16,20 @@ import Testing
 /// a child process of its own that takes the locale, its language's string table and its layout direction before
 /// anything reads them (`LocaleChild`). The tables are the app's base keys in German and Arabic for the words these
 /// states show (`Tests/FabricDesignTests/Fixtures/Locales`), loaded by the production `L10nResolver.main` from the
-/// child's `Bundle.main` as the shipped app loads `Contents/Resources/<language>.lproj`.
+/// child's `Bundle.main` as the shipped app loads `Contents/Resources/<language>.lproj`; Settings and the sign-in
+/// pages take their words from `Localization/en.strings` like the main window (ES 1.8.13).
 ///
 /// Every render is checked for what a long string or the other direction breaks (`TextFitAudit`): no text wider than its
-/// view (cut or truncated), none taller than its view, none overlapping another, and no system row's sentence whose
-/// words ran together. The renders and their sidecars go to the critic with the rubric of 5.6.
+/// view (cut or truncated), none taller than its view, none drawn outside where its view shows or squeezed to nothing,
+/// none overlapping another, and no system row's sentence whose words ran together; and each state is checked to draw
+/// its own words in the locale's language (`LocaleState.keys`), so a state still in English cannot pass as judged. The
+/// renders and their sidecars go to the critic with the rubric of 5.6.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocaleRenders {
     /// Each locale's child renders the four states and finds no text that does not fit and no system row's sentence
     /// whose words ran together (in Arabic, a space measured alone counted nothing, so "Ben Ortiz" drew as "BenOrtiz");
-    /// the tables took (the window shows the locale's words), the process ran in the locale's layout direction, and each
+    /// every state draws its words from the locale's table, the process ran in the locale's layout direction, and each
     /// render's sidecar names its set and state.
     @Test(arguments: RenderLocale.allCases)
     func localeRendersFitEveryText(_ locale: RenderLocale) async throws {
@@ -40,7 +43,7 @@ struct LocaleRenders {
         // Assert
         #expect(child.status == 0, "\(child.log)")
         #expect(report.direction == (locale.direction == .rightToLeft ? "rightToLeft" : "leftToRight"))
-        #expect(report.translated, "the \(locale.table) table did not reach the window: \(report.words)")
+        #expect(report.untranslated.isEmpty, "\(locale.identifier): states that do not draw the \(locale.table) table's words:\n\(report.untranslated.joined(separator: "\n"))")
         #expect(Set(report.renders) == Set(LocaleRendersChild.states.map(\.name)), "\(report.renders)")
         #expect(report.findings.isEmpty, "\(locale.identifier):\n\(report.findings.joined(separator: "\n"))")
     }
@@ -54,8 +57,7 @@ struct LocaleRendersChild {
     /// The states of set G, in the order the child renders them.
     static let states: [LocaleState] = [.s1, .s4, .settings, .signIn]
 
-    /// The words a German or Arabic table gives the rail's Home tile, which shows in S1 and S4: the table took when
-    /// the window draws it.
+    /// The words a German or Arabic table gives the rail's Home tile, which shows in S1 and S4; the report names them.
     static let homeKey = L10nKey.railHome
 
     /// Takes the locale, then renders S1 and S4 over the corpus, Settings on Messages & Media and the sign-in server
@@ -75,15 +77,15 @@ struct LocaleRendersChild {
         renders += try await Self.renderWindowStates(locale, into: folder)
         renders.append(try Self.renderSignIn(locale, into: folder))
         _ = try DesignAudits.write(renders.map(\.output), surface: "g-locale-\(locale.rawValue)", context: .other, into: folder)
-        let home = L10nResolver.main.template(for: Self.homeKey)
         let words = try LocaleWords(locale)
         let found = renders.flatMap { render in render.findings.map { (render.state.name, $0) } }
+        let gates = { (finding: TextFitFinding) in finding.hidesText || words.concerns(finding) }
         let report = LocaleRenderReport(
-            direction: direction == .rightToLeft ? "rightToLeft" : "leftToRight", translated: home != Self.homeKey.base,
+            direction: direction == .rightToLeft ? "rightToLeft" : "leftToRight", untranslated: renders.flatMap(Self.untranslated),
             words: L10n.railHome(), renders: renders.map(\.state.name),
-            findings: found.filter { words.concerns($0.1) }.map { "\($0.0): \($0.1)" }
+            findings: found.filter { gates($0.1) }.map { "\($0.0): \($0.1)" }
                 + renders.flatMap { render in render.runTogether.map { "\(render.state.name): words run together in \($0.debugDescription)" } },
-            others: found.filter { !words.concerns($0.1) }.map { "\($0.0): \($0.1)" })
+            others: found.filter { !gates($0.1) }.map { "\($0.0): \($0.1)" })
         try report.write(locale, in: folder.url)
 
         // Assert
@@ -148,6 +150,20 @@ struct LocaleRendersChild {
         return LocaleRender(state: state, output: output, findings: TextFitAudit.findings(in: window), runTogether: runTogether(in: window))
     }
 
+    /// The words of `render`'s state that its window does not draw in the process's language: each key of the state
+    /// (`LocaleState.keys`) whose table gives no words other than the English base, or whose words the render's
+    /// sidecar does not draw (its view runs, hosted SwiftUI's texts and placeholders, compared by letters).
+    static func untranslated(_ render: LocaleRender) -> [String] {
+        let english = L10nResolver(translations: [:])
+        return render.state.keys.compactMap { key in
+            let word = L10nResolver.main.render(key, arguments: [])
+            if word == english.render(key, arguments: []) {
+                return "\(render.state.name): \(key.rawValue) has no translation, \"\(word)\""
+            }
+            return RenderedText.contains(word, in: render.output.sidecar) ? nil : "\(render.state.name): \(key.rawValue) \"\(word)\" is not drawn"
+        }
+    }
+
     /// The system rows' sentences of `window` that name a person of the cast without the spaces of their name: a
     /// sentence keeps the words its template and its names hold, in either direction.
     static func runTogether(in window: NSWindow) -> [String] {
@@ -170,6 +186,19 @@ enum LocaleState: String, Sendable, CaseIterable {
     case settings
     /// The sign-in server step.
     case signIn
+
+    /// Keys of `Localization/en.strings` whose words the state draws: the rail, the header's tabs and the list in S1,
+    /// the results card in S4, the window's frame, pane list and Messages & Media in Settings, and every word of the
+    /// sign-in server step.
+    var keys: [L10nKey] {
+        switch self {
+        case .s1: [.railHome, .railMentions, .listSectionDirectMessages, .headerTabMessages, .headerTabPins]
+        case .s4: [.railHome, .headerTabMessages, .searchOnServer, .searchScopeEverywhere]
+        case .settings:
+            [.settingsWindowTitle, .settingsAddAccount, .settingsPaneMessagesAndMedia, .settingsPanePrivacyAndSecurity, .settingsDownloadLabel, .settingsClearMediaCache]
+        case .signIn: [.setupSignInTitle, .setupServerBody, .setupServerPlaceholder, .setupContinue]
+        }
+    }
 
     /// The state's name in the report and the render's key.
     var name: String {
@@ -209,23 +238,24 @@ struct LocaleRender {
 struct LocaleRenderReport: Sendable, Equatable {
     /// The application's layout direction in the child: `leftToRight` or `rightToLeft`.
     let direction: String
-    /// Whether the window's strings came from the locale's table.
-    let translated: Bool
+    /// The words a state does not draw in the locale's language (`LocaleRendersChild.untranslated(_:)`), each prefixed
+    /// with its state; empty when every state shows the table's words.
+    let untranslated: [String]
     /// The rail's Home tile's words in the child.
     let words: String
     /// The states rendered.
     let renders: [String]
-    /// What `TextFitAudit` found in the locale's own words (its table's strings and what its formatter wrote), each
-    /// prefixed with its state.
+    /// What `TextFitAudit` found in the locale's own words (its table's strings and what its formatter wrote), and any
+    /// text it found unseen (drawn outside where its view shows, or squeezed to nothing), each prefixed with its state.
     let findings: [String]
-    /// What it found in other text (names, addresses and messages, and words no table holds), which a long translation
-    /// cannot have caused; for the critic, never gating here.
+    /// What it found cut, truncated or overlapping in other text (names, addresses and messages, and words no table
+    /// holds), which a long translation cannot have caused; for the critic, never gating here.
     let others: [String]
 
     /// Writes the report for `locale` into `folder`.
     func write(_ locale: RenderLocale, in folder: URL) throws {
         let value: JSONValue = [
-            "direction": .string(direction), "translated": .bool(translated), "words": .string(words),
+            "direction": .string(direction), "untranslated": .array(untranslated.map(JSONValue.string)), "words": .string(words),
             "renders": .array(renders.map(JSONValue.string)), "findings": .array(findings.map(JSONValue.string)),
             "others": .array(others.map(JSONValue.string)),
         ]
@@ -236,7 +266,7 @@ struct LocaleRenderReport: Sendable, Equatable {
     static func read(_ locale: RenderLocale, in folder: URL) throws -> LocaleRenderReport {
         let root = try JSONDocument.parse(Array(try Data(contentsOf: url(locale, in: folder)))).root
         return LocaleRenderReport(
-            direction: try root.decode(String.self, at: "direction"), translated: try root.decode(Bool.self, at: "translated"),
+            direction: try root.decode(String.self, at: "direction"), untranslated: try root.decode([String].self, at: "untranslated"),
             words: try root.decode(String.self, at: "words"), renders: try root.decode([String].self, at: "renders"),
             findings: try root.decode([String].self, at: "findings"), others: try root.decode([String].self, at: "others"))
     }

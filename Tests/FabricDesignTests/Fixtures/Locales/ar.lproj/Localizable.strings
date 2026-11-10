@@ -1,8 +1,9 @@
 /*
   Arabic for set G's renders (DESIGN.md 5.3, PLAN W13.2): the base keys of Localization/en.strings that the main
-  window's S1 and S4 show, in Arabic, so the renders show the window right to left with right-to-left words in its real
-  views. Fabric ships no Arabic yet; these are a test fixture, loaded by the production L10nResolver.main from the locale
-  child's bundle (LocaleChild). A key left out renders its English base.
+  window's S1 and S4, Settings on Messages & Media and the sign-in server step show, in Arabic, so the renders show the
+  window right to left with right-to-left words in its real views. Fabric ships no Arabic yet; these are a test
+  fixture, loaded by the production L10nResolver.main from the locale child's bundle (LocaleChild). A key left out
+  renders its English base.
 */
 "a11yListSectionExpanded" = "%1$@، %2$d محادثات، موسّع";
 "a11yMentionCount" = "%1$@ إشارات";
@@ -97,6 +98,33 @@
 "searchTabFiles" = "الملفات";
 "searchTabMessages" = "الرسائل";
 "searchTryAgain" = "إعادة المحاولة";
+"settingsAccounts" = "الحسابات";
+"settingsAddAccount" = "إضافة حساب…";
+"settingsClearMediaCache" = "مسح ذاكرة الوسائط المؤقتة…";
+"settingsClose" = "إغلاق";
+"settingsDownloadHelp" = "تُنزَّل الصور ومقاطع الفيديو والملفات الأكبر عند فتحها.";
+"settingsDownloadLabel" = "تنزيل الصور المشفّرة تلقائيًا";
+"settingsDownloadNever" = "أبدًا";
+"settingsDownloadUpTo" = "حتى %1$d ميغابايت";
+"settingsGuest" = "ضيف";
+"settingsMedia" = "الوسائط";
+"settingsMediaCacheMeasuring" = "جارٍ قياس ذاكرة الوسائط المؤقتة…";
+"settingsMediaCacheUnreadable" = "تعذّر على Fabric قراءة حجم ذاكرة الوسائط المؤقتة.";
+"settingsMediaCacheUsage" = "تشغل الوسائط المنزّلة %1$@ على هذا الـMac.";
+"settingsPaneAdvanced" = "متقدم";
+"settingsPaneAgents" = "الوكلاء";
+"settingsPaneAppearance" = "المظهر";
+"settingsPaneCalls" = "المكالمات";
+"settingsPaneList" = "أقسام الإعدادات";
+"settingsPaneMessagesAndMedia" = "الرسائل والوسائط";
+"settingsPaneNotifications" = "الإشعارات";
+"settingsPanePrivacyAndSecurity" = "الخصوصية والأمن";
+"settingsPaneStorage" = "التخزين";
+"settingsWindowTitle" = "الإعدادات";
+"setupContinue" = "متابعة";
+"setupServerBody" = "استخدم معرّف Matrix الخاص بك أو عنوان خادمك.";
+"setupServerPlaceholder" = "@you:example.org أو example.org";
+"setupSignInTitle" = "تسجيل الدخول إلى Matrix";
 "spacesRailLabel" = "المساحات";
 "stateRoomCreated" = "أنشأ %1$@ الغرفة";
 "timelineFixOptions" = "خيارات";
