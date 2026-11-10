@@ -4175,8 +4175,9 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   row for that call, and the pane still shows its command from the inbox and the intent, see Durability below,
   CR-W12-108), per refused call (approval, scope, gate, rate, encrypted conversations
   excluded, file location), and per approval event the agent observes (approved, scope widened or narrowed, accounts
-  changed, revoked, denied). Reads and channel pushes are counted, not listed: one row per (client, account, tool or
-  `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
+  changed, revoked, denied). Reads and channel pushes are counted, not listed (a read that acted through its raised
+  scope, `fixture_raise` with `act`, is a call that changed something: it is listed with the operation it submitted):
+  one row per (client, account, tool or `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
   held in memory, so an agent killed by `SIGTERM`, an update or a crash (2.1) loses no count, and a model reading a
   busy room all day adds 24 rows. A push row records whether it carried names and text. The upsert is one indexed
   write without a sync, inside AA-B5's and AA-B8's figures.
