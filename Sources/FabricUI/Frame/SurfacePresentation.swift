@@ -31,7 +31,7 @@ nonisolated package enum SurfacePresentation: Sendable, Equatable {
     }
 }
 
-/// A panel or sheet FabricUI shows on its own: what a `SurfaceRecorder` names.
+/// A panel, sheet or window shown through a `SurfacePresentation`: what a `SurfaceRecorder` names.
 nonisolated package enum PresentedSurface: Sendable, Hashable {
     /// The composer's autocomplete popup.
     case autocompletePopup
@@ -41,14 +41,18 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case mainWindow
     /// A Quick Look or player window showing a file.
     case mediaViewer
+    /// The Settings window.
+    case settings
+    /// The Help window (Help › Fabric Help).
+    case help
 }
 
 extension SurfacePresentation {
-    /// Brings `controller`'s window forward, opening it when it is closed; off screen, records that `surface` would
-    /// have been ordered front.
-    package func orderFront(_ controller: NSWindowController, as surface: PresentedSurface) {
+    /// Brings `controller`'s window forward, opening it when it is closed, once it is placed on the display the run
+    /// asks for (`screen`, `WindowScreenPlacement`); off screen, records that `surface` would have been ordered front.
+    package func orderFront(_ controller: NSWindowController, as surface: PresentedSurface, screen: WindowScreenPlacement = .process) {
         switch self {
-        case .onScreen: controller.showWindow(nil)
+        case .onScreen: screen.showWindow(controller)
         case .offscreen(let recorder): recorder.recordShown(surface)
         }
     }

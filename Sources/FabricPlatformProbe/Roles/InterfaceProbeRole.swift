@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricUI
 internal import os
 internal import UserNotifications
 
@@ -51,6 +52,9 @@ struct InterfaceProbeRole {
         }
         application.setActivationPolicy(.regular)
         let window = ProbeWindow.make(pid: ProcessInfo.processInfo.processIdentifier)
+        // Placed before it is ordered front: it is ordered before the role activates, so it would show behind the
+        // active app's window on the other display, and the watch would move it only once it showed there.
+        ProbeWindowScreen.placement().place(window)
         window.makeKeyAndOrderFront(nil)
         application.activate()
         let operations = self.operations

@@ -5120,6 +5120,22 @@ which reads `get_conversation`'s available actions, is W12.8's (CR-W12-113). AA-
 (`Framework/AgentAccessPagingTests.swift`) reads the first page of `tools/list` and of `fixture_numbers`, restarts the
 agent and follows both cursors to the end (the MCP peer's `list_tools_page` reads one page).
 
+As built (W12.7s): AA-G2, AA-G7, AA-G18 and AA-G20 are the body files `SchemasGeneric`, `AuditGeneric`, `TokensGeneric`
+and `AccountsGeneric` over every registered case in both eras. AA-G2 reads the MCP peer's `check_schema` faults for the
+case's tool, checks 5.2's rules on its input schema, validates the bound arguments and every successful structured
+result with `jsonschema` (the peer's `validate`) and compares the result with its text mirror (`same_json`). AA-G7 names
+each client's rows by the `approval:approved` row its approval left, and expects for the case's call (twice for a read,
+one counted row), the call with an unknown member (`failed:invalid_argument`, no account), a Read Only client's call of
+a send tool and an unapproved client's call exactly their rows, with no argument text in `agent.sqlite` or its log.
+AA-G18 sends each token the case's call gave (with a `limit` its smallest page) back the way the answer says ("Pass as
+<input>", `get_operation` for an operation handle) from a second approved client and changed in one character; the
+token's own client does not follow it, since an older `read_messages` page reaches the gap before alice's join, whose
+fill waits on the agent's manual clock. AA-G20 runs in `StandardWorld(.twoAccounts)` with a client granted alice only
+(`kit.client(..., accounts:)`). The host's `--seeded-fault` (`Sources/FabricHostKit/Launch/SeededFaults.swift`) switches
+on `schema-mismatch` and `leaked-token` (fixture variants, `Sources/FabricAgentAccessFixtures/SeededFaults/`) and
+`missing-audit-row` (a trigger on `access_activity` that drops the rows of calls that succeeded); `*GenericFaultTests`
+show each oracle finding its fault.
+
 Twins run without a server: AA-T8 (catalog rules) in `FabricAgentAccessTests`, and AA-T16 (every gate case has a
 witness, every event kind a trigger, every leaf type a synthesis rule, every `AgentReadable` type a leak probe in the
 generated index and every registered needs-user reason a destination and an answer `answerNeedsUser` can call, so a

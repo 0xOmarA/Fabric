@@ -48,7 +48,8 @@ struct CallSurfaceTests {
     }
 
     /// A ring that arrives while another application is in front is mirrored the moment the app becomes active, and
-    /// the mirror's Decline and Accept are labelled and ask for those two requests in the ringing room.
+    /// the mirror's buttons read Slack's "Not Now" and "Join" (`huddles/049`) and ask for the decline and the answer in the
+    /// ringing room.
     @Test func ringArrivingInTheBackgroundIsMirroredOnActivationAndItsButtonsAct() async throws {
         // Arrange
         let fixture = makeCoordinator(app: .inactive)
@@ -70,8 +71,8 @@ struct CallSurfaceTests {
         #expect(panel?.row.text == "Voice call from \u{2068}@alice:example.org\u{2069}")
         #expect(
             readings == [
-                ControlReading(identifier: "decline", label: "Decline", role: .button, enabled: true, tooltip: "Decline"),
-                ControlReading(identifier: "answer", label: "Accept", role: .button, enabled: true, tooltip: "Accept"),
+                ControlReading(identifier: "decline", label: "Not Now", role: .button, enabled: true, tooltip: "Not Now"),
+                ControlReading(identifier: "answer", label: "Join", role: .button, enabled: true, tooltip: "Join"),
             ])
         #expect(requests == [.decline(ringing.room), .answer(ringing.room)])
     }

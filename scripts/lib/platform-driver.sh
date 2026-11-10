@@ -17,9 +17,10 @@ driver_tick() {
     runner_sleep 0.1
 }
 
-# driver_launch APP CHANNEL: starts the driver bundle APP on CHANNEL through LaunchServices, in the background.
+# driver_launch APP CHANNEL: starts the driver bundle APP on CHANNEL through LaunchServices, in the background, with
+# the run's FABRIC_WINDOW_SCREEN (LaunchServices passes on no environment), which the driver hands to what it opens.
 driver_launch() {
-    open -g -n "$1" --args --channel "$2"
+    open -g -n ${FABRIC_WINDOW_SCREEN:+--env "FABRIC_WINDOW_SCREEN=$FABRIC_WINDOW_SCREEN"} "$1" --args --channel "$2"
 }
 
 # driver_alive PID: whether process PID is alive.

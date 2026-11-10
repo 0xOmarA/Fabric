@@ -41,6 +41,34 @@ struct SetupWindowRenders {
         }
     }
 
+    /// The registration stages as pages of the sign-in window (3.22.12), light and dark at the window's size, each one of
+    /// Slack's sign-in steps on the page's card with its title, field and aubergine Continue; and the re-authentication
+    /// and stage sheets (3.22.10) in their own windows at the sizes their pages ask for. No glass anywhere, and
+    /// `inputError` only on the pages that refuse what was typed.
+    @Test func stagePagesAndSheetsRender() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "setup")
+        let pages = try SetupRenderPages.stages()
+
+        // Act
+        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
+        let sheets = try await SetupSheetRenders.render(into: folder)
+        _ = try DesignAudits.write(outputs.map(\.output) + sheets.map(\.output), surface: "s22-stages", context: .other, into: folder)
+
+        // Assert
+        #expect(outputs.count == pages.count * 2)
+        for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
+            #expect(!RenderedText.frames(of: page.title, in: output.sidecar).isEmpty, "\(state) does not draw its title")
+            #expect(Self.drawsInputError(output.sidecar) == page.marksInputError, "\(state)")
+        }
+        #expect(sheets.count == SetupSheetRenders.states.count * 2)
+        for (state, title, output) in sheets.map({ ($0.state, $0.title, $0.output) }) {
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
+            #expect(!RenderedText.frames(of: title, in: output.sidecar).isEmpty, "\(state) does not draw its title")
+        }
+    }
+
     /// The method pages and step 1 in the main window at its least size, 760 × 480 pt: the 400 pt column keeps its
     /// width, the page scrolls under the title bar, and nothing in it is glass.
     @Test func smallestWindowPagesRender() async throws {
@@ -219,6 +247,8 @@ enum SetupRenderPages {
 
     /// What the fields hold in the renders, by state name.
     static let typed: [String: [SetupFieldID: String]] = [
+        "stage-token-refused": [.registrationToken: "lantern-invite"],
+        "stage-phone": [.phoneNumber: "07700 900123"],
         "methods-password": [.account: "noor", .password: "correct horse"],
         "methods-wrong-password": [.account: "noor", .password: "correct horse"],
         "methods-signing-in": [.account: "noor", .password: "correct horse"],
@@ -261,10 +291,17 @@ enum SetupRenderPages {
         let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
             .applying(.offered(.email), gaveUp: false)
             .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
+        let github = try MxcUri("mxc://example.org/github")
+        let gitlab = try MxcUri("mxc://example.org/gitlab")
         let providers = legacy([
             LoginFlow(type: .password),
-            LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub")), IdentityProvider(id: "gitlab", name: UserText("GitLab"))]),
+            LoginFlow(
+                type: .sso,
+                identityProviders: [
+                    IdentityProvider(id: "github", name: UserText("GitHub"), icon: github), IdentityProvider(id: "gitlab", name: UserText("GitLab"), icon: gitlab),
+                ]),
         ]).applying(.notOffered, gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+            .applying(picture: ProviderPictures.picture(.github), of: github).applying(picture: ProviderPictures.picture(.gitlab), of: gitlab)
         let both = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]).applying(.offered(.email), gaveUp: false)
         let preferred = try oauth(createsAccounts: true, deviceGrant: true, legacy: [preferringOAuth])
         let waiting = legacy([LoginFlow(type: .password)])
@@ -316,6 +353,49 @@ enum SetupRenderPages {
         ] + (try reset(named))
     }
 
+    /// The registration stages as the sign-in window's pages (3.22.12): the token, the token refused, the terms with one
+    /// policy ticked, the email address and its link, the phone number with the region pop-up, the texted code refused,
+    /// a browser step and the password, and the token's answer on its way.
+    static func stages() throws -> [(String, SetupPage)] {
+        let server = SetupServer(name: "example.org")
+        var context = SetupContext(serverName: "example.org")
+        context.region = PhoneRegion(code: "GB")
+        let policies = try [
+            TermsPolicy(
+                id: "privacy_policy", version: "1.2", translations: [try TermsTranslation(language: "en", name: "Privacy Policy", url: "https://example.org/privacy")]),
+            TermsPolicy(
+                id: "terms_of_service", version: "2.0",
+                translations: [try TermsTranslation(language: "en", name: "Terms of Service", url: "https://example.org/terms")]),
+        ]
+        let validation = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
+        let pending = PhoneValidation(number: try PhoneNumber(country: "GB", number: "+44 7700 900123"), session: validation, sendAttempt: 1)
+        let email = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)
+        guard let fallback = URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s") else {
+            throw SetupRenderFailure.noURL
+        }
+        func page(_ name: String, _ step: UIANextStep, rejected: Bool = false, accepted: Set<String> = [], busy: Bool = false) -> (String, SetupPage) {
+            let request = UIAStageRequest(session: nil, step: step, previousAttempt: rejected ? .rejected(.forbidden) : .none)
+            return (name, SetupStagePages.page(request, accepted: accepted, busy: busy, form: .registration(server), problem: nil, context: context))
+        }
+        return [
+            page("stage-token", .collectRegistrationToken),
+            page("stage-token-refused", .collectRegistrationToken, rejected: true),
+            page("stage-terms", .acceptTerms(policies), accepted: ["privacy_policy"]),
+            page("stage-email", .collectEmailAddress),
+            page("stage-check-email", .awaitEmailValidation(email)),
+            page("stage-phone", .collectPhoneNumber),
+            (
+                "stage-phone-code-refused",
+                SetupStagePages.page(
+                    UIAStageRequest(session: nil, step: .awaitPhoneValidation(pending), previousAttempt: .rejected(.threepidAuthFailed)), accepted: [],
+                    busy: false, form: .registration(server), problem: nil, context: context)
+            ),
+            page("stage-browser", .completeInBrowser(fallback, .fallback(.sso))),
+            page("stage-password", .collectPassword(.user("noor"))),
+            page("stage-token-sending", .collectRegistrationToken, busy: true),
+        ]
+    }
+
     /// Forgot Password?'s pages: each medium's first page and a refusal, the email's link, the texted code with a wrong
     /// code, the new password with a mismatch, and the changed page.
     static func reset(_ named: SetupContext) throws -> [(String, SetupPage)] {
@@ -357,4 +437,82 @@ enum SetupRenderPages {
 enum SetupRenderFailure: Error {
     /// The fixture password met every requirement.
     case noShortfall
+    /// A fixture address did not parse.
+    case noURL
+}
+
+/// One render of a sheet.
+struct SheetRender {
+    /// The state's name.
+    let state: String
+    /// The title the sheet's page draws.
+    let title: String
+    /// What the renderer wrote.
+    let output: RenderOutput
+}
+
+/// The re-authentication and stage sheets (DESIGN 3.22.10) in windows like the ones the main window presents them in
+/// (titled, closable), each at the size its page asks for: the re-authentication sheet offering OAuth and the password,
+/// the same after a wrong password, and an account operation's password stage.
+@MainActor
+enum SetupSheetRenders {
+    /// The states rendered.
+    static let states = ["reauth", "reauth-wrong-password", "uia-sheet-password"]
+
+    /// Renders each sheet light and dark into `folder`.
+    static func render(into folder: RenderRunFolder) async throws -> [SheetRender] {
+        let options = SignInOptions(
+            HomeserverProfile(
+                baseURL: SetupRenderPages.homeserver, identityServer: .none, versions: SetupRenderPages.versions,
+                auth: .oauth(
+                    AuthServerMetadata(
+                        issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
+                        tokenEndpoint: try EndpointURL("https://auth.example.org/token"), registrationEndpoint: nil, deviceAuthorizationEndpoint: nil,
+                        promptValuesSupported: nil),
+                    legacy: .flows(LoginFlows(flows: [LoginFlow(type: .password)])))))
+        var outputs: [SheetRender] = []
+        let reauth = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
+        outputs += try render(SetupReauthenticationController(model: reauth), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
+        let refused = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
+        let refusedSheet = SetupReauthenticationController(model: refused)
+        refusedSheet.pageView.onEdit(.password, "correct horse")
+        refusedSheet.perform(.signInWithPassword)
+        await refused.settled()
+        outputs += try render(refusedSheet, state: "reauth-wrong-password", title: AuthCopy.reauthTitle, into: folder)
+        let activity = Activity.tracked()
+        let stages = UIAStageModel()
+        let asking: @MainActor () async -> Void = {
+            _ = await stages.respond(to: UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
+        }
+        activity.root("design.uiaSheet", operation: asking)
+        await activity.quiescent()
+        outputs += try render(SetupStageController(model: stages, server: "example.org", region: nil) { _ in }, state: "uia-sheet-password", title: SetupCopy.confirmPasswordTitle, into: folder)
+        stages.cancel()
+        await activity.quiescent()
+        return outputs
+    }
+
+    /// Renders `controller`'s window, at the size its page asks for, light and dark.
+    private static func render(_ controller: NSViewController, state: String, title: String, into folder: RenderRunFolder) throws -> [SheetRender] {
+        var outputs: [SheetRender] = []
+        for appearance in RenderSet.a.appearances {
+            let window = NSWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
+            let key = try RenderKey(surface: "s22", state: state, appearance: appearance, size: size)
+            outputs.append(SheetRender(state: state, title: title, output: try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
+            window.contentViewController = nil
+            window.close()
+        }
+        return outputs
+    }
+}
+
+/// A re-authentication backend that refuses the password, as a server answers a wrong one.
+struct RefusingReauthentication: ReauthenticationBackend {
+    /// Refuses.
+    func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome {
+        throw .signIn(.wrongCredentials)
+    }
 }
