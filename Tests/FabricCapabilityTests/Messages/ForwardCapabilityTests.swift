@@ -127,7 +127,7 @@ struct ForwardCapabilityTests {
     @Test func forwardIntoAnEncryptedConversationIsEncrypted() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: [CapabilityServer.trustExtensions])
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
             try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let plans = try await bob.createRoom(named: "Plans", members: [alice])

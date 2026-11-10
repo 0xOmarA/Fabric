@@ -60,10 +60,6 @@ package final class CapabilityServer: Sendable {
     /// The extension folder every counterpart's nio peer loads: the capability tests' own commands (`Tests/Peers/capability`).
     static let peerExtensions = HarnessEnvironment.current.peersDirectory.appending(path: "capability", directoryHint: .isDirectory)
 
-    /// The EI peer extensions (`Tests/Peers/EI`): among them the cross-signing commands of `ext_ei_trust.py`, which a
-    /// counterpart needs to publish an identity and sign its own device (`crossSignOwnDevice()`).
-    package static let trustExtensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-
     /// Registers a user and logs a nio client in as it, straight at tuwunel: one other person of the test, with the
     /// capability tests' own commands (`peerExtensions`) and the peer commands of `extensions` (`mediaExtensions` for media).
     package func counterpart(prefix: String, extensions: [URL] = []) async throws(HarnessFailure) -> CapabilityCounterpart {

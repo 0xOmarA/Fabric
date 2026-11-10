@@ -198,16 +198,6 @@ extension CapabilityCounterpart {
         return try await send("m.room.message", content: content, to: room)
     }
 
-    /// Publishes a cross-signing identity for this person and signs nio's own device with it, through nio's client (the
-    /// EI trust extension, `CapabilityServer.trustExtensions`, which the counterpart must have loaded), with the account's
-    /// password for the server's authentication stage: a device cross-signed by its owner, which Fabric's default sharing
-    /// policy (`crossSignedOnly`, EI 1.18) shares room keys with.
-    package func crossSignOwnDevice() async throws(HarnessFailure) {
-        try await nio.syncOnce()
-        _ = try await nio.peer.send("ext_ei_xsign_bootstrap", ["password": .string(account.password)])
-        _ = try await nio.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(account.deviceID.rawValue)])
-    }
-
     /// Redacts `event` in `room` through nio's own client (nio's `room_redact`); the redaction's event.
     package func redact(_ event: EventId, in room: RoomId) async throws(HarnessFailure) -> EventId {
         let result = try await nio.peer.send("redact", ["room": .string(room.rawValue), "event_id": .string(event.rawValue)])
