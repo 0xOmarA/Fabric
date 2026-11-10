@@ -957,6 +957,43 @@ struct SidebarListControllerTests {
         #expect(changed.room?.minY == changed.expected.maxY)
     }
 
+    /// The Home list's header ends in Slack's rule (C32, DESIGN.md 3.4.2; owner-02): a band under the header's foot
+    /// whose 1 pt `listRule` line lies 7 pt down, inset 8 pt from both sides of the pane, with 12 pt clear under it before
+    /// the list starts, in light and dark; the DMs view's header has no rule and its list starts at the header's foot.
+    @Test func homeHeaderEndsInSlacksRule() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.id("alpha"), name: "Alpha")
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        let scroll = try #require(list.table.enclosingScrollView)
+        let rule = list.headerRule
+
+        // Act
+        var home: [(DesignAppearance, band: NSRect, line: NSRect, colour: NSColor, header: NSRect, list: NSRect, hidden: Bool)] = []
+        for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
+            window.window.appearance = NSAppearance(named: name)
+            window.window.layoutIfNeeded()
+            home.append((design, rule.frame, rule.lineFrame, rule.lineColour, list.header.frame, scroll.frame, rule.isHidden))
+        }
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        window.window.layoutIfNeeded()
+        let dms = (hidden: rule.isHidden, header: list.header.frame, list: scroll.frame)
+        window.close()
+        await store.release()
+
+        // Assert
+        for drawn in home {
+            #expect(!drawn.hidden, "\(drawn.0)")
+            #expect(drawn.band.height == 20 && drawn.band.maxY == drawn.header.minY && drawn.list.maxY == drawn.band.minY, "\(drawn.0)")
+            #expect(drawn.line == NSRect(x: 8, y: 7, width: drawn.band.width - 16, height: 1), "\(drawn.0)")
+            #expect(drawn.colour == FabricColor.resolved(.listRule, in: drawn.0).color, "\(drawn.0)")
+        }
+        #expect(dms.hidden && dms.list.maxY == dms.header.minY)
+    }
+
     /// The list header's scope name opens the scope's menu: the account menu in the whole account, as Slack's workspace
     /// name opens its workspace menu; the space's own menu in a space; nothing in the DMs view.
     @Test func scopeNameOpensTheScopesMenu() async throws {

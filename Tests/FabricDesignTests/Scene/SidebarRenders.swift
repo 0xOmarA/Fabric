@@ -14,7 +14,7 @@ import Testing
 
 /// The list pane's Home list (DESIGN.md 3.4, 3.5, C32 to C34) rendered over the design corpus through `DesignScene`,
 /// in light and dark: the sections with design-review selected, the Unread filter on, Rooms collapsed with Low
-/// Priority open, the small window with the "Unread mentions" capsule, standard rows, a space's scope chosen as the
+/// Priority open, the small window with the "Unread mentions" capsule, a space's scope chosen as the
 /// rail chooses it (its tile ringed and scrolled into view), and the DMs view. Alice is online and Bob offline, as a
 /// server with presence on reports them, so their rows show Slack's dot and ring. Each render shows the list header and
 /// the conversations.
@@ -30,7 +30,7 @@ struct SidebarRenders {
 
     /// The Home list in light and dark: as seeded with design-review shown, with the Unread filter on, with Rooms
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
-    /// capsule shows), with standard rows, in the Fabric Design space's scope (its name in the header), and in the DMs
+    /// capsule shows), in the Fabric Design space's scope (its name in the header), and in the DMs
     /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
     /// follow 3.4.3's order.
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
@@ -66,14 +66,7 @@ struct SidebarRenders {
                         list.toggle(.lowPriority)
                     }
                 ),
-                ("home-standard", .standard, { list.setDensity(.standard) }),
-                (
-                    "space", .standard,
-                    {
-                        list.setDensity(.compact)
-                        session.chooseFilter(.space(space))
-                    }
-                ),
+                ("space", .standard, { session.chooseFilter(.space(space)) }),
                 (
                     "dms", .standard,
                     {
@@ -102,7 +95,7 @@ struct SidebarRenders {
         }
 
         // Assert
-        #expect(run.value.outputs.count == 14)
+        #expect(run.value.outputs.count == 12)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(!RenderedTranscript.listRows(in: output.sidecar).isEmpty, "\(output.sidecar.render)")
@@ -120,9 +113,10 @@ struct SidebarRenders {
     }
 
     /// The Home list with the group direct conversation (Ava's with Ben and Maya, a favourite) shown, so its row is the
-    /// selected pill, in light and dark at window scale: its group glyph's chip follows the pill as the row's text does
-    /// (C34), the selected text's plum in light and the pill's own colour in dark, never the white or near-black chip
-    /// of the plain row, which would show as a square on the pill.
+    /// selected pill, in light and dark at window scale: its group glyph's chip takes the pill's own colour in both modes
+    /// (C34), a notch in the avatar under the selected text's digits, never the white or near-black chip of the plain
+    /// row, which would show as a square on the pill. The row is found by its label's start, its name; its preview
+    /// ("You joined": the group has no message yet) follows.
     @Test func selectedGroupConversationRendersInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -145,12 +139,11 @@ struct SidebarRenders {
         #expect(run.value.count == 2)
         for output in run.value {
             let sidecar = output.sidecar
-            let row = sidecar.views.first { $0.className == RenderedTranscript.listRowClass && $0.accessibility?.label == DesignCorpus.groupName }
+            let row = sidecar.views.first { $0.className == RenderedTranscript.listRowClass && $0.accessibility?.label?.hasPrefix(DesignCorpus.groupName) == true }
             let glyph = sidecar.views.first { $0.className == "FabricUI.GroupGlyphView" && $0.parent == row?.id }
             let chip = glyph?.colours.first { $0.slot == .background }?.colour.hex
             let appearance = sidecar.render.appearance
-            let expected =
-                appearance == .dark ? FabricColor.resolved(ThemeColourRole.listSelected, in: .dark) : FabricColor.resolved(ThemeColourRole.listSelectedText, in: .light)
+            let expected = FabricColor.resolved(ThemeColourRole.listSelected, in: appearance == .dark ? .dark : .light)
             #expect(row?.row == .selected, "\(appearance): \(String(describing: row))")
             let digits = String(expected.hex, radix: 16, uppercase: true)
             let wanted = "#" + String(repeating: "0", count: max(0, 6 - digits.count)) + digits

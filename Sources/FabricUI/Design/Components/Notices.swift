@@ -73,9 +73,11 @@ private enum BannerAnnouncementState {
 }
 
 /// The tier-3 banner card of C37: a 12 pt continuous-corner rectangle in the kind's fill, the glyph at 20 pt, the
-/// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, system
-/// push buttons trailing (never glass, no key equivalent, so a banner never takes Return from the composer), and an
-/// optional close button. Below 560 pt of width the buttons move to a row under the text.
+/// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, Slack's
+/// outlined buttons trailing (`ContentButton` `.outlined`: 28 pt, radius 6, a 1 pt `controlEdge` on `cardBackground`,
+/// the title in 13 pt Lato Bold, as Slack draws its banners' actions; never glass, no key equivalent, so a banner never
+/// takes Return from the composer), and an optional close button. Below 560 pt of width the buttons move to a row
+/// under the text.
 package final class BannerCardView: NSView {
     /// The kind.
     package let kind: BannerKind
@@ -88,7 +90,7 @@ package final class BannerCardView: NSView {
     /// The quote.
     package let quoteLabel: NSTextField?
     /// The buttons, the main action last.
-    package let buttons: [NSButton]
+    package let buttons: [ContentButton]
     /// The close button, where 3.20 makes the banner dismissible.
     package let closeButton: ContentButton?
     /// The display options' contrast (a 1 pt `hairline` edge under Increase Contrast).
@@ -122,7 +124,15 @@ package final class BannerCardView: NSView {
         bodyLabel = stateLabel(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, lines: 3, alignment: .natural)
         quoteLabel = text.quote.map { stateLabel($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, lines: 2, alignment: .natural) }
         var targets: [ClosureButtonTarget] = []
-        buttons = actions.map { statePushButton($0, size: .regular, appearance: appearance, targets: &targets) }
+        buttons = actions.map { action in
+            let button = ContentButton(title: action.title, style: action.isDestructive ? .destructive : .outlined, font: Self.buttonFont)
+            button.contrast = contrast
+            let target = ClosureButtonTarget(action.perform)
+            targets.append(target)
+            button.target = target
+            button.action = #selector(ClosureButtonTarget.run(_:))
+            return button
+        }
         closeButton = close.map { action in
             let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title, ink: .metaText)
             button.contrast = contrast
@@ -171,6 +181,11 @@ package final class BannerCardView: NSView {
         }
         announcementState = .done
         poster.announce(titleLabel.stringValue, from: self)
+    }
+
+    /// A banner button's title: 13 pt Lato Bold, as Slack's banner actions.
+    package static var buttonFont: NSFont {
+        FabricFont.font(size: 13, weight: .bold, design: .standard)
     }
 
     /// Below this width the buttons move under the text (`bannerButtonsMoveUnderTheTextWhenNarrow`).
@@ -472,9 +487,10 @@ nonisolated package enum LocalNoticeKind: Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The inline error line (2.11 part 1, C69): an outline `exclamationmark.triangle` at 13 pt in `metaText`, 6 pt, one
-/// sentence in 13/18 pt `metaText`, then a small outlined Try Again 8 pt after the sentence when both fit, otherwise
-/// under it, 6 pt below. Never red (`inlineErrorLineIsNeverRed`).
+/// The inline error line (2.11 part 1, C69): Slack's 12 × 10 pt outline triangle (`RefusalTriangle`, the sign-in pages'
+/// field error mark) in `metaText` standing on the sentence's baseline, its ink 3.5 pt before the sentence's as on
+/// Slack's field error line (`states/030`), one sentence in 13/18 pt `metaText`, then a small outlined Try Again 8 pt
+/// after the sentence when both fit, otherwise under it, 6 pt below. Never red (`inlineErrorLineIsNeverRed`).
 package final class InlineErrorLineView: NSView {
     /// The triangle.
     package let glyph = NSImageView()
@@ -498,7 +514,8 @@ package final class InlineErrorLineView: NSView {
             retry.action = #selector(ClosureButtonTarget.run(_:))
             addSubview(retry)
         }
-        glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        glyph.image = RefusalTriangle.image()
+        glyph.imageScaling = .scaleNone
         glyph.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         glyph.hideFromVoiceOver()
         addSubview(glyph)
@@ -517,18 +534,24 @@ package final class InlineErrorLineView: NSView {
 
     /// Whether Try Again sits beside the sentence at the current width.
     package private(set) var retryBesideSentence = true
+    /// The space between the triangle's ink and the sentence's: Slack's 17 pt to the text less the mark's 1.5 pt start
+    /// and 12 pt width.
+    static let markGap: CGFloat = 3.5
+    /// Where a label's text starts inside its frame: the cell's inset and the line fragment padding.
+    static let textInset: CGFloat = 2
 
     /// Lays out the glyph, the sentence and Try Again beside it or under it.
     override package func layout() {
         super.layout()
-        glyph.frame = CGRect(x: 0, y: 1, width: 16, height: 16)
-        let textX: CGFloat = 16 + 6
+        let mark = RefusalTriangle.size
+        let textX = mark.width + Self.markGap - Self.textInset
         let natural = sentence.attributedStringValue.size().width.rounded(.up) + 4
         let retryWidth = retry.map { $0.frame.width + 8 } ?? 0
         retryBesideSentence = retry == nil || textX + natural + retryWidth <= bounds.width
         let textWidth = retryBesideSentence ? min(natural, bounds.width - textX - retryWidth) : bounds.width - textX
         let size = sentence.sizeThatFits(CGSize(width: max(40, textWidth), height: .greatestFiniteMagnitude))
         sentence.frame = CGRect(x: textX, y: 0, width: max(40, textWidth), height: size.height.rounded(.up))
+        glyph.frame = CGRect(origin: CGPoint(x: 0, y: (sentence.firstBaselineOffsetFromTop - mark.height).rounded()), size: mark)
         if let retry {
             retry.frame.origin = retryBesideSentence
                 ? CGPoint(x: sentence.frame.maxX + 8, y: ((sentence.frame.height - retry.frame.height) / 2).rounded())
