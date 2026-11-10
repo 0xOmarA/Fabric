@@ -6,7 +6,7 @@ internal import FabricSync
 internal import FabricUI
 
 /// The room forms Room Info and a profile open (ES 1.8.1): Invite, Report and the space explorer, FabricUI's forms over
-/// the shown account's backends, each in a window of its own like New Room and Join Room.
+/// the shown account's backends, each a sheet on the window like New Room and Join Room.
 extension MainWindowController {
     /// Room Info › Invite People: Add People to `room`, titled with its name and join-rule glyph (a space's name alone),
     /// naming the account's server while its user directory is read (DESIGN.md 3.17.3).
@@ -20,7 +20,7 @@ extension MainWindowController {
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
         let title = inviteTitle(of: room, in: session)
         present(
-            .invite(model), in: session.ui,
+            .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
     }
 
@@ -53,7 +53,7 @@ extension MainWindowController {
             return
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
-        present(.report(model), in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
+        present(.report(model), titled: RoomCopy.reportTitle, in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
     }
 
     /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its
@@ -66,22 +66,21 @@ extension MainWindowController {
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let controller = FormHosting.spaceExplorer(model, spaceName: name, topic: facts?.header?.topic) { [weak self] in self?.closeForm() }
-        present(.spaceExplorer(model), in: session.ui, controller: controller)
+        present(.spaceExplorer(model), titled: name.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(name), in: session.ui, controller: controller)
         model.load()
     }
 
-    /// Closes the form shown: its window, or a dialog's sheet, ended on the window it was begun on (also while it is
-    /// still queued behind another of that window's sheets).
+    /// Closes the form shown: its sheet ends on the window it is on (also while it is still queued behind another of
+    /// that window's sheets).
     func closeForm() {
         guard let shown = form else {
             return
         }
         form = nil
         shown.presentation.end()
-        if let parent = shown.sheetParent {
+        if let parent = shown.parent {
             AccountUIScope.end(shown.window, on: parent)
-        } else {
-            shown.window.close()
         }
+        shown.window.close()
     }
 }
