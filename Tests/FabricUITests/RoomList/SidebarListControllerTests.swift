@@ -874,7 +874,9 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.last?.id == mention && list.displayed.last.map { if case .highlight = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
         let mentionRow = try #require(list.row(of: mention))
         let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.direction)
-        let host = list.mentionsCapsule.superview
+        let hosted = (
+            list.mentionsCapsuleHost.subviews.contains { $0 === list.mentionsCapsule }, list.view.subviews.contains { $0 === list.mentionsCapsuleHost }
+        )
         let restingY = list.mentionsCapsuleHost.frame.minY
         list.footerHeight = 36
         let aboveFooterY = list.mentionsCapsuleHost.frame.minY
@@ -884,18 +886,18 @@ struct SidebarListControllerTests {
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
-        let after = (list.mentionsCapsule.isHidden, list.mentionsCapsuleHost.superview == nil)
+        let after = (list.mentionsCapsule.isHidden, list.view.subviews.contains { $0 === list.mentionsCapsuleHost })
         window.close()
         await store.release()
 
         // Assert
         #expect(before.0 == false && before.1 == .below)
-        #expect(host === list.mentionsCapsuleHost && host?.superview === list.view)
-        #expect(host?.identifier?.rawValue == "fabric.design.list-capsule-host")
+        #expect(hosted == (true, true))
+        #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
         #expect(capsuleFrame == list.mentionsCapsuleHost.bounds)
         #expect(restingY == 8 && aboveFooterY == 36 + 8)
         #expect(NSLocationInRange(mentionRow, visible))
-        #expect(after == (true, true))
+        #expect(after == (true, false))
     }
 
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
