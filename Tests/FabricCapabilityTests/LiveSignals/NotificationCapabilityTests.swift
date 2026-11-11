@@ -145,7 +145,7 @@ struct NotificationCapabilityTests {
             let app = try await scenario.launchApp()
             try app.mac.notifications.setAuthorization(permission)
             let presenter = try #require(app.system.presenter as? RecordingPresenter)
-            presenter.answerRequests(with: .deny)
+            await presenter.answerRequests(with: .deny)
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
