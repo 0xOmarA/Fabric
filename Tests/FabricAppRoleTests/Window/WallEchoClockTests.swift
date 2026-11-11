@@ -121,7 +121,8 @@ struct EchoClockCompositionTests {
             frames: base.frames, presentation: base.presentation, exporter: base.exporter, chooser: base.chooser, activator: base.activator,
             recording: base.recording, time: base.time, clock: base.clock, locale: base.locale, webSessions: base.webSessions,
             prompts: base.prompts, preferences: base.preferences, calls: base.calls, systemSettings: base.systemSettings,
-            timeZone: base.timeZone, conversations: base.conversations, appActivity: base.appActivity, echoClock: SettableWall(wall))
+            timeZone: base.timeZone, conversations: base.conversations, appActivity: base.appActivity, echoClock: SettableWall(wall),
+            sounds: base.sounds, capture: base.capture)
         let state = try await UIStateFile.open(FabricPaths(root: try TestScratch.newFolder(named: "echo-clock")))
         let controller = MainWindowController(parts: parts)
 

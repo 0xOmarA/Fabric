@@ -162,6 +162,9 @@ enum OperationProgram {
     /// replace the key in secret storage from its check step, then delete V. Started without the default key (the
     /// user went on without the recovery key), the key step stores nothing and removes every copy instead, so the
     /// configuration verdict reads `backupKeyMissingFromSecretStorage` and asks for the recovery key until it is entered.
+    /// With backup turned off it ends before restoring or creating anything; when the upload wait ends with V' still the
+    /// current version and nothing uploading to it (backup turned off elsewhere, or V' not trusted), it deletes V' instead
+    /// of V, so V is the current version again, and ends.
     private static let resetBackup: [ProgramStep] = [
         ProgramStep(1, .prepareBackup),
         ProgramStep(1, .check(.seenDefault)),
@@ -176,6 +179,7 @@ enum OperationProgram {
         ProgramStep(9, .check(.backupKeyStaleSet)),
         ProgramStep(10, .patches(.storeBackupKey, resume: .check(at: 9), onPrecondition: .fault)),
         ProgramStep(11, .deleteBackup(.previousVersion)),
+        ProgramStep(11, .deleteBackup(.abandonedVersion)),
         ProgramStep(12, .finish),
     ]
 
@@ -339,4 +343,8 @@ enum BackupDeletion: Sendable, Equatable {
     case ourLosingVersion
     /// The replaced version V, once V' holds every key (`resetBackup` step 5).
     case previousVersion
+    /// The version V' `resetBackup` created and adopted, when its upload wait ended with nothing uploading to it while it
+    /// is still current (`resetBackup` step 8): V' holds only part of the keys and its key is only on this Mac, so it
+    /// goes and V, whose key secret storage still holds, is the current version again.
+    case abandonedVersion
 }

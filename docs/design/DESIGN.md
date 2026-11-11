@@ -2922,14 +2922,18 @@ The on-screen check, `GlassScreenCheck`, judges what renders cannot. It runs in 
 with the design corpus in the S1, S2 and S4 states at 1440 x 900, makes the
 app active, waits on signals only (the window's `occlusionState` contains
 `.visible`, `SCShareableContent` lists it, one frame has ticked), and
-captures the window with ScreenCaptureKit. `FabricTestDriver` switches Reduce
-Transparency, Increase Contrast and the glass setting's two ends in System
-Settings, journaled and restored like its other settings (a change record on
-W0.7's driver). It never uses Instruments. It measures:
+captures the window with ScreenCaptureKit. It never changes a system-wide
+setting and never drives System Settings (product owner 2026-11-09; the owner
+works at this Mac): it measures the Mac's current state on screen (the glass
+setting, Reduce Transparency, Increase Contrast and the sidebar icon size as
+they are, which the shell reports), and the other accessibility forms come
+from the shell's own overrides, Fabric's display options and the high-contrast
+appearance, as the renders take them. Every window it opens is the probe
+shell's, on the built-in display. It never uses Instruments. It measures:
 
-1. Toolbar glass on the band, in both modes and at both ends of the glass
-   setting: the dark look, symbols at 3:1 or more and the search placeholder
-   at 4.5:1 or more against their platters.
+1. Toolbar glass on the band, in both modes at the current glass setting: the
+   dark look, symbols at 3:1 or more and the search placeholder at 4.5:1 or
+   more against their platters.
 2. No seam: along the list pane's edges, at the divider, in the band above
    the list and under the traffic lights, every pixel is within ΔE 2 of the
    field's or the wash's expected colour, after a sidebar toggle and in full
@@ -2940,8 +2944,10 @@ W0.7's driver). It never uses Instruments. It measures:
    or the composer's glass.
 5. Grouping: the two jump pills show card between them; Send reads as a tinted part of the composer, not a
    second layer.
-6. Reduce Transparency and Increase Contrast: the system's opaque glass, and
-   its border under Increase Contrast, on the toolbar and the composer.
+6. Reduce Transparency and Increase Contrast: when the Mac has either on now,
+   the system's even, opaque glass, or its border, on the toolbar and the
+   composer; and under the shell's overrides, Fabric's opaque drawing for
+   Reduce Transparency and the bordered glass of the high-contrast appearance.
 7. Inactive window: the glass recedes; Send is untinted.
 8. Traffic lights centred 20 pt from the top at x 19, 42 and 65 within 1 pt
    (where macOS 27 puts them beside the compact toolbar, measured by W14.16's
@@ -2949,7 +2955,7 @@ W0.7's driver). It never uses Instruments. It measures:
    clear of the account tile.
 9. Tinted glass controls (Send in S1, the join bar, the edit Save): glyph at
    3:1 or more and title at 4.5:1 or more against the captured platter, in
-   light and dark, at both ends of the glass setting. `primaryGreen`'s 5.34:1
+   light and dark, at the current glass setting. `primaryGreen`'s 5.34:1
    in 2.6.10 was measured on an opaque #007A5A fill; the system's tinted
    platter is translucent and lighter, so only this capture proves the
    contrast.

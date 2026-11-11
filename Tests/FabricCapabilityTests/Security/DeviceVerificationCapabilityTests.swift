@@ -13,8 +13,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DeviceVerificationCapabilityTests {
     /// Bob's nio starts its SAS with Alice's Mac: the window opens the incoming request's sheet; Alice accepts, the
-    /// sheet shows the same three numbers nio shows, both confirm, and the sheet ends verified naming Bob's device,
-    /// while nio's own SAS checked the Mac's MAC and marked the Mac's device verified.
+    /// sheet shows the same three numbers nio shows, nio confirms first and its MAC reaches the Mac while the sheet still
+    /// compares, then Alice confirms, and the sheet ends verified naming Bob's device, while nio's own SAS checked the
+    /// Mac's MAC and marked the Mac's device verified.
     @Test func deviceVerificationWithNioComparesNumbersAndVerifiesBothSides() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -42,6 +43,7 @@ struct DeviceVerificationCapabilityTests {
             }
             let nioNumbers = try await bob.sasNumbers(txn)
             try await bob.confirmSas(txn)
+            try await app.settleTheirMac(on: sheet)
             await app.press(.confirmSas, on: sheet)
             try await app.settle(sheet: "the verification finished") { if case .finished = $0 { true } else { false } }
             try await bob.stepSas()
