@@ -25,6 +25,16 @@ carries the gate the suites give it.
 | Tests | The tests that fail when the requirement breaks, as `Target/test`, or `Target/Suite/test` where the name is not unique in its target; Target is the folder under `Tests/` (`Platform` for the platform checks). A test that no default suite runs carries its gate: (design), (platform), (keychain), (gui), (report) or (opt-in) for an `.enabled(if:)` trait. `n/a: <reason>` marks a rule that no code can break, or a budget its design measures only in the release report and says no count bounds (a budget whose design says a count test is still owed, "*Report only* until a count test lands" or "(owed by run-17 S-CALLS)", is never n/a: its Gap names the owed test and the package that owes it); `none` marks a row with no test yet. |
 | Gap | Empty only when every test is one the design names for the row (or a lint rule's own fixture and rule tests) and it exists. A row whose tests this trace mapped by hand never has an empty Gap: no document maps a requirement of REQUIREMENTS.md or a design rule of BB 0.1 (whose table has no test column) to tests, so this trace took them from the rows that implement it, and a graph rule's BB-A20, which edits the rule's `precondition`s, is this trace's choice, not BB 1.2's; W15.3 confirms them. A test cell that names a variant of another row ("PN-S18 variant") names a test of its own, so the row lists none of that row's tests and its Gap names the variant. Otherwise the package that closes the gap and what is missing: `W15.2:` for a capability test through the production composition, `W15.3:` for a missing test, a test the design names that no file declares, or tests this trace found another way (a doc comment that cites the id, a name or symbol search, the endpoint type an operation's test builds), which W15.3 confirms fail on breakage (by a mutant) or replaces. |
 
+W15.3 closes the gaps with records. Each of its areas writes one, `scripts/trace/w153/<area>.json`, for rows it owns
+(`scripts/trace/w153-areas.json` gives each area its rows): per row, the tests that fail when the row breaks and, for
+each test, the mutant it failed under (file, line, operator, before, after) or the defect it caught, or an n/a reason
+where the design itself withdraws or defers the row; and the equivalent mutants and fixed defects of the area. The
+generator takes a claimed row's Tests cell from its record. Its Gap keeps only what the design still says is missing (a
+test it names that no file declares, a report scenario no test records, a test it owes) and the tests without a proof,
+or whose proof is stale because the mutated text is no longer in its file. L43 refuses a record that claims a row its
+area does not own, names a test that does not exist or does not run, or gives a proof without a failed run, and a table
+that does not show what the records say.
+
 This trace (W15.1) took each row's tests from, in order: the tests the documents name in the row (a name in the table's
 test column, "Test", "Regression tests", a budget's "Protected by", a rule's "Enforced by" or ES 4.3's "Check", is a
 test the row requires, so one that no file declares is a gap; a table without that column, such as PN 0.1's decisions or
