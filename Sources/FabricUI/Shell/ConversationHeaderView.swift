@@ -89,7 +89,7 @@ nonisolated package enum HeaderStar: Sendable, Hashable {
     case on
 }
 
-/// The facepile capsule's members.
+/// The facepile's members.
 nonisolated package struct HeaderMembers: Sendable, Hashable {
     /// The first three members' avatars, in 3.7.2's order.
     package let faces: [AvatarContent]
@@ -106,7 +106,7 @@ nonisolated package struct HeaderMembers: Sendable, Hashable {
     }
 }
 
-/// The actions capsule's bell.
+/// The header's bell.
 nonisolated package enum HeaderAlerts: Sendable, Hashable {
     /// No bell (a guest, a held conversation, a preview).
     case absent
@@ -171,22 +171,26 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
 /// row and a 37 pt tab row whose last point is the 1 pt `hairline`.
 ///
-/// The title row holds, from the leading edge, the star (rooms only) as a 28 pt button, the kind (a room's "#" in the
-/// title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
+/// The title row holds, from the leading edge, the star (rooms only) as a bare 28 pt button, the kind (a room's "#" in
+/// the title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
 /// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
 /// badge slot, and a room's topic on one line in 13 pt `headerSecondary` 12 pt after them on the
 /// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons: the facepile
-/// (rooms), the call split button (where a call can be placed), the bell and Find, each its own 28 pt glass shape with
-/// 8 pt corners, 10 pt apart, in one `NSGlassEffectContainerView` with `spacing = 0`, then More as a plain vertical
-/// ellipsis whose glyph is centred 25 pt from the trailing edge. The buttons' glyphs are Slack's 17 pt (the bell, Find
-/// and Slack's outlined headphones) in `headerGlyph`, Slack's grey, as are the member count, More and the unselected
-/// tabs. Glass is the permitted difference from Slack's bordered buttons; the title, kind, badge and tabs are never
-/// glass.
+/// (rooms) and the call split button (where a call can be placed), Slack's two outlined buttons, 28 pt tall with 8 pt
+/// corners and a 1 pt `headerButtonEdge` edge round the card's own colour (owner/02, channel-header/011); then the bell
+/// and Find as bare 28 pt glyph buttons, 9 pt apart, and More as a bare vertical ellipsis whose glyph is centred 25 pt
+/// from the trailing edge, as Slack's current header draws them (gallery 2026 `slack-product-channel-thread`). The
+/// buttons' glyphs are Slack's 17 pt (the bell, Find and Slack's outlined headphones) in `headerGlyph`, Slack's grey, as
+/// are the member count, More and the unselected tabs. Nothing in the header is glass, as nothing in Slack's header is
+/// filled: a hovered button shows `rowHover` behind it.
 ///
 /// The star sends Add to Favourites' action and the bell Hide Alerts', and Find sends Find in Conversation's, each up
 /// the responder chain to the window's menu router, so each does what its menu item does under the item's gate. The
-/// title, the facepile and the call segments call the window's closures. Every shape is a whole number of points wide
-/// and placed on whole points, so the glass and its contents land on pixels.
+/// title, the facepile and the call segments call the window's closures. Every button is a whole number of points wide
+/// and placed on whole points, so its edge and contents land on pixels.
+/// In a right-to-left language the header mirrors (DESIGN.md 3.0): the star, the kind and the title from the right
+/// edge, the tabs from the right with each tab's symbol to the right of its label, and the buttons and More at the left
+/// end in mirrored order.
 ///
 /// ```swift
 /// let header = ConversationHeaderView()
@@ -200,10 +204,14 @@ package final class ConversationHeaderView: NSView {
     package static let titleRow = MetricToken.headerHeight.numbers[1]
     /// The height of a header with only its title row and hairline: the right card's, as Slack's side pane's.
     package static let titleOnlyHeight = MetricToken.headerHeight.numbers[1] + MetricToken.headerHeight.numbers[3]
-    /// A header button's side and its glass corners.
+    /// A header button's side and the outlined buttons' height.
     package static let buttonSide = MetricToken.headerCapsule.numbers[0]
-    /// The glass buttons' corner radius.
+    /// The outlined buttons' corner radius.
     package static let buttonRadius = MetricToken.headerCapsule.numbers[2]
+    /// The call split button's main segment, before its rule (owner/02: the rule 37 pt from the button's leading edge).
+    package static let callMain: CGFloat = 37
+    /// The call split button's chevron segment, after its rule (owner/02: 20 pt).
+    package static let callChevronWidth: CGFloat = 20
     /// A tab's underline reaches this far past its symbol's ink and its label's, as Slack's does (channel-header/009).
     package static let underlineOverhang: CGFloat = 8.5
     /// The first tab's symbol ink from the leading edge.
@@ -250,6 +258,8 @@ package final class ConversationHeaderView: NSView {
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
+    /// The title and tab rows' parts, mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
     /// The width kept free at the trailing end of the title row, before the buttons: the close circle of the card beside
     /// the search results (3.6.5) sits there.
     package var trailingReserve: CGFloat = 0 {
@@ -261,12 +271,8 @@ package final class ConversationHeaderView: NSView {
             readSelection()
         }
     }
-    /// The star's glass.
-    package let starCapsule = NSGlassEffectView()
-    /// The star's glass container: the star is a header button of its own on the leading side.
-    private let starContainer = NSGlassEffectContainerView()
-    /// The star button.
-    package let star = NSButton()
+    /// The star button: a bare glyph, as Slack's.
+    package let star = HeaderGlyphButton()
     /// A room's kind glyph: `lock` for a room people must be invited to.
     private let kindGlyph = NSImageView()
     /// A room's "#", in the title's face.
@@ -287,12 +293,8 @@ package final class ConversationHeaderView: NSView {
     private let titleHover = NSView()
     /// The "Not encrypted" badge.
     private let badge = NotEncryptedBadge()
-    /// The trailing glass shapes' container.
-    private let capsules = NSGlassEffectContainerView()
-    /// The container's content.
-    private let capsuleContent = NSView()
-    /// The facepile's glass.
-    package let facepileCapsule = NSGlassEffectView()
+    /// The facepile's outlined button.
+    package let facepileBox = HeaderButtonBox()
     /// The facepile, rebuilt per conversation.
     private var facepile: FacepileView?
     /// The facepile's size as built (its avatars laid side by side, each overlapping the one before).
@@ -301,8 +303,8 @@ package final class ConversationHeaderView: NSView {
     private let memberCount = NSTextField(labelWithString: "")
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
     package let facepileButton = NSButton()
-    /// The call split button's glass [D26].
-    package let callCapsule = NSGlassEffectView()
+    /// The call split button's outlined box [D26]; the in-call button and the Join pill fill it with their own colour.
+    package let callBox = HeaderButtonBox()
     /// The call segment: Voice Call, Join, or the call under way.
     package let callButton = NSButton()
     /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
@@ -315,21 +317,17 @@ package final class ConversationHeaderView: NSView {
     package let joinGlyph = NSImageView()
     /// The Join pill's count of people in the call, the caller: "1" in 15 pt, in the pill's green ink.
     package let joinCount = NSTextField(labelWithString: "")
-    /// The 1 pt rule between the call segments, as Slack's split button draws it, and the hairline between the in-call
-    /// button's headphones and its chevron.
+    /// The 1 pt rule between the call segments, in the box's edge colour as Slack's split button draws it, and the
+    /// hairline between the in-call button's headphones and its chevron.
     package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
     package let callChevron = NSButton()
-    /// The bell's glass.
-    package let bellCapsule = NSGlassEffectView()
-    /// The notification level's button.
-    package let bell = NSButton()
-    /// Find's glass.
-    package let findCapsule = NSGlassEffectView()
-    /// Find in Conversation.
-    package let find = NSButton()
-    /// The header menu: a plain vertical ellipsis.
-    package let more = NSButton()
+    /// The notification level's button: a bare glyph, as Slack's.
+    package let bell = HeaderGlyphButton()
+    /// Find in Conversation: a bare glyph, as Slack's.
+    package let find = HeaderGlyphButton()
+    /// The header menu: a bare vertical ellipsis.
+    package let more = HeaderGlyphButton()
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
@@ -372,7 +370,7 @@ package final class ConversationHeaderView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.headerLabel())
-        for button in [star, bell, find, more, callButton, callChevron] {
+        for button in [callButton, callChevron] {
             button.isBordered = false
             button.imagePosition = .imageOnly
             button.title = ""
@@ -433,28 +431,18 @@ package final class ConversationHeaderView: NSView {
         titleButton.hovered = { [weak self] over in
             self?.titleHover.isHidden = !over
         }
-        starCapsule.contentView = Self.holder(star)
-        for glass in [starCapsule, facepileCapsule, callCapsule, bellCapsule, findCapsule] {
-            glass.cornerRadius = Self.buttonRadius
-            if #available(macOS 27.0, *) {
-                glass.effectIsInteractive = true
-            }
+        for box in [facepileBox, callBox] {
+            box.cornerRadius = Self.buttonRadius
         }
-        let starContent = NSView()
-        starContent.addSubview(starCapsule)
-        starContainer.spacing = 0
-        starContainer.contentView = starContent
-        starContainer.identifier = ShellIdentifier.headerCapsules
-        for view in [starContainer, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, more] as [NSView] {
+        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, facepileBox, callBox, bell, find, more]
+            as [NSView]
+        {
             addSubview(view)
-        }
-        for capsule in [facepileCapsule, callCapsule, bellCapsule, findCapsule] {
-            capsuleContent.addSubview(capsule)
         }
         let facepileInner = NSView()
         facepileInner.addSubview(memberCount)
         facepileInner.addSubview(facepileButton)
-        facepileCapsule.contentView = facepileInner
+        facepileBox.contentView = facepileInner
         let callInner = NSView()
         callInner.addSubview(callFill)
         callAvatar.isHidden = true
@@ -472,13 +460,7 @@ package final class ConversationHeaderView: NSView {
         callInner.addSubview(callButton)
         callInner.addSubview(callDivider)
         callInner.addSubview(callChevron)
-        callCapsule.contentView = callInner
-        bellCapsule.contentView = Self.holder(bell)
-        findCapsule.contentView = Self.holder(find)
-        capsules.spacing = 0
-        capsules.contentView = capsuleContent
-        capsules.identifier = ShellIdentifier.headerCapsules
-        addSubview(capsules)
+        callBox.contentView = callInner
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
             button.isBordered = false
             button.title = tab.label
@@ -507,12 +489,17 @@ package final class ConversationHeaderView: NSView {
         true
     }
 
-    /// A plain view holding `button` as a glass shape's content, so the shape sizes its holder and the header places the
-    /// button in it (a button made the content itself is stretched by the glass).
-    private static func holder(_ button: NSButton) -> NSView {
-        let holder = NSView()
-        holder.addSubview(button)
-        return holder
+    /// The direction changed: every part takes the mirrored place, each tab drawing its symbol at its leading end.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            tabs.forEach { $0.userInterfaceLayoutDirection = self.userInterfaceLayoutDirection }
+            needsLayout = true
+        }
+    }
+
+    /// The parts the header places on its title and tab rows, each measured from its leading edge.
+    private var parts: [NSView] {
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, facepileBox, callBox, bell, find, more, underline] + tabs
     }
 
     /// Slack's kebab: `ellipsis` at 16 pt, turned upright (SF Symbols has no vertical ellipsis).
@@ -578,13 +565,13 @@ package final class ConversationHeaderView: NSView {
             if let members = content.members {
                 let pile = FacepileView(members: Array(members.faces.prefix(FacepileView.maximum)))
                 facepileSize = pile.frame.size
-                facepileCapsule.contentView?.addSubview(pile)
-                facepileCapsule.contentView?.addSubview(facepileButton, positioned: .above, relativeTo: nil)
+                facepileBox.contentView?.addSubview(pile)
+                facepileBox.contentView?.addSubview(facepileButton, positioned: .above, relativeTo: nil)
                 facepile = pile
                 memberCount.stringValue = members.count.formatted(.number.notation(members.count > 9_999 ? .compactName : .automatic))
                 let label = members.asked > 0
                     ? L10n.headerMemberCountWithRequests(count: members.count, asked: members.asked) : L10n.headerMemberCount(count: members.count)
-                facepileCapsule.setAccessibilityLabel(label)
+                facepileBox.setAccessibilityLabel(label)
                 facepileButton.setVoiceOverLabel(label)
                 facepileButton.toolTip = label
             }
@@ -670,7 +657,8 @@ package final class ConversationHeaderView: NSView {
         return false
     }
 
-    /// Places every part by Slack's channel header geometry (C35).
+    /// Places every part by Slack's channel header geometry (C35), left to right, then mirrors the parts in a
+    /// right-to-left language.
     override package func layout() {
         super.layout()
         let width = bounds.width
@@ -678,18 +666,16 @@ package final class ConversationHeaderView: NSView {
         guard let content else {
             return
         }
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let side = Self.buttonSide
         var x = FabricMetric[.headerLeading]
         let isPerson: Bool
         if case .person = content.kind { isPerson = true } else { isPerson = false }
-        starCapsule.isHidden = content.star == .absent || isPerson
-        starContainer.isHidden = starCapsule.isHidden
-        if !starCapsule.isHidden {
-            starContainer.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
-            starContainer.contentView?.frame = starContainer.bounds
-            starCapsule.frame = starContainer.bounds
-            star.frame = CGRect(x: 0, y: 0, width: side, height: side)
-            x = starContainer.frame.maxX + FabricMetric[.headerKindGap]
+        star.isHidden = content.star == .absent || isPerson
+        if !star.isHidden {
+            star.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
+            x = star.frame.maxX + FabricMetric[.headerKindGap]
         } else if isPerson {
             x += 2
         }
@@ -812,112 +798,113 @@ package final class ConversationHeaderView: NSView {
     }
 
     /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 9 pt before More,
-    /// then the bell, the call split button and the facepile 10 pt apart, each centred on the title row; returns the
-    /// leading edge of the first one. Every shape is a whole number of points wide at a whole point.
+    /// then the bell, the call split button and the facepile 9 pt apart, each centred on the title row; returns the
+    /// leading edge of the first one. Every button is a whole number of points wide at a whole point.
     private func layoutTrailing(width: CGFloat, centre: CGFloat) -> CGFloat {
         let side = Self.buttonSide
         let gap = FabricMetric[.headerCapsuleGap]
         let top = (centre - side / 2).rounded()
         more.frame = CGRect(x: width - FabricMetric[.headerTrailing] - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
-        bellCapsule.isHidden = bell.isHidden
         find.isHidden = !(content?.find ?? true)
-        findCapsule.isHidden = find.isHidden
         let call = content?.call ?? .hidden
-        callCapsule.isHidden = call == .hidden
-        facepileCapsule.isHidden = facepile == nil
-        var shapes: [(NSView, CGFloat, CGFloat)] = []
+        callBox.isHidden = call == .hidden
+        facepileBox.isHidden = facepile == nil
+        var buttons: [(NSView, CGFloat, CGFloat)] = []
         if let facepile {
             memberCount.sizeToFit()
             let pile = facepileSize
             let countWidth = memberCount.frame.width.rounded(.up)
-            let capsuleWidth = (5 + pile.width + 6 + countWidth + 9).rounded(.up)
+            let boxWidth = (5 + pile.width + 6 + countWidth + 9).rounded(.up)
             facepile.frame = CGRect(x: 5, y: ((side - pile.height) / 2).rounded(), width: pile.width, height: pile.height)
             memberCount.frame = CGRect(x: 5 + pile.width + 6, y: ((side - memberCount.frame.height) / 2).rounded(), width: countWidth, height: memberCount.frame.height)
-            facepileButton.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: side)
-            shapes.append((facepileCapsule, capsuleWidth, side))
+            facepileButton.frame = CGRect(x: 0, y: 0, width: boxWidth, height: side)
+            LayoutMirror(width: boxWidth, direction: userInterfaceLayoutDirection).apply(to: [facepile, memberCount, facepileButton])
+            buttons.append((facepileBox, boxWidth, side))
         }
         callFill.isHidden = true
         callDivider.isHidden = true
-        if !callCapsule.isHidden {
-            switch call {
-            case .join(let join):
-                // Slack's green huddle button (`huddles/038`): a 32 pt rounded rectangle of radius 8, standing 2 pt past
-                // the capsules above and below on their centre line. In call it is 68 pt wide: the headphones in its
-                // 42 pt main segment, a hairline, the chevron in the 25 pt after it; Join is the headphones and the word.
-                let tall = Self.inCallHeight
-                let buttonWidth: CGFloat
-                if join.purpose == .answer {
-                    // Slack's Join pill (`huddles/039`), measured ink to ink: 12 pt in, the caller's 24 pt avatar, 11 pt,
-                    // the 20 pt headphones, 8 pt, the count, 11 pt, a hairline, then the chevron's 24 pt segment.
-                    let avatarX = Self.joinPadding
-                    callAvatar.frame = CGRect(x: avatarX, y: ((tall - Self.joinAvatar) / 2).rounded(), width: Self.joinAvatar, height: Self.joinAvatar)
-                    let glyph = joinGlyph.image?.size ?? .zero
-                    joinGlyph.frame = CGRect(
-                        x: avatarX + Self.joinAvatar + Self.joinAvatarGap, y: ((tall - glyph.height) / 2).rounded(), width: glyph.width, height: glyph.height)
-                    joinCount.sizeToFit()
-                    let count = Self.countInk(of: joinCount)
-                    let countX = (joinGlyph.frame.maxX + Self.joinGlyphToCount - count.minX).rounded()
-                    joinCount.frame = CGRect(x: countX, y: ((tall - joinCount.frame.height) / 2).rounded(), width: joinCount.frame.width, height: joinCount.frame.height)
-                    let mainEnd = (countX + count.maxX + Self.joinCountGap).rounded()
-                    // The call segment spans the pill up to its hairline, over the avatar, the headphones and the count,
-                    // so a click anywhere on them answers.
-                    callButton.frame = CGRect(x: 0, y: 0, width: mainEnd, height: tall)
-                    callDivider.frame = CGRect(x: mainEnd, y: 5, width: 1, height: tall - 10)
-                    callDivider.isHidden = false
-                    buttonWidth = mainEnd + 1 + Self.joinChevron
-                    callChevron.frame = CGRect(x: mainEnd + 1, y: 0, width: Self.joinChevron, height: tall)
-                    callChevron.isHidden = false
-                } else {
-                    buttonWidth = Self.inCallWidth
-                    callButton.frame = CGRect(x: 0, y: 0, width: Self.inCallMain, height: tall)
-                    callDivider.frame = CGRect(x: Self.inCallMain, y: 4, width: 1, height: tall - 8)
-                    callDivider.isHidden = false
-                    callChevron.frame = CGRect(x: Self.inCallMain + 1, y: 0, width: buttonWidth - Self.inCallMain - 1, height: tall)
-                    callChevron.isHidden = false
-                }
-                callCapsule.cornerRadius = Self.inCallRadius
-                callFill.isHidden = false
-                callFill.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
-                callFill.layer?.cornerRadius = Self.inCallRadius
-                shapes.append((callCapsule, buttonWidth, tall))
-            case .menu, .hidden:
-                let main: CGFloat = 30
-                callChevron.isHidden = false
-                callCapsule.cornerRadius = Self.buttonRadius
-                callButton.frame = CGRect(x: 0, y: 0, width: main, height: side)
+        if !callBox.isHidden {
+            buttons.append(layoutCall(call))
+        }
+        if !bell.isHidden {
+            buttons.append((bell, side, side))
+        }
+        if !find.isHidden {
+            buttons.append((find, side, side))
+        }
+        let total = buttons.reduce(0) { $0 + $1.1 } + gap * CGFloat(max(buttons.count - 1, 0))
+        var x = (buttons.isEmpty ? more.frame.minX : more.frame.minX - 9) - total
+        let start = x
+        for (button, buttonWidth, buttonHeight) in buttons {
+            button.frame = CGRect(x: x, y: top + ((side - buttonHeight) / 2).rounded(), width: buttonWidth, height: buttonHeight)
+            x += buttonWidth + gap
+        }
+        return buttons.isEmpty ? more.frame.minX : start
+    }
+
+    /// Lays the call split button's segments out for `call` and returns its box with the box's size.
+    private func layoutCall(_ call: CallToolbarItem) -> (NSView, CGFloat, CGFloat) {
+        let side = Self.buttonSide
+        switch call {
+        case .join(let join):
+            // Slack's green huddle button (`huddles/038`): a 32 pt rounded rectangle of radius 8, standing 2 pt past
+            // the outlined buttons above and below on their centre line. In call it is 68 pt wide: the headphones in its
+            // 42 pt main segment, a hairline, the chevron in the 25 pt after it; Join is the headphones and the word.
+            let tall = Self.inCallHeight
+            let buttonWidth: CGFloat
+            if join.purpose == .answer {
+                // Slack's Join pill (`huddles/039`), measured ink to ink: 12 pt in, the caller's 24 pt avatar, 11 pt,
+                // the 20 pt headphones, 8 pt, the count, 11 pt, a hairline, then the chevron's 24 pt segment.
+                let avatarX = Self.joinPadding
+                callAvatar.frame = CGRect(x: avatarX, y: ((tall - Self.joinAvatar) / 2).rounded(), width: Self.joinAvatar, height: Self.joinAvatar)
+                let glyph = joinGlyph.image?.size ?? .zero
+                joinGlyph.frame = CGRect(
+                    x: avatarX + Self.joinAvatar + Self.joinAvatarGap, y: ((tall - glyph.height) / 2).rounded(), width: glyph.width, height: glyph.height)
+                joinCount.sizeToFit()
+                let count = Self.countInk(of: joinCount)
+                let countX = (joinGlyph.frame.maxX + Self.joinGlyphToCount - count.minX).rounded()
+                joinCount.frame = CGRect(x: countX, y: ((tall - joinCount.frame.height) / 2).rounded(), width: joinCount.frame.width, height: joinCount.frame.height)
+                let mainEnd = (countX + count.maxX + Self.joinCountGap).rounded()
+                // The call segment spans the pill up to its hairline, over the avatar, the headphones and the count,
+                // so a click anywhere on them answers.
+                callButton.frame = CGRect(x: 0, y: 0, width: mainEnd, height: tall)
+                callDivider.frame = CGRect(x: mainEnd, y: 5, width: 1, height: tall - 10)
                 callDivider.isHidden = false
-                callDivider.frame = CGRect(x: main, y: 6, width: 1, height: side - 12)
-                callChevron.frame = CGRect(x: main + 1, y: 0, width: 27, height: side)
-                shapes.append((callCapsule, callChevron.frame.maxX, side))
+                buttonWidth = mainEnd + 1 + Self.joinChevron
+                callChevron.frame = CGRect(x: mainEnd + 1, y: 0, width: Self.joinChevron, height: tall)
+                callChevron.isHidden = false
+            } else {
+                buttonWidth = Self.inCallWidth
+                callButton.frame = CGRect(x: 0, y: 0, width: Self.inCallMain, height: tall)
+                callDivider.frame = CGRect(x: Self.inCallMain, y: 4, width: 1, height: tall - 8)
+                callDivider.isHidden = false
+                callChevron.frame = CGRect(x: Self.inCallMain + 1, y: 0, width: buttonWidth - Self.inCallMain - 1, height: tall)
+                callChevron.isHidden = false
             }
+            // The fill draws the button, edge included: the box draws no edge of its own round it.
+            callBox.cornerRadius = Self.inCallRadius
+            callBox.drawsEdge = false
+            callFill.isHidden = false
+            callFill.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
+            callFill.layer?.cornerRadius = Self.inCallRadius
+            let pill: [NSView] = join.purpose == .answer ? [callAvatar, joinGlyph, joinCount] : []
+            LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: pill + [callButton, callDivider, callChevron, callFill])
+            return (callBox, buttonWidth, tall)
+        case .menu, .hidden:
+            // Slack's outlined huddle button (owner/02): the headphones in the 37 pt main segment, a 1 pt rule in the
+            // edge's colour 5 pt from the top and bottom, the chevron in the 20 pt after it.
+            callChevron.isHidden = false
+            callBox.cornerRadius = Self.buttonRadius
+            callBox.drawsEdge = true
+            callButton.frame = CGRect(x: 0, y: 0, width: Self.callMain, height: side)
+            callDivider.isHidden = false
+            callDivider.frame = CGRect(x: Self.callMain, y: 5, width: 1, height: side - 10)
+            callChevron.frame = CGRect(x: Self.callMain + 1, y: 0, width: Self.callChevronWidth, height: side)
+            let buttonWidth = callChevron.frame.maxX
+            LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: [callButton, callDivider, callChevron])
+            return (callBox, buttonWidth, side)
         }
-        if !bellCapsule.isHidden {
-            shapes.append((bellCapsule, side, side))
-        }
-        if !findCapsule.isHidden {
-            shapes.append((findCapsule, side, side))
-        }
-        // Only the shapes that show are in the container: a hidden shape left in it still takes part in the
-        // container's drawing at its last frame (the previous room's facepile behind a one-to-one conversation's call
-        // button).
-        let showing = shapes.map(\.0)
-        if capsuleContent.subviews != showing {
-            capsuleContent.subviews = showing
-        }
-        var x: CGFloat = 0
-        for (index, (shape, shapeWidth, shapeHeight)) in shapes.enumerated() {
-            shape.frame = CGRect(x: x, y: ((side - shapeHeight) / 2).rounded(), width: shapeWidth, height: shapeHeight)
-            x += shapeWidth + (index == shapes.count - 1 ? 0 : gap)
-        }
-        bell.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        find.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        let total = x
-        capsuleContent.frame = CGRect(x: 0, y: 0, width: total, height: side)
-        let end = shapes.isEmpty ? more.frame.minX : more.frame.minX - 9
-        capsules.frame = CGRect(x: end - total, y: top, width: total, height: side)
-        capsules.isHidden = shapes.isEmpty
-        return shapes.isEmpty ? more.frame.minX : capsules.frame.minX
     }
 
     /// Lays the tab row out as Slack's (channel-header/009): the first symbol's ink 25 pt from the leading edge, its
@@ -965,12 +952,12 @@ package final class ConversationHeaderView: NSView {
             kindMark.textColor = FabricColor.color(.nameText)
             kindGlyph.contentTintColor = FabricColor.color(.nameText)
             chevron.contentTintColor = FabricColor.color(.nameText)
-            star.contentTintColor = content?.star == .on ? FabricColor.color(.favouriteStar) : FabricColor.color(.glassLabel)
+            star.contentTintColor = content?.star == .on ? FabricColor.color(.favouriteStar) : FabricColor.color(.bodyText)
             memberCount.textColor = FabricColor.color(.headerGlyph)
             for button in [bell, find, callChevron, more] {
                 button.contentTintColor = FabricColor.color(.headerGlyph)
             }
-            callDivider.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
+            callDivider.layer?.backgroundColor = FabricColor.color(.headerButtonEdge).cgColor
             callFill.layer?.borderWidth = 0
             switch content?.call {
             case .join(let join) where join.purpose == .answer:
@@ -1072,10 +1059,10 @@ package final class ConversationHeaderView: NSView {
         onTab(tab)
     }
 
-    /// The header's glass shapes: the star and the trailing buttons that show, each its own `NSGlassEffectView`; More
-    /// is plain.
-    package var glassShapes: [NSGlassEffectView] {
-        [starCapsule, facepileCapsule, callCapsule, bellCapsule, findCapsule].filter { !$0.isHidden }
+    /// The trailing buttons that show, leading to trailing: the facepile and the call split button (Slack's outlined
+    /// boxes), the bell and Find; More, after them, is not among them.
+    package var trailingButtons: [NSView] {
+        [facepileBox, callBox, bell, find].filter { !$0.isHidden }
     }
 
     /// The name's frame and the width its whole text takes, as last laid out.
@@ -1086,6 +1073,160 @@ package final class ConversationHeaderView: NSView {
     /// The "Not encrypted" badge's frame while it shows; nil while it is left out.
     package var notEncryptedBadgeFrame: CGRect? {
         badge.isHidden ? nil : badge.frame
+    }
+}
+
+/// One of Slack's two outlined header buttons (C35): the facepile and the call split button. It draws a 1 pt
+/// `headerButtonEdge` edge inside its bounds at `cornerRadius` and nothing inside it, so the card's own colour shows
+/// through (owner/02: the huddle button's interior is the background's #1A1E24 inside a #2F3234 edge); `rowHover`
+/// fills it while the pointer is over it. Its content view fills it.
+package final class HeaderButtonBox: NSView {
+    /// The corner radius of the edge and the hover fill.
+    package var cornerRadius: CGFloat = 8 {
+        didSet { needsDisplay = true }
+    }
+    /// Whether the box draws its edge: off while a fill of its content draws the button (the in-call button, the Join
+    /// pill).
+    package var drawsEdge = true {
+        didSet { needsDisplay = true }
+    }
+    /// The view inside the box, sized to it.
+    package var contentView: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            contentView.map(fill)
+        }
+    }
+    /// Whether the pointer is over the box.
+    package private(set) var isHovered = false {
+        didSet { needsDisplay = true }
+    }
+    /// The tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// An empty box.
+    init() {
+        super.init(frame: .zero)
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Puts `view` in the box, filling it as the box resizes.
+    private func fill(_ view: NSView) {
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+    }
+
+    /// Top-left coordinates, as the header's.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The hover fill and the edge, in the box's appearance.
+    override package func draw(_ dirtyRect: NSRect) {
+        let inset = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let shape = NSBezierPath(roundedRect: inset, xRadius: max(cornerRadius - 0.5, 0), yRadius: max(cornerRadius - 0.5, 0))
+        if isHovered {
+            FabricColor.color(.rowHover).setFill()
+            shape.fill()
+        }
+        if drawsEdge {
+            FabricColor.color(.headerButtonEdge).setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+        }
+    }
+
+    /// Follows the pointer over the box's bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer came over the box.
+    override package func mouseEntered(with event: NSEvent) {
+        isHovered = true
+    }
+
+    /// The pointer left the box.
+    override package func mouseExited(with event: NSEvent) {
+        isHovered = false
+    }
+
+    /// The edge follows the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// A header button drawn as Slack's bare glyph (C35): the star, the bell, Find and More. No bezel, no box and no fill at
+/// rest; `rowHover` with 6 pt corners behind the glyph while the pointer is over it.
+package final class HeaderGlyphButton: NSButton {
+    /// Whether the pointer is over the button.
+    package private(set) var isHovered = false {
+        didSet { refreshHover() }
+    }
+    /// The tracking area.
+    private var tracking: NSTrackingArea?
+
+    /// A bare button with no image yet.
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        imagePosition = .imageOnly
+        title = ""
+        wantsLayer = true
+        layer?.cornerRadius = FabricMetric[.headerButtonRadius]
+        layer?.cornerCurve = .continuous
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The hover fill behind the glyph, in the button's appearance; none at rest or while disabled.
+    private func refreshHover() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = isHovered && isEnabled ? FabricColor.color(.rowHover).cgColor : nil
+        }
+    }
+
+    /// The hover fill follows the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshHover()
+    }
+
+    /// Follows the pointer over the button's bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer came over the button.
+    override package func mouseEntered(with event: NSEvent) {
+        isHovered = true
+    }
+
+    /// The pointer left the button.
+    override package func mouseExited(with event: NSEvent) {
+        isHovered = false
     }
 }
 
@@ -1168,12 +1309,13 @@ final class NotEncryptedBadge: NSView {
         return 6 + 12 + 3 + words.frame.width + 8
     }
 
-    /// Places the shield and the words.
+    /// Places the shield and the words from the leading edge (the right one in a right-to-left language).
     override func layout() {
         super.layout()
         words.sizeToFit()
         shield.frame = CGRect(x: 6, y: (bounds.height - 12) / 2, width: 12, height: 12)
         words.frame = CGRect(x: 21, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+        LayoutMirror(self).apply(to: [shield, words])
     }
 
     /// Colours in the badge's appearance.
@@ -1225,7 +1367,16 @@ package final class HeaderTabButton: NSButton {
     init() {
         super.init(frame: .zero)
         cell = HeaderTabCell(textCell: "")
+        cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
         isBordered = false
+    }
+
+    /// The direction changed: the cell draws the symbol at the other end.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+            needsDisplay = true
+        }
     }
 
     /// Buttons are built in code only.
@@ -1243,7 +1394,7 @@ struct InkSpan: Equatable {
 }
 
 /// The cell of a header tab: its size is the symbol's ink, the 6 pt gap and the label's ink; it draws the symbol with
-/// its ink at the leading edge and the title after the gap.
+/// its ink at the leading edge and the title after the gap, the symbol at the right in a right-to-left language.
 final class HeaderTabCell: NSButtonCell {
     /// The symbol's ink to the label's ink.
     static let gap = MetricToken.tabSymbolGap.numbers[0]
@@ -1252,8 +1403,15 @@ final class HeaderTabCell: NSButtonCell {
     var ink = InkSpan(start: 0, width: 0)
 
     /// The ink of `text` drawn on one line: where its first letter's ink starts after the text origin, and its width.
+    /// The text is measured aligned left whatever its paragraph style says: in a right-to-left language a natural
+    /// alignment is a right one, which would place the ink at the far end of the measuring box and every frame measured
+    /// from it off the header.
     static func ink(of text: NSAttributedString) -> InkSpan {
-        let bounds = text.boundingRect(with: CGSize(width: 10_000, height: 100), options: [.usesLineFragmentOrigin, .usesDeviceMetrics])
+        let measured = NSMutableAttributedString(attributedString: text)
+        let left = NSMutableParagraphStyle()
+        left.alignment = .left
+        measured.addAttribute(.paragraphStyle, value: left, range: NSRange(location: 0, length: measured.length))
+        let bounds = measured.boundingRect(with: CGSize(width: 10_000, height: 100), options: [.usesLineFragmentOrigin, .usesDeviceMetrics])
         return InkSpan(start: bounds.minX, width: bounds.width)
     }
 
@@ -1267,18 +1425,29 @@ final class HeaderTabCell: NSButtonCell {
         NSSize(width: ink.width + Self.gap + labelInk.width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }
 
+    /// The left edge of a box whose ink, starting `ink.start` into it and `ink.width` wide, sits `offset` from `rect`'s
+    /// leading edge: from its left edge, or from its right edge in a right-to-left language.
+    private func boxX(inkAt offset: CGFloat, _ ink: InkSpan, in rect: NSRect) -> CGFloat {
+        let mirror = LayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)
+        return mirror.x(rect.minX + offset, width: ink.width) - ink.start
+    }
+
     /// The symbol, its ink at the leading edge, centred on the height.
     override func imageRect(forBounds rect: NSRect) -> NSRect {
         guard let image else {
             return .zero
         }
-        return NSRect(x: rect.minX - ink.start, y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
+        return NSRect(
+            x: boxX(inkAt: 0, ink, in: rect), y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width,
+            height: image.size.height)
     }
 
     /// The label, its ink the gap after the symbol's ink, centred on the height.
     override func titleRect(forBounds rect: NSRect) -> NSRect {
         let size = attributedTitle.size()
-        return NSRect(x: rect.minX + ink.width + Self.gap - labelInk.start, y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+        return NSRect(
+            x: boxX(inkAt: ink.width + Self.gap, labelInk, in: rect), y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width,
+            height: size.height)
     }
 
     /// The symbol in the button's tint and the title.

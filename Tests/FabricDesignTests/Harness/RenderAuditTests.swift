@@ -65,6 +65,39 @@ struct RenderAuditTests {
         #expect(highFindings.count == 1, "\(highFindings)")
     }
 
+    /// A view of the content view's own over glass (Slack's menu card over the hover bar and the message box, added as
+    /// the content view's last subview) stays over it in the critic pass, as on screen: the emulated glass is painted
+    /// under it, never over it, so the view keeps its own colour where it covers the glass and beside it, and the glass
+    /// it leaves uncovered is still painted.
+    @Test func viewOverGlassStaysOverItInTheCriticPass() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        content.addSubview(FixtureWindows.swatch(frame: content.bounds, colour: .white))
+        let holder = NSView(frame: content.bounds)
+        holder.addSubview(GlassFixtures.capsule(frame: NSRect(x: 100, y: 100, width: 400, height: 40), control: false))
+        content.addSubview(holder)
+        let card = try #require(SRGBColour(hex: "#E01E5A"))
+        content.addSubview(
+            FixtureWindows.swatch(frame: NSRect(x: 300, y: 60, width: 300, height: 200), colour: NSColor(srgbRed: card.red, green: card.green, blue: card.blue, alpha: 1)))
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+
+        // Act
+        let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "cover", appearance: .light)), into: run)
+
+        // Assert
+        let height = Int(content.bounds.height)
+        func isCard(_ x: Int, _ y: Int) -> Bool {
+            guard let pixel = output.criticPixels.colour(x: x * WindowRenderer.scale, y: (height - y) * WindowRenderer.scale) else {
+                return false
+            }
+            return abs(pixel.red - card.red) < 0.02 && abs(pixel.green - card.green) < 0.02 && abs(pixel.blue - card.blue) < 0.02
+        }
+        #expect(isCard(400, 120), "the glass was painted over the card")
+        #expect(isCard(550, 200), "the card is missing beside the glass")
+        #expect(!isCard(200, 120))
+    }
+
     /// A render's sidecar, read back from its file, records the window, each view's frame in window points from the
     /// top-left, resolved colours in sRGB with their roles, text runs with font, size and colour role, accessibility
     /// role, label and actions, and the next key view; for each glass element its class, style, frame, radius,

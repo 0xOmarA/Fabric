@@ -8,7 +8,7 @@ package import AppKit
 /// which for a symbol-only button is the symbol's built-in description ("go down", "favorite") or nothing; a role set on
 /// the control leaves the cell reading "button"; and a control set not to be an element keeps its cell in the tree. So a
 /// control is named, given a role, a value or help, and hidden through these, which write the cell as well as the
-/// control (the control too, so code and the design sidecar that read the control see the same words). Lint L43 refuses
+/// control (the control too, so code and the design sidecar that read the control see the same words). Lint L44 refuses
 /// `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control directly.
 ///
 /// ```swift

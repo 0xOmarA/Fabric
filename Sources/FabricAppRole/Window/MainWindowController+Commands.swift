@@ -234,17 +234,21 @@ extension MainWindowController: MenuCommandHandling {
         return threadCard.timeline
     }
 
-    /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
-    /// key the user already gave is taken back, any other is sent as an annotation, never twice.
-    func react(to event: EventId, in timeline: TimelineKey) {
+    /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`
+    /// (the control the request came from) or else to the message's row where a card shows it, then toggles it
+    /// (`RoomActions.toggleReaction`): a key the user already gave is taken back, any other is sent as an annotation,
+    /// qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
+    func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
-        session.ui.chooseReaction(from: Self.quickReactions, on: window) { [weak self] choice in
-            guard case .chosen(let key) = choice else {
+        let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
+        session.ui.chooseReaction(from: Self.quickReactions, anchor: from, on: window) { [weak self] choice in
+            guard case .chosen(let chosen) = choice else {
                 return
             }
+            let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
                 do {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
@@ -463,7 +467,7 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Forms
 
-    /// File › New Group or Room (and Create Space… when `isSpace`): the stepped sheet in its own window, offering what
+    /// File › New Group or Room (and Create Space… when `isSpace`): the stepped sheet on the window, offering what
     /// the server's room versions allow (owner decision 3); a created room closes it and is shown. With a space as the
     /// list's scope the sheet opens in it, its Add to the space switch offered only once the store says the account may
     /// send `m.space.child` there (DESIGN.md 3.17.2), so that read comes first.
@@ -497,12 +501,12 @@ extension MainWindowController: MenuCommandHandling {
         let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         present(
-            .createRoom(model), in: session.ui,
+            .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,
             controller: FormHosting.createRoom(model, context: context, people: people) { [weak self] in self?.closeForm() })
         follow(model, of: session)
     }
 
-    /// File › Join Room: the directory in its own window; joined rooms appear in the list once a sync carries them. The
+    /// File › Join Room: the directory as a sheet on the window; joined rooms appear in the list once a sync carries them. The
     /// address band's Open closes it and opens the room it names through the window's one link path: the conversation
     /// when the account is in it, else its preview (DESIGN.md 3.16.1).
     private func presentDirectory() {
@@ -525,37 +529,26 @@ extension MainWindowController: MenuCommandHandling {
                     } : nil
             },
             close: { [weak self] in self?.closeForm() })
-        present(.directory(model), in: session.ui, controller: controller)
+        present(.directory(model), titled: FormsCopy.browseTitle, in: session.ui, controller: controller)
     }
 
-    /// Shows `controller` as the window of the form `kind`, built for the session of `ui`'s account, replacing the form
-    /// shown before; one of the account's windows, which closes when it leaves. Once the account left nothing opens.
-    func present(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController) {
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable, .resizable]
-        window.isReleasedWhenClosed = false
-        let presentation = ui.open(window, as: .form) { [weak self, weak window] in
-            if let window, self?.form?.window === window {
-                self?.form = nil
-            }
+    /// Shows `controller` as the sheet of the form `kind`, named `title`, built for the session of `ui`'s account, and
+    /// replaces the form shown before. Without `title` the controller names itself: the authentication stage and Sign In
+    /// Again take their page's title, which follows the page. The sheet goes on `parent`'s topmost sheet, or on the main
+    /// window's, as Slack opens its dialogs over the window and DESIGN.md 3.30.1 makes a form, its progress or an
+    /// authentication stage a sheet [C67]. It is never a window of its own: the sheet draws no title bar and no window
+    /// buttons, since the form draws its own title and close (or Cancel), and its title names it for VoiceOver. It is one
+    /// of the account's sheets and ends when the account leaves. Once the account left, nothing opens and the form shown
+    /// before stays.
+    func present(
+        _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
+    ) {
+        if ui.isLive {
+            closeForm()
         }
-        guard let presentation else {
-            return
-        }
-        closeForm()
-        form = PresentedForm(kind: kind, window: window, account: ui.account, presentation: presentation)
-        statistics.formsPresented += 1
-    }
-
-    /// Shows `controller`, the sign-in page of the form `kind` (an authentication stage, re-authentication; DESIGN
-    /// 3.22.10), as a modal sheet on `parent`, the window that asked, or on the sheet already up on it (Slack stacks its
-    /// modals), replacing the form shown before; one of the account's sheets, which ends when the account leaves. The
-    /// sheet's window is titled only so it can be a sheet: its title bar is transparent and holds no buttons, and it
-    /// takes the page's size (`FormHosting.dialogWindow`). Once the account left nothing opens.
-    func presentDialog(_ kind: PresentedFormKind, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow?) {
-        let sheet = FormHosting.dialogWindow(controller)
-        let host = parent.map(Self.frontmostSheet(of:))
-        let presentation = ui.attach(sheet, to: host, as: .form) { [weak self, weak sheet] in
+        let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)
+        let holder = Self.topmostSheet(of: parent ?? window)
+        let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
                 self?.form = nil
             }
@@ -563,18 +556,39 @@ extension MainWindowController: MenuCommandHandling {
         guard let presentation else {
             return
         }
-        closeForm()
-        form = PresentedForm(kind: kind, window: sheet, account: ui.account, presentation: presentation, sheetParent: host)
+        form = PresentedForm(kind: kind, window: sheet, parent: holder, account: ui.account, presentation: presentation)
         statistics.formsPresented += 1
     }
 
-    /// The sheet `window` shows on top, at any depth, or `window` itself while it shows none.
-    private static func frontmostSheet(of window: NSWindow) -> NSWindow {
-        var front = window
-        while let sheet = front.attachedSheet {
-            front = sheet
+    /// The sheet window of a form: `controller` at the size it asks for, named `title` (or, without one, as the
+    /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
+    /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
+    /// controller's, so the form is titled in one place.
+    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+        if let title {
+            controller.title = title
         }
-        return front
+        let sheet = NSWindow(contentViewController: controller)
+        let size = sheet.contentRect(forFrameRect: sheet.frame).size
+        sheet.styleMask = [.titled, .fullSizeContentView]
+        sheet.titleVisibility = .hidden
+        sheet.titlebarAppearsTransparent = true
+        sheet.isReleasedWhenClosed = false
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            sheet.standardWindowButton(button)?.isHidden = true
+        }
+        sheet.setContentSize(size)
+        return sheet
+    }
+
+    /// The sheet a new sheet goes on: `window`'s topmost attached sheet (the details sheet a form opened from), or
+    /// `window` itself while it has none.
+    static func topmostSheet(of window: NSWindow?) -> NSWindow? {
+        var holder = window
+        while let sheet = holder?.attachedSheet {
+            holder = sheet
+        }
+        return holder
     }
 
     /// Shows the room `model` created once it reaches `created`, and closes its window.
@@ -618,11 +632,13 @@ extension MainWindowController: MenuCommandHandling {
         guard textLayout.style.appearance != appearance else {
             return
         }
-        textLayout.restyle(StyleSheet(textSize: textLayout.style.textSize, appearance: appearance))
+        textLayout.restyle(.transcript(textSize: textLayout.style.textSize, appearance: appearance))
         guard let model = timeline.model, let session else {
             return
         }
         let jump = timeline.searchJump
+        // A change of appearance never scrolls the conversation: it opens again where the user was reading.
+        timeline.keepReadingPlace(of: model)
         timeline.hide()
         timeline.show(model, history: session.surface.pagination)
         timeline.restoreSearchJump(jump)
@@ -632,7 +648,7 @@ extension MainWindowController: MenuCommandHandling {
     /// at the new size (cached layouts are keyed by the old style and never reused).
     func applyTextSize(_ size: TextSize) {
         parts.preferences.textSize = size
-        textLayout.restyle(StyleSheet(textSize: size, appearance: textLayout.style.appearance))
+        textLayout.restyle(.transcript(textSize: size, appearance: textLayout.style.appearance))
         settingsValuesChanged()
         guard let model = timeline.model, let session else {
             return
@@ -654,27 +670,22 @@ extension MainWindowController: MenuCommandHandling {
     }
 }
 
-/// A form shown in its own window, or as a dialog in a sheet on the window that asked.
+/// A form shown as a sheet on the window.
 package struct PresentedForm {
     /// Which form.
     package let kind: PresentedFormKind
-    /// Its window: the form's own, or the dialog's sheet.
+    /// Its sheet's window.
     package let window: NSWindow
+    /// The window the sheet is on: the main window, a sheet on it, or the Settings window; nil while there is none (a
+    /// window under test that has no window).
+    package let parent: NSWindow?
     /// The account whose session the form acts through: the form closes when that account leaves (3.19).
     package let account: AccountKey
     /// Its registration with the account's scope, which closes it when the account leaves.
     let presentation: AccountPresentation
-    /// The window a dialog's sheet was begun on, nil for a form in its own window.
-    package private(set) weak var sheetParent: NSWindow?
 
-    /// A form of `kind` in `window` for `account`, registered as `presentation`, a sheet on `sheetParent` when given.
-    init(kind: PresentedFormKind, window: NSWindow, account: AccountKey, presentation: AccountPresentation, sheetParent: NSWindow? = nil) {
-        self.kind = kind
-        self.window = window
-        self.account = account
-        self.presentation = presentation
-        self.sheetParent = sheetParent
-    }
+    /// The window the sheet is on; the same as `parent`.
+    package var sheetParent: NSWindow? { parent }
 }
 
 /// The forms the window presents.
@@ -693,6 +704,17 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
+    /// page asks for (`FormHosting.dialogWindow`).
+    var isSignInPage: Bool {
+        switch self {
+        case .authentication, .reauthentication:
+            true
+        default:
+            false
+        }
+    }
 }
 
 /// A controller showing one line of text (a state in place of a form).

@@ -19,11 +19,11 @@ nonisolated package enum JoinRuleGlyph {
 }
 
 /// How the directory page sits (DESIGN.md 3.16.1): filling the conversation card as a page, or at a fixed size in a
-/// window of its own while the window shows the directory that way.
+/// sheet on the window while the window shows the directory that way.
 nonisolated package enum DirectoryPlacement: Sendable, Equatable {
     /// Fills its container.
     case page
-    /// A fixed size in its own window.
+    /// A fixed size in a sheet of its own.
     case window(CGSize)
 }
 
@@ -86,7 +86,7 @@ package final class DirectoryPageController: NSViewController {
     /// The header, the scrolling column and the band.
     override package func loadView() {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
-        /* As a page the card places the view by frame; in a window of its own its constraints size the window. */
+        /* As a page the card places the view by frame; in a sheet of its own its constraints size the sheet. */
         root.translatesAutoresizingMaskIntoConstraints = placement == .page
         let header = makeHeader()
         let scroll = NSScrollView()
@@ -137,7 +137,7 @@ package final class DirectoryPageController: NSViewController {
     }
 
     /// Follows the model and, unless the model already holds a list, lists the account's server's rooms, as a page and
-    /// in a window of its own alike (3.16.1: the page opens on the server's rooms, a guest's included).
+    /// in a sheet of its own alike (3.16.1: the page opens on the server's rooms, a guest's included).
     override package func viewDidLoad() {
         super.viewDidLoad()
         follower = FormFollower(host: view) { [weak self] in

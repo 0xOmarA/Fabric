@@ -2,17 +2,17 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Lint L43 (control accessibility; DESIGN.md 3.32.8): in the app role and FabricUI, `setAccessibilityLabel`,
+/// Lint L44 (control accessibility; DESIGN.md 3.32.8): in the app role and FabricUI, `setAccessibilityLabel`,
 /// `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with a cell are findings named by
 /// their function, since the cell is what VoiceOver reads; each case has its fixture with its exact findings.
 @Suite(.scratchDirectory)
 struct LintControlAccessibilityRuleTests {
-    /// The fixture roots of L43, by name.
+    /// The fixture roots of L44, by name.
     static let fixtures: [BoundaryFixture] = {
-        let folder = Tooling.lintFixtures.appending(path: "L43", directoryHint: .isDirectory)
+        let folder = Tooling.lintFixtures.appending(path: "L44", directoryHint: .isDirectory)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
         return names.filter { !$0.hasPrefix(".") }.sorted().map {
-            BoundaryFixture(rule: "L43", name: $0, directory: folder.appending(path: $0, directoryHint: .isDirectory))
+            BoundaryFixture(rule: "L44", name: $0, directory: folder.appending(path: $0, directoryHint: .isDirectory))
         }
     }()
 
@@ -28,7 +28,7 @@ struct LintControlAccessibilityRuleTests {
         let expected = try fixture.expectedFindings()
 
         // Act
-        let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", "L43"])
+        let result = try await Tooling.run(Tooling.script("lint.sh"), arguments: ["--root", root.path(percentEncoded: false), "--rules", "L44"])
 
         // Assert
         #expect(result.standardOutput == expected)
@@ -41,7 +41,7 @@ struct LintControlAccessibilityRuleTests {
         let names = Set(Self.fixtures.map(\.testDescription))
 
         // Act
-        let missing = ["L43/bad-control", "L43/bad-untagged-entry", "L43/good"].filter { !names.contains($0) }
+        let missing = ["L44/bad-control", "L44/bad-untagged-entry", "L44/good"].filter { !names.contains($0) }
 
         // Assert
         #expect(missing.isEmpty)

@@ -90,10 +90,12 @@ package final class ReactionPillsView: NSView {
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
     }
 
-    /// Frames the pills from `RowInteractionsLayout`.
+    /// Frames the pills from `RowInteractionsLayout`, from the leading edge: the first pill at the right in a
+    /// right-to-left language.
     override package func layout() {
         super.layout()
-        let frames = RowInteractionsLayout.pillFrames(of: reactions, textWidth: bounds.width)
+        let mirror = LayoutMirror(self)
+        let frames = RowInteractionsLayout.pillFrames(of: reactions, textWidth: bounds.width).map { mirror($0) }
         for (pill, frame) in zip(pills, frames) {
             pill.frame = frame
         }

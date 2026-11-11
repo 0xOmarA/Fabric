@@ -1,1 +1,0 @@
-L43 scripts/allow/L43.txt:2: allowlist entry Sources/FabricUI/Shell/Toggle.swift:name carries no tag of L43; start its reason with one of cell-less: (docs/TESTING.md section 3)

@@ -42,7 +42,9 @@
 /// may wait for at the listener (`FaultProxy.finishedLog`) and the next `settle` consumes, or the next advance. Two
 /// writes are not seen: a counterpart that writes on its own while a settle runs, and a presence refresh tuwunel makes
 /// at a `/sync` of the listener's own once the user's presence is 30 s old in real time (tuwunel 1.9.3's
-/// `maybe_ping_presence`; a long poll is not woken for presence, but an ask sent after the refresh carries it).
+/// `maybe_ping_presence`; a long poll is not woken for presence, but an ask sent after the refresh carries it). The
+/// refresh reaches only a host whose filter keeps presence: the listener passes no presence on to the agent, whose
+/// filter asks for none (`LongPollMode.virtual`).
 ///
 /// **Advancing.** `advance(by:)` moves every clock in one global order of deadlines. Each step goes to the earliest
 /// deadline among the running hosts and their listeners (or the end of the advance), settling around every move:

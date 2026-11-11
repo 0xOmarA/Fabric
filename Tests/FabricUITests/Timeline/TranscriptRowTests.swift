@@ -326,6 +326,39 @@ struct TranscriptRowTests {
         #expect(wide.delete.frame.maxX < wide.textEnd)
     }
 
+    /// In a column narrower than the words' first phrase and the controls, the words keep "Not sent" whole and the
+    /// controls leave the line instead, Review Devices first, then Delete, so the line never shows controls without the
+    /// words; whatever stays ends inside the text column.
+    @Test func narrowColumnKeepsTheFailureWordsAndDropsItsControls() throws {
+        // Arrange
+        let transaction = try TransactionId("held-narrow")
+        var held = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("Hi"), phase: .blocked(.trustPolicy), queue: .waiting)
+        held.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
+        held.heldBy = [UserText("Ava Chen"), UserText("Ben Ortiz")]
+        let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(held))
+        let font = RowLineStyle.failure.font
+        func drawn(inTableOf width: CGFloat) throws -> (words: RowLine, controls: FailureControls, textWidth: CGFloat) {
+            let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
+            let height = TimelineRowMetrics.height(of: row, textHeight: 18, textWidth: textWidth)
+            let drawing = TimelineRowLines.drawing(for: row, width: width, height: height, context: Self.context(), reveal: .resting)
+            return (try #require(drawing.lines.first { $0.style == .failure }), try #require(drawing.failure), textWidth)
+        }
+        let head = ceil(("Not sent" as NSString).size(withAttributes: [.font: font]).width) + 1
+
+        // Act
+        let tight = try drawn(inTableOf: 280)
+        let narrowest = try drawn(inTableOf: 150)
+
+        // Assert
+        #expect(tight.words.text.hasPrefix("Not sent"))
+        #expect(tight.words.frame.width >= min(head, tight.textWidth))
+        #expect(tight.controls.fix == nil)
+        let delete = try #require(tight.controls.delete)
+        #expect(delete.frame.minX == tight.words.frame.maxX + 8 && delete.frame.maxX <= TimelineRowMetrics.textLeading + tight.textWidth)
+        #expect(narrowest.words.frame.width >= min(head, narrowest.textWidth) && narrowest.words.frame.width > 0)
+        #expect(narrowest.controls.fix == nil && narrowest.controls.delete == nil)
+    }
+
     /// An echo starting a run shows the account's avatar (by its user ID, so the colour does not change when the server
     /// places it), the account's name and the time the timeline first showed it.
     @Test func echoNameRowShowsTheAccountAndItsTime() throws {

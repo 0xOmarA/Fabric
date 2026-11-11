@@ -6,7 +6,9 @@ package import AppKit
 ///
 /// It is a plain drawing view: no text fields, no Auto Layout, and no accessibility element of its own, because the
 /// row's single element already reads these texts in its label (ES 1.8.9). Colours are design roles resolved while
-/// drawing, so a change of appearance redraws them in the new one.
+/// drawing, so a change of appearance redraws them in the new one. The row gives every frame from the left edge; in a
+/// right-to-left language the view draws each line and mark at its mirror across the view (DESIGN.md 3.0, C40: the
+/// row mirrors as a whole), a line's text aligned to the line's leading edge, its right one.
 package final class RowTextView: NSView {
     /// The texts drawn, with their frames in this view.
     private var lines: [RowLine] = []
@@ -29,14 +31,23 @@ package final class RowTextView: NSView {
         true
     }
 
-    /// The texts drawn (tests read them back).
+    /// The texts drawn, at the frames they are drawn in (tests and the render sidecar read them back).
     package var shownLines: [RowLine] {
-        lines
+        let mirror = LayoutMirror(self)
+        return mirror.rightToLeft ? lines.map { $0.mirrored(mirror) } : lines
     }
 
-    /// The marks drawn (tests read them back).
+    /// The marks drawn, at the frames they are drawn in (tests read them back).
     package var shownMarks: [RowMark] {
-        marks
+        let mirror = LayoutMirror(self)
+        return mirror.rightToLeft ? marks.map { RowMark(frame: mirror($0.frame), shape: $0.shape) } : marks
+    }
+
+    /// The direction changed: the lines and marks are drawn at their mirrors.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            needsDisplay = true
+        }
     }
 
     /// Replaces the texts and marks.
@@ -51,13 +62,14 @@ package final class RowTextView: NSView {
 
     /// Draws each mark, then each line in its frame, truncating at the tail.
     package override func draw(_ dirtyRect: NSRect) {
-        for mark in marks where mark.bounds.intersects(dirtyRect) {
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        for mark in shownMarks where mark.bounds.intersects(dirtyRect) {
             mark.draw()
         }
-        for line in lines where line.frame.intersects(dirtyRect) {
+        for line in shownLines where line.frame.intersects(dirtyRect) {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
-            paragraph.alignment = line.alignment.textAlignment
+            paragraph.alignment = line.alignment.textAlignment(rightToLeft: rightToLeft)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: line.style.font, .foregroundColor: line.style.color, .paragraphStyle: paragraph,
             ]
@@ -83,6 +95,11 @@ nonisolated package struct RowLine: Equatable {
         self.frame = frame
         self.style = style
         self.alignment = alignment
+    }
+
+    /// The line at its mirror: its frame reflected by `mirror`, its alignment still to its leading or trailing edge.
+    func mirrored(_ mirror: LayoutMirror) -> RowLine {
+        RowLine(text: text, frame: mirror(frame), style: style, alignment: alignment)
     }
 }
 
@@ -192,12 +209,12 @@ nonisolated package enum RowLineAlignment: Equatable {
     /// At the trailing edge.
     case trailing
 
-    /// The paragraph alignment.
-    var textAlignment: NSTextAlignment {
+    /// The paragraph alignment in a line laid out left to right, or right to left (leading and trailing swap).
+    func textAlignment(rightToLeft: Bool) -> NSTextAlignment {
         switch self {
-        case .leading: .natural
+        case .leading: rightToLeft ? .right : .natural
         case .center: .center
-        case .trailing: .right
+        case .trailing: rightToLeft ? .left : .right
         }
     }
 }
