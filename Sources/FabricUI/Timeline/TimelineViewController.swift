@@ -953,17 +953,22 @@ package struct TimelineEnvironment {
     /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
     /// avatar.
     package let people: TimelinePeoplePhotos?
+    /// The reactions the hover bar offers first (C51): the shown account's recent emoji, then Slack's one-click
+    /// defaults; the window shares one with its picker, so the bar's emoji are the first of the picker's Frequently Used.
+    package let reactions: RecentReactions
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil
+        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
+        reactions: RecentReactions = RecentReactions()
     ) {
         self.census = census
         self.today = today
         self.people = people
+        self.reactions = reactions
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher

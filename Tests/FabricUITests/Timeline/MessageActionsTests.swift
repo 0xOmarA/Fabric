@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricRichText
 import FabricSync
+import FabricTestScratchTesting
 import FabricUI
 import Testing
 
@@ -110,6 +111,76 @@ struct MessageActionsTests {
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
         #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 6)
         #expect(more.size.height > more.size.width)
+    }
+
+    /// The recent reactions are the account's `m.recent_emoji` from the most recent, each value that draws as one emoji
+    /// and qualified as a reaction key carries it ("❤" and "👍" take U+FE0F, a keycap and a ZWJ sequence take it after
+    /// their base), once (a value and its qualified form take one place, the more recent one's), then Slack's ✅ 👀 🙌
+    /// the account has not used; shortcodes, `mxc://` URIs, empty and multi-emoji values, a modifier or a regional
+    /// indicator alone, "1" and a text-presentation sequence are skipped without taking a place; the list holds 16.
+    @Test func recentReactionsAreTheAccountsEmojiThenSlacksDefaults() {
+        // Arrange
+        let stored = [
+            "👍", "❤", ":tada:", "mxc://example.org/party", "❤️", "", "😂😂", "🏽", "🇫", "1", "❤\u{FE0E}", "#\u{20E3}", "❤\u{200D}🔥", "🇫🇷", "✅",
+        ]
+        let many = (0x1F600...0x1F613).compactMap(Unicode.Scalar.init).map { String($0) }
+
+        // Act
+        let none = RecentReactions.list(of: [])
+        let mixed = RecentReactions.list(of: stored)
+        let full = RecentReactions.list(of: many)
+
+        // Assert
+        #expect(none == ["✅", "👀", "🙌"].map(ReactionKey.outgoing))
+        #expect(
+            mixed == [
+                ReactionKey.outgoing("👍"), "❤\u{FE0F}", "#\u{FE0F}\u{20E3}", "❤\u{FE0F}\u{200D}🔥", "🇫🇷", ReactionKey.outgoing("✅"),
+                ReactionKey.outgoing("👀"), ReactionKey.outgoing("🙌"),
+            ])
+        #expect(full.count == RecentReactions.limit)
+        #expect(full == Array(many.prefix(RecentReactions.limit)).map(ReactionKey.outgoing))
+    }
+
+    /// The bar leaves out a key the account gave and may not take back (C49) and draws an emoji the account gave pressed,
+    /// each matched as the relations index groups keys: the account's "❤" leaves out the recents' "❤️", and its "👍" on
+    /// its way draws the recents' qualified thumbs up pressed.
+    @Test func hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys() throws {
+        // Arrange
+        let heart = ReactionItem(key: "❤", count: 1, own: .reacted(try EventId("$heart:example.org")))
+        let thumbs = ReactionItem(key: "👍", count: 1, own: .sending(try TransactionId("txn-thumbs")))
+        let item = Self.row(try Self.header(reactions: [heart, thumbs]))
+        let recents = RecentReactions.list(of: ["❤️", "👍", "😂", "👀"])
+
+        // Act
+        let shown = HoverBarCells.cells(for: item, context: Self.context(), recents: recents)
+        let pressed = HoverBarCells.given(shown.cells, on: item)
+
+        // Assert
+        let thumbsKey = ReactionKey.outgoing("👍")
+        #expect(Array(shown.cells.prefix(4)) == [.emoji(thumbsKey), .emoji(ReactionKey.outgoing("😂")), .emoji(ReactionKey.outgoing("👀")), .addReaction])
+        #expect(pressed == [thumbsKey])
+    }
+
+    /// The delete modal's Cancel and Delete are titled in Lato Bold 15 (`message-actions/036`): the font and every run
+    /// of the attributed title AppKit and the render's sidecar read, not only what the buttons draw.
+    @Test func deleteModalButtonsAreTitledInLatoBold() throws {
+        // Arrange
+        let card = DeleteMessageCardView(preview: MessagePreview(sender: "Noor", senderID: "@noor:example.org", time: "10:00 AM", text: "hello"))
+
+        // Act
+        let buttons = [card.cancelButton, card.deleteButton]
+        let fonts = buttons.map { button in
+            var runs: [String] = []
+            button.attributedTitle.enumerateAttribute(.font, in: NSRange(location: 0, length: button.attributedTitle.length)) { value, _, _ in
+                runs.append((value as? NSFont).map { "\($0.fontName) \($0.pointSize)" } ?? "none")
+            }
+            return (title: button.title, font: button.font.map { "\($0.fontName) \($0.pointSize)" }, runs: runs)
+        }
+
+        // Assert
+        #expect(fonts.map(\.title) == ["Cancel", "Delete"])
+        #expect(fonts.allSatisfy { $0.font == "Lato-Bold 15.0" }, "\(fonts)")
+        #expect(fonts.allSatisfy { $0.runs == ["Lato-Bold 15.0"] }, "\(fonts)")
     }
 
     /// The bar's 1 pt `hairline` edge (Slack's #DDDDDD bar border, `message-actions/001`) is drawn by the glass's own
@@ -289,5 +360,101 @@ struct MessageActionsTests {
         // Assert
         #expect(withoutRoot.map(\.id) == [root.id, reply.id])
         #expect(withRoot.map(\.id) == [root.id, reply.id])
+    }
+}
+
+/// The hover bar and the row tints in a timeline over a store (DESIGN.md C40, C51): the bar's emoji follow the window's
+/// recent reactions, and the open thread root draws its bar.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct MessageActionsTimelineTests {
+    /// A hovered row's bar opens with the first three of the window's recent reactions (C51): Slack's ✅ 👀 🙌 while the
+    /// account has none, the account's own once its `m.recent_emoji` is read, in its order and skipping what does not
+    /// draw as one emoji; the next hover follows a change of the recents.
+    @Test func hoverBarShowsTheWindowsRecentReactionsFirst() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!recents:example.org")
+        try await store.join(room, name: "Recents", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([ListsMessage("$r1", in: room, from: ListsStore.alice, body: "hello", at: 1_700_000_101_000)])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$r1"))) })
+        let reactions = window.timeline.environment.reactions
+
+        // Act
+        row.setHovering(true)
+        let defaults = window.timeline.hoverBar.cells
+        row.setHovering(false)
+        reactions.recent = ["🎉", "mxc://example.org/party", "👍", "🎉", "😂", "🔥"]
+        row.setHovering(true)
+        let recents = window.timeline.hoverBar.cells
+        let width = window.timeline.hoverBar.frame.width
+        row.setHovering(false)
+        window.close()
+        await store.release()
+
+        // Assert
+        let emoji = { (keys: [String]) in keys.map { TimelineHoverBar.Cell.emoji(ReactionKey.outgoing($0)) } }
+        #expect(Array(defaults.prefix(4)) == emoji(RecentReactions.defaults) + [.addReaction], "\(defaults)")
+        #expect(Array(recents.prefix(4)) == emoji(["🎉", "👍", "😂"]) + [.addReaction], "\(recents)")
+        #expect(TimelineHoverBar.separatorPositions(of: recents) == [3])
+        #expect(width == TimelineHoverBar.width(of: recents))
+    }
+
+    /// The root of the thread open beside the conversation draws its 3 pt `threadRootBar` along the row's leading edge
+    /// with its tint (C40, G19), in the row's appearance, light and dark, at the right edge in a right-to-left language;
+    /// the jump flash's bar takes its place while it flashes, and closing the thread takes it away.
+    @Test func openThreadRootDrawsItsBarAtTheLeadingEdge() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!thread:example.org")
+        let root = try EventId("$root1")
+        try await store.join(room, name: "Thread", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync([ListsMessage("$root1", in: room, from: ListsStore.alice, body: "the root", at: 1_700_000_101_000)])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(root)) })
+
+        // Act
+        let closedBefore = row.threadRootBar
+        window.timeline.openThreadRoot = root
+        var bars: [DesignAppearance: (colour: CGColor, frame: CGRect)] = [:]
+        for (name, appearance) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
+            window.window.appearance = NSAppearance(named: name)
+            row.needsLayout = true
+            row.layoutSubtreeIfNeeded()
+            bars[appearance] = row.threadRootBar
+        }
+        row.userInterfaceLayoutDirection = .rightToLeft
+        row.layoutSubtreeIfNeeded()
+        let mirrored = row.threadRootBar?.frame
+        row.userInterfaceLayoutDirection = .leftToRight
+        row.layoutSubtreeIfNeeded()
+        row.showJump(.flashing, marks: [], options: DisplayOptionsSource.shared.options)
+        let whileFlashing = (bar: row.threadRootBar, jump: row.showsJumpBar)
+        row.showJump(nil, marks: [], options: DisplayOptionsSource.shared.options)
+        let afterFlash = row.threadRootBar
+        window.timeline.openThreadRoot = nil
+        let closed = row.threadRootBar
+        let height = row.bounds.height
+        let rowWidth = row.bounds.width
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(closedBefore == nil)
+        for appearance in [DesignAppearance.light, .dark] {
+            let bar = try #require(bars[appearance], "\(appearance)")
+            let drawn = try #require(NSColor(cgColor: bar.colour)?.usingColorSpace(.sRGB))
+            let expected = FabricColor.resolved(.threadRootBar, in: appearance)
+            #expect(abs(drawn.redComponent - expected.red) < 0.01 && abs(drawn.blueComponent - expected.blue) < 0.01, "\(appearance) \(drawn)")
+            #expect(abs(drawn.alphaComponent - expected.alpha) < 0.01, "\(appearance) \(drawn)")
+            #expect(bar.frame == CGRect(x: 0, y: 0, width: 3, height: height), "\(bar.frame)")
+        }
+        #expect(mirrored == CGRect(x: rowWidth - 3, y: 0, width: 3, height: height))
+        #expect(whileFlashing.bar == nil && whileFlashing.jump)
+        #expect(afterFlash != nil)
+        #expect(closed == nil)
     }
 }
