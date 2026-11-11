@@ -110,7 +110,7 @@ package final class SpaceBrowserPageController: NSViewController {
         view = root
     }
 
-    /// Follows the model, and as a page loads the first page (in a window of its own its presenter loads it).
+    /// Follows the model, and as a page loads the first page (in a sheet of its own its presenter loads it).
     override package func viewDidLoad() {
         super.viewDidLoad()
         follower = FormFollower(host: view) { [weak self] in

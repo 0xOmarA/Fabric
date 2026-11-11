@@ -481,12 +481,22 @@ nonisolated struct SenderNames {
         return picture
     }
 
-    /// The name of `user` in `room`, read at most once per page.
+    /// The name of `user` in `room`, read at most once per page. A person who left, was removed or was banned has no
+    /// display name in the room's state now, so the room names them by their bare user ID; their rows take the last
+    /// name their member events carry instead (`DepartedMemberName`), the name their join and leave lines read.
     mutating func name(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberNameLookup {
         if let name = known[user] {
             return name
         }
-        let name = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot)
+        var name = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot)
+        let bare: Bool =
+            switch name {
+            case .named(let named): named == UserText(user.rawValue)
+            case .notNamed: true
+            }
+        if bare, let departed = try DepartedMemberName.read(of: user, in: room, snapshot: snapshot) {
+            name = .named(departed)
+        }
         known[user] = name
         return name
     }

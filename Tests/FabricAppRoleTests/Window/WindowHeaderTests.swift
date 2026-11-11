@@ -245,7 +245,7 @@ struct WindowHeaderTests {
         try await open.showHeader(of: open.rooms[0])
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let pair = open.window.header.content?.call
-        let pairHidden = open.window.header.callCapsule.isHidden
+        let pairHidden = open.window.header.callBox.isHidden
         let menu = open.window.callMenu()
         let reading = open.items(of: bar)
         let enabled = menu.items.filter { !$0.isSeparatorItem }.map { open.window.router.validateMenuItem($0) }
@@ -253,7 +253,7 @@ struct WindowHeaderTests {
         try await open.showHeader(of: open.rooms[1])
         let three = open.window.header.content?.call
         open.window.header.layoutSubtreeIfNeeded()
-        let threeHidden = open.window.header.callCapsule.isHidden
+        let threeHidden = open.window.header.callBox.isHidden
         await open.close()
 
         // Assert

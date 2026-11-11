@@ -48,7 +48,7 @@ Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngi
 
 # Repository files tests read.
 Tests/Peers/proxy/ -> FabricToolingTests  # LintTimeRuleTests names the proxy clock and rules files that L28 exempts, in its cases and finding text
-Tests/Fixtures/spec/ -> FabricAPITests  # SpecFixtures reads the checked-in spec manifest, error codes and examples
+Tests/Fixtures/spec/ -> FabricAPITests lint  # SpecFixtures reads the checked-in spec manifest, error codes and examples; lint L43 reads the manifest's operations, each a row of docs/TRACE.md
 Tests/Fixtures/push/ -> FabricIntegrationTests/Push  # PushEvaluatorGoldenTests reads the push decisions recorded from tuwunel
 Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
 Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
@@ -76,7 +76,9 @@ Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # D
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricTestDriver/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver is the one code that may name its permission requests
 Tests/FabricTestDriverTests/ -> FabricToolingTests  # PermissionRequestOptionTests: the driver's own tests may name its permission requests
-Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant
+Tests/Platform/ -> FabricToolingTests  # PermissionRequestOptionTests: the platform checks start the driver and must never ask it for a grant; GlassCheckSettingsTests reads the glass checks; AffectedSelectionTests maps every platform file
+Sources/FabricPlatformProbe/ -> FabricToolingTests  # PermissionRequestOptionTests: the probe parses the owner's notification request; GlassCheckSettingsTests reads the glass probe shell; AffectedSelectionTests maps every probe file; NotificationPermissionAskTests reads the probe's owner-only request
+Sources/FabricPlatform/Notifications/UserNotificationPresenter.swift -> FabricToolingTests  # NotificationPermissionAskTests: the presenter asks for the notification permission only through NotificationPermission
 Sources/FabricUI/Design/Symbols.xcassets/ -> FabricToolingTests  # AppIconCatalogTests compiles the custom symbols into the scratch app with bundle-app.sh (CR-W14-55)
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
 Sources/FabricPresentation/Composer/ -> FabricAgentAccessTests  # ComposerPathTests scans the composer's sources for a second send builder beside agent access's (AA 6.5)
@@ -94,3 +96,12 @@ Sources/FabricAgentAccess/Wire/TextValues.swift -> FabricToolingTests lint  # L3
 Sources/FabricAgentRole/AgentAccessComposition.swift -> FabricToolingTests lint  # L35 names it as a caller of AgentAccess.compose; LintAgentAccessRuleTests names the path in fixtures
 Sources/FabricHostKit/AgentAccess/HostAgentAccessServer.swift -> FabricToolingTests lint  # L35 names it as a caller of AgentAccess.compose; LintAgentAccessRuleTests names the path in fixtures
 Sources/FabricPlatform/AgentAccess/KeychainGrantAnchorWriter.swift -> FabricToolingTests lint  # L36 lets only it name the anchor's writer; LintAgentAccessRuleTests names the path in fixtures
+docs/ARCHITECTURE.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/PLAN.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/REQUIREMENTS.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/TRACE.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/architecture/00-backbone.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/architecture/10-process-and-notifications.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/architecture/20-data-core.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/architecture/40-edge-and-surface.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table
+docs/architecture/50-agent-access.md -> FabricToolingTests  # TraceGeneratorTests and TraceTableRuleTests read it to build and judge the trace table

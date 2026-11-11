@@ -149,4 +149,13 @@ nonisolated package enum NotificationSounds: Sendable, Equatable {
         case .silent: [.alert]
         }
     }
+
+    /// Whether the presenter may ask for the permission, which shows the system prompt: only the shipping app; a suite
+    /// bundle reads the permission as it stands (no test raises a permission prompt, docs/TESTING.md 2 "Devices").
+    package var asksForPermission: Bool {
+        switch self {
+        case .played: true
+        case .silent: false
+        }
+    }
 }

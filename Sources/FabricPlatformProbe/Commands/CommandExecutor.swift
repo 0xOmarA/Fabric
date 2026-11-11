@@ -43,7 +43,6 @@ struct CommandExecutor {
         case .remove(let identifier): report(await operations.remove(identifier: identifier))
         case .removeAllDelivered: report(await operations.removeAllDelivered())
         case .authorization: report(await operations.authorization())
-        case .requestAuthorization: report(await operations.requestAuthorization())
         case .keychain(let operation): report(KeychainProbe.perform(operation, bundleIdentifier: bundleIdentifier))
         case .register: report(await operations.register())
         case .unregister: report(await operations.unregister())

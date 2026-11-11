@@ -22,6 +22,7 @@ Tests/FabricCapabilityTests/:NoSystemEvents  # boundary: no sleep, wake or path 
 Tests/FabricCapabilityTests/:NoHolderProbe  # boundary: the escalation probe, which never signals a process of the test machine
 Tests/FabricCapabilityTests/:FixedLocationSource  # boundary: location refused, so no test asks Core Location
 Tests/FabricCapabilityTests/:SurfaceRecorder  # boundary: the recorder of the offscreen presentation
+Tests/FabricCapabilityTests/:SilentAlertSounds  # boundary: the window's alert sounds recorded instead of played, as a suite bundle's are (docs/TESTING.md 2 "Devices")
 Tests/FabricCapabilityTests/:TimeSourceInstantClock  # boundary: the window's instant clock over the composition's manual clock
 Tests/FabricCapabilityTests/:MemoryWindowPreferences  # boundary: the window's own settings in memory instead of the user's defaults
 Tests/FabricCapabilityTests/:SystemTimeZone  # boundary: the Mac's time zone, fixed at GMT with a centre of the test's own
@@ -42,3 +43,4 @@ Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answ
 Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
 Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
 Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level the harness sets, and a number of the content a counterpart sends (a call's lifetime, a file's size)
+Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification

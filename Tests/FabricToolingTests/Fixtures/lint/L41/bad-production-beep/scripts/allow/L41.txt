@@ -1,0 +1,3 @@
+# Allowlist of the fixture: the one production beep, and a shipping: entry that names test code.
+Sources/FabricAppRole/Window/AlertSounds.swift:init  # shipping: the alert-sounds part of the shipping app
+Tests/FabricAppRoleTests/Support/Sounds.swift:sounds  # shipping: a test cannot ship a beep
