@@ -3556,20 +3556,20 @@ with a 2 pt cut-out. Five kinds:
 #### C33 Section header (owner W14.4)
 
 ```
- x 8  20  30
-   ⌄  ☆  Favourites            28 pt row, 6 pt above every section but the first
-   ›  Low Priority             collapsed
+ x 8      30   48
+   ▾  Favourites               28 pt row, 10 pt above every section but the first
+   ▸  Low Priority             collapsed; Bold `listTextUnread` while it holds an unread row
 ```
 
-- A list row of the section's pitch (3.4.3): 28 pt at the medium sidebar size, 24 small, 32 large, plus 6 pt of
-  space above it for every section but the first, which is part of the header row's height so the cache stays a
-  lookup (3.4.1).
-- Chevron: `chevron.down` when expanded, `chevron.right` when collapsed, 9.5 pt Semibold `listMeta`, centred 20 pt
-  from the pane's leading edge. It turns 90 degrees over `quick` on a change, and swaps without turning under Reduce
-  Motion.
-- Label: the section's name in 13 pt Semibold `listMeta` from x 30 (12 pt small, 15 pt large), one line,
-  tail-truncated. A section with a symbol (`star` for Favourites) puts the 13 pt symbol at x 30 and the name 8 pt
-  after it.
+- A list row of the section's pitch (3.4.3): 28 pt at the medium sidebar size, 24 small, 32 large, plus 10 pt of
+  space above it for every section but the first (`listSectionGap`), which is part of the header row's height so the
+  cache stays a lookup (3.4.1).
+- One treatment in light and dark, as Slack's sidebar (sidebar/039, 042, 046): only the colours are the appearance's.
+- Caret: Slack's filled triangle, 7 pt wide and 4.5 pt deep, pointing down when expanded and toward the name when
+  collapsed, in the name's colour, always shown, centred at `listChevronCentre` (x 30) on the rows' glyph column.
+- Label: the section's name's text at `listSectionLabel` (x 48), on the rows' names, in `listRow` (15 pt Regular,
+  14 small, 17 large) `listText`, one line, tail-truncated; a collapsed section holding an unread row reads
+  `listSection` (Bold) in `listTextUnread`. No section carries a symbol.
 - Hover: a `listHover` pill inset 8 pt from both sides, radius 6. Keyboard focus: the 2.4 focus ring on the pill.
 - Click anywhere on the row, or Left and Right with focus, collapses and expands it. The collapsed state is kept per
   account and scope; a collapsed section still lists its selected row and its unread rows (3.4.3).
@@ -3581,13 +3581,13 @@ with a 2 pt cut-out. Five kinds:
 - Icon-only list: the header becomes a 13 pt gap holding a centred 16 x 1 pt line in `listMeta` at 50 percent, with
   the section's name as its tooltip.
 - Accessibility: a disclosure row labelled with its name and size, "Favourites, 4 conversations, expanded" (3.4.10).
-- API: section headers are items of the outline (`SectionItem`), not group rows (`outlineView(_:isGroupItem:)`
-  returns false, so nothing floats); a `SectionHeaderCellView` draws chevron, symbol and label;
-  `expandItem(_:)` and `collapseItem(_:)` follow the motion rule.
+- API: `SidebarSectionHeaderView`, the row view of a header row of the list's table (never a group row, so nothing
+  floats), drawing the caret (`SectionCaretView`) and the label.
 - Checks: 3.4's `sidebarRowGeometryMatchesSpec` (which covers section headers at the three sizes),
+  `sectionHeadersLookTheSameInLightAndDark`, the s4 renders' `sectionHeadersMatchAcrossAppearances`,
   `collapsedSectionsKeepSelectedAndUnreadRows` and `sectionCollapseIsKeptPerScope`; `sectionHeadersHaveNoMenu`
   (no `menu` and no trailing control on any header, Favourites and tag sections included); gallery of expanded,
-  collapsed, hovered, focused, drop target and refused headers, with and without a symbol.
+  collapsed, hovered, focused, drop target and refused headers.
 
 #### C34 Sidebar row (owner W14.4)
 
@@ -8089,20 +8089,18 @@ Sections in this order, each shown only when it holds a row:
 - In a space scope every section holds only rooms the space lists, directly
   or through its subspaces.
 - Section header [C33 Section header], Slack's: 28 pt, 10 pt of space above
-  each section but the first. In dark, as the owner's dark capture and
-  sidebar/039 and 046 (all at 1x): Slack's filled caret, 7 pt wide and 4.5 pt
-  deep, pointing down (right when collapsed), centred 30 pt from the pane's
-  leading edge on the rows' glyph column, then the name's text at x 48, on the
-  rows' names, in 15 pt Regular `listText`, the read rows' colour; a
-  collapsed section holding an unread row reads 15 pt Bold `listTextUnread`.
-  In light, as the owner's light capture (owner-01: "Direct Messages" and
-  "Channels" bold white, starting where the rows' avatars do, no triangle):
-  the name's text at x 20, flush with the rows' glyph column, in 15 pt Bold
-  `listTextUnread`, and no caret at rest; the caret shows centred at x 13,
-  before the name, while the header is hovered or holds the keyboard cursor,
-  as Slack's hovered header shows its triangle one column before the name
-  (sidebar/059), and always on a collapsed section, so its state reads. No
-  section carries a symbol. Check: `lightSectionHeadersTakeTheOwnersLightCapture`.
+  each section but the first. One treatment in light and dark, as Slack's
+  sidebar draws its sections in both (sidebar/039, 042 and 046, the owner's
+  dark capture, all at 1x): Slack's filled caret, 7 pt wide and 4.5 pt deep,
+  pointing down (right when collapsed), always shown, centred 30 pt from the
+  pane's leading edge on the rows' glyph column, then the name's text at
+  x 48, on the rows' names, in 15 pt Regular `listText`, the read rows'
+  colour; a collapsed section holding an unread row reads 15 pt Bold
+  `listTextUnread`. Hovering or the keyboard cursor adds the hover pill and
+  the focus ring and changes nothing else. Only the colours differ between
+  light and dark. No section carries a symbol. Checks:
+  `sectionHeadersLookTheSameInLightAndDark`, and the s4 renders' sidecars
+  (`sectionHeadersMatchAcrossAppearances`).
   A click anywhere on the header collapses or expands the section; Left and
   Right do the same when it has focus. Up and Down put the keyboard cursor
   on a header, and VoiceOver is told the header took focus, so it reads the
