@@ -91,8 +91,10 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         self.server = ScriptedServer(self.listener)
         self.listener._forward = self.server.forward
 
-    def poll(self, since="s1", timeout=30_000):
+    def poll(self, since="s1", timeout=30_000, sync_filter=None):
         query = {"timeout": str(timeout)} if since is None else {"since": since, "timeout": str(timeout)}
+        if sync_filter is not None:
+            query["filter"] = sync_filter
         context = types.SimpleNamespace(method="GET", path=SYNC, query=query, token="t")
         return asyncio.ensure_future(self.listener._long_poll(None, context, b"", UPSTREAM + SYNC, timeout))
 
@@ -361,6 +363,99 @@ class VirtualLongPollTests(unittest.IsolatedAsyncioTestCase):
         # Assert
         self.assertEqual(self.listener.parked, 1)
         self.assertEqual(self.server.asks, [{"since": "s1", "timeout": "0"}, {"since": "s1", "timeout": "90000"}])
+
+    async def test_presence_a_client_filtered_out_is_no_news_and_never_reaches_it(self):
+        # Arrange
+        poll = self.poll(sync_filter=AGENT_LIVE_FILTER)
+        await self.server.asked(1)
+        self.server.answer(0, own_presence(next_batch="s2"))
+        await self.asked_unless_answered(2, poll)
+        await self.parked(poll)
+        parked = self.parks()
+
+        # Act
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(3, poll)
+        self.answer_if_asked(2, own_presence(next_batch="s3"))
+        answer = await self.answer_of(poll, 4)
+
+        # Assert
+        self.assertTrue(parked)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer[0], 200)
+        self.assertEqual(json.loads(answer[2]), {"next_batch": "s1"})
+        self.assertEqual(
+            [(ask["since"], ask["timeout"]) for ask in self.server.asks], [("s1", "0"), ("s1", "90000"), ("s1", "0")])
+
+    async def test_presence_a_client_filtered_out_answering_its_long_ask_leaves_the_poll_parked(self):
+        # Arrange: tuwunel 1.9.3 refreshed Alice's presence at the first ask, so the long ask from the client's own
+        # since gets that presence at once (the token is older than the refresh and the answer is not empty).
+        poll = self.poll(sync_filter=AGENT_LIVE_FILTER)
+        await self.server.asked(1)
+        self.server.answer(0, own_presence(next_batch="s2"))
+        await self.asked_unless_answered(2, poll)
+        await self.parked(poll)
+
+        # Act
+        self.answer_if_asked(1, own_presence(next_batch="s2"))
+        await self.asked_unless_answered(3, poll)
+        await self.parked(poll)
+        ended_by_the_long_ask = poll.done()
+        parked = self.parks()
+        self.listener.clock.advance(30)
+        await self.asked_unless_answered(4, poll)
+        self.answer_if_asked(3, own_presence(next_batch="s2"))
+        answer = await self.answer_of(poll, 5)
+
+        # Assert
+        self.assertFalse(ended_by_the_long_ask)
+        self.assertTrue(parked)
+        self.assertIsNotNone(answer)
+        self.assertEqual(answer[0], 200)
+        self.assertEqual(json.loads(answer[2]), {"next_batch": "s1"})
+        self.assertEqual(
+            [(ask["since"], ask["timeout"]) for ask in self.server.asks],
+            [("s1", "0"), ("s1", "90000"), ("s2", "90000"), ("s1", "0")])
+
+    async def test_asks_of_a_poll_parked_at_one_listener_carry_the_presence_the_token_chose_at_another(self):
+        # Arrange: the agent's poll (offline, no presence in its filter), abandoned when it yielded, stays parked at its
+        # listener; the app, which syncs with the same token through a listener of its own, sets the user online.
+        app_listener = self.other_listener(tenant=None)
+        app_listener._forward = self.server.forward
+        agent_query = {"since": "s1", "timeout": "30000", "set_presence": "offline", "filter": AGENT_LIVE_FILTER}
+        poll = asyncio.ensure_future(
+            self.listener._ask_upstream(None, self.sync_context(agent_query), b"", UPSTREAM + SYNC, 30_000))
+        await self.told_no_news(poll)
+        await self.parked(poll)
+        app_sync = asyncio.ensure_future(
+            app_listener._ask_upstream(None, self.sync_context({"since": "s1", "timeout": "0"}), b"", UPSTREAM + SYNC, None))
+        await self.server.asked(3)
+
+        # Act
+        self.server.answer(2, own_presence(next_batch="s2"))
+        await app_sync
+        await self.asked_unless_answered(4, poll)
+
+        # Assert
+        self.assertEqual(self.server.asks[1:], [
+            {"since": "s1", "timeout": "90000", "set_presence": "offline", "filter": AGENT_LIVE_FILTER},
+            {"forwarded": "GET " + SYNC},
+            {"since": "s1", "timeout": "0", "set_presence": "online", "filter": AGENT_LIVE_FILTER},
+        ])
+
+    async def test_presence_a_client_keeps_goes_to_it_from_the_first_ask(self):
+        # Arrange
+        poll = self.poll(sync_filter=LIVE_FILTER)
+        await self.server.asked(1)
+
+        # Act
+        self.server.answer(0, own_presence(next_batch="s2"))
+        answer = await self.answer_of(poll, 2)
+
+        # Assert
+        self.assertIsNotNone(answer)
+        self.assertEqual(json.loads(answer[2]), own_presence(next_batch="s2"))
+        self.assertEqual(len(self.server.asks), 1)
 
     async def test_held_poll_answers_at_the_virtual_timeout_with_the_client_since(self):
         # Arrange
@@ -955,6 +1050,43 @@ class StateFilterTests(unittest.TestCase):
 
         # Assert
         self.assertFalse(verdict)
+
+
+class PresenceFilterTests(unittest.TestCase):
+    def test_a_filter_whose_presence_types_match_no_presence_event_excludes_presence(self):
+        # Arrange
+        filters = [
+            AGENT_LIVE_FILTER,
+            json.dumps({"presence": {"types": ["m.room.message"]}}),
+            json.dumps({"presence": {"not_types": ["m.*"]}}),
+            LIVE_FILTER,
+            json.dumps({"presence": {"types": ["m.pres*"]}}),
+            json.dumps({"presence": {"not_types": []}}),
+            json.dumps({"room": {}}),
+            "0",
+            None,
+        ]
+
+        # Act
+        verdicts = [longpoll.excludes_presence({} if text is None else {"filter": text}) for text in filters]
+
+        # Assert
+        self.assertEqual(verdicts, [True, True, True, False, False, False, False, False, False])
+
+
+# Fabric's live filter of the agent role, as ``SyncFilter.live(.agent)`` sends it inline: no presence, no typing.
+AGENT_LIVE_FILTER = json.dumps({
+    "room": {"timeline": {"limit": 20}, "state": {"lazy_load_members": False}, "ephemeral": {"not_types": ["m.typing"]},
+             "account_data": {}},
+    "presence": {"types": []}, "account_data": {},
+})
+
+
+def own_presence(next_batch):
+    """An answer holding nothing but Alice's own presence: what tuwunel 1.9.3 sends after it refreshed her presence at a
+    ``/sync`` once her last write was 30 s old in real time, whatever her filter asked for."""
+    return {"next_batch": next_batch, "presence": {"events": [
+        {"type": "m.presence", "sender": "@alice:x", "content": {"presence": "online", "currently_active": True}}]}}
 
 
 # Fabric's live filter of the app role, as ``SyncFilter.live(.app).text`` sends it inline.
