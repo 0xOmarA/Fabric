@@ -12,7 +12,7 @@ the other suites through `scripts/test.sh <suite> -- --filter`, which give them 
 results go to .build/trace/w153-tooling-proofs.json (one entry per mutant: the mutant as the record writes it and the
 tests that failed) and each run's output to .build/trace/proofs/<ID>.log.
 """
-import json, os, re, subprocess, sys
+import json, os, re, signal, subprocess, sys
 
 W = sys.argv[1]
 SCRATCH = sys.argv[2]
@@ -173,11 +173,27 @@ def changed_lines(original, old, new):
     return first + head + 1, '\n'.join(x.strip() for x in removed), '\n'.join(x.strip() for x in added if x.strip())
 
 
-def run(command, log):
+# A test run that outlasts this (a mutant that makes a test wait for what never comes) is stopped and counts as failed,
+# as scripts/mutate.sh counts a hang with the killed mutants.
+TEST_LIMIT = 900
+
+
+def run(command, log, limit=None):
     with open(log, 'ab') as out:
         out.write(('$ %s\n' % ' '.join(command)).encode())
         out.flush()
-        return subprocess.run(command, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+        child = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            return child.wait(timeout=limit)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGTERM)
+            try:
+                child.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+            out.write(('\nproof runner: stopped after %d s; the tests that started and did not end hung\n' % limit).encode())
+            return 124
 
 
 def build(log):
@@ -193,15 +209,21 @@ def tests(selections, log):
             command = ['swift', 'test', '--skip-build', '--scratch-path', SCRATCH, '--filter', pattern]
         else:
             command = ['/bin/bash', 'scripts/test.sh', suite, '--scratch-path', SCRATCH, '--', '--filter', pattern]
-        passed = run(command, log) == 0 and passed
+        passed = run(command, log, TEST_LIMIT) == 0 and passed
     text = open(log, encoding='utf-8', errors='replace').read()[start:]
     failed = failed_tests(text)
     return failed, passed
 
 
 def failed_tests(text):
-    """The tests a run's output says failed: Swift Testing's `Test name(...) recorded an issue` and `... failed after`."""
-    return sorted(set(re.findall(r'Test (\w+)\([^)]*\)(?: with [^\n]*?)? (?:recorded an issue|failed after)', text)))
+    """The tests a run's output says failed: Swift Testing's `Test name(...) recorded an issue` and `... failed after`, and
+    after a stopped run the tests that started and never ended (hung)."""
+    failed = set(re.findall(r'Test (\w+)\([^)]*\)(?: with [^\n]*?)? (?:recorded an issue|failed after)', text))
+    if 'proof runner: stopped after' in text:
+        started = set(re.findall(r'Test (\w+)\([^)]*\) started', text))
+        ended = set(re.findall(r'Test (\w+)\([^)]*\)(?: with [^\n]*?)? (?:passed|failed) after', text))
+        failed |= started - ended
+    return sorted(failed)
 
 
 results = json.load(open(OUT)) if os.path.exists(OUT) else {}
