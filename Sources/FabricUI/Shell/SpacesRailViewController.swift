@@ -60,9 +60,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             guard contrast != oldValue else {
                 return
             }
-            for tile in tiles {
-                tile.contrast = contrast
-            }
+            tiles.forEach(applyContrast(to:))
         }
     }
     /// Called after the shown spaces changed (the rail's hairline follows whether there are any).
@@ -243,6 +241,11 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             photoTokens.forEach(avatars.release)
         }
         photoTokens = []
+    }
+
+    /// Draws `tile` at the region's contrast.
+    private func applyContrast(to tile: RailTileButton) {
+        tile.contrast = contrast
     }
 
     /// Enables `tile`, or disables it and draws it disabled.
