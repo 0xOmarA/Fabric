@@ -955,67 +955,6 @@ package final class ListHeaderButton: NSButton {
     }
 }
 
-/// The list pane's status line at its foot ("Catching up…", the offline line, "Loading rooms"): one line of 12 pt
-/// `listMeta` 16 pt from both edges, so it reads on the pane's wash in light and dark (2.9.5: everything on the pane
-/// draws the list roles), re-resolved when the appearance changes.
-package final class ListStatusLine: NSView {
-    /// The text.
-    private let label = RowLabel()
-
-    /// An empty line.
-    package override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(label)
-        setAccessibilityElement(false)
-        setAccessibilityRole(.staticText)
-        restyle()
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The text shown, if any.
-    package var text: String? {
-        label.stringValue.isEmpty ? nil : label.stringValue
-    }
-
-    /// The colour the text draws in (tests read it back).
-    package var textColor: NSColor? {
-        label.textColor
-    }
-
-    /// Shows `text`, or nothing.
-    package func show(_ text: String?) {
-        label.stringValue = text ?? ""
-        restyle()
-        setAccessibilityElement(text != nil)
-        setAccessibilityLabel(text)
-        needsLayout = true
-    }
-
-    /// The label 16 pt from both edges, centred.
-    package override func layout() {
-        super.layout()
-        label.sizeToFit()
-        let height = label.frame.height
-        label.frame = NSRect(x: 16, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - 32, 0), height: height)
-    }
-
-    /// Re-resolves the colour in the new appearance.
-    package override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        restyle()
-    }
-
-    /// The font and `listMeta` in the current appearance.
-    private func restyle() {
-        label.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        label.textColor = FabricColor.resolved(.listMeta, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color
-    }
-}
-
 /// The list pane's root view: it tells the list when it is about to move into a window, so the list follows that
 /// window's key state.
 final class ListPaneView: NSView {

@@ -1238,7 +1238,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `listEmptyTitle` | 15 bold, one line | no | `listTextUnread` | [C38] |
 | `listEmptyBody` | 12.5 regular, line height 17 | no | `listMeta` | [C38] |
 | `listEmptyLine` ("No Unread Conversations") | 13 regular, one line | no | `listMeta` | [C38] |
-| `healthLine` | 12.5 regular, one line | no | `listText` | [C36] |
+| `healthLine` | 12.5 regular, one line, two where the pane is too narrow for it | no | `listText` | [C36] |
 | `unreadMentionsCapsule` | 12.5 semibold, one line | no | glass | 3.4.8 |
 | `railLabel` | 11 semibold, one line | no | `railLabel` | [C31]; [SM9] |
 | `railBadge` | 11 bold, monospaced digits | no | `railBadgeText` | [C29] |
@@ -1576,7 +1576,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | the DMs view's rows; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
 | `iconOnlyPill` | 40 wide | an icon-only row's pill holding a 20 pt avatar or glyph | [C34] |
-| `healthLine` | 28; 36 with a progress bar | at most two lines, then "N more…" | [C36] |
+| `healthLine` | 28; 36 with a progress bar; as tall as a wrapped sentence's two lines and 7 pt above and below them | at most two lines, then "N more…" | [C36] |
 | `unreadMentionsCapsule` | 28 | glass, 8 above the top health line | 3.4.8; [SM59] |
 | `presenceDot` | C28's table: 7 at 18, 8 at 20, 9 at 24, 10 at 28, 11 at 32, 12 at 36, 13 at 40, 18 at 72, 22 at 96 | its centre 0.3 of its diameter inside the avatar's bottom trailing corner; away is a ring (1.5 pt, 2 pt above 24) | [C28], [C29] |
 | `cornerBadge` | 40 percent of the avatar, at least 10 | the server notices seal, a room's space, the account tile's second account (14 pt) | [C28] |
@@ -3888,8 +3888,11 @@ A notifications permission problem is not a line: it is the notifications banner
   it with the `.automatic` edge, because the lines are text outside glass. Lines stack upward; the lowest line's
   bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
-  text from x 42 in 12.5 pt `listText`, one line, tail-truncated before the button, its whole sentence in the
-  tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
+  text from x 42 in 12.5 pt `listText`, one line where it fits; a sentence the pane is too narrow for wraps onto a
+  second line from 7 pt below the row's top to the edge less 16, as Slack's sidebar foot lines wrap (`sidebar/041`),
+  the row as tall as the two lines and 7 pt under them and the glyph on the first line, and only then tail-truncates
+  ("Your server is preparing your messages…" reads whole at the 1440 pt window's 260 pt pane); its whole sentence in
+  the tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
   sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, never the system's
   push button, its trailing edge 16 pt from the pane's edge; in a pane too narrow for both it sits under the sentence
   at x 42.
@@ -3925,7 +3928,9 @@ A notifications permission problem is not a line: it is the notifications banner
   row, no popover; a click outside and new lines close it); `offlineLineWaitsThreeSeconds` (nothing at 2.99 s, the line at 3 s); `tierTwoLineAppearsAtOnce`;
   `dismissibleLinesShowCloseOnHoverAndFocus`; `healthLineGeometryMatchesSpec` (at 200, 260 and 420 pt panes, and
   the icon-only form); `healthLineTruncatesBeforeItsButton` (3.14's `ownDeviceRequestLineKeepsItsVerb` is one case);
-  gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
+  `longSentenceWrapsOntoASecondLine`; `listFreshnessIsAFooterLineDrawnOnce` (the list's freshness merged into the
+  footer once); row 17's and row 19's s4 renders read from their sidecars (`SidebarLook`: the offline line with
+  `wifi.slash`, the catch-up's line whole, no status line of the pane's own); gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
 
 #### C37 Banner (owner W14.1 for the view, W14.13 for its content)
 
@@ -8534,9 +8539,14 @@ goes as 2.9.10 says (`glassEffectTransition(.materialize)` if the hosted-glass
 probe passes, otherwise an alpha fade over `quick`; a fade under Reduce
 Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
-VoiceOver: "Unread mentions below, button". Check:
+It sits in its host, a clear view as large as the capsule whose identifier
+names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
+place on the list pane where glass may sit; the window tells the list the
+footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
+above the top line. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
-in view, and none).
+in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt`
+(its host, its place above the footer); `GlassAudit` over the s4 renders.
 
 #### 3.4.9 States
 
@@ -14370,8 +14380,12 @@ The look, the place in the list pane's bottom accessory, the glyphs, the button,
 row, the progress bar, the icon-only form and the timing are [C36] Health line's (part 1 of 2.11). This section
 decides which lines exist and in what order:
 
-- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; "Loading conversations…" during the first
-  sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
+- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; the list's freshness from the freshness
+  board, as `RoomListText.freshnessLine` words it: offline as the offline line below, catching up as a waiting
+  "Updating…" line, the first sync's skeleton as "Loading rooms…"; the list pane draws no status line of its own, so
+  each fact is drawn once and one way, and the freshness line is left out where a line already says it (the network
+  path's offline line, the catch-up's progress) and while the account is restricted (its card or line says why);
+  "Loading conversations…" during the first sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
   fill equal to the reported fraction; "Can't reach example.org · Fabric will keep trying" when the account's server
   does not answer while the network is up (MAP §21), in place of the offline line; "Offline · Fabric will reconnect" 3
   s after the network goes; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
@@ -19860,7 +19874,7 @@ G-PEER-SAS's held keys); Alice and Priya verified by SAS with the v2 MAC through
 2 and 16, G-PEER-SAS's peer; Priya's reset then changes a verified identity, which blocks Noor's send); Bob typing,
 Undo Send with Maya's removal, the upgrade route and room version 7 on G-SERVER-FORK's `ServerModel` routes, with
 Noor's knock from the directory form in a scene of its own (row 14, so the row's other renders keep Ask to Join); row
-20's large account on the template; row 17's offline line, the list's status line once the freshness board reads the
+20's large account on the template; row 17's offline line, the footer's offline line [C36] once the freshness board reads the
 account offline during the transport failure; and row 19's catch-up read from the board (G-FRESHNESS): a clone of the
 catch-up template, whose Mac was closed while Release Bot posted 3,204 messages, launches with its syncs held and its
 list reads catching up until the held sync brings them (`designCorpusSeedsTheCatchUpInItsOwnScene`). Nothing is owed to

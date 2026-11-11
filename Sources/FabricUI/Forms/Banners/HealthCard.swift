@@ -210,7 +210,7 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package static func of(_ banner: HealthBanner, wording: HealthWording, reason: ServerMessage? = nil) -> HealthLine {
         switch banner {
         case .offline:
-            return HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
+            return offline
         case .ownershipBlocked:
             return HealthLine(glyph: .waiting, text: "Waiting for Fabric's background item…")
         case .sealingKeyWaiting(.locked):
@@ -242,6 +242,10 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return HealthLine(glyph: .attention, text: card.title, button: card.buttons.first.map { (BannerCopy.label(of: $0), .fix($0)) })
         }
     }
+
+    /// The offline line (tier 1): `wifi.slash` and "Offline · Fabric will reconnect", whichever fact says Fabric is
+    /// offline, the network path's or the list's freshness (3.20.2), so the window draws it one way.
+    package static let offline = HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
 
     /// The line of the catch-up's progress.
     package static func catchingUp(_ progress: CatchUpProgress) -> HealthLine {

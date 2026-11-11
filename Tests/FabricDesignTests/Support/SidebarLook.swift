@@ -1,0 +1,175 @@
+import AppKit
+import FabricTestHarness
+import FabricUI
+import Foundation
+
+/// What the list pane draws, read from a render's sidecar (DESIGN.md 3.4.3, 3.4.8, 3.20.2): the section headers'
+/// carets, names and fonts, which must be one treatment in light and dark (`sectionHeadersMatchAcrossAppearances`), and
+/// the footer lines [C36] at the pane's foot, each with its glyph and its whole sentence, never cut and never a bare
+/// status line beside them. The text checks read the sidecar's text runs, never the pixels.
+@MainActor
+enum SidebarLook {
+    /// The class names the checks look for.
+    static let headerClass = "FabricUI.SidebarSectionHeaderView"
+    static let caretClass = "FabricUI.SectionCaretView"
+    static let footerRowClass = "FabricUI.HealthLineRowView"
+    static let listPaneClass = "FabricUI.ListPaneView"
+
+    /// One section header as drawn: whether its caret shows and where, and its name's text, font, size and start.
+    struct Header: Equatable, CustomStringConvertible {
+        let caretShown: Bool
+        let caret: DesignRect?
+        let name: String
+        let font: String
+        let size: Double
+        let nameX: Double
+
+        var description: String {
+            "\(name): caret \(caretShown ? "shown" : "not shown") at \(caret.map { "\($0.x)" } ?? "none"), \(font) \(size) at x \(nameX)"
+        }
+    }
+
+    /// The shown section headers of the list pane, top to bottom.
+    static func headers(in sidecar: RenderSidecar) -> [Header] {
+        let views = sidecar.views
+        return views.filter { $0.className == headerClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { header in
+            let children = views.filter { $0.parent == header.id }
+            let caret = children.first { $0.className == caretClass }
+            let run = children.lazy.flatMap(\.textRuns).first
+            return Header(
+                caretShown: caret?.visibility == .shown, caret: caret?.frame, name: run?.text ?? "", font: run?.font ?? "", size: run?.size ?? 0,
+                nameX: run?.frame.x ?? -1)
+        }
+    }
+
+    /// `sectionHeadersMatchAcrossAppearances` (3.4.3, C33): the light and the dark render of one state draw the same
+    /// headers in one treatment: every header's caret shows, and its caret, its name's font, size and start are the
+    /// same in both. A light form that hides the caret at rest, moves the name or draws it Bold fails.
+    static func sectionHeaderProblems(light: RenderSidecar, dark: RenderSidecar) -> [String] {
+        let lit = headers(in: light), darkHeaders = headers(in: dark)
+        var problems: [String] = []
+        if lit.isEmpty {
+            problems.append("no section header drawn in \(light.render)")
+        }
+        if lit.map(\.name) != darkHeaders.map(\.name) {
+            problems.append("light draws \(lit.map(\.name)), dark \(darkHeaders.map(\.name))")
+        }
+        for header in lit + darkHeaders where !header.caretShown {
+            problems.append("caret not shown: \(header)")
+        }
+        for (light, dark) in zip(lit, darkHeaders) where light.caret != dark.caret || light.font != dark.font || light.size != dark.size || light.nameX != dark.nameX {
+            problems.append("light \(light) differs from dark \(dark)")
+        }
+        return problems
+    }
+
+    /// One footer line as drawn: its sentence (the row's label), the symbol of its glyph (nil for the spinner) and
+    /// whether the sentence is cut.
+    struct FooterLine: Equatable, CustomStringConvertible {
+        let text: String
+        let symbol: String?
+        let spinner: Bool
+        let cut: Bool
+        let frame: DesignRect
+
+        var description: String {
+            "\"\(text)\" (\(symbol ?? (spinner ? "spinner" : "no glyph"))\(cut ? ", cut" : ""))"
+        }
+    }
+
+    /// The footer lines shown at the list pane's foot, top to bottom.
+    static func footerLines(in sidecar: RenderSidecar) -> [FooterLine] {
+        let views = sidecar.views
+        return views.filter { $0.className == footerRowClass && $0.visibility == .shown && $0.frame.height > 0 }.sorted { $0.frame.y < $1.frame.y }.map { row in
+            let children = views.filter { $0.parent == row.id }
+            let run = children.lazy.flatMap(\.textRuns).first { !$0.text.isEmpty }
+            let symbol = children.lazy.flatMap(\.symbols).first?.name
+            let spinner = children.contains { $0.className.hasSuffix("WaitingSpinner") }
+            return FooterLine(
+                text: run?.text ?? row.accessibility?.label ?? "", symbol: symbol, spinner: spinner, cut: run.map(isCut) ?? false, frame: row.frame)
+        }
+    }
+
+    /// Whether `run`'s text needs more lines than its frame holds at its width (the label's cell keeps 2 pt on each
+    /// side), so the field draws it cut with an ellipsis.
+    static func isCut(_ run: SidecarTextRun) -> Bool {
+        guard let font = NSFont(name: run.font, size: run.size) else {
+            return true
+        }
+        let needed = NSAttributedString(string: run.text, attributes: [.font: font]).boundingRect(
+            with: CGSize(width: max(run.frame.width - 4, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return needed.height.rounded(.up) > run.frame.height + 1
+    }
+
+    /// The text runs drawn inside the list pane outside its list header, its scrolling list (rows and section headers),
+    /// the "Unread mentions" capsule and the footer lines: what a status line of the pane's own would draw.
+    static func strayPaneText(in sidecar: RenderSidecar) -> [String] {
+        let views = sidecar.views
+        guard let pane = views.first(where: { $0.className == listPaneClass && $0.visibility == .shown }) else {
+            return []
+        }
+        var parents: [Int: Int] = [:]
+        for view in views {
+            parents[view.id] = view.parent
+        }
+        let owners: Set<String> = [footerRowClass, "FabricUI.ListHeaderView", "FabricUI.UnreadMentionsCapsuleHost"]
+        let ownerIDs = Set(views.filter { owners.contains($0.className) || $0.className.hasSuffix("ListScrollView") }.map(\.id))
+        func owned(_ id: Int) -> Bool {
+            var current: Int? = id
+            while let at = current {
+                if ownerIDs.contains(at) {
+                    return true
+                }
+                current = parents[at]
+            }
+            return false
+        }
+        let inside = { (frame: DesignRect) in
+            frame.x >= pane.frame.x && frame.x + frame.width <= pane.frame.x + pane.frame.width + 0.5 && frame.y >= pane.frame.y
+                && frame.y + frame.height <= pane.frame.y + pane.frame.height + 0.5
+        }
+        return views.filter { $0.visibility == .shown && !owned($0.id) }.flatMap(\.textRuns).filter { !$0.text.isEmpty && inside($0.frame) }.map(\.text)
+    }
+
+    /// Row 17's offline state at the pane's foot (3.20.2, C36; F18 of the W14.15 review): the offline fact is one footer
+    /// line, `wifi.slash` with "Offline · Fabric will reconnect" whole, with no status line of the pane's own beside it,
+    /// and the conversation card beside it draws its no-selection state.
+    static func offlineProblems(in sidecar: RenderSidecar) -> [String] {
+        var problems: [String] = []
+        let lines = footerLines(in: sidecar)
+        let offline = lines.filter { $0.text == HealthLine.offline.text }
+        if offline.count != 1 {
+            problems.append("the footer draws \(lines), not one offline line")
+        }
+        for line in offline where line.symbol != "wifi.slash" || line.cut {
+            problems.append("the offline line is \(line), not wifi.slash with its whole sentence")
+        }
+        let stray = strayPaneText(in: sidecar)
+        if !stray.isEmpty {
+            problems.append("the list pane draws \(stray) outside its rows and footer lines")
+        }
+        if RenderedText.frames(of: "No Conversation Selected", in: sidecar).isEmpty {
+            problems.append("the card draws no empty state: \(RenderedText.texts(in: sidecar))")
+        }
+        return problems
+    }
+
+    /// Row 19's catch-up at the pane's foot (3.20.2, C36; F19 of the W14.15 review): one waiting line with the spinner
+    /// (the catch-up's progress, which also says the list is updating), its sentence whole on as many lines as it needs,
+    /// with no status line of the pane's own under it.
+    static func catchUpProblems(in sidecar: RenderSidecar) -> [String] {
+        var problems: [String] = []
+        let lines = footerLines(in: sidecar)
+        if lines.count != 1 || lines.first?.spinner != true {
+            problems.append("the footer draws \(lines), not one waiting line")
+        }
+        for line in lines where line.cut {
+            problems.append("the line \(line) is cut at \(line.frame)")
+        }
+        let stray = strayPaneText(in: sidecar)
+        if !stray.isEmpty {
+            problems.append("the list pane draws \(stray) outside its rows and footer lines")
+        }
+        return problems
+    }
+}

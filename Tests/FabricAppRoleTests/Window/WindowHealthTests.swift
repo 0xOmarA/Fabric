@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestTime
 import FabricUI
@@ -15,7 +16,7 @@ import Testing
 
 /// What the window draws of an account's trouble (DESIGN.md 3.20.4, 3.20.5, 3.20.6): one card by the ranking, a pinned
 /// usage-limit notice standing for a resource limit, the notices' line under a higher card, nothing but lines while
-/// the account is locked, and the migration's line at the footer's foot.
+/// the account is locked, the list's freshness as one tier-1 line, and the migration's line at the footer's foot.
 @MainActor
 struct WindowHealthTests {
     /// The account's wording.
@@ -95,5 +96,44 @@ struct WindowHealthTests {
         #expect(drawn.card == nil)
         #expect(whileLocked.banner?.fact == .delivery(problem))
         #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
+    }
+
+    /// The list's freshness is a footer line [C36] drawn once and one way (DESIGN.md 3.20.2; F18 and F19 of the W14.15
+    /// review): offline is `wifi.slash` with "Offline · Fabric will reconnect", the same line the network path's offline
+    /// fact draws, and never a second copy of it; catching up is a waiting line, or nothing beside the catch-up's own
+    /// progress line, which says it better; the first sync's skeleton reads "Loading rooms…"; a live list adds nothing;
+    /// a restricted account adds nothing (its card or line says why the list is not current); the migration's line
+    /// stays the last.
+    @Test func listFreshnessIsAFooterLineDrawnOnce() {
+        // Arrange
+        let quiet = HealthTiers.none
+        let networkOffline = HealthTiers(card: nil, lines: [.offline], catchingUp: nil)
+        let preparing = HealthTiers(card: nil, lines: [], catchingUp: .serverPreparing)
+        let draw = { (tiers: HealthTiers, restriction: RestrictionFact, migration: MigrationProgress, freshness: StreamFreshness) in
+            WindowHealth.drawn(
+                tiers: tiers, restriction: restriction, notices: [], dismissedNotices: [], migration: migration, wording: Self.wording,
+                freshness: freshness
+            ).lines
+        }
+
+        // Act
+        let live = draw(quiet, .unrestricted, .none, .live)
+        let offline = draw(quiet, .unrestricted, .none, .offline)
+        let bothOffline = draw(networkOffline, .unrestricted, .none, .offline)
+        let catchingUp = draw(quiet, .unrestricted, .none, .catchingUp)
+        let withProgress = draw(preparing, .unrestricted, .none, .catchingUp)
+        let loading = draw(quiet, .unrestricted, .none, .neverLoaded)
+        let migrating = draw(quiet, .unrestricted, .running(processed: 3, total: 6), .offline)
+        let suspended = draw(quiet, .restricted(.suspended, reason: nil), .none, .offline)
+
+        // Assert
+        #expect(live.isEmpty)
+        #expect(offline == [HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")])
+        #expect(bothOffline == offline)
+        #expect(catchingUp == [HealthLine(glyph: .waiting, text: L10n.listCatchingUp())])
+        #expect(withProgress == [HealthLine(glyph: .waiting, text: "Your server is preparing your messages…")])
+        #expect(loading == [HealthLine(glyph: .waiting, text: L10n.roomListLoading())])
+        #expect(migrating.map(\.text) == ["Offline · Fabric will reconnect", "Updating your messages… 50%"])
+        #expect(suspended.isEmpty)
     }
 }

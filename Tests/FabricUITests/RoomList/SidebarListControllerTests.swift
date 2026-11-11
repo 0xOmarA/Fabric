@@ -177,8 +177,8 @@ struct SidebarListControllerTests {
         #expect(regained == .selected)
     }
 
-    /// The pane's text is light in light and dark (the pane is aubergine in both): the status line draws `listMeta`
-    /// and a read row's name `listText` in the window's appearance; in all four appearances `listText`,
+    /// The pane's text is light in light and dark (the pane is aubergine in both): a section header's name and a read
+    /// row's name draw `listText` in the window's appearance; in all four appearances `listText`,
     /// `listTextUnread` and `listMeta` are lighter than the pane and meet 2.6.12 against it, and `listSelectedText`
     /// meets it against `listSelected`.
     @Test func listPaneTextIsLightInBothModes() async throws {
@@ -191,23 +191,22 @@ struct SidebarListControllerTests {
         list.setDensity(.compact)
 
         // Act
-        var drawn: [(DesignAppearance, status: UInt32?, name: UInt32?)] = []
+        var drawn: [(DesignAppearance, header: UInt32?, name: UInt32?)] = []
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             let appearance = try #require(NSAppearance(named: name))
             window.window.appearance = appearance
-            list.showStatus(nil)
-            list.showStatus("Catching up…")
             list.table.reloadData()
             window.window.layoutIfNeeded()
+            let header = list.table.rowView(atRow: 0, makeIfNecessary: true) as? SidebarSectionHeaderView
             let row = list.table.rowView(atRow: 1, makeIfNecessary: true) as? RoomListRowView
-            drawn.append((design, Self.hex(list.status.textColor, in: appearance), Self.hex(row?.nameColor, in: appearance)))
+            drawn.append((design, Self.hex(header?.titleColor, in: appearance), Self.hex(row?.nameColor, in: appearance)))
         }
         window.close()
         await store.release()
 
         // Assert
-        for (design, status, name) in drawn {
-            #expect(status == FabricColor.resolved(.listMeta, in: design).hex, "\(design)")
+        for (design, header, name) in drawn {
+            #expect(header == FabricColor.resolved(.listText, in: design).hex, "\(design)")
             #expect(name == FabricColor.resolved(.listText, in: design).hex, "\(design)")
         }
         for design in DesignAppearance.allCases {
@@ -854,8 +853,10 @@ struct SidebarListControllerTests {
         #expect(typesetByTheResize == 0)
     }
 
-    /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows; clicking it
-    /// scrolls that row into view and the capsule goes.
+    /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows, in its host on
+    /// the list pane, which names the `list-capsule-host` region (DESIGN.md 5.5, so `GlassAudit` finds glass in a host),
+    /// centred 8 pt above the pane's foot, and 8 pt above the window's footer lines when they show (3.4.8); clicking it
+    /// scrolls that row into view and the capsule and its host go.
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -873,19 +874,28 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.last?.id == mention && list.displayed.last.map { if case .highlight = $0.badge { true } else { false } } == true && window.scheduler.state == .paused }
         let mentionRow = try #require(list.row(of: mention))
         let before = (list.mentionsCapsule.isHidden, list.mentionsCapsule.direction)
+        let host = list.mentionsCapsule.superview
+        let restingY = list.mentionsCapsuleHost.frame.minY
+        list.footerHeight = 36
+        let aboveFooterY = list.mentionsCapsuleHost.frame.minY
+        let capsuleFrame = list.mentionsCapsule.frame
 
         // Act
         list.mentionsCapsule.button.performClick(nil)
         window.window.layoutIfNeeded()
         let visible = list.table.rows(in: list.table.visibleRect)
-        let after = list.mentionsCapsule.isHidden
+        let after = (list.mentionsCapsule.isHidden, list.mentionsCapsuleHost.superview == nil)
         window.close()
         await store.release()
 
         // Assert
         #expect(before.0 == false && before.1 == .below)
+        #expect(host === list.mentionsCapsuleHost && host?.superview === list.view)
+        #expect(host?.identifier?.rawValue == "fabric.design.list-capsule-host")
+        #expect(capsuleFrame == list.mentionsCapsuleHost.bounds)
+        #expect(restingY == 8 && aboveFooterY == 36 + 8)
         #expect(NSLocationInRange(mentionRow, visible))
-        #expect(after)
+        #expect(after == (true, true))
     }
 
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for

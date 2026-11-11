@@ -5,7 +5,6 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricPresentation
-import FabricStrings
 import FabricProtocol
 import FabricRuntime
 import FabricStore
@@ -13,6 +12,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestServer
 import FabricTestTime
+import FabricUI
 import FabricWork
 import Foundation
 import Synchronization
@@ -180,7 +180,7 @@ extension DesignCorpus {
             Self.failedSyncs(on: world, matching: syncs) >= failedBefore + 2
         }
         /* Fabric counts its server unreachable after the failures (ES 1.3.7) and the runtime tells the freshness board
-           (G-FRESHNESS), so the list reads offline and its status line says so. */
+           (G-FRESHNESS), so the list reads offline and the window's footer draws the offline line. */
         let list = session.listModel
         try await scene.settleOnClock("the list offline on the freshness board", within: .seconds(300)) { list.freshness == .offline }
         scene.renderedFreshness = .offline
@@ -189,7 +189,7 @@ extension DesignCorpus {
         }
         let readers = session.surface.readers
         let history = Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.get, $0 + "/messages") }
-        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([L10n.timelineGapOffline()])) {
+        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([HealthLine.offline.text])) {
             self.scene.renderedFreshness = .live
             for match in history {
                 world.server.hold(match)
