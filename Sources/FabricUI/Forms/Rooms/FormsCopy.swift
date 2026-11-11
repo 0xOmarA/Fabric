@@ -45,9 +45,9 @@ nonisolated package enum FormsCopy {
     // MARK: New Group or Room (3.17.2)
 
     /// The create sheet's title.
-    package static let newGroupTitle = "New Group or Room"
+    package static let newGroupTitle = "New group or room"
     /// The create sheet's title in space mode.
-    package static let createSpaceTitle = "Create Space"
+    package static let createSpaceTitle = "Create space"
     /// The name field's label.
     package static let nameLabel = "Name"
     /// The name field's placeholder.
@@ -123,10 +123,10 @@ nonisolated package enum FormsCopy {
     /// The label of a join rule (3.17.2's table), naming `space` for the space-naming rules.
     package static func joinRuleLabel(_ rule: FormJoinRule, space: String?) -> String {
         switch rule {
-        case .invite: "Only Invited People"
-        case .restricted: space.map { "People in \($0)" } ?? "People in a Space"
-        case .knock: "People Who Ask to Join"
-        case .knockRestricted: space.map { "People in \($0) or Who Ask to Join" } ?? "People in a Space or Who Ask to Join"
+        case .invite: "Only invited people"
+        case .restricted: space.map { "People in \($0)" } ?? "People in a space"
+        case .knock: "People who ask to join"
+        case .knockRestricted: space.map { "People in \($0) or who ask to join" } ?? "People in a space or who ask to join"
         case .public: "Anyone"
         }
     }
@@ -145,7 +145,7 @@ nonisolated package enum FormsCopy {
     // MARK: Add People (3.17.3)
 
     /// The Add People title before the room's glyph and name.
-    package static let addPeopleTo = "Add People to"
+    package static let addPeopleTo = "Add people to"
     /// Invited.
     package static let invited = "Invited"
     /// Already a member.
@@ -162,7 +162,7 @@ nonisolated package enum FormsCopy {
     package static let noAnswer = "No answer yet"
 
     /// Add People's title when the room is not named.
-    package static let addPeople = "Add People"
+    package static let addPeople = "Add people"
 
     // MARK: Browse Public Rooms (3.16.1)
 
@@ -279,13 +279,13 @@ nonisolated package enum FormsCopy {
     // MARK: Room settings (3.18)
 
     /// The group labels of the Settings tab, in order.
-    package static let settingsGroups = ["General", "Access", "History", "Encryption", "Permissions", "Moderation", "Stickers and Emoji", "Advanced"]
+    package static let settingsGroups = ["General", "Access", "History", "Encryption", "Permissions", "Moderation", "Stickers and emoji", "Advanced"]
     /// The read-only line.
     package static let onlyAdmins = "Only admins can change this."
     /// The topic's empty value.
     package static let addATopic = "Add a topic"
     /// Allow Guests.
-    package static let allowGuests = "Allow Guests"
+    package static let allowGuests = "Allow guests"
     /// The Allow Guests line.
     package static let allowGuestsLine = "People using guest accounts can join this conversation."
     /// New members can read.
@@ -303,7 +303,7 @@ nonisolated package enum FormsCopy {
     /// Copy.
     package static let copy = "Copy"
     /// Name and Photo.
-    package static let nameAndPhoto = "Name and Photo"
+    package static let nameAndPhoto = "Name and photo"
     /// A chosen file that is not a picture (3.18.2).
     package static func notAPicture(_ file: String) -> String {
         "\u{201C}\(file)\u{201D} isn't a picture Fabric can use. Choose a PNG, JPEG, HEIC or GIF."
