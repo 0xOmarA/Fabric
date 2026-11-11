@@ -187,6 +187,69 @@ struct ConversationHeaderViewTests {
         #expect(header.tabs.dropFirst().allSatisfy { $0.isHidden })
     }
 
+    /// In a right-to-left language the header mirrors (DESIGN.md 3.0, C35): every part takes the place the left-to-right
+    /// header gives it measured from the right edge, so the star sits at the right with the padlock and the name to its
+    /// left, the tabs run from the right with Messages first and its underline under it, each tab's symbol to the right of
+    /// its label, and the facepile, the bell, Find and More run to the left edge, More's glyph 25 pt from it.
+    @Test func headerMirrorsForRightToLeft() throws {
+        // Arrange
+        let plain = Self.header(showing: Self.room("!room"))
+        let header = ConversationHeaderView()
+        header.userInterfaceLayoutDirection = .rightToLeft
+        header.frame = CGRect(x: 0, y: 0, width: 1_000, height: ConversationHeaderView.height)
+        header.show(Self.room("!room"))
+        header.layoutSubtreeIfNeeded()
+        func mirrored(_ rect: CGRect) -> CGRect {
+            CGRect(x: 1_000 - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        }
+        func frames(_ header: ConversationHeaderView) -> [CGRect] {
+            [header.star, header.facepileBox, header.bell, header.find, header.more, header.topic, header.underline].map {
+                $0.convert($0.bounds, to: header)
+            } + header.tabs.map(\.frame) + [header.nameFrame.frame]
+        }
+
+        // Act
+        let shown = frames(header)
+        let expected = frames(plain).map(mirrored)
+        let messages = try #require(header.tabs.first)
+        let cell = try #require(messages.cell)
+        let symbol = cell.imageRect(forBounds: messages.bounds)
+        let label = cell.titleRect(forBounds: messages.bounds)
+
+        // Assert
+        #expect(shown == expected, "\(shown) against \(expected)")
+        #expect(header.more.frame.midX == 25)
+        #expect(header.star.frame.maxX > header.nameFrame.frame.maxX)
+        #expect(header.tabs[0].frame.minX > header.tabs[1].frame.maxX)
+        #expect(label.maxX <= symbol.minX && label.minX > -2 && symbol.maxX <= messages.bounds.maxX + 3, "\(symbol) \(label) in \(messages.bounds)")
+    }
+
+    /// A tab's label stays in its tab whatever direction its paragraph takes. In a right-to-left language every label's
+    /// paragraph is laid out right to left, and measured that way in a wide box its ink lay at the box's far end, so the
+    /// label was drawn thousands of points before its tab and the right-to-left window's tabs showed their symbols with
+    /// no words; the conversation's name, measured the same way, left the header. Measured from its text's start, the
+    /// label sits after its symbol inside its tab.
+    @Test func tabLabelStaysInItsTabInARightToLeftParagraph() throws {
+        // Arrange
+        let header = Self.header(showing: Self.room("!room"))
+        let tab = header.tabs[1]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.baseWritingDirection = .rightToLeft
+        paragraph.alignment = .natural
+        let plain = try #require(tab.cell).titleRect(forBounds: tab.bounds)
+
+        // Act
+        let title = NSMutableAttributedString(attributedString: tab.attributedTitle)
+        title.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: title.length))
+        tab.attributedTitle = title
+        tab.sizeToFit()
+        let label = try #require(tab.cell).titleRect(forBounds: tab.bounds)
+
+        // Assert
+        #expect(abs(label.minX - plain.minX) <= 1, "\(label) against \(plain)")
+        #expect(label.minX >= 0 && label.maxX <= tab.bounds.maxX + 3, "\(label) in \(tab.bounds)")
+    }
+
     /// The call split button shows only with a call to offer: ready with Slack's headphones segment, a divider and the
     /// chevron (58 pt, as Slack's huddle button), Join as Slack's Join pill with its chevron, and nothing where no call
     /// can be placed; its segment calls the window's call action.

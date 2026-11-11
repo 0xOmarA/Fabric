@@ -16,6 +16,8 @@ nonisolated package enum SystemSettingsPane: Sendable, Equatable {
     case cameraPrivacy
     /// Privacy & Security › Microphone.
     case microphonePrivacy
+    /// Privacy & Security › Screen & System Audio Recording, which a refused screen share points to.
+    case screenRecordingPrivacy
 
     /// The URL that opens the pane.
     package var url: URL? {
@@ -23,6 +25,7 @@ nonisolated package enum SystemSettingsPane: Sendable, Equatable {
         case .notifications(let bundle): URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundle)")
         case .cameraPrivacy: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Camera")
         case .microphonePrivacy: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone")
+        case .screenRecordingPrivacy: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
         }
     }
 }

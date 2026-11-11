@@ -94,11 +94,12 @@ extension MainWindowController {
             return
         case .refusedAccess:
             let question = Confirmation(message: L10n.callScreenAccessTitle(), detail: L10n.callScreenAccessDetail(), confirmTitle: L10n.callOpenSystemSettings())
+            let settings = parts.systemSettings
             parts.prompts.confirm(question, on: window) { answer in
-                guard answer == .confirmed, let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
+                guard answer == .confirmed else {
                     return
                 }
-                NSWorkspace.shared.open(settings)
+                settings.open(.screenRecordingPrivacy)
             }
         case .failed:
             parts.prompts.inform(L10n.callShareFailed(), on: window)

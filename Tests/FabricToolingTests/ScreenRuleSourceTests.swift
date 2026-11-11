@@ -205,38 +205,44 @@ struct PlatformSkipTraitTests {
     }
 
     /// Helpers that reach a window only on a path the backstops refuse, never a check's own: authorising the scratch
-    /// bundle asks for the permission only while it is undecided and opens System Settings only while it is denied, and
-    /// refuses both whenever the run asks for the built-in display, with one display or more
-    /// (`ScratchBundle.ensureNotificationsAuthorized`, `everyBackstopOnlyHelperRefusesBeforeItAsks`; `SystemWindowGate`).
+    /// bundle never asks for the permission (no check raises its prompt, product owner 2026-11-09) and opens System
+    /// Settings only while the permission is denied, through the driver's `setNotificationSetting`, which
+    /// `SystemWindowGate` refuses whenever the run asks for the built-in display, with one display or more
+    /// (`ScratchBundle.ensureNotificationsAuthorized`, `everyBackstopOnlyHelperNeverAsksForThePermission`).
     static let backstopOnly: Set<String> = ["ensureNotificationsAuthorized"]
 
-    /// Where each helper of `backstopOnly` refuses: in its file, the focus check that must come before the request.
+    /// Where each helper of `backstopOnly` lies, and what it must never reach: the request and the prompt's answer.
     static var backstopRefusals: [(file: String, function: String, asks: Regex<Substring>)] {
-        [(file: "Tests/Platform/Support/ScratchBundle.swift", function: "ensureNotificationsAuthorized", asks: #/"requestAuthorization"/#)]
+        [
+            (file: "Tests/Platform/Support/ScratchBundle.swift", function: "ensureNotificationsAuthorized", asks: #/"requestAuthorization"|answerPermissionPrompt\(/#)
+        ]
     }
 
-    /// Each helper the trait analysis leaves out refuses under the request, with one display or more, before it asks
-    /// for the permission: the check of `UnplacedWindows.focusIsRuledOut` and its throw come before the request.
-    @Test func everyBackstopOnlyHelperRefusesBeforeItAsks() throws {
+    /// Each helper the trait analysis leaves out never asks for the permission or answers its prompt, so the only window
+    /// it can reach is System Settings through the driver, whose backstop refuses it
+    /// (`DriverBackstopTests.everyBackstopReturnsTheGatesRefusalBeforeItOpens`).
+    @Test func everyBackstopOnlyHelperNeverAsksForThePermission() throws {
         // Arrange
         let root = Tooling.repositoryRoot
 
         // Act
-        var unguarded: [String] = []
+        var asking: [String] = []
+        var missing: [String] = []
         for refusal in Self.backstopRefusals {
             let text = try String(contentsOf: root.appending(path: refusal.file), encoding: .utf8)
-            let function = SwiftDeclarations(text).functions.first { $0.name == refusal.function }
-            guard let body = function?.body, let asks = body.firstRange(of: refusal.asks), let check = body.range(of: "if UnplacedWindows.focusIsRuledOut {"),
-                let thrown = body.range(of: "throw ", range: check.upperBound..<body.endIndex), thrown.upperBound < asks.lowerBound
-            else {
-                unguarded.append("\(refusal.file):\(refusal.function)")
+            guard let body = SwiftDeclarations(text).functions.first(where: { $0.name == refusal.function })?.body else {
+                missing.append("\(refusal.file):\(refusal.function)")
                 continue
+            }
+            if body.firstRange(of: refusal.asks) != nil {
+                asking.append("\(refusal.file):\(refusal.function)")
             }
         }
 
         // Assert
         #expect(Set(Self.backstopRefusals.map(\.function)) == Self.backstopOnly)
-        #expect(unguarded.isEmpty, "\(unguarded)")
+        #expect(missing.isEmpty, "\(missing)")
+        #expect(asking.isEmpty, "\(asking)")
     }
 
     /// The checks of `files` that reach `rule`'s windows and lack its trait, as `path:function`.

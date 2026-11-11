@@ -5,16 +5,21 @@ import Testing
 
 extension PlatformChecks {
     /// `GlassScreenCheck` on W14.16's probe shell (DESIGN.md 2.9.11, 4.2), with the on-screen probes R2, R15 and R17,
-    /// the production toolbar's band checks B1 to B4 (3.3.2), and the broken runs of the probes measured on screen: the shell shown on the real screen, captured by
-    /// `FabricTestDriver` with ScreenCaptureKit, the display settings switched by the driver in System Settings
-    /// (journaled and restored), and each item and probe written with its numbers to the run's
-    /// `glass/<check>/verdicts.json` and `glass/<check>/probes.json`. 2.9.12's rule reads items 2, 3 and 8 for
-    /// `ShellLayout.floatingAllowed`, and each check holds the constant to that rule for the items it measures.
+    /// the production toolbar's band checks B1 to B4 (3.3.2), and the broken runs of the probes measured on screen: the
+    /// shell shown on the real screen, captured by `FabricTestDriver` with ScreenCaptureKit, and each item and probe
+    /// written with its numbers to the run's `glass/<check>/verdicts.json` and `glass/<check>/probes.json`. 2.9.12's
+    /// rule reads items 2, 3 and 8 for `ShellLayout.floatingAllowed`, and each check holds the constant to that rule for
+    /// the items it measures.
+    ///
+    /// The checks never change a system-wide setting and never drive System Settings (product owner 2026-11-09; the
+    /// owner works at this Mac): each measures the Mac's current state on screen (its glass tint, Reduce Transparency,
+    /// Increase Contrast and sidebar icon size as they are, which the shell reports), and the other accessibility forms
+    /// come from the shell's own overrides (`override`: Fabric's display options and the high-contrast appearance, as
+    /// the design harness renders them). Every window they open is the probe shell's, on the built-in display.
     ///
     /// The run is split so each check stays inside the `platform` class's ceiling (scripts/test-classes.txt): one per
-    /// appearance with both glass ends and the inactive window, one for the layout states, one for Reduce
-    /// Transparency and Increase Contrast, one per group of probes, and two for the broken runs. Each starts its own
-    /// shell and restores every setting it changed.
+    /// appearance with the inactive window, one for the layout states, one for the accessibility forms, one per group
+    /// of probes, and two for the broken runs. Each starts its own shell.
     ///
     /// Every wait is on a signal: the shell's record file appearing (a file-system event), the driver's answer line,
     /// either process's exit. Each check reads the driver's status first: with the screen locked, or Accessibility not
@@ -31,72 +36,73 @@ extension PlatformChecks {
     /// at the Mac outside the queue.
     @Suite(.enabled(if: GlassGrant.screenRecordingIsNotRefused(), "Screen Recording not granted to Fabric Test Driver: the glass checks skip and never ask; the owner's one-time step is in Tests/Platform/ManualChecks.md"))
     struct GlassShell {
-        /// The nine items' light half: at both ends of the glass setting items 1 and 9; at the clear end items 2, 3,
-        /// 4, 5 and 8; with the window inactive item 7.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsInLightAtBothGlassEnds() async throws {
+        /// The nine items' light half at the Mac's current glass setting: items 1, 2, 3, 4, 5, 8 and 9; with the window
+        /// inactive item 7.
+        @Test(.takesFocus) func glassItemsInLightAtTheCurrentGlass() async throws {
             // Arrange
             var run = try await GlassRun.open("light")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAppearance(dark: false) }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
+            run.expect(failure: failure, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
         }
 
-        /// The nine items' dark half, as `glassItemsInLightAtBothGlassEnds` measures them in light.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsInDarkAtBothGlassEnds() async throws {
+        /// The nine items' dark half, as `glassItemsInLightAtTheCurrentGlass` measures them in light.
+        @Test(.takesFocus) func glassItemsInDarkAtTheCurrentGlass() async throws {
             // Arrange
             var run = try await GlassRun.open("dark")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAppearance(dark: true) }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
+            run.expect(failure: failure, items: [1, 2, 3, 4, 5, 7, 8, 9], probes: [])
         }
 
         /// Items 2 and 8 with the sidebar toggled, and items 2, 3 and 8 in full screen, in dark (R1, R3, R5, R6).
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
+        @Test(.takesFocus) func glassLayoutItemsWithTheSidebarToggledAndInFullScreen() async throws {
             // Arrange
             var run = try await GlassRun.open("layout")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureLayoutStates() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [2, 3, 8], probes: [])
+            run.expect(failure: failure, items: [2, 3, 8], probes: [])
         }
 
-        /// Item 6 in dark: the system's opaque glass under Reduce Transparency and the bordered glass under Increase
-        /// Contrast, each against the dark capture at rest.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassOpaqueAndBorderedFormsUnderReduceTransparencyAndIncreaseContrast() async throws {
+        /// Item 6 in dark: the forms the Mac's own Reduce Transparency and Increase Contrast give the system's glass when
+        /// they are on now, and the shell's own overrides: Fabric's opaque drawing under Reduce Transparency against the
+        /// capture at the current settings, and the bordered glass of the high-contrast appearance.
+        @Test(.takesFocus) func glassFormsAtTheCurrentSettingsAndUnderTheShellsOverrides() async throws {
             // Arrange
             var run = try await GlassRun.open("accessibility")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureAccessibilityForms() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [6], probes: [])
+            run.expect(failure: failure, items: [6], probes: [])
         }
 
-        /// R15: the source-list table's effective row size read with System Settings' sidebar icon size at small,
-        /// medium and large.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
+        /// R15: the source-list table's effective row size follows the Mac's current sidebar icon size, read and never
+        /// changed.
+        @Test(.takesFocus) func glassProbeRowSizeFollowsTheSidebarIconSize() async throws {
             // Arrange
             var run = try await GlassRun.open("r15")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureRowSizes() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["R15"])
+            run.expect(failure: failure, items: [], probes: ["R15"])
         }
 
         /// The production toolbar (`MainToolbar`, 3.3.2) on screen, which offscreen renders cannot show: B1 the band item
@@ -111,55 +117,55 @@ extension PlatformChecks {
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: false) }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4"])
+            run.expect(failure: failure, items: [], probes: ["B1", "B2", "B3", "B4"])
             let failing = run.answers.filter { !$0.passes }
             #expect(failing.isEmpty, "\(failing.map { "\($0.probe) \($0.detail)" })")
         }
 
         /// R2 and R17 on the dark card: the corner probe's radii and the platters' edges against the emulation's frames.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbesCornersAndPlatters() async throws {
+        @Test(.takesFocus) func glassProbesCornersAndPlatters() async throws {
             // Arrange
             var run = try await GlassRun.open("r2-r17")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureToolbarCornersAndPlatters() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expect(failure: failure, restored: restored, items: [], probes: ["R2", "R17"])
+            run.expect(failure: failure, items: [], probes: ["R2", "R17"])
         }
 
         /// The broken runs of the items that answer R1, R3, R5, R6, R7, R10 and R11, in dark at the clear end: with the
         /// wash moved off the pane's edge item 2 fails, with square card corners item 3, with the account tile under
         /// the traffic lights item 8, with the header's capsules merged item 5, with the placeholder in the band's
         /// colour item 1, and with Send's glyph taken away item 9.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassItemsFailOnABrokenShell() async throws {
+        @Test(.takesFocus) func glassItemsFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-items")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBrokenItems() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expectBroken(failure: failure, restored: restored, items: [1, 2, 3, 5, 8, 9], probes: [])
+            run.expectBroken(failure: failure, items: [1, 2, 3, 5, 8, 9], probes: [])
         }
 
         /// The broken runs of R2, R15 and R17: corners configured otherwise than reported, a table that pins its row size
         /// and platter frames moved 6 pt; each answer fails.
-        @Test(.opensSystemSettingsOrControlCenter, .takesFocus) func glassProbesFailOnABrokenShell() async throws {
+        @Test(.takesFocus) func glassProbesFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-probes")
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBrokenProbes() }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expectBroken(failure: failure, restored: restored, items: [], probes: ["R2", "R15", "R17"])
+            run.expectBroken(failure: failure, items: [], probes: ["R2", "R15", "R17"])
         }
 
         /// The broken run of B1 to B4: with the band item held to 500 pt B1 fails, with a fill behind the band (a
@@ -170,10 +176,10 @@ extension PlatformChecks {
 
             // Act
             let failure = await run.attempt { run throws(PlatformCheckError) in try await run.measureBand(broken: true) }
-            let restored = try await run.finish()
+            try await run.finish()
 
             // Assert
-            run.expectBroken(failure: failure, restored: restored, items: [], probes: ["B1", "B2", "B3", "B4"])
+            run.expectBroken(failure: failure, items: [], probes: ["B1", "B2", "B3", "B4"])
         }
     }
 }
@@ -238,7 +244,7 @@ struct GlassRun {
     static let screenLockedInstruction = "The screen is locked, so no interface step or screen capture can run. Unlock the Mac and keep it awake "
         + "(the runner holds `caffeinate -d -i` for the run), then start the run again."
 
-    /// Runs `body` on this run and returns what it threw, so the settings are restored whatever happened.
+    /// Runs `body` on this run and returns what it threw, so the shell is quit whatever happened.
     mutating func attempt(_ body: (inout GlassRun) async throws(PlatformCheckError) -> Void) async -> PlatformCheckError? {
         do {
             try await body(&self)
@@ -248,24 +254,20 @@ struct GlassRun {
         }
     }
 
-    /// Restores every setting the driver changed, quits the shell, discards its bundle and writes the verdicts and
-    /// answers.
-    func finish() async throws -> DriverResult {
-        let restored = try await driver.answer(to: .restoreAll, timeout: .seconds(180))
+    /// Quits the shell, discards its bundle and writes the verdicts and answers. Nothing of the system was changed, so
+    /// nothing is restored.
+    func finish() async throws {
         await shell.quit()
         shell.bundle.discard()
         try GlassVerdict.write(verdicts, to: folder.appending(path: "verdicts.json"))
         try ProbeAnswer.write(answers, to: folder.appending(path: "probes.json"))
-        return restored
     }
 
-    /// The assertions every measuring check makes: no step failed, every setting is restored, exactly `items` were
-    /// measured and none was left unmeasured, items 4 to 7 hold, the probes in `probes` answered, and
-    /// `ShellLayout.floatingAllowed` agrees with 2.9.12's rule for the items measured here (false when item 2, 3 or 8
-    /// failed).
-    func expect(failure: PlatformCheckError?, restored: DriverResult, items: Set<Int>, probes: Set<String>) {
+    /// The assertions every measuring check makes: no step failed, exactly `items` were measured and none was left
+    /// unmeasured, items 4 to 7 hold, the probes in `probes` answered, and `ShellLayout.floatingAllowed` agrees with
+    /// 2.9.12's rule for the items measured here (false when item 2, 3 or 8 failed).
+    func expect(failure: PlatformCheckError?, items: Set<Int>, probes: Set<String>) {
         #expect(failure == nil, "\(String(describing: failure))")
-        expectRestored(restored)
         expectPlacement()
         let failed = verdicts.filter { $0.outcome == .failed }
         #expect(Set(verdicts.map(\.item)) == items)
@@ -277,11 +279,10 @@ struct GlassRun {
         #expect(Set(answers.map(\.probe)) == probes)
     }
 
-    /// The assertions of a broken run: no step failed, every setting is restored, each of `items` was measured and
-    /// failed in every state, and each probe of `probes` answered and failed.
-    func expectBroken(failure: PlatformCheckError?, restored: DriverResult, items: Set<Int>, probes: Set<String>) {
+    /// The assertions of a broken run: no step failed, each of `items` was measured and failed in every state, and each
+    /// probe of `probes` answered and failed.
+    func expectBroken(failure: PlatformCheckError?, items: Set<Int>, probes: Set<String>) {
         #expect(failure == nil, "\(String(describing: failure))")
-        expectRestored(restored)
         expectPlacement()
         #expect(Set(verdicts.map(\.item)) == items)
         let held = verdicts.filter { $0.outcome != .failed }
@@ -289,15 +290,6 @@ struct GlassRun {
         #expect(Set(answers.map(\.probe)) == probes)
         let passing = answers.filter(\.passes)
         #expect(passing.isEmpty, "a broken probe passed: \(passing.map { "\($0.probe) \($0.detail)" })")
-    }
-
-    /// `restoreAll` put every setting back.
-    private func expectRestored(_ restored: DriverResult) {
-        guard case .restored(let report) = restored else {
-            Issue.record("restoreAll answered \(restored)")
-            return
-        }
-        #expect(report.remaining.isEmpty, "settings left changed: \(report.remaining)")
     }
 
     /// The shell's window showed where the run asked: with `FABRIC_WINDOW_SCREEN=builtin` and the built-in display
@@ -309,36 +301,29 @@ struct GlassRun {
         #expect(!builtinAsked || shown["windowScreen"] == "builtin", "asked for the built-in display, shown on \(shown["windowScreen"] ?? "no screen")")
     }
 
-    /// The items of one appearance: at both glass ends items 1 and 9, at the clear end 2, 3, 4, 5 and 8, then item 7
-    /// with the window inactive.
+    /// The items of one appearance at the Mac's current glass setting: 1, 2, 3, 4, 5, 8 and 9, then item 7 with the
+    /// window inactive.
     mutating func measureAppearance(dark: Bool) async throws(PlatformCheckError) {
         let appearance = dark ? "dark" : "light"
-        _ = try await shell.perform("appearance", argument: appearance)
-        for end in GlassEnd.allCases {
-            let facts = try await settle(end)
-            let shot = try await capture(facts, named: "shell-\(appearance)-\(end.rawValue)")
-            let state = "\(appearance), \(end.rawValue) glass"
-            verdicts += GlassItems.toolbar(shot, facts, state: state)
-            verdicts += GlassItems.tint(shot, facts, state: state)
-            if end == .clear {
-                verdicts += GlassItems.seams(shot, facts, state: "\(appearance) at rest")
-                verdicts += GlassItems.corners(shot, facts, state: "\(appearance) at rest")
-                verdicts += GlassItems.clearance(shot, facts, state: "\(appearance) at rest")
-                verdicts += GlassItems.grouping(shot, facts, state: "\(appearance) at rest")
-                verdicts += GlassItems.trafficLights(facts, state: "\(appearance) at rest")
-            }
-        }
-        _ = try await settle(.clear)
+        let facts = current(try await shell.perform("appearance", argument: appearance))
+        let shot = try await capture(facts, named: "shell-\(appearance)")
+        let state = "\(appearance), glass tint \(facts.values["glassTint"] ?? "unknown")"
+        verdicts += GlassItems.toolbar(shot, facts, state: state)
+        verdicts += GlassItems.tint(shot, facts, state: state)
+        verdicts += GlassItems.seams(shot, facts, state: "\(appearance) at rest")
+        verdicts += GlassItems.corners(shot, facts, state: "\(appearance) at rest")
+        verdicts += GlassItems.clearance(shot, facts, state: "\(appearance) at rest")
+        verdicts += GlassItems.grouping(shot, facts, state: "\(appearance) at rest")
+        verdicts += GlassItems.trafficLights(facts, state: "\(appearance) at rest")
         let inactive = try await shell.perform("notKey", argument: nil)
         let inactiveCapture = try await capture(inactive, named: "shell-\(appearance)-inactive")
         verdicts += GlassItems.inactive(inactiveCapture, inactive, state: "\(appearance) inactive")
         _ = try await shell.perform("key", argument: nil)
     }
 
-    /// Items 2 and 8 with the sidebar toggled, and 2, 3 and 8 in full screen, in dark at the clear end.
+    /// Items 2 and 8 with the sidebar toggled, and 2, 3 and 8 in full screen, in dark at the current glass.
     mutating func measureLayoutStates() async throws(PlatformCheckError) {
-        _ = try await shell.perform("appearance", argument: "dark")
-        _ = try await settle(.clear)
+        _ = current(try await shell.perform("appearance", argument: "dark"))
         let toggled = try await shell.perform("sidebar", argument: "hidden")
         verdicts += GlassItems.seams(try await capture(toggled, named: "shell-sidebar"), toggled, state: "sidebar toggled")
         verdicts += GlassItems.trafficLights(toggled, state: "sidebar toggled")
@@ -351,28 +336,32 @@ struct GlassRun {
         _ = try await shell.perform("fullScreen", argument: "off")
     }
 
-    /// Item 6: the dark capture at rest, then Reduce Transparency and Increase Contrast switched on in turn.
+    /// Item 6 in dark: the capture at the Mac's current settings, with the system glass's own form for each of Reduce
+    /// Transparency and Increase Contrast that is on now; then the shell's overrides in turn: Fabric's drawing opaque
+    /// under its Reduce Transparency override against the current capture, and the glass bordered in the high-contrast
+    /// appearance. No system setting changes.
     mutating func measureAccessibilityForms() async throws(PlatformCheckError) {
-        _ = try await shell.perform("appearance", argument: "dark")
-        let rest = try await capture(try await settle(.clear), named: "shell-dark-rest")
-        _ = try await driver.change(.reduceTransparency(.on))
-        let reduced = try await shell.perform("settle", argument: "reduceTransparency=on")
-        let reducedCapture = try await capture(reduced, named: "shell-reduce-transparency")
-        verdicts += GlassItems.opaqueForm(reducedCapture, reduced, rest: rest, state: "dark, Reduce Transparency")
-        _ = try await driver.change(.reduceTransparency(.off))
-        _ = try await driver.change(.increaseContrast(.on))
-        let increased = try await shell.perform("settle", argument: "reduceTransparency=off,increaseContrast=on")
-        let increasedCapture = try await capture(increased, named: "shell-increase-contrast")
-        verdicts += GlassItems.bordered(increasedCapture, increased, state: "dark, Increase Contrast")
+        let rest = current(try await shell.perform("appearance", argument: "dark"))
+        let restCapture = try await capture(rest, named: "shell-dark-current")
+        if rest.values["reduceTransparency"] == "on" {
+            verdicts += GlassItems.uniformGlass(restCapture, rest, state: "dark, the Mac's Reduce Transparency")
+        }
+        if rest.values["increaseContrast"] == "on" {
+            verdicts += GlassItems.bordered(restCapture, rest, state: "dark, the Mac's Increase Contrast")
+        }
+        let reduced = try await shell.perform("override", argument: "reduceTransparency=on")
+        let reducedCapture = try await capture(reduced, named: "shell-override-reduce-transparency")
+        verdicts += GlassItems.ownOpaqueForm(reducedCapture, reduced, rest: restCapture, state: "dark, Fabric's Reduce Transparency override")
+        let increased = try await shell.perform("override", argument: "increaseContrast=on")
+        let increasedCapture = try await capture(increased, named: "shell-override-increase-contrast")
+        verdicts += GlassItems.bordered(increasedCapture, increased, state: "dark, the high-contrast appearance override")
+        _ = try await shell.perform("override", argument: "none")
     }
 
-    /// R15: the row size at each of the three sidebar icon sizes.
+    /// R15: the row size at the Mac's current sidebar icon size.
     mutating func measureRowSizes() async throws(PlatformCheckError) {
-        var sizes: [String] = []
-        for size in SidebarIconSize.allCases {
-            sizes.append(try await rowSize(at: size))
-        }
-        answers.append(ProbeAnswer.rowSizes(sizes))
+        let facts = current(try await shell.perform("settle", argument: nil))
+        answers.append(ProbeAnswer.rowSize(facts))
     }
 
     /// B1 to B4 on the production toolbar in light (DESIGN.md 3.3.2); a broken run first breaks the band three ways.
@@ -422,20 +411,18 @@ struct GlassRun {
             : BandMeasure.doubleClick(before: screen, after: after, action: facts.values["doubleClickAction"] ?? "Maximize", at: point)
     }
 
-    /// R2 and R17 in dark at the clear end.
+    /// R2 and R17 in dark at the current glass.
     mutating func measureToolbarCornersAndPlatters() async throws(PlatformCheckError) {
-        _ = try await shell.perform("appearance", argument: "dark")
-        let plain = try await settle(.clear)
+        let plain = current(try await shell.perform("appearance", argument: "dark"))
         let plainCapture = try await capture(plain, named: "shell-toolbar-plain")
         answers.append(ProbeAnswer.corners(GlassItems.cornerRadii(plainCapture, plain), configured: plain.values["cornerRadii"] ?? ""))
         answers.append(ProbeAnswer.platters(GlassItems.platterOffsets(plainCapture, plain)))
     }
 
-    /// The broken runs of items 2, 3, 8, 5, 1 and 9 in dark at the clear end, one breakage after another; each
+    /// The broken runs of items 2, 3, 8, 5, 1 and 9 in dark at the current glass, one breakage after another; each
     /// breakage leaves the earlier items' subjects alone, so each item reads only its own.
     mutating func measureBrokenItems() async throws(PlatformCheckError) {
-        _ = try await shell.perform("appearance", argument: "dark")
-        _ = try await settle(.clear)
+        _ = current(try await shell.perform("appearance", argument: "dark"))
         let steps: [(breakage: String, measure: (GlassCapture, ShellFacts, String) -> [GlassVerdict])] = [
             ("seam", GlassItems.seams), ("cardCorner", GlassItems.corners), ("lights", { _, facts, state in GlassItems.trafficLights(facts, state: state) }),
             ("grouping", GlassItems.grouping), ("placeholder", GlassItems.toolbar), ("sendTint", GlassItems.tint),
@@ -449,23 +436,19 @@ struct GlassRun {
 
     /// The broken runs of R15, R2 and R17.
     mutating func measureBrokenProbes() async throws(PlatformCheckError) {
-        _ = try await shell.perform("break", argument: "rowSize")
-        answers.append(ProbeAnswer.rowSizes([try await rowSize(at: .small)]))
-        _ = try await shell.perform("appearance", argument: "dark")
-        _ = try await settle(.clear)
+        answers.append(ProbeAnswer.rowSize(try await shell.perform("break", argument: "rowSize")))
+        _ = current(try await shell.perform("appearance", argument: "dark"))
         for breakage in ["corners", "platters"] {
             _ = try await shell.perform("break", argument: breakage)
         }
-        let plain = try await shell.perform("settle", argument: "glassTint=0")
+        let plain = try await shell.perform("settle", argument: nil)
         let plainCapture = try await capture(plain, named: "broken-toolbar-plain")
         answers.append(ProbeAnswer.corners(GlassItems.cornerRadii(plainCapture, plain), configured: plain.values["cornerRadii"] ?? ""))
         answers.append(ProbeAnswer.platters(GlassItems.platterOffsets(plainCapture, plain)))
     }
 
-    /// The glass setting at `end`, settled; the facts update `floatingAllowed`.
-    private mutating func settle(_ end: GlassEnd) async throws(PlatformCheckError) -> ShellFacts {
-        _ = try await driver.change(.glassTint(end.tint))
-        let facts = try await shell.perform("settle", argument: "glassTint=\(end.amount)")
+    /// `facts`, the shell at the Mac's current settings; they update `floatingAllowed`.
+    private mutating func current(_ facts: ShellFacts) -> ShellFacts {
         floatingAllowed = facts.values["floatingAllowed"] == "yes"
         return facts
     }
@@ -475,33 +458,6 @@ struct GlassRun {
         try await GlassCapture.take(facts, by: driver, into: folder, named: name)
     }
 
-    /// The table's row size with the sidebar icon size at `size`, as "Small: small".
-    private func rowSize(at size: SidebarIconSize) async throws(PlatformCheckError) -> String {
-        _ = try await driver.change(.sidebarIconSize(size))
-        let facts = try await shell.perform("settle", argument: "sidebarSize=\(size.rawValue.lowercased())")
-        return "\(size.rawValue): \(facts.values["rowSize"] ?? "")"
-    }
-}
-
-/// The two ends of the Liquid Glass setting.
-enum GlassEnd: String, CaseIterable {
-    /// The slider's minimum.
-    case clear
-    /// The slider's maximum.
-    case tinted
-
-    /// The driver's value.
-    var tint: GlassTint {
-        switch self {
-        case .clear: .clear
-        case .tinted: .tinted
-        }
-    }
-
-    /// The amount the shell reads from the global default.
-    var amount: Int {
-        self == .clear ? 0 : 1
-    }
 }
 
 /// One item's verdict with its numbers.
@@ -551,9 +507,10 @@ struct ProbeAnswer: Codable, Equatable {
     /// The numbers.
     let detail: String
 
-    /// R15: whether the table's default row size follows System Settings' sidebar icon size.
-    static func rowSizes(_ readings: [String]) -> ProbeAnswer {
-        ProbeAnswer(probe: "R15", passes: readings == ["Small: small", "Medium: medium", "Large: large"], detail: readings.joined(separator: "; "))
+    /// R15: whether the table's default row size follows the Mac's current sidebar icon size, as `facts` report both.
+    static func rowSize(_ facts: ShellFacts) -> ProbeAnswer {
+        let system = facts.values["systemRowSize"] ?? "", effective = facts.values["rowSize"] ?? ""
+        return ProbeAnswer(probe: "R15", passes: !system.isEmpty && system == effective, detail: "sidebar icon size \(system): row size \(effective)")
     }
 
     /// R2: whether the glass's measured corners follow its `cornerConfiguration` within 1 pt.
