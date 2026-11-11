@@ -9537,12 +9537,13 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Name or topic changes | They crossfade over `quick` (0.15 s); instantly under Reduce Motion. |
 | Narrow card | Below 600 pt the topic hides; below 480 pt the tab labels give way to their symbols with the label as tooltip; below 420 pt the facepile shows its count only. |
 | Inactive window | The tab underline turns `metaText`. The buttons stay as they are. |
-| Increase Contrast | `tabUnderline`, `metaText` and `headerButtonEdge` take their IC values; the badge gains a 1 pt edge. |
+| Increase Contrast | Every role the header draws takes its IC value, `tabUnderline`, `metaText` and `headerButtonEdge` among them; the badge gains a 1 pt `notEncryptedBadgeEdge`. The header follows the window's `DisplayOptions` (2.1), as no offscreen appearance reports Increase Contrast (5.4), and redraws when they change. Check: `headerTakesItsIncreasedContrastValues`. |
 | Reduce Transparency | Nothing changes: the header has no glass. |
 
 VoiceOver: the header is a group named "Conversation header". The title button reads the name, the kind and the
-encryption state, then "Conversation Details" as its hint ("design-review, room, not encrypted"). The topic is static
-text. The buttons have labels; the facepile reads its count.
+encryption state, then "Conversation Details" as its hint ("design-review, room, not encrypted"). In a preview or an
+invite, where no title button shows, the plain title is the conversation's heading (3.32.4), read once. The topic is
+static text. The buttons have labels; the facepile reads its count.
 
 #### 3.7.5 Checks
 
@@ -17071,12 +17072,16 @@ and the duration's ticks never rebuild it).
   Slack's pop-out (a square with an arrow in front of a hatched square behind it, 21 pt of ink), and Leave in
   `callDockLeave` with its word in 15 pt Bold `onPrimary`, at least 72 pt wide. Like Slack's bar it has no microphone:
   the call window holds the call's controls.
-- Actions: Show Call Window shows the call window and takes the bar away (tooltip "Show Call Window"; label "Call with
-  Ava Chen, 12:04"). Leave ends the call as the window's Leave does. The window hands the bar the shown account's
+- Actions: Show Call Window shows the call window and takes the bar away (label and tooltip "Show Call Window", so the
+  symbol-only button's tooltip starts with its label, 3.32.3). Leave ends the call as the window's Leave does. The window hands the bar the shown account's
   presses each time it draws it, so after an account switch the bar acts on the call it shows.
+- VoiceOver: the bar is a group named for the call and its duration, "Call with Ava Chen, 12:04", holding Show Call
+  Window and Leave under their own names; the headphones and the title are not read apart. A leaving bar leaves
+  VoiceOver with its controls.
 - Motion: the bar fades in and out over `quick` while the split view makes room for it over `standard`, at once
   under Reduce Motion.
-- Check: `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: closing and minimising the call window show
+- Check: `dockedCallBarNamesTheCallAndShowCallWindowItsAction` (the group's label and its duration's ticks, Show Call
+  Window's label and tooltip, the audit of the bar clean); `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: closing and minimising the call window show
   the bar and keep the call; Show Call Window and Window › Call Window bring the window back and take it away; its
   frame is the window's full width, 56 pt high, with the split view and the rail above it; no microphone; Leave ends
   the call; absent while the call rings for the user and after it ends); `callCapsulePressesFollowTheShownAccount`;
@@ -19333,7 +19338,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Region | Element and role | Label, for example | Specified in |
 |--------|------------------|--------------------|--------------|
 | Window | the window; its title | "design-review"; with several accounts "design-review – @noor:example.org" | 3.3.1 |
-| Toolbar | buttons and the search field | "Show Sidebar", "Back", "Forward", "Search" | 3.3.6 |
+| Toolbar | the band's item, a group named "Navigation and Search" by its label and palette label; inside it the buttons and the search field | "Navigation and Search"; "Back", "Forward", "Search", "Help" | 3.3.2, 3.3.6 |
 | Rail | a group named "Navigation" | | 3.3.6 |
 | Account tile | menu button | "Account, Noor Haddad, example.org", adding "unread in another account" when the dot shows | 3.19 |
 | Home, DMs, Mentions | a tab group named "Views", each tab a radio button | "Direct Messages, 2 unread conversations" | 3.3.6 |
@@ -19342,7 +19347,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | List pane | an outline named "Conversations"; sections as expandable rows | "Favourites, 2 conversations, expanded"; rows as [C34] reads them | 3.4.10 |
 | Footer lines and the "Unread mentions" capsule | static text with its button; a button | the whole sentence; "Unread mentions below" | 3.20.2, 3.4.8 |
 | Conversation card | a group named after the conversation | "design-review" | 3.32 (new) |
-| Channel header | the name as a heading; buttons; the badge as static text; a tab group named "Conversation Views" | "Not encrypted"; the facepile "12 members"; "Pins, 2" | [S7] |
+| Channel header | the name as a heading (in a preview or an invite the plain title is the one heading element; with the title button the button reads it); buttons; the badge as static text; a tab group named "Conversation Views" | "Not encrypted"; the facepile "12 members"; "Pins, 2" | [S7] |
 | Message list | a list named "Messages", one element per message | [C40]'s label | 3.8 |
 | Jump pills | buttons | [C62]'s labels | [C62] |
 | Composer | a text field labelled with the placeholder's words; its buttons | "Message design-review, text field" | 3.11.12 |
@@ -19352,7 +19357,9 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Toasts | not focusable; an announcement | "Link copied" | [C70] |
 | The field, gutters, list pane background, separators, a skeleton's parts | not exposed; a skeleton is one element | "Loading" | 3.0, [C38] |
 
-Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`.
+Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's group,
+the docked call bar's and the header's plain title, `toolbarBandIsANamedGroup`,
+`dockedCallBarNamesTheCallAndShowCallWindowItsAction` and `plainHeaderTitleIsTheConversationsHeading`.
 
 #### 3.32.3 How labels read
 
@@ -20017,7 +20024,11 @@ Motion is never rendered; `MotionRecorder` checks it (5.5). Menus are never rend
    appearance (`NSAppearance(named:)` with `.aqua`, `.darkAqua`, or for Increase Contrast
    `.accessibilityHighContrastAqua` and `.accessibilityHighContrastDarkAqua`), `DesignAppearance(_:contrast:)`,
    `DisplayOptionsSource.fixed(_:)`, `WindowKeyState`, `TranscriptScale`, `ListSize`, the locale and layout
-   direction, and the window size. It lays out, ticks one hand-driven frame and settles. Before it lays the window out
+   direction, and the window size. `DesignScene` composes the window with a fixed display options source and sets it
+   from each render's request with the appearance: a request's display options, with Increase Contrast on whenever
+   its key is a high-contrast one (set C), so an increased-contrast render draws Fabric's increased-contrast values,
+   which the high-contrast appearance names alone never reach offscreen, and its sidecar records the setting
+   (`shellRendersTheConversationAcrossTheMatrix` checks both and the cards' `cardEdge`). It lays out, ticks one hand-driven frame and settles. Before it lays the window out
    it commits Core Animation's transaction: hosted SwiftUI applies the window size its `NSHostingController` asks for
    when that transaction commits, which the run loop otherwise does only when it next goes idle, so a render taken
    before then drew the window at the size the render had set a moment before, with the form floating in it. A window
