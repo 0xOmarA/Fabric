@@ -240,7 +240,8 @@ package enum RowPart: String, Sendable, CaseIterable, Comparable, CustomStringCo
     case uploadProgressDrawn
     /// Row 17: the period in which the transport fails, and the gap it leaves.
     case transportFailure
-    /// Row 17: "Offline · Fabric will reconnect".
+    /// Row 17: the transport failure's footer line, the server out of reach with the network path up: "Can't reach
+    /// example.org · Fabric will keep trying".
     case offlineLine
     /// Row 18: the grey triangle of `#federation-test`, joined and hosted on a server that answers 502.
     case federationRoomTrouble

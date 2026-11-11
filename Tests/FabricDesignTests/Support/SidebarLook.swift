@@ -199,18 +199,24 @@ enum SidebarLook {
         return problems + listTextUnderFooter(in: sidecar)
     }
 
-    /// Row 17's offline state at the pane's foot (3.20.2, C36; F18 of the W14.15 review): the offline fact is one footer
-    /// line, `wifi.slash` with "Offline · Fabric will reconnect" whole, with no status line of the pane's own beside it
-    /// and no list text under it, and the conversation card beside it draws its no-selection state.
-    static func offlineProblems(in sidecar: RenderSidecar) -> [String] {
+    /// Row 17's transport failure at the pane's foot (3.20.2, C36, MAP §21; F18 of the W14.15 review): with the network
+    /// path up it is `server` out of reach, one footer line, the outline `exclamationmark.triangle` with "Can't reach
+    /// <server> · Fabric will keep trying" whole, never the no-path line "Offline · Fabric will reconnect", with no
+    /// status line of the pane's own beside it and no list text under it, and the conversation card beside it draws its
+    /// no-selection state.
+    static func unreachableProblems(in sidecar: RenderSidecar, server: String) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
-        let offline = lines.filter { $0.text == HealthLine.offline.text }
-        if offline.count != 1 {
-            problems.append("the footer draws \(lines), not one offline line")
+        let sentence = "Can't reach \(server) · Fabric will keep trying"
+        let unreachable = lines.filter { $0.text == sentence }
+        if unreachable.count != 1 {
+            problems.append("the footer draws \(lines), not one line \"\(sentence)\"")
         }
-        for line in offline where line.symbol != "wifi.slash" || line.cut {
-            problems.append("the offline line is \(line), not wifi.slash with its whole sentence")
+        for line in unreachable where line.symbol != "exclamationmark.triangle" || line.cut {
+            problems.append("the line is \(line), not exclamationmark.triangle with its whole sentence")
+        }
+        for line in lines where line.text == HealthLine.offline.text {
+            problems.append("the footer draws the no-path line \(line) for a server out of reach")
         }
         let stray = strayPaneText(in: sidecar)
         if !stray.isEmpty {

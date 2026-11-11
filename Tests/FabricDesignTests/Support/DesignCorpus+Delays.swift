@@ -21,9 +21,11 @@ import Synchronization
 /// Noor's send held on the world for 2 s of clock, with the window showing the room and its pending row meanwhile;
 /// Noor's file upload held on the world after 40 percent of its body went out, which the process's transfer board
 /// counts; and a period in which Fabric's transport fails while Release Bot posts more messages than a sync carries, so
-/// the sync after it is limited and the room's history has a gap. What the window shows of the failure itself ("Offline
-/// · Fabric will reconnect") reads the freshness board (`RowPart.offlineLine`, owed to W14.17b), and the upload bar and
-/// pill that draw the transfer board's count are W14.5's and W14.7's (`RowPart.uploadProgressDrawn`, owed to them).
+/// the sync after it is limited and the room's history has a gap. What the window shows of the failure itself reads the
+/// freshness board's standing: with the network path up the transport failure is Noor's server out of reach, "Can't
+/// reach example.org · Fabric will keep trying" (ES 1.8.3, DESIGN 3.20.2), never the no-path line "Offline · Fabric
+/// will reconnect" (`RowPart.offlineLine`, owed to W14.17b); the upload bar and pill that draw the transfer board's
+/// count are W14.5's and W14.7's (`RowPart.uploadProgressDrawn`, owed to them).
 extension DesignCorpus {
     /// Noor's held message.
     static let heldText = "Draft notes for the launch are in the doc."
@@ -37,6 +39,12 @@ extension DesignCorpus {
     static let uploadName = "launch-plan.pdf"
     /// How much of the upload's body goes out before the world holds it.
     static let uploadPercent = 40
+
+    /// The footer's sentence while `server` is out of reach with the network path up (ES 1.8.3's `serverUnreachable`,
+    /// DESIGN 3.20.2, MAP §21): row 17's transport failure.
+    static func unreachableLine(of server: String) -> String {
+        "Can't reach \(server) · Fabric will keep trying"
+    }
 
     /// Row 17's room, made on Monday afternoon.
     func delaySteps() -> [CorpusStep] {
@@ -180,16 +188,18 @@ extension DesignCorpus {
             Self.failedSyncs(on: world, matching: syncs) >= failedBefore + 2
         }
         /* Fabric counts its server unreachable after the failures (ES 1.3.7) and the runtime tells the freshness board
-           (G-FRESHNESS), so the list reads offline and the window's footer draws the offline line. */
+           (G-FRESHNESS), so the list reads offline for the server out of reach, the path still up, and the window's
+           footer draws the Can't reach line. */
         let list = session.listModel
-        try await scene.settleOnClock("the list offline on the freshness board", within: .seconds(300)) { list.freshness == .offline }
+        try await scene.settleOnClock("the server out of reach on the freshness board", within: .seconds(300)) { list.standing == .serverUnreachable }
         scene.renderedFreshness = .offline
         guard let window = scene.window, let first = missed.first, let last = missed.last else {
             throw CorpusFailure.fabric("no main window or no message")
         }
         let readers = session.surface.readers
         let history = Self.clientPaths("rooms/", room.rawValue).map { RequestPattern(.get, $0 + "/messages") }
-        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([HealthLine.offline.text])) {
+        let unreachable = Self.unreachableLine(of: CorpusPerson.noor.server)
+        return CorpusStateEntry(window: window, selection: .transportFailed, drawn: .text([unreachable])) {
             self.scene.renderedFreshness = .live
             for match in history {
                 world.server.hold(match)

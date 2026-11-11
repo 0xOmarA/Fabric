@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSQLite
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
@@ -28,8 +29,9 @@ struct FreshnessCompositionTests {
     /// offline for no path when the Mac loses it, still so when the path returns until the coordinator hears the
     /// reconnect's answer (2 s later, the coordinator's network epoch), `live` again, server trouble beside `live` once three syncs in a
     /// row are answered 503 (an answer is never offline, ES 1.3.7), and `live` once a sync is applied again; the room
-    /// list's model shows the board's freshness, and the window's footer draws no offline line of the list's while the
-    /// path is gone, leaving it to the path's own line after its 3 s grace (C36, 3.20.2).
+    /// list's model shows the board's standing and freshness, and the window's footer draws no line of the list's for
+    /// no path (`noPath`), neither while the path is gone nor while its return waits for an answer, leaving it to the
+    /// path's own line after its 3 s grace (C36, 3.20.2).
     @Test func accountGoesFromLoadingToLiveNoPathReconnectingAndServerTroubleAndBack() async throws {
         // Arrange
         let events = ScriptedSystemEvents()
@@ -59,6 +61,7 @@ struct FreshnessCompositionTests {
         events.goOnline()
         let restWithThePathBack = await scene.rest()
         let pathRegained = board.standing(of: key)
+        let pathRegainedList = StandingReading(standing: model.standing, status: Self.footerStatus(of: composition))
         await scene.time.advance(by: Self.epochDebounce)
         await scene.settle { model.freshness == .live && scene.syncRequests(from: "s1") == 3 && scene.syncParked(from: "s1") }
         let reconnected = board.standing(of: key)
@@ -84,6 +87,7 @@ struct FreshnessCompositionTests {
         #expect(pathLostStatus == nil)
         #expect(restWithThePathBack == .resting)
         #expect(pathRegained == .noPath)
+        #expect(pathRegainedList == StandingReading(standing: .noPath, status: nil))
         #expect(reconnected == .answering(.live))
         #expect(afterFirstRefusal == .answering(.live))
         #expect(afterSecondRefusal == .answering(.live))
@@ -95,8 +99,10 @@ struct FreshnessCompositionTests {
 
     /// A homeserver lost at the connection while the network path stays up (a reset after every request, each taking a
     /// second, so the engine retries at once) is offline from the second failure in a row, the coordinator's
-    /// `serverUnreachable` (ES 1.3.7), and the room list says so; its next answer makes the stream `live` again. Before
-    /// CR-W13-169 the board stayed `live` for the whole outage.
+    /// `serverUnreachable` (ES 1.3.7), and the window's footer says so as the server out of reach, "Can't reach
+    /// fabric.test · Fabric will keep trying" (ES 1.8.3, DESIGN.md 3.20.2, MAP §21), never the no-path line "Offline ·
+    /// Fabric will reconnect"; its next answer makes the stream `live` again. Before CR-W13-169 the board stayed `live`
+    /// for the whole outage.
     @Test func connectionFailuresWithThePathUpShowTheServerUnreachableUntilItAnswersAgain() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -121,7 +127,7 @@ struct FreshnessCompositionTests {
         await scene.time.advance(by: Self.slowFailure)
         #expect(scene.failSync(from: "s1", with: .connectionLost))
         await scene.settle {
-            board.standing(of: key) == .serverUnreachable && Self.footerStatus(of: composition) == HealthLine.offline.text && scene.syncParked(from: "s1")
+            board.standing(of: key) == .serverUnreachable && Self.footerStatus(of: composition) != nil && scene.syncParked(from: "s1")
         }
         let unreachable = board.standing(of: key)
         let unreachableList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
@@ -133,7 +139,7 @@ struct FreshnessCompositionTests {
         // Assert
         #expect(afterFirstFailure == .answering(.live))
         #expect(unreachable == .serverUnreachable)
-        #expect(unreachableList == ListReading(freshness: .offline, status: HealthLine.offline.text))
+        #expect(unreachableList == ListReading(freshness: .offline, status: Self.unreachableLine(of: account.userId)))
         #expect(answered == .answering(.live))
         #expect(end == .quit)
     }
@@ -191,8 +197,10 @@ struct FreshnessCompositionTests {
     /// backs off from them: its own `offline`, and the coordinator's `serverUnreachable` from the second) and then
     /// answers 503 while it boots: the first 503 ends the offline, since any HTTP answer proves the homeserver
     /// reachable (ES 1.3.7), and the third is server trouble beside `live`, never offline; a sync applied afterwards ends
-    /// the trouble. Before CR-W13-169's repair the engine's own `offline` lasted until it applied a response, so the
-    /// account read "Can't reach example.org" for as long as the server answered with errors.
+    /// the trouble. While the engine backs off, the window's footer says "Can't reach fabric.test · Fabric will keep
+    /// trying" (DESIGN.md 3.20.2), never the no-path offline line. Before CR-W13-169's repair the engine's own `offline`
+    /// lasted until it applied a response, so the account read "Can't reach example.org" for as long as the server
+    /// answered with errors.
     @Test func errorAnswersAfterFastConnectionFailuresAreServerTroubleNeverOffline() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -232,7 +240,7 @@ struct FreshnessCompositionTests {
         // Assert
         #expect(restBackingOff == .resting)
         #expect(backingOff == .serverUnreachable)
-        #expect(backingOffList == ListReading(freshness: .offline, status: HealthLine.offline.text))
+        #expect(backingOffList == ListReading(freshness: .offline, status: Self.unreachableLine(of: account.userId)))
         #expect(afterFirstRefusal == .answering(.live))
         #expect(afterSecondRefusal == .answering(.live))
         #expect(afterThirdRefusal == .serverTrouble(.live))
@@ -364,11 +372,19 @@ struct FreshnessCompositionTests {
         return standing
     }
 
-    /// The sentence of the window footer's line [C36] that states the list's freshness (DESIGN.md 3.20.2: the list pane
-    /// has no status line of its own), if one shows.
+    /// The sentence of the window footer's line [C36] that states the list's stream standing (DESIGN.md 3.20.2: the
+    /// list pane has no status line of its own), if one shows: the server out of reach, the no-path offline line (which
+    /// the list must not draw for the server out of reach) or the first sync's loading line.
     static func footerStatus(of composition: AppComposition) -> String? {
-        let said = [StreamFreshness.offline, .neverLoaded].compactMap(RoomListText.freshnessLine)
-        return composition.window?.windowHealth.footer.lines.first { said.contains($0) }?.text
+        composition.window?.windowHealth.footer.lines.first { line in
+            line.text.hasPrefix("Can't reach ") || line == HealthLine.offline || line.text == L10n.roomListLoading()
+        }?.text
+    }
+
+    /// The footer's sentence while `user`'s homeserver is out of reach with the network path up (ES 1.8.3's
+    /// `serverUnreachable`, DESIGN.md 3.20.2, MAP §21).
+    static func unreachableLine(of user: UserId) -> String {
+        "Can't reach \(user.server.rawValue) · Fabric will keep trying"
     }
 
     /// Whether `freshness` is catching up, since whichever commit.
@@ -378,6 +394,14 @@ struct FreshnessCompositionTests {
         }
         return true
     }
+}
+
+/// What the window shows for the account's stream: the room list model's standing and the footer line that states it.
+struct StandingReading: Equatable {
+    /// The model's standing.
+    let standing: StreamStanding
+    /// The footer's line for it [C36]; none for no path, which the path's own line says.
+    let status: String?
 }
 
 /// What the window shows for the account's stream: the room list model's freshness and the footer line that states it.

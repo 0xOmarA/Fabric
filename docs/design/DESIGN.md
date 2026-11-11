@@ -3937,9 +3937,12 @@ A notifications permission problem is not a line: it is the notifications banner
   row, no popover; a click outside and new lines close it); `offlineLineWaitsThreeSeconds` (nothing at 2.99 s, the line at 3 s); `tierTwoLineAppearsAtOnce`;
   `dismissibleLinesShowCloseOnHoverAndFocus`; `healthLineGeometryMatchesSpec` (at 200, 260 and 420 pt panes, and
   the icon-only form); `healthLineTruncatesBeforeItsButton` (3.14's `ownDeviceRequestLineKeepsItsVerb` is one case);
-  `longSentenceWrapsOntoASecondLine`; `listFreshnessIsAFooterLineDrawnOnce` (the list's freshness merged into the
-  footer once); row 17's and row 19's s4 renders read from their sidecars (`SidebarLook`: the offline line with
-  `wifi.slash`, the catch-up's line whole, no status line of the pane's own, no list text under a line); row 20's
+  `longSentenceWrapsOntoASecondLine`; `listFreshnessIsAFooterLineDrawnOnce` (the list's stream standing merged into
+  the footer once, the server out of reach as "Can't reach example.org · Fabric will keep trying", never the offline
+  line); row 17's and row 19's s4 renders read from their sidecars (`SidebarLook`: row 17's transport failure, the
+  path up, as the one line "Can't reach example.org · Fabric will keep trying" whole with the outline
+  `exclamationmark.triangle` and no "Offline · Fabric will reconnect", the catch-up's line whole, no status line of
+  the pane's own, no list text under a line); row 20's
   skeleton-segment renders, a list longer than the pane under the footer's lines, light and dark
   (`SidebarLook.footerCoverProblems`: no visible list text overlaps a line's frame); gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
 
@@ -14392,17 +14395,21 @@ The look, the place in the list pane's bottom accessory, the glyphs, the button,
 row, the progress bar, the icon-only form and the timing are [C36] Health line's (part 1 of 2.11). This section
 decides which lines exist and in what order:
 
-- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; the list's freshness from the freshness
-  board, as `RoomListText.freshnessLine` words it: offline as the offline line below, the first sync's skeleton as
-  "Loading rooms…"; the list pane draws no status line of its own, so each fact is drawn once and one way. Catching
-  up has no line of its own: the catch-up's progress line says it once it lasts. The list's offline is drawn at once
-  while the network path is up (the server out of reach, which the board counts after the failures, ES 1.3.7); while
-  the path is gone the offline line is the path's own, after its 3 s; it is never drawn twice, and not while the
-  account is restricted (its card or line says why) (`listFreshnessIsAFooterLineDrawnOnce`);
+- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; the list's stream standing from the
+  freshness board (`standing(of:)`, ES 1.8.3), as `RoomListText.freshnessLine` words it: the server out of reach
+  (`serverUnreachable`) as the Can't reach line below, the first sync's skeleton as "Loading rooms…"; the list pane
+  draws no status line of its own, so each fact is drawn once and one way. Catching up has no line of its own: the
+  catch-up's progress line says it once it lasts. The two offline standings never share a sentence:
+  `serverUnreachable`, no answer while the network path is up, is "Can't reach example.org · Fabric will keep
+  trying" with the outline triangle, drawn at once (the board counts it after the failures, ES 1.3.7), never "Offline
+  · Fabric will reconnect"; `noPath` adds no line of the list's, since the offline line is the path's own, after its
+  3 s, and nothing shows while the path's return waits for an answer. Neither is drawn twice, the Can't reach line
+  not beside the path's while the path is gone, and neither while the account is restricted (its card or line says
+  why) (`listFreshnessIsAFooterLineDrawnOnce`, which fails on the offline sentence for a server out of reach);
   "Loading conversations…" during the first sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
   fill equal to the reported fraction; "Can't reach example.org · Fabric will keep trying" when the account's server
   does not answer while the network is up (MAP §21), in place of the offline line; "Offline · Fabric will reconnect" 3
-  s after the network goes; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
+  s after the network goes, and only then; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
   each skipped first-run step (3.23). Buttons are labelled as MAP §20 words them (Turn On Notifications…, Open Login
   Items…, Details…, Verify…).
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
@@ -19866,7 +19873,7 @@ shapes, no faces), half get monograms.
 | 14 | "Knock Club": knock join rule, room version 7, in the directory | the peers | the padlock row, Ask to Join, "Request sent" |
 | 15 | In Design Review: a message from a Priya device that never shares its key; a message whose key arrives one clock step later | Priya's second peer | "Unable to decrypt" with Why?, "Waiting for this message…" [C40] |
 | 16 | DM with Priya Nair: verified, then Priya resets her identity; a send the trust policy blocks | Priya's peer; Noor's composer | the identity-change band [C47] (rendered by W14.5), the blocked send, the paused bar (rendered by W14.7) |
-| 17 | A send held on the world for 2 s of clock; an upload reported at 40 percent and held; a period in which the transport fails | the world holds or fails the requests | "Sending…", the pending row, the upload bar [C42] and pill [C56] (drawn and rendered by W14.5 and W14.7), "Offline · Fabric will reconnect", the gap row |
+| 17 | A send held on the world for 2 s of clock; an upload reported at 40 percent and held; a period in which the transport fails | the world holds or fails the requests | "Sending…", the pending row, the upload bar [C42] and pill [C56] (drawn and rendered by W14.5 and W14.7), "Can't reach example.org · Fabric will keep trying" (the server out of reach with the network up, 3.20.2), the gap row |
 | 18 | `#federation-test`, a joined room hosted on `example.net` while that world answers 502; a join of `#remote:example.net` while `example.net` cannot be reached (as tuwunel answers it: the alias resolves to nothing, 404 `M_NOT_FOUND`, and its join fails, 500 `M_UNKNOWN`); a join refused by a server ACL (403 `M_FORBIDDEN`); the `example.net` directory failing to connect (502 `M_CONNECTION_FAILED`) | the worlds | the grey triangle in the row, MAP §21's wording [S21] |
 | 19 | Health: a soft logout (401 `M_UNKNOWN_TOKEN` with `soft_logout`); notifications not authorized (`DeniedPresenter`); disk full (a TestVFS fault on the account store); a pinned server notice; "This Mac isn't verified"; a catch-up of 3,204 messages | the worlds, the presenter double, TestVFS | health tiers 1 to 3 [C36], [C37] |
 | 20 | A large account: 3,000 rooms and 200 spaces | its own world, on the template (W14.17b) | the list and the rail at scale (set H), skeleton segments |

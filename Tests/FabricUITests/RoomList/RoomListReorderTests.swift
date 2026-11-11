@@ -33,7 +33,8 @@ struct RoomListReorderTests {
         // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)
-        let footerLine = { window.list.model.flatMap { RoomListText.freshnessLine($0.freshness)?.text } }
+        let wording = HealthWording(server: "example.org", user: "@me:example.org")
+        let footerLine = { window.list.model.flatMap { RoomListText.freshnessLine($0.standing, wording: wording)?.text } }
         await window.run { footerLine() != nil && window.scheduler.state == .paused }
         let first = Array(Self.rooms[0..<3])
         let second = Array(Self.rooms[3..<6])

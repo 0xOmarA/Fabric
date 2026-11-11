@@ -1,12 +1,13 @@
 package import FabricCore
 package import FabricE2EE
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import Foundation
 internal import Observation
 
-/// The room list of one account (ES 1.8.4): items in `RoomListOrder` order with their diff, the stream freshness,
-/// the filter and how far the list is loaded.
+/// The room list of one account (ES 1.8.4): items in `RoomListOrder` order with their diff, the stream freshness and
+/// its standing (ES 1.8.3), the filter and how far the list is loaded.
 ///
 /// The first read is DC's first page of 60 rows (DC 2.7); `loadMore()` grows the page as the view scrolls toward
 /// the end, up to `PageLimit.maximum`. Every update arrives through the per-frame pipeline of `LiveQuery`, so a
@@ -36,6 +37,8 @@ package final class RoomListModel: Observable {
     private var storedContent = RoomListContent.loading
     /// The freshness shown beside the list.
     private var storedFreshness: StreamFreshness
+    /// The standing the freshness comes from.
+    private var storedStanding: StreamStanding
 
     /// The list of `own`'s account, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
     package init(
@@ -46,7 +49,9 @@ package final class RoomListModel: Observable {
         let account = own.account
         self.account = account
         self.board = board
-        storedFreshness = board.freshness(of: account)
+        let standing = board.standing(of: account)
+        storedStanding = standing
+        storedFreshness = standing.freshness
         query = LiveQuery(
             definition: RoomListDefinition(own: own),
             parameters: RoomListParameters(filter: .all, rows: .roomListFirstPage, locale: locale), reader: reader,
@@ -72,6 +77,13 @@ package final class RoomListModel: Observable {
     package var freshness: StreamFreshness {
         registrar.access(self, keyPath: \.freshness)
         return storedFreshness
+    }
+
+    /// The account's stream standing (ES 1.8.3): the freshness with why it may not be current, which the window's footer
+    /// words (DESIGN.md 3.20.2): the server out of reach while the network is up, or no network path.
+    package var standing: StreamStanding {
+        registrar.access(self, keyPath: \.standing)
+        return storedStanding
     }
 
     /// The current filter.
@@ -135,9 +147,16 @@ package final class RoomListModel: Observable {
         refreshFreshness()
     }
 
-    /// Shows the board's freshness when it changed.
+    /// Shows the board's standing and freshness when they changed.
     private func refreshFreshness() {
-        let current = board.freshness(of: account)
+        let standing = board.standing(of: account)
+        guard standing != storedStanding else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.standing) {
+            storedStanding = standing
+        }
+        let current = standing.freshness
         guard current != storedFreshness else {
             return
         }

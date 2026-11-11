@@ -243,9 +243,17 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         }
     }
 
-    /// The offline line (tier 1): `wifi.slash` and "Offline · Fabric will reconnect", whichever fact says Fabric is
-    /// offline, the network path's or the list's freshness (3.20.2), so the window draws it one way.
+    /// The offline line (tier 1): `wifi.slash` and "Offline · Fabric will reconnect", the network path's own, 3 s after
+    /// the path goes (3.20.2, C36). Only no path says it: the server out of reach with the path up is
+    /// `serverUnreachable(_:)`'s line in its place.
     package static let offline = HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
+
+    /// The server out of reach while the network path is up (tier 1; ES 1.8.3's `serverUnreachable`, 3.20.2, MAP §21):
+    /// the outline triangle (trouble is weather, C36) and "Can't reach example.org · Fabric will keep trying", in place
+    /// of the offline line.
+    package static func serverUnreachable(_ wording: HealthWording) -> HealthLine {
+        HealthLine(glyph: .weather, text: "Can't reach \(wording.server) · Fabric will keep trying")
+    }
 
     /// The line of the catch-up's progress.
     package static func catchingUp(_ progress: CatchUpProgress) -> HealthLine {

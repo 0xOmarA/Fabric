@@ -1,5 +1,6 @@
 internal import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 package import FabricSync
@@ -127,15 +128,18 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// The account's freshness as the list pane's footer line [C36] (DESIGN.md 3.20.2), one way wherever it is drawn:
-    /// offline as the offline line (`wifi.slash`, "Offline · Fabric will reconnect"), the first sync's skeleton as a
-    /// waiting line with the spinner; nil while live and while catching up, which is the catch-up's own progress line
-    /// once it lasts (`HealthLine.catchingUp`), never a second line for the same fact.
-    package static func freshnessLine(_ freshness: StreamFreshness) -> HealthLine? {
-        switch freshness {
-        case .live, .catchingUp: nil
-        case .offline: HealthLine.offline
-        case .neverLoaded: HealthLine(glyph: .waiting, text: L10n.roomListLoading())
+    /// The account's stream standing (ES 1.8.3) as the list pane's footer line [C36] (DESIGN.md 3.20.2), one way
+    /// wherever it is drawn: the server out of reach while the network path is up (`serverUnreachable`) as "Can't reach
+    /// example.org · Fabric will keep trying" with the outline triangle (`HealthLine.serverUnreachable`), never the
+    /// offline line; no path (`noPath`) as nothing, since the network path's own offline line says it after its 3 s; the
+    /// first sync's skeleton as a waiting line with the spinner; nil while live and while catching up, which is the
+    /// catch-up's own progress line once it lasts (`HealthLine.catchingUp`), never a second line for the same fact.
+    package static func freshnessLine(_ standing: StreamStanding, wording: HealthWording) -> HealthLine? {
+        switch standing {
+        case .serverUnreachable: HealthLine.serverUnreachable(wording)
+        case .noPath: nil
+        case .answering(.neverLoaded), .serverTrouble(.neverLoaded): HealthLine(glyph: .waiting, text: L10n.roomListLoading())
+        case .answering(.live), .answering(.catchingUp), .serverTrouble(.live), .serverTrouble(.catchingUp): nil
         }
     }
 
