@@ -28,7 +28,11 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         band.searchField
     }
     /// The window the toolbar is in.
-    package weak var window: NSWindow?
+    package weak var window: NSWindow? {
+        didSet {
+            hideItemViewer()
+        }
+    }
     /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown
     /// Whether Back and Forward have somewhere to go.
@@ -75,11 +79,11 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
 
     /// AppKit wraps the band in its toolbar item viewer, an accessibility group of its own with no name (an item's
     /// label names its viewer only when the item's view is one control) and AppKit's "Remove from toolbar" action. The
-    /// viewer is taken out of the accessibility tree whenever the band moves into one, so VoiceOver reaches Back,
-    /// Forward, the search field and Help directly in the toolbar, as 3.32.2 lists them. A band outside a toolbar (in a
-    /// window's content) is left as it is.
+    /// viewer is taken out of the accessibility tree whenever the band moves into one in the toolbar's window, and when
+    /// the toolbar learns its window, so VoiceOver reaches Back, Forward, the search field and Help directly in the
+    /// toolbar, as 3.32.2 lists them. A band outside the window's toolbar (in its content) is left as it is.
     private func hideItemViewer() {
-        guard let window = band.window, let content = window.contentView, !band.isDescendant(of: content),
+        guard let window, let content = window.contentView, !band.isDescendant(of: content),
             let frame = content.ancestorShared(with: band), let viewer = Self.view(holding: band, under: frame, outside: content)
         else {
             return
