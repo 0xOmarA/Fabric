@@ -116,7 +116,7 @@ struct EncryptedFilesCapabilityTests {
             // Assert
             let shownRows = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(attachment.url.split(separator: "/").last.map(String.init))
-            let downloads = try await scenario.server.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
+            let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
             #expect(shownRows.map(\.event) == [sent])
             #expect(shownRows.map(\.kind) == [.file])
             #expect(shownRows.map(\.name) == ["secret.txt"])

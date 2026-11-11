@@ -109,6 +109,76 @@ extension CancelOperationToolTests {
     }
 }
 
+extension CancelOperationToolTests {
+    /// Another client's handle is `operation_not_found` both while the operation waits for its Fabric-side step and once
+    /// its message was sent, and withdraws nothing: the owner's Allow afterwards sends the message once, and the owner's
+    /// report reads `succeeded`.
+    @Test func cancelOfAnotherClientsHandleIsNotFound() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let owner = try await kit.client(.readAndSend)
+            let other = try await kit.client(.readAndSend)
+            let run = try await FixtureStepRun.start(kit, through: owner)
+
+            // Act
+            let whileWaiting = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
+            try await kit.answerStep(run.step, allow: true)
+            let afterSending = ToolCallAnswer(try await other.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]))
+            let report = try await run.read(through: owner).member("structured")
+            let sent = try await FixtureStepRun.messages(kit)
+            for client in [owner, other] {
+                try await client.disconnect()
+                await client.stop()
+            }
+
+            // Assert
+            #expect(whileWaiting == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
+            #expect(afterSending == ToolCallAnswer(isError: true, leadingCode: "operation_not_found"))
+            #expect(try report.decode(String.self, at: "state") == "succeeded")
+            #expect(sent.count == 1)
+        }
+    }
+
+    /// An imported operation of a kind with no cancel rule after import (`sync.membership`'s `beforeImportOnly`, here a
+    /// `fixture_moderate` kick the app is sending while the server has not yet seen the request) is `not_cancellable`
+    /// and stays as it was: still `running`, and once the request reaches the server the kick holds and the operation
+    /// reads `succeeded`.
+    @Test func cancelOfAnImportedOperationWithoutACancelRuleIsNotCancellable() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = try kit.scratchRoom()
+            let bob = kit.world.bob.userID
+            let app = try #require(kit.runningApp)
+            _ = try await app.listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/rooms/[^/]+/kick$"), .delay(.seconds(1), at: .request), times: 1)
+            let arguments: JSONObject = ["conversation": .string(room.rawValue), "person": .string(bob.rawValue), "action": "kick", "wait_seconds": 0]
+            let operation = try await client.callTool("fixture_moderate", arguments: arguments).member("structured").decode(String.self, at: "operation")
+            try await kit.settle()
+            let step = try #require(try kit.postedSteps().first)
+            try await kit.answerStep(step, allow: true)
+            let before = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
+
+            // Act
+            let cancel = ToolCallAnswer(try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]))
+            let unchanged = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
+            try await kit.rig.advance(by: .seconds(1))
+            try await kit.settle()
+            let after = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
+            let membership = try await kit.membership(of: bob, in: room)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try before.decode(String.self, at: "state") == "running")
+            #expect(cancel == ToolCallAnswer(isError: true, leadingCode: "not_cancellable"))
+            #expect(try unchanged.decode(String.self, at: "state") == "running")
+            #expect(try after.decode(String.self, at: "state") == "succeeded")
+            #expect(membership == "leave")
+        }
+    }
+}
+
 /// What the generic tests need to call `cancel_operation` (agent access 17.4): every argument is synthesised, and the
 /// default oracle (no state-changing request) holds for a withdrawal of nothing.
 extension CancelOperationToolTests: ToolCaseProvider {

@@ -492,8 +492,7 @@ struct SetupFlowControllerTests {
         let named = SetupContext(serverName: "example.org", values: [.code: "391 044"])
         let entering = SetupResetPages.page(.enteringCode(session, nil), media: .phone, server: server, context: named, mismatch: false)
         let refused = SetupResetPages.page(.enteringCode(session, .wrongCode), media: .phone, server: server, context: named, mismatch: false)
-        let view = SetupPageView(page: entering, appIcon: nil)
-        view.motion = .standard
+        let view = SetupPageView(page: entering, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
 
         // Act
@@ -714,7 +713,7 @@ struct SetupFlowControllerTests {
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
             deviceName: "Fabric")
         var left = 0
-        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) { left += 1 }
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) { left += 1 }
         let window = SetupFlowHarness.window(showing: controller.view)
         let name = try #require(controller.pageView.field(.userName))
         controller.pageView.onEdit(.newPassword, Self.strongPassword)
@@ -750,7 +749,7 @@ extension SetupFlowControllerTests {
         let model = RegistrationModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
             deviceName: "Fabric")
-        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) {}
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)
         let pressable = controller.pageView.trailingButton?.isEnabled
 
@@ -792,7 +791,7 @@ final class SetupFlowHarness {
         model = SignInModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(SetupFlowControllerTests.account)), deviceName: nil,
             time: ManualTimeSource().timeSource, region: region)
-        controller = SetupFlowController(model: model, appIcon: nil)
+        controller = SetupFlowController(model: model, appIcon: nil, options: .fixed(.standard))
         window = Self.window(showing: controller.view)
     }
 

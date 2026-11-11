@@ -173,6 +173,30 @@ struct ActivationQueueTests {
         #expect(window.destinations.isEmpty)
     }
 
+    /// A window that is closed is opened before the navigation of every destination it shows: the window is brought
+    /// forward for the destination before it navigates there, for an activation URL and a `matrix:` link alike, so
+    /// whatever the navigation asks or says on the window (an account that is not signed in) begins on a window that is
+    /// on screen.
+    @Test func theWindowIsBroughtForwardBeforeEachNavigation() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let alice = try UserId("@alice:a.example")
+        let event = Self.event(room: 1, event: 10)
+
+        // Act
+        await queue.open(.url(try Self.url(room: 1, event: 10)))
+        await queue.open(urls: ["matrix:u/alice:a.example"])
+
+        // Assert
+        #expect(
+            window.steps == [
+                .broughtForward(event), .navigated(event), .broughtForward(.user(Self.account, alice)), .navigated(.user(Self.account, alice)),
+            ])
+    }
+
     /// The services of a queue over `window` and `rows`, resolving URLs directly.
     static func services(_ window: RecordingNavigator, rows: Rows) -> ActivationServices {
         ActivationServices(navigator: window, requests: rows, resolver: DirectResolver(), activator: RecordedActivations())
@@ -193,22 +217,45 @@ struct ActivationQueueTests {
     static let account = try! AccountKey("00112233445566778899aabbccddeeff")
 }
 
-/// A window that records what it was asked to open.
+/// A window that records what it was asked to open, and each time it was brought forward for a destination.
 @MainActor
 final class RecordingNavigator: DestinationNavigating {
+    /// One thing the window was asked to do.
+    enum Step: Equatable {
+        /// Brought forward to show the destination.
+        case broughtForward(Destination)
+        /// Navigated to the destination.
+        case navigated(Destination)
+    }
+
     /// The account the window shows; none unless a test signs one in.
     var shownAccount: AccountKey?
-    /// The destinations opened, in order.
-    private(set) var destinations: [Destination] = []
+    /// Every bring-forward and navigation, in order.
+    private(set) var steps: [Step] = []
     /// How often the last state was shown.
     private(set) var lastStates = 0
 
     /// Nothing opened.
     init() {}
 
+    /// The destinations opened, in order.
+    var destinations: [Destination] {
+        steps.compactMap { step in
+            if case .navigated(let destination) = step {
+                return destination
+            }
+            return nil
+        }
+    }
+
     /// Records `destination`.
     func navigate(to destination: Destination) {
-        destinations.append(destination)
+        steps.append(.navigated(destination))
+    }
+
+    /// Records the bring-forward for `destination`.
+    func bringForward(toShow destination: Destination) {
+        steps.append(.broughtForward(destination))
     }
 
     /// Counts the request.

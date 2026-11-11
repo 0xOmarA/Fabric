@@ -114,6 +114,11 @@ package enum IdentityOperationEnd: Int64, Sendable, Hashable, CaseIterable {
     /// written or deleted, and replacing the backup needs the user's consent naming the server's count of keys, which
     /// the journal row keeps (`IdentityOperations.consentRequest(of:in:)`; EI 1.27, C73).
     case consentRequired = 13
+    /// `resetBackup` found backup turned off (`m.key_backup` `enabled: false`): before it restored or created anything, or
+    /// while it waited for this Mac's keys to reach the version it created, which it then deleted, so nothing uploads to a
+    /// new version that holds part of the keys. The old version is the current one, it was not deleted, and the key in
+    /// `m.megolm_backup.v1` was not replaced (EI 1.27).
+    case backupDisabled = 14
 }
 
 /// Why a journal code was refused.

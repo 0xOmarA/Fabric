@@ -17,7 +17,7 @@ internal import os
 ///
 /// ```swift
 /// let signIn = SignInComposition(environment: environment, authenticator: authenticator, deviceName: "Fabric on Mac", locale: parts.locale) { key in await show(key) }
-/// window.showForm(FormHosting.signIn(signIn.model))
+/// window.showForm(FormHosting.signIn(signIn.model, options: parts.displayOptions))
 /// ```
 package struct SignInComposition {
     /// The device name the server lists for a Mac signed in by Fabric.

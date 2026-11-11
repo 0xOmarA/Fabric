@@ -33,7 +33,7 @@ extension PlatformChecks {
 
         /// AA-P1 and AA-P10: after the agent exits and after launchd's throttle, a lookup by the bundled bridge
         /// starts the registered agent, which answers through the Mach service.
-        @Test func machServiceStartsTheAgentOnDemand() async throws {
+        @Test(.registersABackgroundItem) func machServiceStartsTheAgentOnDemand() async throws {
             // Arrange
             let listening = try await Self.listening()
             let bundle = listening.bundle
@@ -64,7 +64,7 @@ extension PlatformChecks {
         /// unidentifiable; a copy re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) is served. Each copy
         /// sits in a scratch bundle's `Contents/Helpers` beside the scratch app's own `Info.plist`, so it looks up the
         /// scratch bundle's service as the bundled bridge does (`BridgeMain.enclosingBundleIdentifier`).
-        @Test func peerRequirementsRefuseAnImpostorOnEitherSide() async throws {
+        @Test(.registersABackgroundItem) func peerRequirementsRefuseAnImpostorOnEitherSide() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
@@ -104,7 +104,7 @@ extension PlatformChecks {
         }
 
         /// AA-P3, AA-P12: a sandboxed process cannot look the service up.
-        @Test func sandboxedProcessCannotReachTheService() async throws {
+        @Test(.registersABackgroundItem) func sandboxedProcessCannotReachTheService() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
@@ -127,7 +127,7 @@ extension PlatformChecks {
         /// launcher: a program run under `/bin/sh -c` measures as the shell's parent with no step (the shell `exec`s a
         /// single command, so the program's parent is the shell's parent), the counterpart Python
         /// as itself, and the launcher the test compiles and signs (AA-P18) as itself, by its pid.
-        @Test func parentMeasurementNamesTheRealClient() async throws {
+        @Test(.registersABackgroundItem) func parentMeasurementNamesTheRealClient() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
@@ -163,7 +163,7 @@ extension PlatformChecks {
         /// unidentifiable, because an application's parent must be launchd. The client waits for its parent's exec on
         /// the kernel's exec event, and the command-line binary is `cat` reading the launcher's open stdin, so the
         /// parent stays alive until the leg ends it and no wait races a sleep.
-        @Test func listenerFollowsTheMeasuredParent() async throws {
+        @Test(.registersABackgroundItem) func listenerFollowsTheMeasuredParent() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
@@ -216,7 +216,7 @@ extension PlatformChecks {
         /// connection) as its parent closes it for the mismatch; with its honest parent it is measured as its own
         /// launcher, never as the process it claimed; a hello with extra members claiming a test identity is measured
         /// from the kernel only.
-        @Test func forgedHellosAreMeasuredFromTheKernelOnly() async throws {
+        @Test(.registersABackgroundItem) func forgedHellosAreMeasuredFromTheKernelOnly() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
@@ -261,7 +261,7 @@ extension PlatformChecks {
         /// agent and is answered (so a listener of another identity is there), the same probe with the bridge's own
         /// requirement on Fabric (identifier, Apple's anchor, the team) reads `unverified` (so the requirement is what
         /// refuses it), and the bundled bridge forwards nothing and exits 69 with its fixed line.
-        @Test func bridgeRefusesAListenerOfAnotherIdentity() async throws {
+        @Test(.registersABackgroundItem) func bridgeRefusesAListenerOfAnotherIdentity() async throws {
             // Arrange
             let listening = try await Self.listening()
             let bundle = listening.bundle
@@ -297,7 +297,7 @@ extension PlatformChecks {
         /// AA-P3's name-claim half: while the agent is down, another same-user process cannot check in for the
         /// service's name (launchd gives it only to the job whose plist declares it), and the bundled bridge's next
         /// lookup is answered by the relaunched agent, never by the claimer.
-        @Test func anotherProcessCannotClaimTheNameWhileTheAgentIsDown() async throws {
+        @Test(.registersABackgroundItem) func anotherProcessCannotClaimTheNameWhileTheAgentIsDown() async throws {
             // Arrange
             let listening = try await Self.listening()
             let bundle = listening.bundle
@@ -339,7 +339,7 @@ extension PlatformChecks {
         /// scratch bundle, so no second bundle's launch is waited for: its agent is sampled without the listener, then
         /// the listener is named, the agent stopped, and the bundled bridge's lookup starts it again on demand (AA-P1)
         /// with the listener, which is sampled once it reports listening.
-        @Test func idleListenerAddsNoWakeupOrThread() async throws {
+        @Test(.registersABackgroundItem) func idleListenerAddsNoWakeupOrThread() async throws {
             // Arrange
             let facts = try FactRecord("AA-P4")
             let bundle = try ScratchBundle.assemble()

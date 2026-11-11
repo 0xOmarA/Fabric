@@ -12,8 +12,9 @@ internal import os
 /// transaction stores the answer with its trust in one statement: a new version advances the backup generation
 /// atomically (C73, matrix-js-sdk#4534), which makes every session eligible for upload to it and pauses
 /// uploads until the trust evaluated for it allows them. `M_NOT_FOUND` records that the server has no backup.
-/// Nothing here ever creates a version (C73). It is requested at acquisition, on `M_WRONG_ROOM_KEYS_VERSION`
-/// and when `m.key_backup` changes (`BackupVersionReads`).
+/// Nothing here ever creates a version (C73). It is requested at acquisition, when an upload is answered
+/// `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`, when `m.key_backup` changes, and after `resetBackup` deleted the
+/// version it created (`BackupVersionReads`).
 ///
 /// ```swift
 /// try kinds.register(ReadBackupVersionKind(device: own, sender: coordinator))

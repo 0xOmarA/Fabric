@@ -8,16 +8,28 @@ import XCTest
 /// `scripts/gui-automation.sh` passes the bundle's path and a scratch data root through `TEST_RUNNER_` variables
 /// (`FABRIC_XCUI_APP`, `FABRIC_XCUI_ROOT`); the app is a suite bundle, so it honours the data root and skips agent
 /// registration.
+///
+/// Every test is skipped while the run asks for the built-in display (`FABRIC_WINDOW_SCREEN=builtin`, which the machine
+/// queue sets and `scripts/gui-automation.sh` passes on): XCUI's launch activates Fabric, which takes the person's
+/// focus, and its clicks on the Help menu, the sheet's Close button and the Settings panes and its ⌘, are real pointer
+/// and key events, which move the person's pointer and land in whatever app is frontmost when they fire
+/// (docs/TESTING.md section 2 "UI"; lint L45). They run only when the owner starts the run
+/// at the Mac, outside the queue.
 @MainActor
 final class FabricAppUITests: XCTestCase {
     /// The app under test, launched on the scratch root.
     private var app: XCUIApplication!
 
-    /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips when the runner did not provide them; the
-    /// run's `FABRIC_WINDOW_SCREEN` is passed on, so the app's windows open on the display it asks for.
+    /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips: always while the run asks for the built-in
+    /// display, and when the runner did not provide them.
     override func setUp() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
+        if environment["FABRIC_WINDOW_SCREEN"]?.lowercased() == "builtin" {
+            throw XCTSkip(
+                "skipped(windowOffTheBuiltInDisplay): the run asks for the built-in display, and these tests launch Fabric, which takes the "
+                    + "person's focus, and click and type through XCUI, which posts the person's input")
+        }
         guard let path = environment["FABRIC_XCUI_APP"], let root = environment["FABRIC_XCUI_ROOT"] else {
             throw XCTSkip("FABRIC_XCUI_APP and FABRIC_XCUI_ROOT are set by scripts/gui-automation.sh")
         }

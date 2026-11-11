@@ -19,7 +19,6 @@ extension SetupFlowControllerTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
         let flow = SetupFlowHarness(script)
-        flow.controller.pageView.motion = .standard
         await Self.signedInTo("example.org", flow: flow)
         try flow.type("noor", into: .account)
         let session = PasswordResetSession(
@@ -29,8 +28,7 @@ extension SetupFlowControllerTests {
         let server = SetupServer(name: "example.org")
         let entering = SetupResetPages.page(.enteringCode(session, nil), media: .phone, server: server, context: SetupPagesTests.named, mismatch: false)
         let emptyCode = SetupResetPages.page(.enteringCode(session, .codeUnusable(.empty)), media: .phone, server: server, context: SetupPagesTests.named, mismatch: false)
-        let codeView = SetupPageView(page: entering, appIcon: nil)
-        codeView.motion = .standard
+        let codeView = SetupPageView(page: entering, appIcon: nil, options: .fixed(.standard))
         let codeWindow = SetupFlowHarness.window(showing: codeView)
 
         // Act
@@ -64,6 +62,39 @@ extension SetupFlowControllerTests {
         view.box(of: id)?.layer?.animation(forKey: SetupPageView.shakeKey) != nil
     }
 
+    /// A page moves as the display settings it was given say, and follows them when they change: built under Reduce
+    /// Motion, a wrong password does not shake its field; once the same source turns Reduce Motion off, the next wrong
+    /// password does. The page never reads this Mac's settings on its own.
+    @Test func aPageShakesAsItsDisplaySettingsSay() throws {
+        // Arrange
+        let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
+        let methods = SetupPages.page(for: .choosing(SignInOptions(Self.passwordServer), nil), context: typed)
+        let refused = SetupPages.page(for: .choosing(SignInOptions(Self.passwordServer), .wrongCredentials), context: typed)
+        let source = DisplayOptionsSource.fixed(DisplayOptions(motion: .reduced))
+        let view = SetupPageView(page: methods, appIcon: nil, options: source)
+        let window = SetupFlowHarness.window(showing: view)
+
+        // Act
+        let builtUnder = view.motion
+        view.show(refused)
+        view.layoutSubtreeIfNeeded()
+        let reducedShakes = Self.shakes(view, .password)
+        view.show(methods)
+        view.layoutSubtreeIfNeeded()
+        source.set(.standard)
+        let followed = view.motion
+        view.show(refused)
+        view.layoutSubtreeIfNeeded()
+        let standardShakes = Self.shakes(view, .password)
+
+        // Assert
+        #expect(builtUnder == .reduced)
+        #expect(!reducedShakes, "the field shook under Reduce Motion")
+        #expect(followed == .standard)
+        #expect(standardShakes, "the field did not shake once Reduce Motion was off")
+        window.close()
+    }
+
     /// Create Account's "Enter a user name." and "Enter a password." go as soon as the field they ask for is typed
     /// into, as the sign-in page's empty-field refusals do; nothing is registered.
     @Test func createAccountEmptyFieldRefusalsGoWhenTyped() async throws {
@@ -72,7 +103,7 @@ extension SetupFlowControllerTests {
         let model = RegistrationModel(
             backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
             deviceName: "Fabric")
-        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) {}
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)
         let name = try #require(controller.pageView.field(.userName))
         let password = try #require(controller.pageView.field(.newPassword))
