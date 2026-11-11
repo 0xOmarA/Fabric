@@ -31,7 +31,7 @@ DISPATCH = 'FabricToolingTests/dispatchFileThatDiffersByOneStatementFailsLintFif
 # Row -> [(test, [mutant ids of the proof runs])], and a note for the row.
 ROWS = {
     'REQ-OWN-3': ([(REJECTS, ['L14-webkit'])], 'L14 refuses WebKit (its bad-webkit fixture); no other native-UI rule is code'),
-    'REQ-OWN-8': ([(REJECTS, ['L4-print']), (LAZY, ['log-eager', 'log-render-twice']), (TAP, ['log-category']), (EXPORT, ['export-count']),
+    'REQ-OWN-8': ([(REJECTS, ['L4-print']), (LAZY, ['log-eager', 'log-render-twice']), (TAP, ['log-category']), (EXPORT, ['export-count', 'export-redact']),
                    (AUDIT, ['token-logged']), (BACKLOG, ['backlog-notice'])], ''),
     'REQ-DECISION-3': ([(REJECTS, ['L2-unsafe'])], 'L2 refuses the unsafe keyword outside the island files (its bad and bad-tests fixtures)'),
     'REQ-LOG-1': ([(REJECTS, ['L4-print']), (TAP, ['log-category'])], ''),
