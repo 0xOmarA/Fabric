@@ -125,7 +125,7 @@ struct ShellAccessibilityNamesTests {
         switched.show(invite)
         switched.layoutSubtreeIfNeeded()
         let headings = { (header: ConversationHeaderView) in
-            Self.elements(under: header).filter { $0.accessibilityRole() == .heading }.map { $0.accessibilityLabel() ?? "" }
+            Self.elements(under: header).filter { $0.accessibilityRole() == .headingRole }.map { $0.accessibilityLabel() ?? "" }
         }
         let roleless = { (header: ConversationHeaderView) in
             AccessibilityAudit.audit(header).findings.filter { finding in

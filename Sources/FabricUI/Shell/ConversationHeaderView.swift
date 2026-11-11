@@ -518,12 +518,12 @@ package final class ConversationHeaderView: NSView {
     }
 
     /// The colour of `role` at the header's contrast.
-    private func ink(_ role: ColourRole) -> NSColor {
+    private func roleColour(_ role: ColourRole) -> NSColor {
         FabricColor.color(.fixed(role), contrast: contrast)
     }
 
     /// The colour of the theme's `role` at the header's contrast.
-    private func ink(_ role: ThemeColourRole) -> NSColor {
+    private func roleColour(_ role: ThemeColourRole) -> NSColor {
         FabricColor.color(.theme(role), contrast: contrast)
     }
 
@@ -991,26 +991,26 @@ package final class ConversationHeaderView: NSView {
     /// Every colour in the header's appearance, resolved now.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            name.textColor = ink(.nameText)
-            topic.textColor = ink(.headerSecondary)
-            kindMark.textColor = ink(.nameText)
-            kindGlyph.contentTintColor = ink(.nameText)
-            chevron.contentTintColor = ink(.nameText)
-            star.contentTintColor = content?.star == .on ? ink(.favouriteStar) : ink(.bodyText)
-            memberCount.textColor = ink(.headerGlyph)
+            name.textColor = roleColour(.nameText)
+            topic.textColor = roleColour(.headerSecondary)
+            kindMark.textColor = roleColour(.nameText)
+            kindGlyph.contentTintColor = roleColour(.nameText)
+            chevron.contentTintColor = roleColour(.nameText)
+            star.contentTintColor = content?.star == .on ? roleColour(.favouriteStar) : roleColour(.bodyText)
+            memberCount.textColor = roleColour(.headerGlyph)
             for button in [bell, find, callChevron, more] {
-                button.contentTintColor = ink(.headerGlyph)
+                button.contentTintColor = roleColour(.headerGlyph)
             }
-            callDivider.layer?.backgroundColor = ink(.headerButtonEdge).cgColor
+            callDivider.layer?.backgroundColor = roleColour(.headerButtonEdge).cgColor
             callFill.layer?.borderWidth = 0
             switch content?.call {
             case .join(let join) where join.purpose == .answer:
                 // Slack's Join pill while the call rings for the user (`huddles/039`): mint with a 1 pt green edge and a
                 // green hairline, the headphones, the count and the chevron in its dark green ink, the chevron at full
                 // ink although it offers nothing while the call rings.
-                let ink = ink(.callRingPillInk)
-                let edge = ink(.callRingPillEdge)
-                callFill.layer?.backgroundColor = ink(.callRingPill).cgColor
+                let ink = roleColour(.callRingPillInk)
+                let edge = roleColour(.callRingPillEdge)
+                callFill.layer?.backgroundColor = roleColour(.callRingPill).cgColor
                 callFill.layer?.borderColor = edge.cgColor
                 callFill.layer?.borderWidth = 1
                 callDivider.layer?.backgroundColor = edge.cgColor
@@ -1023,30 +1023,30 @@ package final class ConversationHeaderView: NSView {
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = true
                 // Slack fills its huddle button green with a white glyph and chevron while the call runs, and parts the
                 // two with a darker hairline.
-                let green = ink(.callActive)
+                let green = roleColour(.callActive)
                 callFill.layer?.backgroundColor = green.cgColor
                 callDivider.layer?.backgroundColor = (green.blended(withFraction: 0.12, of: .black) ?? green).cgColor
-                callButton.contentTintColor = ink(.onPrimary)
-                callChevron.contentTintColor = ink(.onPrimary)
+                callButton.contentTintColor = roleColour(.onPrimary)
+                callChevron.contentTintColor = roleColour(.onPrimary)
                 callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.inCallChevron, .semibold))
                 callButton.attributedTitle = NSAttributedString(
                     string: callButton.title,
-                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: ink(.onPrimary)])
+                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: roleColour(.onPrimary)])
             case .menu, .hidden, .none:
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = true
-                callButton.contentTintColor = ink(.headerGlyph)
+                callButton.contentTintColor = roleColour(.headerGlyph)
                 callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let selected = tab == selectedTab
-                let colour = selected ? ink(.nameText) : ink(.headerGlyph)
+                let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
                 button.attributedTitle = NSAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
             }
-            underline.layer?.backgroundColor = ink(.tabUnderline).cgColor
-            hairline.layer?.backgroundColor = ink(.hairline).cgColor
-            titleHover.layer?.backgroundColor = ink(.rowHover).cgColor
+            underline.layer?.backgroundColor = roleColour(.tabUnderline).cgColor
+            hairline.layer?.backgroundColor = roleColour(.hairline).cgColor
+            titleHover.layer?.backgroundColor = roleColour(.rowHover).cgColor
         }
         for part in [star, bell, find, more] {
             part.contrast = contrast
@@ -1061,7 +1061,7 @@ package final class ConversationHeaderView: NSView {
     /// (3.32.4): one element of the heading role named for the conversation, the field itself, with its cell out of the
     /// tree so VoiceOver reads the name once. Where the title button reads it, the field is not an element.
     private func readTitle(asHeading heading: Bool) {
-        name.setVoiceOverRole(heading ? .heading : nil)
+        name.setVoiceOverRole(heading ? .headingRole : nil)
         name.setVoiceOverLabel(heading ? content?.name : nil)
         name.setAccessibilityElement(heading)
         name.cell?.setAccessibilityElement(false)
