@@ -227,12 +227,12 @@ struct OperationLocalSteps {
             guard case .some(.version(let old)) = payload.facts.backup.before else {
                 return .failed(.localFault)
             }
-            switch try BackupProgressRows.restoreProgress(of: old.version, in: txn).waitEnd {
-            case .none:
+            switch try BackupProgressRows.restoreProgress(of: old.version, in: txn) {
+            case .notStarted, .running:
                 return .next(.drain, payload)
-            case .some(.versionNotCurrent):
+            case .versionNotCurrent:
                 Log.backup.notice("the backup version a reset restores first is no longer the stored version; its restore ends unfinished")
-            case .some(.finished), .some(.interrupted):
+            case .finished:
                 break
             }
             return try OperationFlow(context: context).advance(payload, in: &txn)

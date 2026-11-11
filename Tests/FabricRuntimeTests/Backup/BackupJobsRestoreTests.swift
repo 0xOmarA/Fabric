@@ -100,9 +100,8 @@ struct BackupJobsRestoreTests {
 
         // Assert
         let pending = RestoreSummary(pending: 1, done: 0, failed: 0, imported: 0, rejected: 0)
-        let recorded = try await unit.read { snapshot throws(StoreFailure) in
-            try BackupProgressRows.isCurrent(try BackupVersionID(replacement), in: snapshot)
-        }
+        let replacementID = try BackupVersionID(replacement)
+        let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(replacementID, in: snapshot) }
         #expect(waiting == RestoreWaitLook(settled: nil, standing: .running(step: 3), rows: pending))
         #expect(disableBehindTheReset == nil)
         #expect(ended == RestoreWaitLook(settled: .failed(.preconditionFailed), standing: .ended(.backupVersionChanged), rows: pending))
