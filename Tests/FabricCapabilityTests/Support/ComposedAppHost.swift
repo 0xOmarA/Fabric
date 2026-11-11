@@ -14,7 +14,10 @@ import Synchronization
 /// A settle returns once no tracked task of the composition is busy, every external wait it parks at is one only
 /// something outside the process ends (`outsideWaits`), the window's scheduler wants no frame (the host runs each one it
 /// asks for, as a tracked task, up to `framesAtRest` in a row), the main queue ran what was queued on it without moving
-/// anything, and the coordinator's exchanges on the wire were read while all of that held. The timeline then compares
+/// anything, and the coordinator's exchanges on the wire were read while all of that held. A main queue that keeps
+/// moving the composition (work that queues more work at every turn) fails the settle after `churnLimit` hops, as a
+/// window that keeps asking for frames does: the bound counts hops, never time, so the settle fails at the same hop
+/// however fast the Mac runs the main queue. The timeline then compares
 /// those exchanges with the requests the listener holds (the rest rule, CR-W13-168) and settles again until they
 /// match, so a request or an answer still in a socket is never mistaken for rest.
 ///
@@ -36,12 +39,21 @@ final class ComposedAppHost: TimelineHost {
     let outsideWaits: Set<String>
     /// The exchanges on the wire of the compositions beside it on the same clock and listener (the Mac's agent).
     let beside: @Sendable () -> Int
+    /// The most hops a settle repeats because the main queue moved the composition (`churnAtRest` unless a test of the
+    /// bound sets fewer).
+    let churnLimit: Int
+    /// The settle's hop to the main queue, which returns once the work queued there before it ran: `hopToMainQueue()`
+    /// unless a test of the bound stands in for the main queue and decides how much work each hop finds.
+    let mainQueueHop: @Sendable () async -> Void
     /// Whether the composition has ended: the timeline leaves it out from then on.
     private let ended = Atomic(false)
 
     /// The most frames a settle runs in a row: a client that asks for a frame at every frame (a layout that never
     /// completes, an animation on a clock that does not move) fails the settle there.
     static let framesAtRest = 1_000
+    /// The most main-queue hops or exchange reads a settle repeats because the composition moved meanwhile: main-queue
+    /// work that re-queues itself at every turn fails the settle there instead of keeping it for ever.
+    static let churnAtRest = 1_000
 
     /// The external waits of the app's composition that only something outside the process ends: a request on the wire
     /// (only the server's answer ends it), a lease acquisition blocked on another holder's lock, the agent's standby,
@@ -53,13 +65,17 @@ final class ComposedAppHost: TimelineHost {
     ]
 
     /// The host of a composition named `name` on `root`, read from `time`, `exchanges` and `frames`, with the
-    /// exchanges of the compositions `beside` it on the same clock and listener added.
+    /// exchanges of the compositions `beside` it on the same clock and listener added; a settle fails after `churnLimit`
+    /// hops the main queue moved the composition in, each hop made through `mainQueueHop`.
     init(
         name: String, root: URL, time: ManualTimeSource, exchanges: LiveCounter, frames: HandFrames, outsideWaits: Set<String> = appOutsideWaits,
-        beside: @escaping @Sendable () -> Int = { 0 }
+        beside: @escaping @Sendable () -> Int = { 0 }, churnLimit: Int = churnAtRest,
+        mainQueueHop: @escaping @Sendable () async -> Void = { await ComposedAppHost.hopToMainQueue() }
     ) {
         self.name = name
         self.beside = beside
+        self.churnLimit = churnLimit
+        self.mainQueueHop = mainQueueHop
         signalScope = root.standardizedFileURL.path(percentEncoded: false)
         self.time = time
         self.exchanges = exchanges
@@ -80,6 +96,7 @@ final class ComposedAppHost: TimelineHost {
     /// Returns once the composition is settled (see the type's documentation), with its reading then.
     func settle() async throws(HarnessFailure) -> HostClockReading {
         var frames = 0
+        var churn = 0
         while true {
             guard case .reached = await time.activity.quiescent(waitingOnlyOn: outsideWaits) else {
                 throw .cancelled(what: "\(name) settle")
@@ -92,10 +109,11 @@ final class ComposedAppHost: TimelineHost {
                 await runFrame()
                 continue
             }
-            guard await mainQueueRanQuietly() else {
-                continue
-            }
-            guard case .read(let count) = steadyCount() else {
+            guard await mainQueueRanQuietly(), case .read(let count) = steadyCount() else {
+                churn += 1
+                guard churn <= churnLimit else {
+                    throw .malformed(what: "\(name) settle", reason: "the main queue moved the composition \(churnLimit) times in a row at rest: \(time.report)")
+                }
                 continue
             }
             return reading(exchanges: count)
@@ -152,17 +170,22 @@ final class ComposedAppHost: TimelineHost {
     }
 
     /// Whether the work already queued on the main actor ran without moving anything: a hop to the end of the main
-    /// queue lets every block queued before it run, and the rest stands only when, after the hop, no tracked task is busy
-    /// and the activity passed through no further quiescence.
+    /// queue (`mainQueueHop`) lets every block queued before it run, and the rest stands only when, after the hop, no
+    /// tracked task is busy and the activity passed through no further quiescence.
     private func mainQueueRanQuietly() async -> Bool {
         let before = time.activity.snapshot
+        await mainQueueHop()
+        let after = time.activity.snapshot
+        return after?.busy == 0 && after?.quiescences == before?.quiescences
+    }
+
+    /// Returns once a block queued at the end of the main queue ran, so every block queued there before it ran too.
+    static func hopToMainQueue() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             DispatchQueue.main.async {
                 continuation.resume()
             }
         }
-        let after = time.activity.snapshot
-        return after?.busy == 0 && after?.quiescences == before?.quiescences
     }
 
     /// The exchanges on the wire, read while the composition stays settled: the read counts only when activity snapshots

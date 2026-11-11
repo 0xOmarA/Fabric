@@ -155,7 +155,8 @@ struct OperationFlow {
             Log.identity.notice("identity operation ended: another client kept overwriting the default key")
             return .failed(.concurrentEditing)
         case .concurrentReset, .resetSuperseded, .recoveryCreatedElsewhere, .concurrentRecoveryKeyChange, .crossSigningKeysNotHeld,
-            .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible, .consentRequired:
+            .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible, .consentRequired,
+            .backupDisabled:
             Log.identity.notice("identity operation ended: \(String(describing: end), privacy: .public)")
             return .failed(.preconditionFailed)
         }

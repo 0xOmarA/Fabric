@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricSync
 import FabricUI
 import Foundation
 
@@ -40,6 +41,21 @@ extension CapabilityApp {
             }
             return search.results.statusText == nil || !search.results.displayed.isEmpty
         }
+    }
+
+    /// Chooses the result of `event` in the results card, as a click on its row does (the row selected opens it beside
+    /// the card), and returns the conversation's row of the event once the conversation shows it, as the table draws it
+    /// (the row showing starts its jump flash).
+    func openSearchResult(_ event: EventId) async throws -> TimelineRowView {
+        let window = try window
+        guard let search = window.search else {
+            throw CapabilityFailure.rested("a search", report: "the window has no search")
+        }
+        await act { search.results.choose(event) }
+        try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
+            window.timeline.searchJump?.event == event && window.timeline.displayed.contains { $0.id == .item(.event(event)) }
+        }
+        return try rowView(of: event, in: .conversation)
     }
 
     /// The results card's rows: each hit's event and where it was found.

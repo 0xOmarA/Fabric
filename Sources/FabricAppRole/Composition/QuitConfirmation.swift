@@ -86,7 +86,7 @@ nonisolated enum QuitAnswer: Sendable, Equatable {
 }
 
 /// The quit dialog on the main window (DESIGN.md 3.30.4): Slack's confirm dialog as a sheet on the main window, or
-/// app-modal with no window shown.
+/// app-modal with no window shown, centred on the display the run asks for (`WindowScreenPlacement.runModal(for:)`).
 extension MainWindowController {
     /// Shows `model`'s dialog and returns the user's decision, or `withdrawn` when an account it names left meanwhile.
     /// The dialog is registered with the UI scope of every account it names before it shows; one of them leaving takes
@@ -119,7 +119,9 @@ extension MainWindowController {
             if let window, window.isVisible {
                 window.beginSheet(quit.window, completionHandler: nil)
             } else {
-                NSApp.runModal(for: quit.window)
+                // Shown centred on the display the run asks for before the session starts, so AppKit never shows it on
+                // another display first.
+                parts.screen.runModal(for: quit.window)
             }
         case .offscreen:
             quit.loadViewIfNeeded()

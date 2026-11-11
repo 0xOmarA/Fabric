@@ -146,10 +146,12 @@ package struct IdentityOperationsKind: IntentKind {
         switch program[index].phase {
         case .awaitRestore:
             if case .some(.version(let old)) = payload.facts.backup.before {
-                await context.progress.awaitRestore(of: old.version)
+                _ = await context.progress.awaitRestore(of: old.version)
             }
         case .awaitUploads:
-            await context.progress.awaitUploadDrained()
+            if case .some(.ours(let adopted)) = payload.facts.backup.winner {
+                _ = await context.progress.awaitUploadDrain(to: adopted, own: context.device)
+            }
         case .check(.winnerKey):
             await context.progress.awaitSyncedBackupKeyChange(within: context.winnerKeyWait.pause)
         case .signDevice:

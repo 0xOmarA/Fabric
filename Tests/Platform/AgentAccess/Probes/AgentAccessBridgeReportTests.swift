@@ -9,7 +9,7 @@ extension PlatformChecks {
     /// p95 under 2 ms, exit within 100 ms) are judged from the report, and `AgentAccessBridgeChecks` gates on counts.
     @Suite struct AgentAccessBridgeReportTests {
         /// The footprint, the round trip's median and p95 over 200 requests and the exit after stdin's end.
-        @Test func bridgeReportsItsFootprintRoundTripAndExit() async throws {
+        @Test(.registersABackgroundItem) func bridgeReportsItsFootprintRoundTripAndExit() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
@@ -42,7 +42,7 @@ extension PlatformChecks {
         }
 
         /// The time a connected bridge takes to exit after `SIGINT` and after `SIGTERM`.
-        @Test func bridgeReportsItsExitAfterASignal() async throws {
+        @Test(.registersABackgroundItem) func bridgeReportsItsExitAfterASignal() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }

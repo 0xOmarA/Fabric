@@ -8,7 +8,7 @@ package import AppKit
 /// own Back leaves registration for the method page.
 ///
 /// ```swift
-/// let page = SetupRegistrationController(model: form, server: "example.org", appIcon: icon) { leaveRegistration() }
+/// let page = SetupRegistrationController(model: form, server: "example.org", appIcon: icon, options: window.options) { leaveRegistration() }
 /// ```
 package final class SetupRegistrationController: NSViewController {
     /// The registration form.
@@ -26,10 +26,11 @@ package final class SetupRegistrationController: NSViewController {
     /// Whether the model changed since the page was worked out.
     private var isStale = false
 
-    /// The page over `model` for the server named `server`, calling `leave` for Back, dialling a stage's phone number
-    /// from `region` until its pop-up says otherwise and opening a stage's policies through `open`.
+    /// The page over `model` for the server named `server`, drawn with the window's display settings `options`, calling
+    /// `leave` for Back, dialling a stage's phone number from `region` until its pop-up says otherwise and opening a
+    /// stage's policies through `open`.
     package init(
-        model: RegistrationModel, server: String, appIcon: NSImage?, region: PhoneRegion? = PhoneRegion(.current),
+        model: RegistrationModel, server: String, appIcon: NSImage?, options: DisplayOptionsSource, region: PhoneRegion? = PhoneRegion(.current),
         open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }, leave: @escaping () -> Void
     ) {
         self.model = model
@@ -37,7 +38,8 @@ package final class SetupRegistrationController: NSViewController {
         self.leave = leave
         context.serverName = server
         stages = SetupStageDriver(model: model.stages, form: .registration(SetupServer(name: server)), region: region, open: open)
-        pageView = SetupPageView(page: SetupPages.createAccountPage(server: SetupServer(name: server), problem: nil, busy: false, context: context), appIcon: appIcon)
+        pageView = SetupPageView(
+            page: SetupPages.createAccountPage(server: SetupServer(name: server), problem: nil, busy: false, context: context), appIcon: appIcon, options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)

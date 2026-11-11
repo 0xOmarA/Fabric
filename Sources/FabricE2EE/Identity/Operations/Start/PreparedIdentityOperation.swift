@@ -9,27 +9,39 @@ package import FabricProtocol
 ///
 /// Unloggable: it holds the material.
 ///
+/// An operation that makes a new secret-storage key N (`setupRecovery`, `changeRecoveryKey` to a new key,
+/// `resetIdentity`) chooses N's key ID here too, so `madeKey` is N with its ID before the operation writes anything:
+/// the key that becomes the default when the operation succeeds, usable at once without waiting for sync to bring the
+/// new default back.
+///
 /// ```swift
 /// let prepared = try PreparedIdentityOperation.setupRecovery(.random)
 /// show(prepared.recoveryKey)                        // the new recovery key, shown once
 /// try identityOperations.start(prepared, in: &txn)
+/// keep(prepared.madeKey)                            // once it succeeded: the new default key
 /// ```
 package struct PreparedIdentityOperation: Sendable, CustomReflectable {
     /// The operation.
     package let kind: IdentityOperationKind
     /// Its sealed-to-be material.
     let material: OperationMaterial
-    /// The key every secret write goes under, when the user entered it.
+    /// The key every secret write goes under: the default key the user entered, or the new key N the operation makes.
     let target: SecretStorageKeyId?
     /// The recovery key to show the user once, for an operation that made a random key.
     package let recoveryKey: RecoveryKeyText?
+    /// The new secret-storage key N and its key ID, for an operation that makes one: the default key once it succeeded.
+    package let madeKey: UnlockedSecretStorageKey?
 
-    /// An operation from its parts.
-    private init(kind: IdentityOperationKind, material: OperationMaterial, target: SecretStorageKeyId?, recoveryKey: RecoveryKeyText?) {
+    /// An operation from its parts; `made` is the new key it makes, which every secret write goes under.
+    private init(
+        kind: IdentityOperationKind, material: OperationMaterial, target: SecretStorageKeyId?, recoveryKey: RecoveryKeyText?,
+        made: UnlockedSecretStorageKey? = nil
+    ) {
         self.kind = kind
         self.material = material
-        self.target = target
+        self.target = made?.keyId ?? target
         self.recoveryKey = recoveryKey
+        madeKey = made
     }
 
     /// `bootstrapCrossSigning`: three new cross-signing keys.
@@ -41,20 +53,24 @@ package struct PreparedIdentityOperation: Sendable, CustomReflectable {
     /// the completion sheet shows.
     package static func resetIdentity() throws(OperationPreparationError) -> PreparedIdentityOperation {
         let key = SecretStorageKey.generate()
-        return PreparedIdentityOperation(kind: .resetIdentity, material: .reset(try seeds(), key), target: nil, recoveryKey: key.recoveryKey)
+        return PreparedIdentityOperation(
+            kind: .resetIdentity, material: .reset(try seeds(), key), target: nil, recoveryKey: key.recoveryKey,
+            made: UnlockedSecretStorageKey(keyId: SecretStorageKeyId.generate(), key: key))
     }
 
     /// `setupRecovery`: a new secret-storage key, random or derived from the passphrase.
     package static func setupRecovery(_ secret: NewRecoverySecret) throws(OperationPreparationError) -> PreparedIdentityOperation {
         let made = try make(secret)
-        return PreparedIdentityOperation(kind: .setupRecovery(made.choice), material: .secretStorageKey(made.key), target: nil, recoveryKey: made.shown)
+        return PreparedIdentityOperation(
+            kind: .setupRecovery(made.choice), material: .secretStorageKey(made.key), target: nil, recoveryKey: made.shown, made: made.unlocked)
     }
 
     /// `changeRecoveryKey` to a new key.
     package static func changeRecoveryKey(to secret: NewRecoverySecret) throws(OperationPreparationError) -> PreparedIdentityOperation {
         let made = try make(secret)
         return PreparedIdentityOperation(
-            kind: .changeRecoveryKey(.newKey(made.choice)), material: .secretStorageKey(made.key), target: nil, recoveryKey: made.shown)
+            kind: .changeRecoveryKey(.newKey(made.choice)), material: .secretStorageKey(made.key), target: nil, recoveryKey: made.shown,
+            made: made.unlocked)
     }
 
     /// `changeRecoveryKey` to the current default key the user entered: every held secret re-encrypted under
@@ -159,6 +175,13 @@ private struct MadeKey {
     let choice: RecoveryKeyChoice
     /// The recovery key to show.
     let shown: RecoveryKeyText?
+    /// Its key ID, chosen with it.
+    let id = SecretStorageKeyId.generate()
+
+    /// The key with its ID.
+    var unlocked: UnlockedSecretStorageKey {
+        UnlockedSecretStorageKey(keyId: id, key: key)
+    }
 }
 
 /// Why an operation could not be prepared.

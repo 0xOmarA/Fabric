@@ -416,7 +416,7 @@ enum CallPipeline {
                 call: QuerySubmissionCall(client: invocation.client.key, grant: grant, tool: Tool.name, digest: digest))
         }
         let raisedCommands: RaisedCommands? =
-            if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass) } else { nil }
+            if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass, audit: invocation.audit) } else { nil }
         let context = QueryContext(
             client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,

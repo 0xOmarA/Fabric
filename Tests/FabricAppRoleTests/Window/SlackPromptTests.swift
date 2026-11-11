@@ -19,7 +19,7 @@ struct SlackPromptTests {
         let (window, content) = Self.window()
         let button = NSButton(frame: NSRect(x: 100, y: 560, width: 32, height: 32))
         content.addSubview(button)
-        let prompts = SheetPrompts(sheets: QueuedSheets())
+        let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         var answers: [ReactionChoice] = []
 
         // Act
@@ -48,7 +48,7 @@ struct SlackPromptTests {
         let (window, content) = Self.window()
         let button = NSButton(frame: NSRect(x: 100, y: 100, width: 32, height: 32))
         content.addSubview(button)
-        let prompts = SheetPrompts(sheets: QueuedSheets())
+        let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         var answers: [ReactionChoice] = []
         let shown = prompts.chooseReaction(from: [], anchor: button, on: window) { answers.append($0) }
         let picker = try #require(EmojiPicker.showing(in: window))
@@ -68,7 +68,7 @@ struct SlackPromptTests {
         // Arrange
         let (window, _) = Self.window()
         let sheets = QueuedSheets()
-        let prompts = SheetPrompts(sheets: sheets)
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "The Find button needs one more point of padding.")
         var answers: [PromptAnswer] = []
 
@@ -104,7 +104,7 @@ struct SlackPromptTests {
         let composer = NSTextView(frame: NSRect(x: 20, y: 20, width: 400, height: 40))
         content.addSubview(composer)
         window.makeFirstResponder(composer)
-        let prompts = SheetPrompts(sheets: QueuedSheets())
+        let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
         var answers: [PromptAnswer] = []
 

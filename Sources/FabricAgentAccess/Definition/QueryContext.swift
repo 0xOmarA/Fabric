@@ -389,17 +389,22 @@ package struct RaisedCommands: Sendable {
     private let submitter: QuerySubmitter
     /// The raising rule's class.
     private let actionClass: ActionClass
+    /// The call's audit, which a raised submission tells so that step 16 lists the call: it changed something.
+    private let audit: CallAudit
 
-    /// Raised submissions in `actionClass` through `submitter`.
-    init(submitter: QuerySubmitter, actionClass: ActionClass) {
+    /// Raised submissions in `actionClass` through `submitter`, noted in `audit`.
+    init(submitter: QuerySubmitter, actionClass: ActionClass, audit: CallAudit) {
         self.submitter = submitter
         self.actionClass = actionClass
+        self.audit = audit
     }
 
     /// Submits `payload`, on `room`'s lane when given; a value of another class is `internal_fault` with nothing
     /// submitted.
     package func submit<Payload: RegisteredCommandPayload>(_ payload: Payload, in room: VisibleRoom?) async throws(ToolError) -> CommandID {
-        try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .raised(actionClass), call: submitter.call)
+        let command = try await submitter.gateway.submitFromQuery(try CommandDrafts().prepare(payload, in: room), rule: .raised(actionClass), call: submitter.call)
+        audit.operation(command)
+        return command
     }
 }
 

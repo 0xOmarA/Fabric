@@ -10,7 +10,7 @@ extension PlatformChecks {
         /// 1, activation policy `.prohibited`, the main bundle identifier), the UI role confirms that pid as the
         /// headless role (W0-12, backbone 3.3), launchd restarts it after `SIGKILL` and after a clean exit (F-PN4,
         /// re-measured), and the UI role's `unregister()` stops it.
-        @Test(arguments: ProbeBackend.allCases)
+        @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func registeredHeadlessRoleLaunchesRestartsAndUnregisters(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
@@ -55,7 +55,7 @@ extension PlatformChecks {
         /// PN-P2 (W0-7): after an in-place rebuild and re-sign with the Apple Development identity, records
         /// whether launchd's `KeepAlive` restart starts the new executable without re-registration; an
         /// unregister-register pair then always yields an agent of the new build (PN-D2).
-        @Test(arguments: ProbeBackend.allCases)
+        @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func rebuiltExecutableIsStartedOrRefusedAndReRegistrationRecovers(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)

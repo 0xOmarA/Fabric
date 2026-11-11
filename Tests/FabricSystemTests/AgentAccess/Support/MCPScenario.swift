@@ -97,7 +97,7 @@ final class MCPScenario: Sendable {
             let running: ProcessRigHost?
             let built: WorldParts
             let seeded = catalog.seeded ?? HostSeededFault.switchedOn
-            let appArguments = HostSeededFault.arguments(seeded, for: .app)
+            let appArguments = catalog.registrations + HostSeededFault.arguments(seeded, for: .app)
             let agentArguments = catalog.arguments + HostSeededFault.arguments(seeded, for: .agent)
             switch start {
             case .appSignedIn:
@@ -105,7 +105,7 @@ final class MCPScenario: Sendable {
                 (world, built) = try await StandardWorld.build(on: rig, through: signingIn, parts: parts, second: second)
                 try await rig.settle()
                 try await signingIn.quit()
-                running = try await rig.launch(.app, arguments: catalog.registrations + appArguments)
+                running = try await rig.launch(.app, arguments: appArguments)
                 try await rig.settle()
                 agent = try await rig.launch(.agent, arguments: agentArguments)
             case .agentSignedInThenApp:
@@ -276,7 +276,8 @@ final class MCPScenario: Sendable {
         setupMarker.withLock { $0 }
     }
 
-    /// The app host while it runs (always under `.app`), `nil` while none does.
+    /// The app host while it runs (always under `.app`), `nil` while none does: a test that puts a rule on its listener
+    /// before the app acts on an answer, or hostile text in what it syncs, takes it with `#require`.
     var runningApp: ProcessRigHost? {
         app.withLock { $0 }
     }
@@ -613,7 +614,8 @@ enum ServedCatalog: Sendable {
         return fault
     }
 
-    /// The agent host's access options and the kinds it registers (its seeded fault is `HostSeededFault.arguments`').
+    /// The agent host's options: the catalog it serves, and the kinds every host of the scenario registers (its seeded
+    /// fault is `HostSeededFault.arguments`').
     var arguments: [String] {
         let access =
             switch self {

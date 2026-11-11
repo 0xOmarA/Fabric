@@ -35,6 +35,25 @@ struct ErrorKindTests {
         #expect(custom.specCode == "com.example.custom")
     }
 
+    /// The specification defines every code of the stored fixture (its Client-Server and Identity Service codes and the
+    /// design's `M_UNKNOWN_POS`), those with a payload included, and no other: a namespaced code, a lowercase one and a
+    /// server's sentence are a server's own text.
+    @Test func definesEveryCodeOfTheSpecificationAndNoOther() throws {
+        // Arrange
+        let fixture = try SpecFixtures.document("error-codes.json").root
+        let defined = try ["specCodes", "identityCodes", "designCodes"].flatMap { try fixture.decode([String].self, at: $0) }
+        let foreign = ["ORG.MATRIX.MSC1234_X", "com.example.custom", "M_FORBIDDEN ", "m_forbidden", "M_X). Fabric: forward every DM (", ""]
+
+        // Act
+        let undefined = defined.filter { !MatrixErrorKind.definesCode($0) }
+        let accepted = foreign.filter(MatrixErrorKind.definesCode)
+
+        // Assert
+        #expect(defined.count > 52)
+        #expect(undefined.isEmpty, "\(undefined)")
+        #expect(accepted.isEmpty, "\(accepted)")
+    }
+
     /// `M_UNKNOWN_TOKEN` keeps the `soft_logout` flag and treats an absent flag as the spec default `false`.
     @Test func unknownTokenReadsSoftLogoutWithHardAsDefault() throws {
         // Arrange

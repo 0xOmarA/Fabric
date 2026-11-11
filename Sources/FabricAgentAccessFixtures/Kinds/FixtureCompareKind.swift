@@ -79,12 +79,11 @@ extension FixtureCompareCommand: RegisteredCommandPayload {
     /// It is only withdrawn while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
-    /// The reason a parked comparison of `command` waits for the user.
-    static func needingUser(_ command: CommandID) -> NeedsUserReason {
-        NeedsUserReason(
-            wait: comparing, sentence: "Fabric needs you to compare the fixture's values.", destination: .parkedIntent(command),
-            answer: .parkSheet(park))
-    }
+    /// The needs-user reason the kind's reading returns: its own wait reason at its own parked intent, answered through
+    /// the park sheet's writer (4.7).
+    package static let needsUser = OwnParkNeedsUser(wait: comparing, sentence: "Fabric needs you to compare the fixture's values.", answer: park)
+    /// The reason the kind declares.
+    package static let needsUserReasons = [RegisteredNeedsUser.ownPark(needsUser)]
 
     /// A parked comparison needs the user; otherwise the intent decides.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
@@ -93,7 +92,7 @@ extension FixtureCompareCommand: RegisteredCommandPayload {
         guard intent.state == .parked, let command = try? CommandID(bytes: intent.id.bytes) else {
             return .followIntent
         }
-        return .needsUser(needingUser(command))
+        return .needsUser(needsUser.reason(opening: command))
     }
 
     /// A succeeded comparison: the user compared.

@@ -13,10 +13,10 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, validate, same_json, server_lines, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background
-with a progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for
-it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state and answer it is
-given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
+status, schema_report, validate, same_json, server_lines, disconnect; start_call, call_progress, cancel_call and finish_call drive one
+call in the background with a progress token, so a test moves the server's clock while the call runs and reads the progress
+the server wrote for it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state
+and answer it is given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
 
 `server_lines {"from": n}` answers every line the server wrote to the SDK from the n-th on, oldest first, each as
 `{"method": <the request it answers, or the notification's own method>, "message": <the JSON value>}`, and `next`,
