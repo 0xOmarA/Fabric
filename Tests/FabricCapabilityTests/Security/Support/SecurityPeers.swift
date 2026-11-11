@@ -101,6 +101,12 @@ struct SecurityPeer: Sendable {
         nio.account.deviceID
     }
 
+    /// This device's Ed25519 key, unpadded Base64.
+    func deviceKey() async throws -> String {
+        let result = try await nio.peer.send("ext_ei_verify_device_key")
+        return try SecurityDecoding.decoded("the device's key") { () throws(JSONDecodingError) in try result.decode(String.self, at: "key") }
+    }
+
     /// Syncs once without waiting, uploading, querying and claiming keys as nio needs.
     func sync() async throws {
         try await nio.syncOnce()

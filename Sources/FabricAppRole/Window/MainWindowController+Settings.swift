@@ -195,7 +195,7 @@ extension MainWindowController {
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
-            cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
+            cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },

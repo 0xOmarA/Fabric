@@ -1,6 +1,9 @@
 """Writes section 15 of docs/TRACE.md (the mutation sample) from the first sample's report and the later parts'
 per-target reports in scripts/trace/mutation-sample/ (a second-part report of a target replaces the first sample's;
-a third-part report adds to it).
+a third-part report adds to it), then W15.3's per-package before and after table: "before" is that sample, "after" the
+reports `w153-<Target>.json` (and `w153-<Target>-<n>.json` for a further run, such as a second seed) of the same folder.
+A survivor of the after sample that a W15.3 record (scripts/trace/w153/<area>.json) lists among its equivalents, with
+the same file, line, operator, before and after, counts as a documented equivalent, not a survivor.
 
 Run from the repository root (gen_trace.py's header gives the whole pipeline):
 
@@ -11,7 +14,7 @@ The arguments after the output are the second part's minutes and runner commit a
 import json, os, re, sys, collections
 
 root, out = sys.argv[1], sys.argv[2]
-w = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mutation-sample')
+w = os.path.join(root, 'scripts/trace/mutation-sample')
 first = json.load(open(os.path.join(w, 'sample-1.json')))
 by_target = collections.OrderedDict()
 source = {}
@@ -128,5 +131,95 @@ if notes:
     lines.append('Not run or without a mutant:')
     lines.append('')
     lines += ['- ' + n for n in notes]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# W15.3: the after sample, beside the before counts of each target.
+def key_of(r):
+    return (r['file'], r['line'], r['operator'], r['before'], r['after'])
+
+
+after = collections.OrderedDict()
+runs = []
+for name in os.listdir(w):
+    m = re.match(r'^w153-([A-Za-z0-9]+)(?:-(\d+))?\.json$', name)
+    if m:
+        runs.append((m.group(1), int(m.group(2) or 1), name))
+# A target's runs in order, `w153-<Target>.json` first, then `-2`, `-3`: a later run of a mutant replaces its outcome.
+for target, _, name in sorted(runs):
+    rows = after.setdefault(target, collections.OrderedDict())
+    for r in json.load(open(os.path.join(w, name)))['mutants']:
+        rows[key_of(r)] = r
+equivalents = {}
+folder = os.path.join(root, 'scripts/trace/w153')
+for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+    if name.endswith('.json'):
+        for e in json.load(open(os.path.join(folder, name))).get('equivalents', []):
+            equivalents[key_of(e)] = dict(e, area=name[:-5])
+
+
+def outcome_after(r):
+    if r['outcome'] == 'survived' and key_of(r) in equivalents:
+        return 'equivalent'
+    return r['outcome']
+
+
+def text_of(r):
+    before = r['before'] if len(r['before']) <= 90 else r['before'][:87] + '...'
+    if r['after'] == '':
+        return '`%s:%d` %s: `%s` removed' % (r['file'], r['line'], r['operator'], before)
+    after_text = r['after'] if len(r['after']) <= 90 else r['after'][:87] + '...'
+    return '`%s:%d` %s: `%s` -> `%s`' % (r['file'], r['line'], r['operator'], before, after_text)
+
+
+for i, line in enumerate(lines):
+    # Each survivor of the before sample says what became of it: killed in the after sample, or an equivalent.
+    for r in survivors:
+        if line == '- ' + text_of(r):
+            later = next((x for rows in after.values() for k, x in rows.items() if k == key_of(r)), None)
+            if later and later['outcome'] in ('killed', 'hang'):
+                lines[i] += ' Killed in the after sample (W15.3).'
+            elif key_of(r) in equivalents:
+                lines[i] += ' A documented equivalent (W15.3, %s).' % equivalents[key_of(r)]['area']
+lines += [
+    '',
+    'Before and after (W15.3): each target sampled again after its area\'s tests landed, with the first sample\'s '
+    'seed and counts and each of its survivors\' files named (`scripts/mutate.sh --target <T> --files-per-target 1 '
+    '--per-file 1 --seed 1 <files>`; FabricUI and FabricTestServer also with seed 2), its reports '
+    '`scripts/trace/mutation-sample/w153-<Target>.json`. Before is the sample above. A survivor that a W15.3 record '
+    'documents as equivalent (the same mutant, with the reason no test can tell it apart) counts apart.',
+    '',
+    '| Target | Mutants before | Survived before | Mutants after | Killed after | Survived after | Equivalent | Not viable after | Hangs after | Not run after |',
+    '|--------|----------------|-----------------|---------------|--------------|----------------|------------|------------------|-------------|---------------|',
+]
+tally = collections.Counter()
+open_after = []
+for target in targets:
+    rows = by_target.get(target)
+    before_cells = ('not sampled', '') if rows is None else (str(len(rows)), str(count(rows, 'survived')))
+    later = list(after.get(target, {}).values())
+    if not later:
+        lines.append('| %s | %s | %s | not sampled yet | | | | | | |' % ((target,) + before_cells))
+        continue
+    kinds = collections.Counter(outcome_after(r) for r in later)
+    notrun = kinds['no-tests'] + kinds['baseline-failed']
+    lines.append('| %s | %s | %s | %d | %d | %d | %d | %d | %d | %d |' % (
+        (target,) + before_cells + (len(later), kinds['killed'], kinds['survived'], kinds['equivalent'],
+                                    kinds['not-viable'], kinds['hang'], notrun)))
+    tally.update(kinds)
+    tally['all'] += len(later)
+    tally['targets'] += 1
+    open_after += [r for r in later if outcome_after(r) == 'survived']
+lines.append('| All | %d | %d | %d | %d | %d | %d | %d | %d | %d |' % (
+    sum(len(rows) for rows in by_target.values()), sum(count(rows, 'survived') for rows in by_target.values()),
+    tally['all'], tally['killed'], tally['survived'], tally['equivalent'], tally['not-viable'], tally['hang'],
+    tally['no-tests'] + tally['baseline-failed']))
+lines += ['', 'Survivors of the after sample that no record documents (%d of %d targets sampled again):'
+          % (len(open_after), tally['targets']), '']
+lines += ['- ' + text_of(r) for r in sorted(open_after, key=lambda r: (r['file'], r['line']))] or ['- none']
+if equivalents:
+    lines += ['', 'Documented equivalents (%d):' % len(equivalents), '']
+    lines += ['- %s (%s): %s' % (text_of(e), e['area'], re.sub(r'\s+', ' ', e['why']).strip())
+              for e in sorted(equivalents.values(), key=lambda e: (e['file'], e['line']))]
 open(out, 'w').write('\n'.join(lines) + '\n')
 print('\n'.join(lines))

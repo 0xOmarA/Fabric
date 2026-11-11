@@ -43,16 +43,22 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
 /// the operation's steps, which write nothing and are simply repeated by whichever owner resumes (backbone 4.4).
 ///
 /// ```swift
-/// await progress.awaitRestore(of: old)                        // every restore_progress row of the version is done or failed
-/// await progress.awaitUploadDrained()                         // no stored session is waiting for upload
+/// let end = await progress.awaitRestore(of: old)              // .finished, .versionNotCurrent or .interrupted
+/// let drain = await progress.awaitUploadDrain(to: new, own: device)   // .drained, .versionNotCurrent, .paused(_) or .interrupted
 /// await progress.awaitSyncedBackupKeyChange(within: .seconds(2))   // sync stored another m.megolm_backup.v1, or 2 s passed
 /// await progress.awaitDeviceKeyUpload()                       // the device keys are published, or no upload is left
 /// ```
 package protocol BackupProgressWaiting: Sendable {
-    /// Returns once the full restore of `version` has no room left to fetch.
-    func awaitRestore(of version: BackupVersionID) async
-    /// Returns once no stored Megolm session is waiting for upload to the current version.
-    func awaitUploadDrained() async
+    /// Returns once the full restore of `version` has no room left to fetch, or once the store no longer knows
+    /// `version` as its current one (the restore job then never fetches its rooms again), naming which; a wait that
+    /// ends without either (a failed read, cancellation) says so, and the step it guards reads the rows again.
+    func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd
+    /// Returns once no stored Megolm session is waiting for upload to `version`, once the store no longer knows `version`
+    /// as its current one, or once `e2ee.backupUpload` stopped uploading with sessions still waiting (the user turned
+    /// backup off, or the version's trust does not allow uploads: `BackupUploadStanding` for `own`), naming which; nothing
+    /// uploads those sessions to `version` then. A wait that ends without either (a failed read, cancellation) says so,
+    /// and the step it guards reads the rows again.
+    func awaitUploadDrain(to version: BackupVersionID, own: OwnDevice) async -> UploadWaitEnd
     /// Returns once sync stored an `m.megolm_backup.v1` other than the copy the store held when the wait began, or
     /// once `bound` passed: the pause between two reads of the document while a concurrent winner's key is awaited
     /// (EI 1.27 "Creating a version"). The bound keeps the reads going when sync is not running.
@@ -66,15 +72,57 @@ package protocol BackupProgressWaiting: Sendable {
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.
 package enum BackupProgressRows {
-    /// Whether the full restore of `version` has rows and none of them is still pending (`restore_progress.state`
-    /// 1 pending, 2 done, 3 failed; EI 1.5).
-    package static func restoreFinished<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
+    /// How far the full restore of `version` got. The restore job restores only the version `backup_state` knows as
+    /// current, so once the store records another version or none (another device replaced or deleted `version`, and a
+    /// version read recorded that: the read every relaunch makes, or the one the upload job asks for after
+    /// `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`), its rows never move again, pending or not, and the answer is `versionNotCurrent`
+    /// whatever they show. A wait that read pending rows of such a version would never end (`resetBackup` restoring
+    /// first would hold the account-security lane for good).
+    ///
+    /// For the current version: finished when it has rows and none of them is still pending (`restore_progress.state`
+    /// 1 pending, 2 done, 3 failed; EI 1.5). A restore starts with a pending row for every room the store knows, so a
+    /// version without rows has not started while the store knows a room, and has finished when it knows none: the
+    /// restart of a store without rooms seeds no row, and the restore job, finding no room to seed, fetches nothing. A
+    /// wait that read it as not started would never end (`resetBackup` restoring first on an account with no rooms
+    /// yet). A room the store learns of before the wait reads makes the job seed the version, and the wait then goes on
+    /// until that room is fetched.
+    package static func restoreProgress<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> RestoreProgress
     {
+        guard try isCurrent(version, in: source) else {
+            return .versionNotCurrent
+        }
         guard let counts = try source.query(RestoreCounts.ofVersion, version.rawValue).first, counts.total > 0 else {
-            return .notStarted
+            return try RestoreProgressStore.hasRoomsToSeed(in: source) ? .notStarted : .finished
         }
         return counts.pending == 0 ? .finished : .running(pendingRooms: counts.pending)
+    }
+
+    /// How far the upload of the stored sessions to `version` got (`resetBackup` step 8, EI 1.27). The upload job uploads
+    /// only to the version `backup_state` knows as current, and only while `BackupUploadStanding` lets it: once the store
+    /// records another version or none (another device replaced or deleted `version`, and a version read recorded that),
+    /// the answer is `versionNotCurrent`; while sessions wait and the job is paused (the user turned backup off, the
+    /// version must be read again after `M_WRONG_ROOM_KEYS_VERSION`, or its trust does not allow uploads), it is
+    /// `paused` with the reason (after `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`, the version must be read again).
+    /// Either way the job changes no row of those sessions, so a wait that read them as waiting would never end
+    /// (`resetBackup` would hold the account-security lane for good). A stored trust the job is about to
+    /// rewrite still reads as `waiting`: the rewrite is a commit, after which the next read decides.
+    package static func uploadDrain<Source: TrustSource & ~Copyable>(to version: BackupVersionID, own: OwnDevice, in source: borrowing Source)
+        throws(StoreFailure) -> UploadDrain
+    {
+        guard try isCurrent(version, in: source) else {
+            return .versionNotCurrent
+        }
+        let waiting = try eligibleSessions(in: source)
+        guard waiting > 0 else {
+            return .drained
+        }
+        switch try BackupUploadStanding.of(try BackupStateStore.current(in: source), own: own, in: source) {
+        case .uploading, .trustToRefresh:
+            return .waiting(sessions: waiting)
+        case .paused(let pause):
+            return .paused(pause)
+        }
     }
 
     /// How many stored sessions wait for upload: `backed_up_gen IS NULL OR backed_up_gen < generation` (EI 1.27
@@ -103,12 +151,73 @@ package enum BackupProgressRows {
 
 /// How far a version's full restore got.
 package enum RestoreProgress: Sendable, Equatable {
-    /// No row exists for the version.
+    /// No row exists for the version, and the store knows a room to restore.
     case notStarted
     /// Rooms are still pending.
     case running(pendingRooms: Int64)
-    /// Every room is done or failed.
+    /// Every room is done or failed, or the store knows no room, so nothing is left to fetch.
     case finished
+    /// The store no longer knows the version as its current one, so the restore job never fetches its rooms again.
+    case versionNotCurrent
+
+    /// How a wait on the restore ends here, or `nil` while the restore job still has rooms of the version to fetch.
+    package var waitEnd: RestoreWaitEnd? {
+        switch self {
+        case .notStarted, .running: nil
+        case .finished: .finished
+        case .versionNotCurrent: .versionNotCurrent
+        }
+    }
+}
+
+/// How a wait on a version's full restore ended (`BackupProgressWaiting.awaitRestore(of:)`).
+package enum RestoreWaitEnd: Sendable, Equatable {
+    /// No room of the version is left to fetch.
+    case finished
+    /// The store no longer knows the version as its current one: nothing will fetch its rooms again, and the
+    /// operation that waited goes on to the check that reads the server's version (`resetBackup` then ends
+    /// `backupVersionChanged`).
+    case versionNotCurrent
+    /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
+    /// them again in its own transaction and waits again while the restore runs.
+    case interrupted
+}
+
+/// How far the upload of the stored sessions to one version got (`BackupProgressRows.uploadDrain(to:own:in:)`).
+package enum UploadDrain: Sendable, Equatable {
+    /// Sessions still wait, and the upload job uploads them to the version.
+    case waiting(sessions: Int64)
+    /// No session waits for upload to the version.
+    case drained
+    /// The store no longer knows the version as its current one, so nothing uploads to it any more.
+    case versionNotCurrent
+    /// Sessions wait, and the upload job uploads nothing, for this reason.
+    case paused(BackupUploadPause)
+
+    /// How a wait on the drain ends here, or `nil` while the upload job still uploads to the version.
+    package var waitEnd: UploadWaitEnd? {
+        switch self {
+        case .waiting: nil
+        case .drained: .drained
+        case .versionNotCurrent: .versionNotCurrent
+        case .paused(let pause): .paused(pause)
+        }
+    }
+}
+
+/// How a wait on the upload to a version ended (`BackupProgressWaiting.awaitUploadDrain(to:own:)`).
+package enum UploadWaitEnd: Sendable, Equatable {
+    /// No session waits for upload to the version.
+    case drained
+    /// The store no longer knows the version as its current one: `resetBackup` ends `backupVersionChanged`.
+    case versionNotCurrent
+    /// The upload job stopped with sessions waiting: `resetBackup` deletes the version when it is still current (backup
+    /// turned off, or a trust that allows no upload) and ends `backupDisabled` when the user turned backup off,
+    /// `backupVersionChanged` otherwise.
+    case paused(BackupUploadPause)
+    /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
+    /// them again in its own transaction and waits again while sessions are uploaded.
+    case interrupted
 }
 
 /// The total and pending rooms of one version's restore.

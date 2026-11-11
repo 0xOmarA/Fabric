@@ -52,8 +52,13 @@ package struct InterfaceParts {
     package let formatting: ComposerFormattingPreference
     /// The process's call media engine, made on first use.
     package let calls: any CallMediaMaking
-    /// Where the window's alert sounds go: the Mac's output device in the shipping app, a recorder everywhere else.
+    /// Where the window's alert sounds go: the Mac's output device in the shipping app (`SystemAlertSounds`), a recorder
+    /// everywhere else. It has no default: a composition that leaves it out does not compile, so none goes silent, or
+    /// loud, unnoticed.
     package let sounds: any AlertSounding
+    /// The Mac's cameras, capture permissions and the verification sheet's camera: the Mac's in the shipping app
+    /// (`CaptureParts.system()`), stand-ins in a suite bundle and in every test. No default, as for `sounds`.
+    package let capture: CaptureParts
     /// Opens the System Settings panes the banners' and the Settings panes' fixes name.
     package let systemSettings: any SystemSettingsOpening
     /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
@@ -87,10 +92,11 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding = SilentAlertSounds(),
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets()
     ) {
         self.sounds = sounds
+        self.capture = capture
         self.sheets = sheets
         self.agentHelperPath = agentHelperPath
         self.displayOptions = displayOptions
@@ -127,8 +133,8 @@ package struct InterfaceParts {
     }
 
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
-    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet; calls and alert
-    /// sounds on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle.
+    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet; calls, alert
+    /// sounds and capture devices on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices
     ) -> InterfaceParts {
@@ -138,7 +144,7 @@ package struct InterfaceParts {
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds())
+            sounds: devices.alertSounds(), capture: devices.capture())
     }
 }
 
