@@ -62,6 +62,9 @@ package struct InterfaceParts {
     /// Where the window's VoiceOver notifications and announcements go (ES 1.8.9): the system's accessibility clients in
     /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
     package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, which the rate-limited announcers (new messages, typing) speak only while it does (DESIGN.md
+    /// 3.32.6): the workspace's in the running app, a switch a test sets otherwise.
+    package let screenReader: any ScreenReaderStatus
 
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
@@ -82,7 +85,7 @@ package struct InterfaceParts {
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
-        poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding = SilentAlertSounds()
     ) {
@@ -111,6 +114,7 @@ package struct InterfaceParts {
         self.conversations = conversations
         self.appActivity = appActivity
         self.poster = poster
+        self.screenReader = screenReader
     }
 
     /// Whether call windows and ring panels go on screen.

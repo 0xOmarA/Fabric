@@ -2354,8 +2354,15 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
-/* VoiceOver label of the DMs view's Unread switch. */
+/* VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on. */
 "a11yUnreadOnly" = "Unread only";
+
+/* Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag. */
+/* @args tag:user */
+"a11yTaggedFilter" = "Tagged %1$@";
+
+/* Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off. */
+"a11yAllConversations" = "All conversations";
 
 /* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
 "spaceMenuBrowse" = "Browse Conversations";

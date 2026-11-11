@@ -51,6 +51,7 @@ package final class SearchResultsHeaderView: NSView {
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
         title.cell?.truncatesLastVisibleLine = true
+        title.setVoiceOverHeading()
         addSubview(title)
         scope.target = self
         scope.action = #selector(scopeClicked(_:))

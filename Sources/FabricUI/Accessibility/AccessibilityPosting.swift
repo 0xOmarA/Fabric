@@ -1,5 +1,4 @@
 package import AppKit
-internal import SwiftUI
 
 /// Where FabricUI posts accessibility notifications and announcements (ES 1.8.9).
 ///
@@ -9,8 +8,37 @@ internal import SwiftUI
 package protocol AccessibilityPosting: AnyObject {
     /// Posts `notification` for `element`.
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol)
-    /// Asks the screen reader to speak `text` (`announcementRequested` with high priority).
+    /// Asks the screen reader to speak `text` at medium priority (`announcementRequested`).
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol)
+    /// Asks the screen reader to speak `text` at `priority` (`announcementRequested`, DESIGN.md 3.32.6's table).
+    func announce(_ text: String, priority: AnnouncementPriority, from element: any NSAccessibilityElementProtocol)
+}
+
+extension AccessibilityPosting {
+    /// A poster that keeps no priority speaks every announcement as `announce(_:from:)` does.
+    package func announce(_ text: String, priority: AnnouncementPriority, from element: any NSAccessibilityElementProtocol) {
+        announce(text, from: element)
+    }
+}
+
+/// How urgently VoiceOver speaks an announcement (DESIGN.md 3.32.6): a high one interrupts what it is saying, a low
+/// one waits and may be dropped.
+nonisolated package enum AnnouncementPriority: Sendable, Hashable, CaseIterable {
+    /// Someone typing.
+    case low
+    /// New messages, a view or filter change, a toast, an outcome.
+    case medium
+    /// A health problem, a server notice, a lock or a suspension.
+    case high
+
+    /// The system's level.
+    var level: NSAccessibilityPriorityLevel {
+        switch self {
+        case .low: .low
+        case .medium: .medium
+        case .high: .high
+        }
+    }
 }
 
 /// Posts to the system's accessibility clients.
@@ -23,10 +51,15 @@ package final class SystemAccessibilityPoster: AccessibilityPosting {
         AccessibilityNotificationIsland.post(notification, for: element)
     }
 
-    /// An announcement request through the Accessibility framework's safe API, which posts `announcementRequested`
-    /// for the application.
+    /// An announcement at medium priority.
     package func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
-        AccessibilityNotification.Announcement(text).post()
+        announce(text, priority: .medium, from: element)
+    }
+
+    /// An announcement request for the application with its priority, through the island, since the Accessibility
+    /// framework's safe `AccessibilityNotification.Announcement` carries no priority on a plain string.
+    package func announce(_ text: String, priority: AnnouncementPriority, from element: any NSAccessibilityElementProtocol) {
+        AccessibilityNotificationIsland.announce(text, priority: priority.level)
     }
 }
 

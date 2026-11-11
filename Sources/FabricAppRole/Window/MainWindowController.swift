@@ -41,6 +41,12 @@ package final class MainWindowController: NSWindowController {
     package let attention = AttentionForwarder()
     /// The window's focus owners.
     package let focus = FocusCoordinator()
+    /// Announces who types in the shown conversation while it has keyboard focus (DESIGN.md 3.32.6), fed by the shown
+    /// room's typing line.
+    package private(set) lazy var typingAnnouncer = TypingAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: parts.poster) {
+        [weak self] in
+        self?.conversationHasFocus ?? false
+    }
     /// The timeline controller, shared by every room the window shows.
     package let timeline: TimelineViewController
     /// The content pane.
@@ -291,7 +297,7 @@ package final class MainWindowController: NSWindowController {
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
-                announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
@@ -309,7 +315,7 @@ package final class MainWindowController: NSWindowController {
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
-                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people)))
@@ -511,7 +517,8 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
-            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock)
+            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
+            typing: typingAnnouncer)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the

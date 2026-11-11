@@ -66,6 +66,11 @@ extension MainWindowController {
         (text.map { [$0] } ?? []) + [box]
     }
 
+    /// Whether keyboard focus is in the shown conversation: its transcript or its composer.
+    var conversationHasFocus: Bool {
+        focusedRegion == .conversation || focusedRegion == .composer
+    }
+
     /// The control each region drawn now takes focus on.
     func regionTargets() -> [FocusRegion: NSView] {
         var targets: [FocusRegion: NSView] = [:]

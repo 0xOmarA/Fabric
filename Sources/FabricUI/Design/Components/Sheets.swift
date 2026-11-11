@@ -123,6 +123,7 @@ package final class SheetHeaderView: NSView {
     /// A header with `title`, an optional `body`, and a close cell labelled `closeLabel` that sends `cancelOperation:`.
     package init(title: String, body: String?, closeLabel: String, appearance: DesignAppearance) {
         titleLabel = stateLabel(title, role: .sheetTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
+        titleLabel.setVoiceOverHeading()
         bodyLabel = body.map { stateLabel($0, role: .sheetBody, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         close = ContentButton(symbol: SymbolUse(.xmark, 12.5, .semibold), label: closeLabel)
         close.contrast = ContrastSetting(appearance)

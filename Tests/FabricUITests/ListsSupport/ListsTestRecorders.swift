@@ -29,9 +29,18 @@ final class RecordingPoster: AccessibilityPosting {
         posts.append(PostedNotification(notification: notification, element: element))
     }
 
-    /// Records an announcement.
+    /// Each announcement's priority, in order.
+    private(set) var priorities: [AnnouncementPriority] = []
+
+    /// Records an announcement at medium priority.
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        announce(text, priority: .medium, from: element)
+    }
+
+    /// Records an announcement with its priority.
+    func announce(_ text: String, priority: AnnouncementPriority, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
+        priorities.append(priority)
         if let stamp {
             announcedAt.append(stamp())
         }

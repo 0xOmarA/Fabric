@@ -493,7 +493,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Sets the filter on top of the scope.
+    /// Sets the filter on top of the scope, and announces the change once (DESIGN.md 3.32.6).
     package func setFilter(_ filter: SidebarFilter) {
         guard filter != self.filter else {
             return
@@ -503,6 +503,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.show(headerContent)
         view.needsLayout = true
         reloadRows()
+        environment.poster.announce(Self.announcement(of: filter), priority: .medium, from: table)
+    }
+
+    /// The words a filter change is announced with (3.5.10, 3.32.6): "Unread only", "Tagged Work", both, or "All
+    /// conversations" once the last filter is off.
+    package static func announcement(of filter: SidebarFilter) -> String {
+        let words = [filter.unread ? L10n.a11yUnreadOnly() : nil, filter.tag.map { L10n.a11yTaggedFilter(tag: UserText($0)) }].compactMap(\.self)
+        return words.isEmpty ? L10n.a11yAllConversations() : words.joined(separator: ", ")
     }
 
     /// The Filter menu (DESIGN.md 3.5.7): Unread, and Tags › listing the user tags of the listed rooms by display name

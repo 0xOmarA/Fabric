@@ -10,6 +10,7 @@ internal import FabricE2EE
 internal import FabricNet
 internal import FabricAPI
 internal import FabricProtocol
+internal import FabricStrings
 package import FabricUI
 internal import os
 
@@ -574,8 +575,9 @@ package final class AccountSession {
         announceView(after: before)
     }
 
-    /// Announces the list's view or scope once it changed from `before` (DESIGN.md 3.32.6): the chosen space's name in
-    /// the Home view, else the view's ("Home", "DMs", "Mentions"); nothing when neither changed.
+    /// Announces the list's view or scope once it changed from `before` (DESIGN.md 3.5.10, 3.32.6): the chosen space's
+    /// name in the Home view, "All conversations" when the Home view's scope went back to the whole account, else the
+    /// view's ("Home", "DMs", "Mentions"); nothing when neither changed.
     private func announceView(after before: (filter: RoomListFilter, tab: RailTab)) {
         guard before.filter != listModel.filter || before.tab != listView.tab else {
             return
@@ -583,8 +585,10 @@ package final class AccountSession {
         var words = listView.tab.label
         if listView.tab == .home, case .space(let space) = listModel.filter, let item = rail.displayed.first(where: { $0.id == space }) {
             words = RoomListText.title(item.title, locale: services.locale)
+        } else if listView.tab == .home, before.tab == .home, case .space = before.filter {
+            words = L10n.a11yAllConversations()
         }
-        services.poster.announce(words, from: rail.view)
+        services.poster.announce(words, priority: .medium, from: rail.view)
     }
 
     /// Shows `filter` in the list, rings the Home view's space in the rail (or none), and tells the window, whose rail
@@ -668,7 +672,7 @@ package final class AccountSession {
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         pane.showRoom(composer: composer, bar: standingBar(for: room))
-        shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface) { [weak self, weak pane, weak composer] in
+        shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
                 return false
             }
@@ -971,6 +975,8 @@ package struct SessionServices {
     package let presentation: SurfacePresentation
     /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
+    /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
+    package let typing: TypingAnnouncer?
 
     /// Parts from their values.
     package init(
@@ -978,7 +984,8 @@ package struct SessionServices {
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
-        shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil
+        shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
+        typing: TypingAnnouncer? = nil
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -999,6 +1006,7 @@ package struct SessionServices {
         self.scopes = scopes
         self.shownSession = shownSession
         self.conversations = conversations
+        self.typing = typing
     }
 
     /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.

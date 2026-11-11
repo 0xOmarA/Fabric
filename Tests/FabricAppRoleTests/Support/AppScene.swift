@@ -95,6 +95,8 @@ final class AppScene {
     let systemSettings = RecordedSettingsPanes()
     /// What the window announced to VoiceOver.
     let announcements = RecordedAnnouncements()
+    /// Whether VoiceOver runs, as the window reads it.
+    let screenReader = ScriptedScreenReader()
     /// The alert sounds the window would have played, recorded instead of played.
     let sounds = SilentAlertSounds()
     /// Whether Fabric counts as the active application: active unless a test makes it otherwise (DESIGN.md 3.25.3).
@@ -181,7 +183,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, appActivity: activity, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, appActivity: activity, poster: announcements, screenReader: screenReader, sounds: sounds)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -196,6 +198,7 @@ final class AppScene {
             statements.record(milestone.kind, statements: runs.reading)
         }
         waiter.scene = self
+        announcements.clock = parts.clock
     }
 
     /// What the scene's server answers, the same in every held-wire scene, to the requests the account's owner, its
@@ -261,7 +264,7 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -273,7 +276,7 @@ final class AppScene {
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds)
+            timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,

@@ -356,10 +356,15 @@ package final class ConversationHeaderView: NSView {
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
+    /// The conversation's name as a heading (3.32.4): around the name button that opens the details, or the name itself
+    /// where no details open (a preview, an invitation).
+    private lazy var nameHeading = VoiceOverGroup(role: VoiceOverHeading.role, label: "", host: self) { [unowned self] in
+        [titleButton.isHidden ? name : titleButton]
+    }
 
     /// The header's elements, with the tabs inside their tab group.
     override package func accessibilityChildren() -> [Any]? {
-        tabGroup.gather(super.accessibilityChildren())
+        nameHeading.gather(tabGroup.gather(super.accessibilityChildren()))
     }
 
     /// An empty header.
@@ -534,6 +539,7 @@ package final class ConversationHeaderView: NSView {
         topic.toolTip = content.topic
         setAccessibilityValue(content.name)
         titleButton.setVoiceOverLabel(content.name)
+        nameHeading.setAccessibilityLabel(content.name)
         switch content.kind {
         case .publicRoom:
             kindGlyph.image = nil

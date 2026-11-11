@@ -1418,8 +1418,12 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
 final class RecordedAnnouncements: AccessibilityPosting {
     /// The texts announced, in order.
     private(set) var spoken: [String] = []
+    /// Every announcement with its priority and the instant of the scene's clock it was asked for, in order.
+    private(set) var requests: [RecordedAnnouncement] = []
     /// The notifications posted.
     private(set) var notifications = 0
+    /// The scene's clock, which dates each announcement.
+    var clock: (any InstantClock)?
 
     /// Nothing recorded yet.
     init() {}
@@ -1429,10 +1433,37 @@ final class RecordedAnnouncements: AccessibilityPosting {
         notifications += 1
     }
 
-    /// Records `text`.
+    /// Records `text` at medium priority.
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
-        spoken.append(text)
+        announce(text, priority: .medium, from: element)
     }
+
+    /// Records `text` with `priority` and the instant.
+    func announce(_ text: String, priority: AnnouncementPriority, from element: any NSAccessibilityElementProtocol) {
+        spoken.append(text)
+        requests.append(RecordedAnnouncement(text: text, priority: priority, at: clock?.now()))
+    }
+}
+
+/// One announcement the window asked VoiceOver to speak.
+struct RecordedAnnouncement: Equatable {
+    /// The words.
+    let text: String
+    /// How urgently.
+    let priority: AnnouncementPriority
+    /// When, on the scene's clock.
+    let at: ContinuousClock.Instant?
+}
+
+/// Whether VoiceOver runs, as a test sets it: not running until a test turns it on, so the rate-limited announcers
+/// (new messages, typing) speak only in the tests that ask for them.
+@MainActor
+final class ScriptedScreenReader: ScreenReaderStatus {
+    /// What the window reads.
+    var state = ScreenReaderState.notRunning
+
+    /// Not running.
+    init() {}
 }
 
 /// The operating system's events as a test posts them (PN 1.3.6): what the process sees of the network path, so a test

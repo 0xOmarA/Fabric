@@ -31,12 +31,19 @@ package final class ShownTyping {
     private let tasks: ModelTasks
     /// Whether the follower ended.
     private var ended = false
+    /// Announces the line to VoiceOver within its cap (DESIGN.md 3.32.6), if the window announces.
+    private let announcer: TypingAnnouncer?
 
-    /// A follower of `room`'s typing list in `surface`'s account, drawing it in `strip` while `shows` holds.
-    package init(room: RoomId, surface: AccountSurface, strip: ComposerSurfaceView, shows: @escaping @MainActor () -> Bool) {
+    /// A follower of `room`'s typing list in `surface`'s account, drawing it in `strip` and handing it to `announcer`
+    /// while `shows` holds.
+    package init(
+        room: RoomId, surface: AccountSurface, strip: ComposerSurfaceView, announcer: TypingAnnouncer? = nil, shows: @escaping @MainActor () -> Bool
+    ) {
         self.room = room
         self.strip = strip
         self.shows = shows
+        self.announcer = announcer
+        announcer?.reset()
         tasks = ModelTasks(census: surface.feed.census)
         model = TypingModel(source: surface.ephemeral, room: room, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
         follow()
@@ -65,6 +72,9 @@ package final class ShownTyping {
             return
         }
         strip?.showTyping(TypingLine.attributedText(of: members))
+        if let strip {
+            announcer?.typingChanged(TypingLine.text(of: members), from: strip)
+        }
     }
 
     /// The window shows another room, none, or another account: the line goes (while the strip is still the room's) and
