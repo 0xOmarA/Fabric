@@ -16,8 +16,8 @@ import Foundation
 /// response delegate, built from the delivered notification.
 ///
 /// ```swift
-/// await app.quit()
-/// let alone = try await agent.alone(on: scenario.server)
+/// try await app.quit()
+/// let alone = try await agent.alone(after: app)
 /// try await alone.settle("the agent's notification") { !alone.posted.isEmpty }
 /// ```
 @MainActor
@@ -84,17 +84,18 @@ final class AgentAlone {
 }
 
 extension CapabilityAgent {
-    /// Joins the agent to `server`'s timeline as a host of its own, through the server's listener its requests go
-    /// through: call it once the app quit (`CapabilityApp.quit`), whose host carried the agent's exchanges until then.
-    /// The host leaves the timeline when the agent stops.
+    /// Joins the agent to the timeline of the server `app` signed in to as a host of its own, through the listener of
+    /// `app` its requests go through: call it once `app` quit (`CapabilityApp.quit`), whose host carried the agent's
+    /// exchanges until then. The host leaves the timeline when the agent stops.
     @MainActor
-    func alone(on server: CapabilityServer) async throws -> AgentAlone {
+    func alone(after app: CapabilityApp) async throws -> AgentAlone {
+        let server = app.server
         let census = ResourceCensus(activity: time.activity)
         let host = ComposedAppHost(
             name: "agent", root: try system.options.paths().root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: HandFrames(),
             beside: { [weak self] in self?.exchanges() ?? 0 })
         joined(host)
-        _ = await server.timeline.join(host, through: server.listener)
+        try await server.join(host, through: app.listener)
         return AgentAlone(agent: self, server: server, host: host)
     }
 }
