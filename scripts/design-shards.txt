@@ -26,3 +26,4 @@ calls CallWindowRenders,CallCorpusRenders,CallReplicaRenders
 search SearchRenders
 setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders,FormsReplicaRenders
+a11y AccessibilityRenders
