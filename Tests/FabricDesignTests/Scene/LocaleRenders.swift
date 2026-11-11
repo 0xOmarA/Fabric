@@ -137,7 +137,7 @@ struct LocaleRendersChild {
     /// The sign-in server step, the setup window's first page, at the main window's size.
     static func renderSignIn(_ locale: RenderLocale, into folder: RenderRunFolder) throws -> LocaleRender {
         RenderProcess.prepare()
-        let controller = SetupWindowController(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: SetupRenderPages.appIcon(dark: false))
+        let controller = SetupWindowController(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: SetupRenderPages.appIcon(dark: false), options: .fixed(.standard))
         let window = try #require(controller.window)
         let key = try LocaleState.signIn.key(locale)
         let output = try WindowRenderer.render(window, RenderRequest(key: key, set: .g), into: folder)
