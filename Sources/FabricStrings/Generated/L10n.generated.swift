@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bc739e9a3db477583437b76ee6650d89848cec51679f6d34eebaf6528e87dfba"
+    package static let baseDigest = "ae23650de14bffac5f154a6881c24f4b8a5fbb7ce6a5a2dede1541f10214476a"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -883,6 +883,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label and tooltip of the toolbar's Back button.
     case toolbarBack
+
+    /// Label of the toolbar's one item, the band holding Back, Forward, the search field and Help, which VoiceOver reads for its group.
+    case toolbarBand
 
     /// Accessibility label and tooltip of the toolbar's Forward button.
     case toolbarForward
@@ -3990,6 +3993,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .toolbarBack:
             L10nTemplate(segments: [
                 .literal("Back"),
+            ])
+        case .toolbarBand:
+            L10nTemplate(segments: [
+                .literal("Navigation and Search"),
             ])
         case .toolbarForward:
             L10nTemplate(segments: [
@@ -9179,6 +9186,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func toolbarBack(resolver: L10nResolver = .main) -> String {
         resolver.render(.toolbarBack, arguments: [])
+    }
+
+    /// Label of the toolbar's one item, the band holding Back, Forward, the search field and Help, which VoiceOver reads for its group.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarBand(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarBand, arguments: [])
     }
 
     /// Accessibility label and tooltip of the toolbar's Forward button.

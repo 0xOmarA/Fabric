@@ -162,7 +162,10 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         case Self.bandItem:
             let item = NSToolbarItem(itemIdentifier: itemIdentifier)
             item.isBordered = false
-            item.label = ""
+            // The item's viewer is the group VoiceOver enters around Back, Forward, the search field and Help, named by
+            // the item's label (3.32.2); the toolbar shows icons only, so the label is never drawn.
+            item.label = L10n.toolbarBand()
+            item.paletteLabel = L10n.toolbarBand()
             item.visibilityPriority = .high
             // A lower bound alone lets the toolbar stretch the band over the room it has (an upper bound, even a large
             // one, makes it measure the band at nothing).

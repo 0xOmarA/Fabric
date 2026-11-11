@@ -330,6 +330,7 @@ package final class MainWindowController: NSWindowController {
         window.toolbar = toolbar.toolbar
         toolbar.window = window
         window.setContentSize(Self.initialSize)
+        header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
             self?.split.showRightCard(false)

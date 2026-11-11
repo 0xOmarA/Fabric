@@ -53,7 +53,9 @@ struct ShellRenders {
     /// design-review shown at every set B window size, light and dark, then with the right card opened on the room's
     /// threads at 1440 x 900 and at 1099 x 800 (opened at that size, so it collapses the list pane), with the list pane
     /// collapsed, and in Increase Contrast; every render draws the shell's regions and the conversation header, and the
-    /// critic packet lists them.
+    /// critic packet lists them. Set C's renders inject Increase Contrast into Fabric's drawing (5.3): their sidecars
+    /// record it, and the conversation card carries its 1 pt `cardEdge` in light and dark (2.9.6,
+    /// `cardsCarryTheirSeparation`), which a render that only names the high-contrast appearance never draws offscreen.
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "shell")
@@ -118,6 +120,30 @@ struct ShellRenders {
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }
         #expect(Set(run.value.packet.renders.map(\.png.lastPathComponent)).isSuperset(of: outputs.map(\.png.lastPathComponent)))
+        let increased = outputs.filter { $0.sidecar.render.contrast == .high }
+        #expect(increased.map(\.sidecar.render.appearance).sorted { $0.rawValue < $1.rawValue } == [.dark, .light])
+        for output in increased {
+            #expect(output.sidecar.displayOptions.increaseContrast == .on, "\(output.sidecar.render)")
+            #expect(CardSeparationAudit.findings(in: output.sidecar, roles: CardRoles.values).isEmpty, "\(output.sidecar.render)")
+            let edge = Self.cardEdge(output.sidecar.render.appearance)
+            #expect(Self.cardEdges(in: output.sidecar).contains { $0.deltaE(to: edge) <= 1 && abs($0.alpha - edge.alpha) <= 0.02 }, "\(output.sidecar.render)")
+        }
+    }
+
+    /// The border colours the conversation card's edge overlay draws in a render.
+    static func cardEdges(in sidecar: RenderSidecar) -> [SRGBColour] {
+        let tree = SidecarTree(sidecar)
+        let cards = sidecar.views.filter { $0.identifier == ShellIdentifier.conversationCard.rawValue && $0.visibility == .shown }
+        return cards.flatMap { card in
+            tree.descendants(of: card).filter { CardSeparationAudit.overlayClasses.contains($0.className) }.flatMap(\.colours).filter { $0.slot == .border }
+                .map(\.colour)
+        }
+    }
+
+    /// `cardEdge`'s increased-contrast value in `appearance`, as the sidecar records it.
+    static func cardEdge(_ appearance: FabricTestHarness.DesignAppearance) -> SRGBColour {
+        let value = FabricColor.resolved(.cardEdge, in: appearance == .dark ? .highContrastDark : .highContrastLight)
+        return SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha))
     }
 
     /// Gives the window `appearance` at `contrast` inside a scene operation before a render, so what follows the

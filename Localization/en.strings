@@ -926,6 +926,9 @@
 /* Accessibility label and tooltip of the toolbar's Back button. */
 "toolbarBack" = "Back";
 
+/* Label of the toolbar's one item, the band holding Back, Forward, the search field and Help, which VoiceOver reads for its group. */
+"toolbarBand" = "Navigation and Search";
+
 /* Accessibility label and tooltip of the toolbar's Forward button. */
 "toolbarForward" = "Forward";
 
