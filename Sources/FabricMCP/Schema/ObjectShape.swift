@@ -149,11 +149,21 @@ package struct Field<Object: Sendable, Value: SchemaValue>: Sendable {
     var descriptor: FieldDescriptor {
         let presence: FieldPresence =
             if defaultValue != nil { .defaulted } else if Value.absentValue != nil { .optional } else { .required }
-        var members: JSONObject = ["description": .string(doc.description)]
+        var members: JSONObject = ["description": .string(Self.description(doc: doc.description, of: Value.schema))]
         for member in rule.schemaMembers.members {
             members[member.key] = member.value
         }
         return FieldDescriptor(name: name, doc: doc.description, schema: Value.schema.adding(members), presence: presence)
+    }
+
+    /// The field's schema description: its doc, then the description the value's own schema states, so a field's doc
+    /// never hides what its type tells the model (agent access 4.9: untrusted text's fixed sentence, an identifier's
+    /// labelled-identifier sentence); the doc alone when the type states none.
+    static func description(doc: String, of schema: JSONSchema) -> String {
+        guard case .object(let object) = schema.value, case .string(let own)? = object["description"], !own.isEmpty, own != doc else {
+            return doc
+        }
+        return "\(doc) \(own)"
     }
 }
 
