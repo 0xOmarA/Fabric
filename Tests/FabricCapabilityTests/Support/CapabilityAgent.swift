@@ -55,7 +55,7 @@ final class CapabilityAgent: Sendable {
     private let responses: KeptResponseDelegate
     /// The role's run once started, and whether it ended.
     private let run = AgentRunState()
-    /// The agent's own host of the server's timeline, once the app quit (`alone(on:)`).
+    /// The agent's own host of the server's timeline, once the app quit (`alone(after:)`).
     private let host = Mutex<ComposedAppHost?>(nil)
 
     /// The most deadlines a stop passes before it fails.

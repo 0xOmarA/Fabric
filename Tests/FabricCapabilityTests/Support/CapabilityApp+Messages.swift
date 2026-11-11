@@ -49,7 +49,7 @@ extension CapabilityApp {
     }
 
     /// The row view the table draws for `event` in `place`.
-    private func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
+    func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline
         guard let row = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
             throw MessageActionFailure.noRow(event)
@@ -71,15 +71,14 @@ extension CapabilityApp {
         }
     }
 
-    /// Types `text` into the thread card's composer and presses Return.
+    /// Types `text` into the thread card's composer one key at a time and presses Return through its text view, as
+    /// `send(_:)` does in the conversation's.
     func sendInThread(_ text: String) async throws {
         guard let composer = try window.threadCard.composer else {
             throw MessageActionFailure.noThreadComposer
         }
-        await act {
-            composer.textView.setDocument(Self.document(text))
-            composer.send()
-        }
+        await type(text, into: composer)
+        await pressReturn(in: composer)
     }
 
     /// One paragraph of plain `text`, as typing it leaves the box.

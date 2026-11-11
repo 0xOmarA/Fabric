@@ -108,19 +108,21 @@ struct ScratchBundle {
         try Repository.plistString("FabricBuildID", in: app.appending(path: "Contents/Info.plist"))
     }
 
-    /// Starts a UI-role instance through LaunchServices (`open -n`), passing on the run's window-screen request and
-    /// signpost switch.
+    /// Starts a UI-role instance through LaunchServices (`open -g -n`), passing on the run's window-screen request and
+    /// signpost switch. LaunchServices does not activate it (`-g`); the role activates itself only while the run does not
+    /// ask for the built-in display (`ProbeFocus`), so it never takes the person's focus then.
     func openInterface() throws(PlatformCheckError) {
-        try Processes.tool("/usr/bin/open", ["-n"] + LaunchForwarding.openArguments() + [app.path()])
+        try Processes.tool("/usr/bin/open", ["-g", "-n"] + LaunchForwarding.openArguments() + [app.path()])
     }
 
-    /// Runs a one-shot probe through LaunchServices (`open -n … --args`) and waits up to 20 s for its record, whose
-    /// parent is launchd. `open -W` is not used: the probe exits within milliseconds, often before `open` starts
-    /// watching it, and `open` then fails with "Unable to block on applications".
+    /// Runs a one-shot probe through LaunchServices (`open -g -n … --args`, never activated) and waits up to 20 s for
+    /// its record, whose parent is launchd. `open -W` is not used: the probe exits within milliseconds, often before
+    /// `open` starts watching it, and `open` then fails with "Unable to block on applications".
     @discardableResult
     func runThroughLaunchServices(_ probe: String) throws(PlatformCheckError) -> ProbeRecord {
         let earlier = Set(try records().filter { $0.kind == .oneShotResult }.map(\.pid))
-        try Processes.tool("/usr/bin/open", ["-n"] + LaunchForwarding.openArguments() + [app.path(), "--args", "--platform-probe=\(probe)"])
+        try Processes.tool(
+            "/usr/bin/open", ["-g", "-n"] + LaunchForwarding.openArguments() + [app.path(), "--args", "--platform-probe=\(probe)"])
         let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {
             let record = try records().first { record in
@@ -244,6 +246,8 @@ struct ScratchBundle {
     /// the permission or raises its prompt (product owner 2026-11-09): while it is undecided the check fails with the
     /// owner's one-time setup command, which alone asks (step 4 of `Tests/Platform/ManualChecks.md`). The grant is a permanent change of the Mac (PN 4.2): macOS cannot forget a
     /// decided permission, so `app.fabric.mac.platformtest` keeps its System Settings > Notifications entry.
+    /// While the run asks for the built-in display, System Settings cannot be put there: the driver refuses (`SystemWindowGate`)
+    /// and a denied permission fails the check at that refusal.
     func ensureNotificationsAuthorized() async throws(PlatformCheckError) {
         let current = try await perform("authorization", on: .app).value("authorization")
         switch current {

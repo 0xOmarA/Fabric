@@ -111,7 +111,7 @@ struct EngineMappingTests {
                 "server_refused", "gave_up", "cancelled", "internal_fault", "concurrent_editing", "precondition_failed", "not_supported",
             ])
         #expect(failures.map(\.retryable) == [false, true, false, false, true, false, false])
-        #expect(failures.first?.errcode == FabricSentence("M_FORBIDDEN"))
+        #expect(failures.first?.errcode == ServerErrorCode("M_FORBIDDEN"))
         #expect(failures.allSatisfy { !$0.message.text.isEmpty })
     }
 

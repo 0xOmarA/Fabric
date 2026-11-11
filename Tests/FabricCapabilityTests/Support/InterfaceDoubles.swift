@@ -108,13 +108,13 @@ struct NoLogExport: LogExporting {
 /// The save and open panels, which choose nothing.
 struct NoFileChosen: FileChoosing {
     /// Nothing chosen.
-    func chooseExportDestination(suggestedName: String) -> URL? {
-        nil
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 
     /// Nothing chosen.
-    func chooseImportSource() -> URL? {
-        nil
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 }
 

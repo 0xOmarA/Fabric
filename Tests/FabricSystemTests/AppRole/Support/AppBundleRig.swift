@@ -21,8 +21,9 @@ import Foundation
 /// root and a test-run Keychain namespace, with the registrar off (`--no-agent-registration`) and its launch milestones
 /// in a suite report (`FABRIC_APP_REPORT`), all honoured only by suite bundles (backbone 1.4.1).
 ///
-/// The suite needs the owner at the Mac (`scripts/test.sh gui --opt-in`): the app's windows come on screen, the bundle is
-/// signed with the owner's identity and sealing items are placed in the login keychain (deleted at teardown).
+/// The suite needs the owner at the Mac (`scripts/test.sh gui --opt-in` outside the queue): the app's windows come on
+/// screen, the bundle is signed with the owner's identity and sealing items are placed in the login keychain (deleted at
+/// teardown). It is skipped while the run asks for the built-in display (`.skippedUnderTheScreenRequest`).
 enum AppBundleRig {
     /// Assembles the suite bundle `suite` into a folder of the running test's scratch scope.
     static func assemble(suite: String) throws -> GuiAgentBundle {
@@ -42,8 +43,10 @@ enum AppBundleRig {
     }
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
-    /// the suite settings of `environment` added, and the run's window-screen request and signpost switch passed on (LaunchServices gives
-    /// the app none of this process's environment, so its windows would open on the main display).
+    /// the suite settings of `environment` added, and the run's window-screen request and signpost switch passed on
+    /// (LaunchServices gives the app none of this process's environment, so its windows would open on the main display).
+    /// The app is activated only while the run does not ask for the built-in display (`WindowScreenRequest.allowsActivation`);
+    /// the suites are skipped while it does (`.skippedUnderTheScreenRequest`).
     @MainActor
     static func open(
         _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = [],
@@ -51,7 +54,7 @@ enum AppBundleRig {
     ) async throws -> NSRunningApplication {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.activates = true
+        configuration.activates = WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
         configuration.arguments = ["--no-agent-registration"] + arguments
         configuration.environment = [
             "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),

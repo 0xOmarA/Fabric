@@ -55,7 +55,7 @@ struct AuthenticationDialogRenders {
                 }
                 activity.root("test.uiaExchange", operation: asking)
                 await activity.quiescent()
-                let controller = FormHosting.authenticationStage(model, server: "example.org")
+                let controller = FormHosting.authenticationStage(model, server: "example.org", options: .fixed(.standard))
                 let render = try Self.render(controller, state: entry.state, title: entry.title, said: entry.said, appearance: appearance, into: folder)
                 written.append(render)
                 render.close()
@@ -87,7 +87,7 @@ struct AuthenticationDialogRenders {
         for entry in states {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let model = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-                let controller = FormHosting.reauthentication(model) { closes.count += 1 }
+                let controller = FormHosting.reauthentication(model, options: .fixed(.standard)) { closes.count += 1 }
                 let page = try #require(controller as? SetupReauthenticationController)
                 if entry.refused {
                     page.pageView.onEdit(.password, "wrong")

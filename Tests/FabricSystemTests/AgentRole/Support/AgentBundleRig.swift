@@ -6,6 +6,7 @@ import FabricStore
 import FabricTestHarness
 import FabricTestScratch
 import Foundation
+import Testing
 
 /// The bundled agent of the `gui` suite (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S28, PN-S28b, PN-S35, PN-S36): the real
 /// `Fabric.app` assembled by `scripts/bundle.sh --suite gui`, its executable started by launchd in the agent role from a
@@ -25,8 +26,29 @@ enum GuiSuite {
         ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"
     }
 
+    /// Whether the run leaves the suite free to take the screen: false while it asks for the built-in display
+    /// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets while the owner works at the Mac).
+    static var mayTakeTheScreen: Bool {
+        WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
+    }
+
     /// The SwiftPM build folder of the suite's assemblies, outside the outer `swift test`'s locked folder.
     static let buildFolder = HarnessEnvironment.current.repositoryRoot.appending(path: "build/gui-swiftpm", directoryHint: .isDirectory)
+}
+
+extension Trait where Self == ConditionTrait {
+    /// The trait of every suite of the `gui` suite: skipped while the run asks for the built-in display
+    /// (`GuiSuite.mayTakeTheScreen`). Its checks launch the real app, which a clicked notification or a second launch
+    /// activates (the person's focus), post real notifications, which macOS shows on the main display, and copy items
+    /// into the login keychain, where macOS may show a dialog; none of that can be kept off the owner's display, so the
+    /// suite runs only when he starts it at the Mac outside the queue (`FocusSourceTests`, FabricToolingTests).
+    static var skippedUnderTheScreenRequest: Self {
+        .enabled(
+            "skipped(windowOffTheBuiltInDisplay): the gui suite takes the person's focus and shows notifications and dialogs on the main display, and the run asks for the built-in display"
+        ) {
+            GuiSuite.mayTakeTheScreen
+        }
+    }
 }
 
 /// One assembled suite bundle.
@@ -120,19 +142,20 @@ final class AgentJob: Sendable {
     let plist: URL
 
     /// Renders the job of `bundle` on `root`, Keychain run `keychainRun`, with the template's environment
-    /// (`AgentLaunchEnvironment`, the agent's allocator mode), the run's window-screen request and signpost switch
-    /// (`LaunchForwarding`: launchd passes none of the run's environment on, and the agent forwards them to the UI roles
-    /// it launches) and `environment` added, declaring `machServices` as the bundle's own plist declares its agent-access
-    /// service (`<bundle id>.mcp`, agent access 3.4).
+    /// (`AgentLaunchEnvironment`, the agent's allocator mode), the window-screen request and signpost switch of `run`
+    /// (`LaunchForwarding`, this process's environment by default: launchd passes none of the run's environment on, and
+    /// the agent forwards them to the UI roles it launches) and `environment` added, declaring `machServices` as the
+    /// bundle's own plist declares its agent-access service (`<bundle id>.mcp`, agent access 3.4).
     init(
-        bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:], machServices: [String] = []
+        bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:], machServices: [String] = [],
+        run: [String: String] = WindowScreenRequest.currentEnvironment()
     ) throws {
         label = "app.fabric.mac.dev.guitest." + UUID().uuidString.lowercased()
         plist = try TestScratch.newFolder(named: "agent-job").appending(path: "\(label).plist")
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
         let variables = try AgentLaunchEnvironment.variables()
             .merging(["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun]) { _, new in new }
-            .merging(LaunchForwarding.variables()) { _, new in new }
+            .merging(LaunchForwarding.variables(from: run)) { _, new in new }
             .merging(environment) { _, new in new }
         var job: [String: Any] = [
             "Label": label, "ProgramArguments": [executable, LaunchRole.agentArgument], "EnvironmentVariables": variables,

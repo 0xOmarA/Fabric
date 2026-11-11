@@ -3,6 +3,7 @@ import FabricPlatform
 import FabricRuntime
 import FabricTestTime
 import ServiceManagement
+import Synchronization
 import Testing
 
 /// The launch of a fresh UI-role instance and the background item (PN 1.2.3, 1.8.7): the activation argument round
@@ -47,7 +48,7 @@ struct LaunchAndRegistrationTests {
     /// The open configuration of a cold launch creates a new instance, activates it and carries the argument.
     @Test func coldLaunchCreatesANewActivatedInstanceWithTheArgument() {
         // Arrange
-        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 12)))
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 12)), environment: ["HOME": "/Users/someone"])
 
         // Act
         let open = configuration.openConfiguration()
@@ -119,6 +120,32 @@ struct LaunchAndRegistrationTests {
         #expect(unasked.environment.isEmpty)
     }
 
+    /// A cold launch opens the bundle with the configuration the launcher builds over its own environment
+    /// (`configuration(for:)`), never over this process's: a launcher over an environment with the window-screen request
+    /// opens the UI role with it, one over an environment without it opens it with none, whatever the test process's own
+    /// environment says. The opener answers with a failure, which the launch reports, so no hand-over starts.
+    @MainActor
+    @Test func coldLaunchOpensTheBundleWithTheLaunchersConfiguration() async {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let bundle = URL(filePath: "/Applications/Fabric Launch Test.app", directoryHint: .isDirectory)
+        let opener = RecordingOpener(answer: .failed(code: 7))
+        let asking = ApplicationLauncher(
+            time: time, bundle: bundle, environment: ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"], opener: opener)
+        let bare = ApplicationLauncher(time: time, bundle: bundle, environment: ["HOME": "/Users/someone"], opener: opener)
+
+        // Act
+        let askingOutcome = await asking.openFreshInstance(.request(ActivationSequence(value: 5)))
+        let bareOutcome = await bare.openFreshInstance(.lastState)
+
+        // Assert
+        #expect(askingOutcome == .failed(code: 7))
+        #expect(bareOutcome == .failed(code: 7))
+        #expect(opener.opened.map(\.bundle) == [bundle, bundle])
+        #expect(opener.opened.map(\.configuration.environment) == [["FABRIC_WINDOW_SCREEN": "builtin"], [:]])
+        #expect(opener.opened.map(\.configuration.arguments) == [["--activation", "5"], []])
+    }
+
     /// Each ServiceManagement status maps to the registrar's, and the item is the channel's agent plist.
     @Test func registrationStatusesMapAndNameTheAgentPlist() {
         // Arrange
@@ -144,5 +171,37 @@ struct LaunchAndRegistrationTests {
 
         // Assert
         #expect(status == .notFound)
+    }
+}
+
+/// An opener that records each bundle and configuration it is asked to open, opens nothing, and answers `answer`.
+private final class RecordingOpener: ApplicationOpening {
+    /// One open asked for.
+    struct Opened: Sendable {
+        /// The bundle.
+        let bundle: URL
+        /// The configuration.
+        let configuration: LaunchConfiguration
+    }
+
+    /// What every open answers.
+    private let answer: OpenedApplication
+    /// The opens asked for, oldest first.
+    private let recorded = Mutex<[Opened]>([])
+
+    /// An opener answering `answer`.
+    init(answer: OpenedApplication) {
+        self.answer = answer
+    }
+
+    /// The opens asked for, oldest first.
+    var opened: [Opened] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records the open and answers at once.
+    func open(_ bundle: URL, with configuration: LaunchConfiguration) async -> OpenedApplication {
+        recorded.withLock { $0.append(Opened(bundle: bundle, configuration: configuration)) }
+        return answer
     }
 }

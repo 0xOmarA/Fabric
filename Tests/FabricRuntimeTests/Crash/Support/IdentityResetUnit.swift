@@ -3,6 +3,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
+import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -13,8 +14,10 @@ import Synchronization
 import Testing
 
 /// One device of alice with production's identity operations over a template-cloned account store, on production's
-/// intent engine and a manual clock nobody moves, sending to an `IdentityKeyServer`: the key upload and own device-list
-/// query kinds, `e2ee.identityOperation` over DC's shared-document editor, and FabricRuntime's backup-version recorder.
+/// intent engine and a manual clock nobody moves, sending to an `IdentityKeyServer`: the key upload, own device-list
+/// query and backup version read kinds, `e2ee.identityOperation` over DC's shared-document editor, and FabricRuntime's
+/// backup-version recorder. No backup job runs by itself: a restore's rows stay as the operations and the test leave
+/// them, and production's upload job runs only when a test drains it (`drainUploads()`).
 /// Every request is answered by the server's routes on arrival, so `runUntilQuiescent()` brings each incarnation to its
 /// end without moving a clock; a run that would need one fails on its round limit instead.
 struct IdentityResetUnit {
@@ -30,6 +33,8 @@ struct IdentityResetUnit {
     let time: ManualTimeSource
     /// The server.
     let server: IdentityKeyServer
+    /// The unit's sender to the server.
+    let sender: any RequestSender
 
     /// The most incarnations, prompts and resumptions one operation may take.
     private static let roundLimit = 8
@@ -45,13 +50,14 @@ struct IdentityResetUnit {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: OpenCustody()))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
+        try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
         let context = IdentityOperationContext(
             device: own, sender: sender,
             editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender), device: own.device),
             backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource),
             creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
-        let unit = IdentityResetUnit(bound: bound, feed: feed, kinds: kinds, own: own, time: time, server: server)
+        let unit = IdentityResetUnit(bound: bound, feed: feed, kinds: kinds, own: own, time: time, server: server, sender: sender)
         try await unit.createDevice()
         return unit
     }
@@ -86,10 +92,112 @@ struct IdentityResetUnit {
     /// Fabric enables key backup unlocked by `recoveryKey`: a version signed by the master key and this device, its key
     /// in secret storage under the default key. The account data is mirrored into the store first, as sync would.
     func enableBackup(_ recoveryKey: RecoveryKeyText) async throws {
+        let unlocked = try await unlock(recoveryKey)
+        try await expectSuccess(of: try PreparedIdentityOperation.enableBackup(defaultKey: unlocked), "enableBackup")
+    }
+
+    /// Fabric resets the key backup with `consent`, the new key written under the default key `recoveryKey` unlocks,
+    /// and runs it with a new engine per round until it settles; throws `stuck` when a round ends quiescent with the
+    /// reset neither settled nor parked. The account data is mirrored into the store first, as sync would.
+    func resetBackup(_ consent: BackupResetConsent, _ recoveryKey: RecoveryKeyText) async throws -> SettledOperation {
+        let unlocked = try await unlock(recoveryKey)
+        let id = try await start(try PreparedIdentityOperation.resetBackup(consent, defaultKey: unlocked))
+        let outcome = try await drive(id)
+        return SettledOperation(outcome: outcome, status: try await status(id))
+    }
+
+    /// Starts a reset of the key backup with `consent`, the new key written under the default key `recoveryKey` unlocks,
+    /// without running it. The account data is mirrored into the store first, as sync would.
+    func startResetBackup(_ consent: BackupResetConsent, _ recoveryKey: RecoveryKeyText) async throws -> IntentID {
+        let unlocked = try await unlock(recoveryKey)
+        return try await start(try PreparedIdentityOperation.resetBackup(consent, defaultKey: unlocked))
+    }
+
+    /// The store learns of `room`, as sync would record a joined room: a restore started from now on has a row for it.
+    func learnRoom(_ room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in _ = try txn.intern(room) }
+    }
+
+    /// Asks for a read of the server's current backup version, as every relaunch does; an engine runs it.
+    func requestBackupVersionRead() async throws {
+        let creator = IntentCreator(kinds: kinds)
+        try await write { txn throws(StoreFailure) in try BackupVersionReads(creator: creator).request(in: &txn) }
+    }
+
+    /// Fabric turns key backup off (`disableBackup`, Turn Off Key Backup): `m.key_backup` is `{enabled: false}` and the
+    /// store's preference `disabled`.
+    func disableBackup() async throws {
+        try await expectSuccess(of: PreparedIdentityOperation.disableBackup(), "disableBackup")
+    }
+
+    /// Sync applies an `m.key_backup` another device of alice wrote, `enabled` as given, as the account-data step does: the
+    /// preference is recorded and a version read asked for, which an engine runs.
+    func applyKeyBackupPreference(enabled: Bool) async throws {
+        let preferences = BackupPreferences(creator: IntentCreator(kinds: kinds))
+        try await write { txn throws(StoreFailure) in try preferences.apply(KeyBackupContent(enabled: enabled), in: &txn) }
+    }
+
+    /// The store holds `count` Megolm sessions of one room (`BackupUnitStore.plant`), never uploaded: each waits for
+    /// upload to whichever version the store knows as current.
+    func plantSessions(_ count: Int64) async throws {
+        try await write { txn throws(StoreFailure) in try BackupUnitStore.plant(sessions: count, uploadedTo: nil, in: &txn) }
+    }
+
+    /// The store holds `count` Megolm sessions of one room that bob shared, real ones the upload job can encrypt, never
+    /// uploaded: each waits for upload to whichever version the store knows as current.
+    func storeSessions(_ count: Int) async throws {
+        let states = try (0..<count).map { _ in Megolm.inbound(fromOutbound: try Megolm.newOutbound()) }
+        let curve = try Curve25519PrivateKey.generate().publicKey
+        let claimed = try Ed25519PrivateKey.generate().publicKey
+        let room = try BackupUnitStore.room()
+        let bob = try UserId("@bob:fabric.test")
+        try await write { txn throws(StoreFailure) in
+            let sender = InboundSender(curve: curve, user: try txn.intern(bob), claimedEd25519: claimed)
+            let nid = try txn.intern(room)
+            for state in states {
+                _ = try InboundMegolmStore.insert(
+                    NewInboundSession(
+                        state: state, room: nid, sender: sender,
+                        provenance: StoredProvenance(kind: .imported, payload: ProvenancePayload(bytes: [1])), sharedHistory: .shared),
+                    in: &txn)
+            }
+        }
+    }
+
+    /// Runs production's upload job (`e2ee.backupUpload`, app role) through one drain until it is drained or waits out a
+    /// backoff after a failed chunk; no clock moves, so a backoff ends the drain.
+    @discardableResult
+    func drainUploads() async throws -> DrainReport {
+        var jobs = DeferredJobRegistry()
+        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: IntentCreator(kinds: kinds)))
+        let drain = JobDrain(
+            writer: bound.writer, readers: try bound.fixture.readers(), jobs: jobs, role: .app, time: time.timeSource, jitter: .none)
+        return try await drain.drainAvailable()
+    }
+
+    /// Records the first `count` planted sessions as uploaded to the store's current version, as the upload job records a
+    /// chunk the server took: none of them waits for upload any more.
+    func recordPlantedSessionsUploaded(_ count: Int64) async throws {
+        let sessions = try (1...count).map { try MegolmSessionId("planted-\($0)") }
+        let planted = try RowVersion(1)
+        try await write { txn throws(StoreFailure) in
+            let generation = try BackupStateStore.current(in: txn).generation
+            for session in sessions {
+                try BackupEligibility.markUploaded(session, rowVersion: planted, generation: generation, in: &txn)
+            }
+        }
+    }
+
+    /// How many stored sessions wait for upload to the store's current version.
+    func sessionsWaitingForUpload() async throws -> Int64 {
+        try await read { snapshot throws(StoreFailure) in try BackupProgressRows.eligibleSessions(in: snapshot) }
+    }
+
+    /// The default key `recoveryKey` unlocks, read from secret storage's account data once it is mirrored into the store.
+    private func unlock(_ recoveryKey: RecoveryKeyText) async throws -> UnlockedSecretStorageKey {
         try await mirrorAccountData()
         let contents = try await read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot) }
-        let unlocked = try RecoveryValidator.unlock(.recoveryKey(recoveryKey), against: contents).get()
-        try await expectSuccess(of: try PreparedIdentityOperation.enableBackup(defaultKey: unlocked), "enableBackup")
+        return try RecoveryValidator.unlock(.recoveryKey(recoveryKey), against: contents).get()
     }
 
     /// Runs `prepared` to its end and fails unless it succeeded.
@@ -203,7 +311,7 @@ struct IdentityResetUnit {
     }
 
     /// Production's intent engine over the store, on the unit's manual clock.
-    private func engine() throws -> IntentEngine {
+    func engine() throws -> IntentEngine {
         IntentEngine(
             writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds,
             conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
@@ -216,7 +324,7 @@ struct IdentityResetUnit {
     }
 
     /// Runs `body` on a fresh snapshot.
-    private func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await CryptoStore.read(try bound.fixture.readers(), body)
     }
 }
@@ -233,6 +341,14 @@ struct HaltedRun: Sendable {
     let requestsAfterEnd: Int
     /// The live intents (pending, awaiting observation or parked) once it had ended.
     let liveIntentsAfterEnd: Int64
+}
+
+/// One operation run to its end without a halt.
+struct SettledOperation: Sendable {
+    /// How it ended.
+    let outcome: IntentOutcome
+    /// The journal's account of the end.
+    let status: IdentityOperationStatus
 }
 
 /// The point a crash scope's `halt` fired at, recorded by its halt handler.

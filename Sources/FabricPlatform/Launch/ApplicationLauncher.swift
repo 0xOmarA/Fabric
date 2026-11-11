@@ -40,17 +40,21 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     private var handOver: ActivationHandOver?
     /// The environment whose window-screen request and signpost switch each launch passes on (`LaunchConfiguration`).
     private let environment: [String: String]
+    /// Opens the bundle through LaunchServices.
+    private let opener: any ApplicationOpening
 
-    /// A launcher of `bundle` (the running bundle by default) whose hand-over window runs on `time` and whose launches
-    /// pass on the window-screen request and signpost switch of `environment` (this process's by default).
+    /// A launcher of `bundle` (the running bundle by default) whose hand-over window runs on `time`, whose launches pass
+    /// on the window-screen request and signpost switch of `environment` (this process's by default) and go through
+    /// `opener` (`NSWorkspace` by default).
     package init(
         time: TimeSource, bundle: URL = Bundle.main.bundleURL, probe: RunningProcessProbe = RunningProcessProbe(),
-        environment: [String: String] = WindowScreenRequest.currentEnvironment()
+        environment: [String: String] = WindowScreenRequest.currentEnvironment(), opener: any ApplicationOpening = WorkspaceOpener()
     ) {
         self.time = time
         self.bundle = bundle
         self.probe = probe
         self.environment = environment
+        self.opener = opener
     }
 
     /// Launches a fresh UI-role instance naming `activation`, and hands activation to it.
@@ -73,24 +77,14 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     }
 
     /// The configuration a cold launch naming `activation` opens the bundle with: the window-screen request and
-    /// signpost switch of this launcher's environment passed on.
+    /// signpost switch of this launcher's environment passed on. The one place a launch's configuration is built.
     package func configuration(for activation: ActivationLaunch) -> LaunchConfiguration {
         LaunchConfiguration(activation, environment: environment)
     }
 
-    /// Opens the bundle as a new instance and starts the hand-over to it.
+    /// Opens the bundle as a new instance with `configuration(for:)` and starts the hand-over to it.
     private func launch(_ activation: ActivationLaunch) async -> LaunchOutcome {
-        let configuration = configuration(for: activation).openConfiguration()
-        let bundle = bundle
-        let opened = await ExternalWait.wait(on: "platform.openApplication") { (resumer: TrackedResumer<OpenedApplication, Never>) in
-            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { application, error in
-                switch (application, error) {
-                case (.some(let application), .none): resumer.resume(returning: .launched(pid: application.processIdentifier))
-                case (_, .some(let error)): resumer.resume(returning: .failed(code: (error as NSError).code))
-                case (.none, .none): resumer.resume(returning: .failed(code: NSFileReadUnknownError))
-                }
-            }
-        }
+        let opened = await opener.open(bundle, with: configuration(for: activation))
         switch opened {
         case .launched(let pid):
             handOver?.stop()
@@ -105,11 +99,39 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
 
 /// What LaunchServices answered a cold launch: the launched process by its pid, which the main actor looks up again for
 /// the hand-over (a process that already ended gets none).
-private enum OpenedApplication: Sendable {
+package enum OpenedApplication: Sendable, Equatable {
     /// The launched process.
     case launched(pid: Int32)
     /// The launch failed with this Cocoa error code.
     case failed(code: Int)
+}
+
+/// Opens an application bundle through LaunchServices for a cold launch: `WorkspaceOpener` in the running roles; tests
+/// record what would have been opened and open nothing.
+package protocol ApplicationOpening: Sendable {
+    /// Opens `bundle` as `configuration` says and returns LaunchServices' answer.
+    func open(_ bundle: URL, with configuration: LaunchConfiguration) async -> OpenedApplication
+}
+
+/// `NSWorkspace.openApplication(at:configuration:completionHandler:)` with the configuration's `openConfiguration()`,
+/// an external wait on `platform.openApplication` (backbone 3.7): LaunchServices answers it, not a tracked task.
+package struct WorkspaceOpener: ApplicationOpening {
+    /// The opener.
+    package init() {}
+
+    /// Opens `bundle` through `NSWorkspace`.
+    package func open(_ bundle: URL, with configuration: LaunchConfiguration) async -> OpenedApplication {
+        let open = configuration.openConfiguration()
+        return await ExternalWait.wait(on: "platform.openApplication") { (resumer: TrackedResumer<OpenedApplication, Never>) in
+            NSWorkspace.shared.openApplication(at: bundle, configuration: open) { application, error in
+                switch (application, error) {
+                case (.some(let application), .none): resumer.resume(returning: .launched(pid: application.processIdentifier))
+                case (_, .some(let error)): resumer.resume(returning: .failed(code: (error as NSError).code))
+                case (.none, .none): resumer.resume(returning: .failed(code: NSFileReadUnknownError))
+                }
+            }
+        }
+    }
 }
 
 /// What an activator's yield did.
@@ -138,8 +160,9 @@ package struct LaunchConfiguration: Sendable, Equatable {
     /// (`LaunchForwarding`).
     package let environment: [String: String]
 
-    /// The configuration of a launch naming `launch`, from a process whose environment is `environment`.
-    package init(_ launch: ActivationLaunch, environment: [String: String] = WindowScreenRequest.currentEnvironment()) {
+    /// The configuration of a launch naming `launch`, from a process whose environment is `environment` (a launcher's,
+    /// `ApplicationLauncher.configuration(for:)`; there is no default, so no launch takes another process's by omission).
+    package init(_ launch: ActivationLaunch, environment: [String: String]) {
         instance = .newInstance
         activation = .activates
         arguments = ActivationArgument.arguments(for: launch)
