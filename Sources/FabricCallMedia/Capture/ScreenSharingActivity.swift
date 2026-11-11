@@ -1,7 +1,11 @@
+internal import FabricCore
+internal import Foundation
+internal import os
 package import ScreenCaptureKit
 
-/// The system's screen and window picker as Fabric drives it: `SCContentSharingPicker.shared` in the app, a recording
-/// double in the tests, which never show the real picker.
+/// The system's screen and window picker as Fabric drives it: `SCContentSharingPicker.shared` in the shipping app
+/// (`SystemContentSharingPicker`, behind `SystemDeviceGate`), a silent picker in every test engine
+/// (`SilentContentSharingPicker`) and recording doubles in the tests, which never show the real picker.
 @MainActor
 package protocol ContentSharingPicking: AnyObject {
     /// Whether the picker is active, which its menu bar item needs while a share runs.
@@ -12,26 +16,129 @@ package protocol ContentSharingPicking: AnyObject {
     func present()
 }
 
-/// `SCContentSharingPicker.shared`, the picker of the running app.
+/// The system's picker behind the process's device gate (`SystemDeviceGate`, ES 1.6.6, E5): only the shipping app shows
+/// `SCContentSharingPicker.shared`. Built in a test process, a suite bundle or an unbundled `swift run Fabric` (an engine
+/// configured for the Mac's devices builds it), it never touches the system's picker: a present is refused, counted and
+/// logged, and its observers hear that the picker could not start, so the waiting pick answers `unavailable` instead of
+/// a window opening on the Mac.
 @MainActor
 package final class SystemContentSharingPicker: ContentSharingPicking {
+    /// Whether this process may show the system's picker, read once from the process's main bundle.
+    package let devices: SystemDeviceGate
+    /// The presents refused because this process is not the shipping app.
+    package private(set) var refusedPresents = 0
+    /// The system's picker, reached only when the gate allows it.
+    private let system: any ContentSharingPicking
+    /// The observers of a refused picker, told of each refusal.
+    private var observers: [any SCContentSharingPickerObserver] = []
+    /// The activity a refused picker reports, never the system's.
+    private var refusedActivity = false
+
+    /// The process's one picker, if this process is the shipping app.
+    package convenience init() {
+        self.init(system: SharedContentSharingPicker())
+    }
+
+    /// A picker over `system` once the gate allows it; a test hands a recording picker to watch the gate.
+    init(system: any ContentSharingPicking) {
+        devices = SystemDeviceGate.standing(of: .main)
+        self.system = system
+    }
+
+    /// Whether the system's picker is active; a refused picker keeps its own value and never reads the system's.
+    package var isActive: Bool {
+        get { devices == .allowed ? system.isActive : refusedActivity }
+        set {
+            guard devices == .allowed else {
+                refusedActivity = newValue
+                return
+            }
+            system.isActive = newValue
+        }
+    }
+
+    /// Adds `observer` to the system's picker, or keeps it to tell it of refusals.
+    package func add(_ observer: any SCContentSharingPickerObserver) {
+        guard devices == .allowed else {
+            observers.append(observer)
+            return
+        }
+        system.add(observer)
+    }
+
+    /// Shows the system's picker in the shipping app; anywhere else counts the refusal and tells the observers that the
+    /// picker could not start.
+    package func present() {
+        guard devices == .allowed else {
+            refusedPresents += 1
+            Log.voip.fault("the system's screen picker was refused: \(SystemDeviceGate.refusal, privacy: .public)")
+            for observer in observers {
+                observer.contentSharingPickerStartDidFailWithError(PickerRefusal())
+            }
+            return
+        }
+        system.present()
+    }
+}
+
+/// `SCContentSharingPicker.shared` itself, reached only through `SystemContentSharingPicker`'s gate.
+@MainActor
+final class SharedContentSharingPicker: ContentSharingPicking {
     /// The process's one picker.
-    package init() {}
+    init() {}
 
     /// Whether the system's picker is active.
-    package var isActive: Bool {
+    var isActive: Bool {
         get { SCContentSharingPicker.shared.isActive }
         set { SCContentSharingPicker.shared.isActive = newValue }
     }
 
     /// Adds `observer` to the system's picker.
-    package func add(_ observer: any SCContentSharingPickerObserver) {
+    func add(_ observer: any SCContentSharingPickerObserver) {
         SCContentSharingPicker.shared.add(observer)
     }
 
     /// Shows the system's picker.
-    package func present() {
+    func present() {
         SCContentSharingPicker.shared.present()
+    }
+}
+
+/// The picker of every test engine (`.automated`, `.suiteBundle`): it shows nothing and touches nothing of the system;
+/// each present is counted and answered as a picker that could not start, so a pick on a test engine
+/// (`SystemScreenPicker(engine:).pick()`) returns `unavailable` at once. A test that is about picking scripts its own
+/// picker.
+@MainActor
+package final class SilentContentSharingPicker: ContentSharingPicking {
+    /// Whether a running share or a waiting pick would keep the picker active.
+    package var isActive = false
+    /// The presents asked for, none of them shown.
+    package private(set) var presents = 0
+    /// The observers, told that the picker could not start.
+    private var observers: [any SCContentSharingPickerObserver] = []
+
+    /// A picker that has shown nothing.
+    package init() {}
+
+    /// Keeps `observer`.
+    package func add(_ observer: any SCContentSharingPickerObserver) {
+        observers.append(observer)
+    }
+
+    /// Counts the present and tells the observers the picker could not start.
+    package func present() {
+        presents += 1
+        for observer in observers {
+            observer.contentSharingPickerStartDidFailWithError(PickerRefusal())
+        }
+    }
+}
+
+/// Why a gated or silent picker did not start: the system's picker is shown only in the shipping app.
+nonisolated struct PickerRefusal: Error, CustomStringConvertible {
+    /// The gate's refusal.
+    var description: String {
+        SystemDeviceGate.refusal
     }
 }
 
@@ -49,7 +156,7 @@ protocol RetargetableCapture: AnyObject {
 /// reaches the running capture of that stream, never the engine's list of picked content.
 ///
 /// ```swift
-/// let activity = ScreenSharingActivity(picker: SystemContentSharingPicker())
+/// let activity = ScreenSharingActivity(picker: SystemContentSharingPicker())   // the shipping app's engine
 /// activity.pickBegan()
 /// ```
 @MainActor
@@ -61,8 +168,8 @@ package final class ScreenSharingActivity {
     /// The running captures, by the identity of their stream.
     private var running: [ObjectIdentifier: any RetargetableCapture] = [:]
 
-    /// The activity of `picker`.
-    package init(picker: any ContentSharingPicking = SystemContentSharingPicker()) {
+    /// The activity of `picker`; no default, so no composition reaches the system's picker by omission.
+    package init(picker: any ContentSharingPicking) {
         self.picker = picker
     }
 

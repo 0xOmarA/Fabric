@@ -19,7 +19,7 @@ struct PromptSheetTests {
         // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
-        let prompts = SheetPrompts(sheets: sheets)
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let option = ConfirmationOption(title: "Leave conversations", line: "Leaves every conversation the guest account joined.", isOn: false)
         var answers: [(PromptAnswer, Bool)] = []
         _ = prompts.confirm(
@@ -54,7 +54,7 @@ struct PromptSheetTests {
         // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
-        let prompts = SheetPrompts(sheets: sheets)
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         let message = prompts.inform("That link leads nowhere.", on: window)
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
 
@@ -76,7 +76,7 @@ struct PromptSheetTests {
         // Arrange
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
-        let prompts = SheetPrompts(sheets: sheets)
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         var people: [PersonAnswer] = []
         _ = prompts.askForPerson(on: window) { people.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)

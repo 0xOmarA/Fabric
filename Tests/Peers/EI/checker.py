@@ -14,7 +14,8 @@ consistent when (EI 1.26, C67, C71):
 - when no backup version exists: `m.megolm_backup.v1` has no copy under any key ID other than the default (no
   copy opens a version, and one under another key is a backup key nobody can use or repair, EI 1.26).
 
-Commands: configure, check, decrypt_with, shutdown.
+Commands: configure, check, decrypt_with, shutdown. `check` takes the keys the user holds as `keys` (unpadded Base64)
+and as `passphrases`, each derived by the default key's description (spec "Deriving keys from passphrases").
 """
 
 import hmac
@@ -137,6 +138,14 @@ class Checker:
             problems.append("no default key")
         else:
             description = self.account_data(f"m.secret_storage.key.{default_id}") or {}
+            parameters = description.get("passphrase") or {}
+            if parameters.get("algorithm") == "m.pbkdf2":
+                for passphrase in args.get("passphrases", []):
+                    derived = ssss_driver.Driver().cmd_derive_key({
+                        "passphrase": passphrase, "salt": parameters["salt"], "iterations": parameters["iterations"],
+                        "bits": parameters.get("bits", 256),
+                    })
+                    keys.append(unb64(derived["key"]))
             for key in keys:
                 if "iv" in description and "mac" in description:
                     check = ssss_driver.Driver().cmd_verify_key_check({"key": b64(key), "iv": description["iv"], "mac": description["mac"]})

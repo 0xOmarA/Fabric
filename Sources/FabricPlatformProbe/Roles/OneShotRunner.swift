@@ -10,12 +10,21 @@ struct OneShotRunner {
 
     /// Performs `probe`, records the outcome and exits.
     func run(_ probe: OneShotProbe) -> Never {
-        let outcome = switch probe {
-        case .keychainRead: KeychainProbe.perform(.read, bundleIdentifier: bundleIdentifier)
-        case .keychainWrite: KeychainProbe.writeShellItem(bundleIdentifier: bundleIdentifier)
-        case .keychainCleanup: KeychainProbe.perform(.delete, bundleIdentifier: bundleIdentifier)
-        }
         let context = ["probe": probe.rawValue, "ppid": String(getppid())]
+        let outcome: [String: String]
+        switch probe {
+        case .keychainRead: outcome = KeychainProbe.perform(.read, bundleIdentifier: bundleIdentifier)
+        case .keychainWrite: outcome = KeychainProbe.writeShellItem(bundleIdentifier: bundleIdentifier)
+        case .keychainCleanup: outcome = KeychainProbe.perform(.delete, bundleIdentifier: bundleIdentifier)
+        case .requestNotifications:
+            // The owner's one-time setup: the prompt's answer arrives on the notification center's queue.
+            let recorder = recorder
+            NotificationProbe.requestAuthorization { decision in
+                recorder.record(.oneShotResult, values: decision.merging(context) { current, _ in current })
+                exit(EXIT_SUCCESS)
+            }
+            dispatchMain()
+        }
         recorder.record(.oneShotResult, values: outcome.merging(context) { current, _ in current })
         exit(EXIT_SUCCESS)
     }

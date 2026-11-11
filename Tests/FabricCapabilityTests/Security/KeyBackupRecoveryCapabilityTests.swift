@@ -47,7 +47,7 @@ struct KeyBackupRecoveryCapabilityTests {
             let backedUp = try await scenario.server.backedUpSessions(in: room, version: backup.version, as: alice)
             let key = try #require(RecoveryKeyBytes.base64(of: shown.revealForRecovery()))
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(key: key) }
-            await first.quit()
+            try await first.quit()
             let second = try await scenario.launchApp()
             _ = try await second.signIn(alice)
             try await second.settle(identity: "the new Mac unverified, with recovery set up") {

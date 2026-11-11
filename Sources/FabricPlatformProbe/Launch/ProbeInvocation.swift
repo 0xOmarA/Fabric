@@ -33,6 +33,9 @@ enum OneShotProbe: String, CaseIterable, Equatable {
     case keychainWrite = "keychain-write"
     /// Delete every item the probes created; run through LaunchServices so the deletion cannot prompt.
     case keychainCleanup = "keychain-cleanup"
+    /// Ask macOS for the bundle's notification permission, which shows the system prompt: the owner's one-time setup
+    /// command alone starts it (product owner 2026-11-09; Tests/Platform/ManualChecks.md), never a check or script.
+    case requestNotifications = "request-notifications"
 }
 
 extension ProbeInvocation {

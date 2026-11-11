@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestScratchTesting
 import FabricUI
 import SwiftUI
 import Testing
@@ -222,7 +223,9 @@ struct SettingsPaneListLookTests {
     }
 
     /// Add Account… opens sign-in from the keyboard (Return or Space once the arrows rest on it) and from VoiceOver's
-    /// press, and the list keeps its selection each time (DESIGN.md 3.24, "Add Account…").
+    /// press, and the list keeps its selection each time (DESIGN.md 3.24, "Add Account…"). Return before the arrows rest
+    /// on it is a key nobody takes, which AppKit answers with its beep at the end of the responder chain; the beep guard
+    /// records it instead of playing it.
     @Test func addAccountRowOpensSignIn() throws {
         // Arrange
         let model = Self.model(accounts: [ava], choosing: .calls)
@@ -234,7 +237,9 @@ struct SettingsPaneListLookTests {
 
         // Act
         let returnBeforeResting = try Self.key("\r", code: 36)
-        table.keyDown(with: returnBeforeResting)
+        let (_, returnBeeps) = AppKitBeeps.expecting {
+            table.keyDown(with: returnBeforeResting)
+        }
         let beforeResting = added
         for _ in 0..<5 {
             table.keyDown(with: try Self.arrow(.upArrow))
@@ -250,6 +255,7 @@ struct SettingsPaneListLookTests {
 
         // Assert
         #expect(beforeResting == 0)
+        #expect(returnBeeps == [Self.unhandledKeyBeep])
         #expect(rested == addAccount)
         #expect(afterReturn == 1)
         #expect(afterSpace == 2)
@@ -260,8 +266,9 @@ struct SettingsPaneListLookTests {
 
     /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
     /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
-    /// account just above it and Return on that account does not open sign-in, and after a sign-out the keyboard is
-    /// on Add Account…, not the hairline. The moved ring stands at least 3:1 off the card in light and dark.
+    /// account just above it and Return on that account does not open sign-in (a key nobody takes, which AppKit answers
+    /// with its beep, recorded by the beep guard), and after a sign-out the keyboard is on Add Account…, not the hairline.
+    /// The moved ring stands at least 3:1 off the card in light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
         // Arrange
@@ -285,7 +292,10 @@ struct SettingsPaneListLookTests {
         let ringOnBen = image.colour(at: ringPoint(try hosted.row(.account(ben.key))))
         table.keyDown(with: try Self.arrow(.upArrow))
         let afterUp = (pane: model.pane.row, rested: table.keyboardCommandRow)
-        table.keyDown(with: try Self.key("\r", code: 36))
+        let returnOnBen = try Self.key("\r", code: 36)
+        let (_, returnOnBenBeeps) = AppKitBeeps.expecting {
+            table.keyDown(with: returnOnBen)
+        }
         let afterReturnOnBen = added
         table.keyDown(with: try Self.arrow(.downArrow))
         model.accountLeft(ben.key)
@@ -302,6 +312,7 @@ struct SettingsPaneListLookTests {
         #expect(afterUp.pane == .account(ben.key))
         #expect(afterUp.rested == nil)
         #expect(afterReturnOnBen == 0)
+        #expect(returnOnBenBeeps == [Self.unhandledKeyBeep])
         #expect(afterSignOut.addAccount == 1)
         #expect(afterSignOut.rested == afterSignOut.addAccount)
     }
@@ -433,6 +444,9 @@ struct SettingsPaneListLookTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: character,
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: key == .downArrow ? 125 : 126))
     }
+
+    /// AppKit's beep for a key no responder of the list's window takes, as the beep guard names it.
+    static let unhandledKeyBeep = "AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain"
 
     /// A key-down event of `characters` with the virtual key `code`.
     static func key(_ characters: String, code: UInt16) throws -> NSEvent {

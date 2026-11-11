@@ -27,8 +27,10 @@ internal import os
 /// UserNotifications needs the process to run from an application bundle; outside one (`swift run`, tests, the test
 /// host) `UNUserNotificationCenter.current()` raises an Objective-C exception, so creating the presenter there throws
 /// instead, and those processes use `RecordingPresenter`. In a bundle assembled for a test suite the presenter posts
-/// every notification without sound and asks for alerts alone (`NotificationSounds.silent`, read from the bundle), so
-/// a suite's agent or app never plays a notification sound or the ring through the Mac's speakers.
+/// every notification without sound and never asks for the permission (`NotificationSounds.silent`, read from the
+/// bundle), so a suite's agent or app never plays a notification sound or the ring through the Mac's speakers and never
+/// raises the permission prompt. The permission is read and asked for only through `NotificationPermission`, which
+/// holds that rule.
 ///
 /// ```swift
 /// let presenter = try UserNotificationPresenter()
@@ -40,6 +42,8 @@ package actor UserNotificationPresenter: NotificationPresenter {
     private let center: UNUserNotificationCenter
     /// Whether the bundle's notifications carry sound: not in a suite bundle.
     package let sounds: NotificationSounds
+    /// The bundle's permission, read and asked for over the center.
+    private let permission: NotificationPermission
 
     /// The presenter of the running application bundle (or of `bundle`, which must be the running one), its sounds
     /// read from that bundle.
@@ -49,6 +53,7 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
         center = UNUserNotificationCenter.current()
         sounds = NotificationSounds(of: bundle)
+        permission = NotificationPermission(of: bundle, center: CenterPermission(center))
     }
 
     /// Registers Fabric's categories, titled with `vocabulary`.
@@ -63,34 +68,13 @@ package actor UserNotificationPresenter: NotificationPresenter {
 
     /// The bundle's notification permission, read now.
     package func authorization() async -> PresenterAuthorization {
-        let center = center
-        return await ExternalWait.wait(on: "notify.center.settings") { (resumer: TrackedResumer<PresenterAuthorization, Never>) in
-            center.getNotificationSettings { settings in
-                resumer.resume(
-                    returning: autoreleasepool {
-                        NotificationContentMapping.authorization(
-                            status: settings.authorizationStatus, alerts: settings.alertSetting,
-                            center: settings.notificationCenterSetting)
-                    })
-            }
-        }
+        await permission.read()
     }
 
-    /// Asks for alerts and sounds (alerts alone in a suite bundle); shows the system prompt while the permission is
-    /// `notDetermined` (F-PN20).
+    /// Asks for the permission in the shipping app, answering from it as it stands in a suite bundle
+    /// (`NotificationPermission.request()`).
     package func requestAuthorization() async -> AuthorizationRequestOutcome {
-        let center = center
-        let options = sounds.authorizationOptions
-        return await ExternalWait.wait(on: "notify.center.request") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
-            center.requestAuthorization(options: options) { granted, error in
-                guard let error else {
-                    resumer.resume(returning: granted ? .granted : .notGranted)
-                    return
-                }
-                Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
-                resumer.resume(returning: .failed)
-            }
-        }
+        await permission.request()
     }
 
     /// Every delivered notification of the bundle with Fabric's identifier format, whichever process added it.
@@ -170,6 +154,104 @@ package enum PresenterErrorMapping {
             return .unavailable(.centerError)
         @unknown default:
             return .unavailable(.centerError)
+        }
+    }
+}
+
+/// A bundle's notification permission (PN 1.8.1, F-PN20): read from its center at each call, never cached, and asked
+/// for, which shows the system prompt while the permission is `notDetermined`, only by the shipping app. A bundle
+/// assembled for a test suite never asks (no test raises a permission prompt, docs/TESTING.md section 2 "Devices"): it
+/// answers from the permission as it stands, granted only while authorised, which the owner's one-time setup gives.
+/// `UserNotificationPresenter` reads and asks only through this, over its bundle's `UNUserNotificationCenter`.
+///
+/// ```swift
+/// let permission = NotificationPermission(of: .main, center: CenterPermission(.current()))
+/// let outcome = await permission.request()   // a suite bundle: from the permission as it stands, nothing asked
+/// ```
+package struct NotificationPermission {
+    /// Whether the bundle may ask: only the shipping app's sounds do (`NotificationSounds.asksForPermission`).
+    package let sounds: NotificationSounds
+    /// Where the permission is read and asked for.
+    private let center: any NotificationPermissionCenter
+
+    /// The permission of the process whose main bundle is `bundle`, over `center`.
+    package init(of bundle: Bundle, center: any NotificationPermissionCenter) {
+        sounds = NotificationSounds(of: bundle)
+        self.center = center
+    }
+
+    /// The permission, read now.
+    package func read() async -> PresenterAuthorization {
+        await center.standing()
+    }
+
+    /// Asks for alerts and sounds in the shipping app (F-PN20); a suite bundle reads the permission instead and answers
+    /// from it as it stands (`standingAnswer`), asking nothing.
+    package func request() async -> AuthorizationRequestOutcome {
+        guard sounds.asksForPermission else {
+            Log.notifications.notice("a suite bundle never asks for the notification permission; it reads it")
+            return Self.standingAnswer(await center.standing())
+        }
+        return await center.ask(for: sounds.authorizationOptions)
+    }
+
+    /// The answer a suite bundle gives instead of asking: granted while the permission is authorised, not granted
+    /// otherwise.
+    package static func standingAnswer(_ authorization: PresenterAuthorization) -> AuthorizationRequestOutcome {
+        switch authorization {
+        case .authorized, .alertsOff: .granted
+        case .denied, .notDetermined: .notGranted
+        }
+    }
+}
+
+/// Where a bundle's notification permission is read and asked for: the bundle's `UNUserNotificationCenter`
+/// (`CenterPermission`), a recorder in tests.
+package protocol NotificationPermissionCenter {
+    /// The permission as it stands.
+    func standing() async -> PresenterAuthorization
+    /// Asks the user to allow `options`, showing the system prompt while the permission is `notDetermined`.
+    func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome
+}
+
+/// The permission of the bundle's `UNUserNotificationCenter`, each answer an `ExternalWait` over its completion
+/// handler (backbone 3.7, CR-W13-19). The one place Fabric's roles ask the center for the permission.
+package struct CenterPermission: NotificationPermissionCenter {
+    /// The bundle's notification center.
+    private let center: UNUserNotificationCenter
+
+    /// The permission of `center`.
+    package init(_ center: UNUserNotificationCenter) {
+        self.center = center
+    }
+
+    /// Reads `notificationSettings()`.
+    package func standing() async -> PresenterAuthorization {
+        let center = center
+        return await ExternalWait.wait(on: "notify.center.settings") { (resumer: TrackedResumer<PresenterAuthorization, Never>) in
+            center.getNotificationSettings { settings in
+                resumer.resume(
+                    returning: autoreleasepool {
+                        NotificationContentMapping.authorization(
+                            status: settings.authorizationStatus, alerts: settings.alertSetting,
+                            center: settings.notificationCenterSetting)
+                    })
+            }
+        }
+    }
+
+    /// Asks the center for `options`.
+    package func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome {
+        let center = center
+        return await ExternalWait.wait(on: "notify.center.request") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
+            center.requestAuthorization(options: options) { granted, error in
+                guard let error else {
+                    resumer.resume(returning: granted ? .granted : .notGranted)
+                    return
+                }
+                Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
+                resumer.resume(returning: .failed)
+            }
         }
     }
 }
