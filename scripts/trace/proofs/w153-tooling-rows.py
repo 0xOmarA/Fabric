@@ -6,6 +6,11 @@ Run from the repository root through the machine queue after `swift build --buil
 
     python3 scripts/trace/proofs/w153-tooling-rows.py "$PWD" .build/b [ID...]
 
+Run on the tree of commit 2e4034254 (jobs 1111-085704-4c06 and 1111-104020-1e5e of the machine queue, then `--reparse`,
+which reads each saved log again): unmutated, every selection passed; every mutant made the tests its rows list fail.
+Under net-429, rateLimitPausesOnlyTheLimitedOperation hung (the run had no limit yet and was stopped by hand after 32
+minutes); the record counts that hang as the runner counts one.
+
 A mutant of a Swift file is built (`swift build --build-tests`) before its tests run, and the tree is built once more
 after it is put back; a mutant of a script needs no build. A `unit` test runs as `swift test --skip-build --filter`,
 the other suites through `scripts/test.sh <suite> -- --filter`, which give them their servers and environment. The

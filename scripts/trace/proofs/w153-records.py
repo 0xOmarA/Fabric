@@ -12,6 +12,10 @@ puts every file back byte for byte after each:
   later one (S2), a target without an after report shows zero counts (S3), a before survivor the after sample
   killed is not marked (S4), nor one whose line edits moved (S5).
 
+Run on the tree of commit 2e4034254 (job 1111-104020-1e5e of the machine queue): unmutated, every test passed; each of
+the 27 mutants failed each expectation it guards, and every file was put back. (BB-A5's row, which a defect proves,
+is the same with or without its record, so R2 is no mutant of it.)
+
 Run from the repository root through the machine queue after `swift build --build-tests` (each mutant runs
 `swift test --skip-build`; the generator, L43 and survivors.py are scripts, so a mutant needs no build). The second
 argument, when given, is the build's scratch path:
@@ -31,7 +35,7 @@ RULE = 'scripts/lint/rules/L43.pm'
 SURV = 'scripts/trace/survivors.py'
 FILTER = 'TraceRecordGeneratorTests|TraceRecordRuleTests|SurvivorTableTests'
 MARKERS = ('Expectation failed: ', 'Caught error: ')
-APPLIED = ['rows["BB-A1"]', 'rows["BB-A2"]', 'rows["BB-A3"]', 'rows["BB-A5"]']
+APPLIED = ['rows["BB-A1"]', 'rows["BB-A2"]', 'rows["BB-A3"]']
 REFUSAL = ['refusal?.description']
 RECORD = ['result.standardOutput']
 mutants = [
