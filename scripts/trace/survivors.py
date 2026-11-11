@@ -140,13 +140,16 @@ def key_of(r):
 
 
 after = collections.OrderedDict()
-for name in sorted(os.listdir(w)):
-    m = re.match(r'^w153-([A-Za-z0-9]+)(?:-\d+)?\.json$', name)
-    if not m:
-        continue
-    rows = after.setdefault(m.group(1), collections.OrderedDict())
+runs = []
+for name in os.listdir(w):
+    m = re.match(r'^w153-([A-Za-z0-9]+)(?:-(\d+))?\.json$', name)
+    if m:
+        runs.append((m.group(1), int(m.group(2) or 1), name))
+# A target's runs in order, `w153-<Target>.json` first, then `-2`, `-3`: a later run of a mutant replaces its outcome.
+for target, _, name in sorted(runs):
+    rows = after.setdefault(target, collections.OrderedDict())
     for r in json.load(open(os.path.join(w, name)))['mutants']:
-        rows[key_of(r)] = r  # a later run of the same mutant replaces an earlier one
+        rows[key_of(r)] = r
 equivalents = {}
 folder = os.path.join(root, 'scripts/trace/w153')
 for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
