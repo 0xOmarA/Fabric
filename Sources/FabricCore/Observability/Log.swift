@@ -130,8 +130,8 @@ package enum LogLevel: Int, Sendable, CaseIterable, Comparable {
         lhs.rawValue < rhs.rawValue
     }
 
-    /// The unified log's type of the level.
-    fileprivate var osType: OSLogType {
+    /// The unified log's type of the level: `notice` is the unified log's default type, the lowest that is persisted.
+    var osType: OSLogType {
         switch self {
         case .debug: .debug
         case .info: .info

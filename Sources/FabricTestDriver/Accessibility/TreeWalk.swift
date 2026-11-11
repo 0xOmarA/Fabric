@@ -7,6 +7,12 @@ protocol TreeNode {
     var children: [Self] { get }
 }
 
+/// An element of a tree that shows texts of its own, which `allTexts(maxDepth:within:)` and `shows(_:within:)` search.
+protocol TextNode: TreeNode {
+    /// The texts this element itself shows or announces, without empty ones.
+    var ownTexts: [String] { get }
+}
+
 /// A lazy breadth-first walk below an element, bounded by depth, by count and by a deadline.
 ///
 /// Nothing is read before the walk is iterated: an element's children are read only once every element found so far has
