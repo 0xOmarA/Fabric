@@ -134,7 +134,7 @@ MUTANTS = [
     # The audit run, the per-batch counts and an error path's line, on the in-process rig (system suite).
     ('token-logged', 'Sources/FabricAPI/Auth/AuthenticationSecrets.swift',
      "    package init(json: JSONView) throws(JSONDecodingError) {\n        self.init(try json.string())\n    }\n\n    /// Encodes the token text, for the round trip",
-     "    package init(json: JSONView) throws(JSONDecodingError) {\n        self.init(try json.string())\n        Log.identity.debug(\"token \\(revealForAuthorizationHeader(), privacy: .private)\")\n    }\n\n    /// Encodes the token text, for the round trip",
+     "    package init(json: JSONView) throws(JSONDecodingError) {\n        self.init(try json.string())\n        let token = revealForAuthorizationHeader()\n        Log.identity.debug(\"token \\(token, privacy: .private)\")\n    }\n\n    /// Encodes the token text, for the round trip",
      'insert-log', [('system', 'secretsAndUserTextNeverReachTheLogTap')]),
     ('backlog-notice', 'Sources/FabricE2EE/Decryption/Service/DecryptionService+Event.swift',
      '        Log.crypto.debug("event undecryptable: ', '        Log.crypto.notice("event undecryptable: ', 'raise-level',
