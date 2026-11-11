@@ -259,29 +259,29 @@ struct TraceRecordRuleTests {
 
         // Assert
         let regenerate = "regenerate docs/TRACE.md (scripts/trace/gen_trace.py)"
-        let record = "scripts/trace/w153/alpha.json"
+        let file = "scripts/trace/w153/alpha.json"
         #expect(clean.standardOutput == "")
         #expect(clean.status == 0)
         #expect(
             gaps.standardOutput
                 == """
-                L43 docs/TRACE.md:5: row REQ-HARD-1: its Gap does not name the tests that its record \(record) has no proof of, or a stale one; \(regenerate)
-                L43 docs/TRACE.md:6: row REQ-HARD-2: its Gap does not name the tests that its record \(record) has no proof of, or a stale one; \(regenerate)
-                L43 docs/TRACE.md:7: row REQ-HARD-3: its Tests cell is not what its record \(record) lists; \(regenerate)
+                L43 docs/TRACE.md:5: row REQ-HARD-1: its Gap does not name the tests that its record \(file) has no proof of, or a stale one; \(regenerate)
+                L43 docs/TRACE.md:6: row REQ-HARD-2: its Gap does not name the tests that its record \(file) has no proof of, or a stale one; \(regenerate)
+                L43 docs/TRACE.md:7: row REQ-HARD-3: its Tests cell is not what its record \(file) lists; \(regenerate)
 
                 """)
         #expect(gaps.status == 1)
         #expect(
             cells.standardOutput
                 == """
-                L43 docs/TRACE.md:6: row REQ-HARD-2: its Tests cell is not what its record \(record) lists; \(regenerate)
-                L43 docs/TRACE.md:7: row REQ-HARD-3: its Tests cell is not what its record \(record) lists; \(regenerate)
+                L43 docs/TRACE.md:6: row REQ-HARD-2: its Tests cell is not what its record \(file) lists; \(regenerate)
+                L43 docs/TRACE.md:7: row REQ-HARD-3: its Tests cell is not what its record \(file) lists; \(regenerate)
 
                 """)
         #expect(cells.status == 1)
         #expect(
             changed.standardOutput
-                == "L43 docs/TRACE.md:5: row REQ-HARD-1: its Gap does not name the tests that its record \(record) has no proof of, or a stale one; \(regenerate)\n")
+                == "L43 docs/TRACE.md:5: row REQ-HARD-1: its Gap does not name the tests that its record \(file) has no proof of, or a stale one; \(regenerate)\n")
         #expect(changed.status == 1)
     }
 
