@@ -35,6 +35,7 @@ struct ReportView: View {
                 }
                 HStack {
                     TextButton(title: RoomCopy.cancel) { close() }
+                        .keyboardShortcut(.cancelAction)
                     Spacer()
                     TextButton(title: RoomCopy.sendButton) { model.send(reason: reason) }
                         .keyboardShortcut(.defaultAction)

@@ -17,6 +17,7 @@ replica SlackReplicaRenders
 health HealthRenders
 dialogs AuthenticationDialogRenders
 settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders
+agentspress AgentsPanePressTests
 sidebar SidebarRenders
 transcript TranscriptRenders
 composer ComposerRenders
