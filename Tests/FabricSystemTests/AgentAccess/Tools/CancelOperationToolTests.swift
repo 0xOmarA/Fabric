@@ -149,7 +149,7 @@ extension CancelOperationToolTests {
             let client = try await kit.client(.readAndSend)
             let room = try kit.scratchRoom()
             let bob = kit.world.bob.userID
-            let app = try kit.runningApp()
+            let app = try #require(kit.runningApp)
             _ = try await app.listener.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/rooms/[^/]+/kick$"), .delay(.seconds(1), at: .request), times: 1)
             let arguments: JSONObject = ["conversation": .string(room.rawValue), "person": .string(bob.rawValue), "action": "kick", "wait_seconds": 0]

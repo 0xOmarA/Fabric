@@ -276,7 +276,8 @@ final class MCPScenario: Sendable {
         setupMarker.withLock { $0 }
     }
 
-    /// The app host while it runs (always under `.app`), `nil` while none does.
+    /// The app host while it runs (always under `.app`), `nil` while none does: a test that puts a rule on its listener
+    /// before the app acts on an answer, or hostile text in what it syncs, takes it with `#require`.
     var runningApp: ProcessRigHost? {
         app.withLock { $0 }
     }
@@ -465,15 +466,6 @@ final class MCPScenario: Sendable {
             throw MCPScenarioFailure.noRunningApp
         }
         try await Self.answer(step, allow: allow, on: world.alice.key, through: running)
-        return running
-    }
-
-    /// The running app host, so a test can put a rule on its listener before the app acts on an answer. Only under
-    /// `.app`.
-    func runningApp() throws -> ProcessRigHost {
-        guard let running = app.withLock({ $0 }) else {
-            throw MCPScenarioFailure.noRunningApp
-        }
         return running
     }
 
