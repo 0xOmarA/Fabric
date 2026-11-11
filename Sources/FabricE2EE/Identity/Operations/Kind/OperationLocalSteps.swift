@@ -96,10 +96,6 @@ struct OperationLocalSteps {
                 guard payload.facts.backup.winner == nil, let authData = payload.facts.backup.authData else {
                     return try flow.advance(payload, in: &txn)
                 }
-                if case .resetBackup = payload.kind, try Self.backupTurnedOff(in: txn) {
-                    Log.backup.notice("backup reset ends before creating a version: backup was turned off")
-                    return try flow.end(payload, .backupDisabled, in: &txn)
-                }
                 return .next(.backupWrite, payload.at(.backup(.creating(authData))))
             case .deleteBackup(let which):
                 return try deleteBackup(which, payload, in: &txn)
@@ -178,7 +174,8 @@ struct OperationLocalSteps {
     /// `resetBackup` step 1: a full restore of the old version made for this reset, unless the user consented to the
     /// loss. With backup turned off (`m.key_backup` `enabled: false`) the reset ends `backupDisabled` here, before it
     /// restores or creates anything: nothing would upload this Mac's keys to a new version, so the reset could never
-    /// finish, and each attempt would leave the server another version. The create checks it once more. A restore that finished earlier does not count: keys another device uploaded since then would be lost
+    /// finish, and each attempt would leave the server another version. Backup turned off later, before the new version
+    /// holds every key, ends the upload wait, which deletes that version (`awaitUploads`). A restore that finished earlier does not count: keys another device uploaded since then would be lost
     /// (C73), so the restore starts afresh. When nothing can restore the old version (no held key opens it, or the
     /// store does not know it as the current version) there is nothing to wait for, and the keys-held check that
     /// follows asks for consent. A store that knows no room has none to restore: the restart seeds no row, and the
