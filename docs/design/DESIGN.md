@@ -2920,14 +2920,18 @@ The on-screen check, `GlassScreenCheck`, judges what renders cannot. It runs in 
 with the design corpus in the S1, S2 and S4 states at 1440 x 900, makes the
 app active, waits on signals only (the window's `occlusionState` contains
 `.visible`, `SCShareableContent` lists it, one frame has ticked), and
-captures the window with ScreenCaptureKit. `FabricTestDriver` switches Reduce
-Transparency, Increase Contrast and the glass setting's two ends in System
-Settings, journaled and restored like its other settings (a change record on
-W0.7's driver). It never uses Instruments. It measures:
+captures the window with ScreenCaptureKit. It never changes a system-wide
+setting and never drives System Settings (product owner 2026-11-09; the owner
+works at this Mac): it measures the Mac's current state on screen (the glass
+setting, Reduce Transparency, Increase Contrast and the sidebar icon size as
+they are, which the shell reports), and the other accessibility forms come
+from the shell's own overrides, Fabric's display options and the high-contrast
+appearance, as the renders take them. Every window it opens is the probe
+shell's, on the built-in display. It never uses Instruments. It measures:
 
-1. Toolbar glass on the band, in both modes and at both ends of the glass
-   setting: the dark look, symbols at 3:1 or more and the search placeholder
-   at 4.5:1 or more against their platters.
+1. Toolbar glass on the band, in both modes at the current glass setting: the
+   dark look, symbols at 3:1 or more and the search placeholder at 4.5:1 or
+   more against their platters.
 2. No seam: along the list pane's edges, at the divider, in the band above
    the list and under the traffic lights, every pixel is within ΔE 2 of the
    field's or the wash's expected colour, after a sidebar toggle and in full
@@ -2938,8 +2942,10 @@ W0.7's driver). It never uses Instruments. It measures:
    or the composer's glass.
 5. Grouping: the two jump pills show card between them; Send reads as a tinted part of the composer, not a
    second layer.
-6. Reduce Transparency and Increase Contrast: the system's opaque glass, and
-   its border under Increase Contrast, on the toolbar and the composer.
+6. Reduce Transparency and Increase Contrast: when the Mac has either on now,
+   the system's even, opaque glass, or its border, on the toolbar and the
+   composer; and under the shell's overrides, Fabric's opaque drawing for
+   Reduce Transparency and the bordered glass of the high-contrast appearance.
 7. Inactive window: the glass recedes; Send is untinted.
 8. Traffic lights centred 20 pt from the top at x 19, 42 and 65 within 1 pt
    (where macOS 27 puts them beside the compact toolbar, measured by W14.16's
@@ -2947,7 +2953,7 @@ W0.7's driver). It never uses Instruments. It measures:
    clear of the account tile.
 9. Tinted glass controls (Send in S1, the join bar, the edit Save): glyph at
    3:1 or more and title at 4.5:1 or more against the captured platter, in
-   light and dark, at both ends of the glass setting. `primaryGreen`'s 5.34:1
+   light and dark, at the current glass setting. `primaryGreen`'s 5.34:1
    in 2.6.10 was measured on an opaque #007A5A fill; the system's tinted
    platter is translucent and lighter, so only this capture proves the
    contrast.
@@ -7554,7 +7560,7 @@ only what is specific to it.
 | Keyboard | Every control is in the key-view loop and works with Full Keyboard Access. Arrows move in lists, Return opens, Space opens Quick Look on media, and Escape closes the innermost transient surface (ES 1.8.7). F6 and ⇧F6 move focus between the rail, the list, the conversation card, the right card and the composer. Controls that appear on hover (the hover bar) also appear on keyboard focus. No keyDown handler takes a key a menu owns (ES 1.8.8). Slack's single-key message shortcuts are not added. | `keyViewLoopReachesEveryControl`; `f6CyclesTheFiveRegions`; ES 1.8.8's menu-key audit; `hoverControlsAppearOnFocus` |
 | VoiceOver | One element per row or message. Every control is labelled, and every symbol-only control also has a tooltip. Decorative avatars are hidden. States are in labels, never only visual. Announcements are capped (ES 1.8.9). The field, the gutters and the list pane's background are not exposed. | `everyControlHasALabelAndTooltip` (accessibility audit of the production window); `fieldAndGuttersAreNotExposed` |
 | Text scale | Message rows, the composer and the right card follow `TranscriptScale` (Fabric's seven text-size steps; View > Bigger, Smaller, Actual Size). The list follows the system's sidebar size (System Settings > Appearance > Sidebar icon size, the global default `NSTableViewDefaultSizeMode`: 1, 2 or 3; probe in W14.4): small is 13 pt text on a 24 pt pitch, medium 14 on 28 (the default), large 16 on 32. The outline is `.plain` (2.9.5), so it reads the setting itself and re-reads it when the global defaults change. Glass controls keep their 28 and 36 pt heights. At the largest step nothing clips: the name row wraps its reply context, reactions wrap, media shrink to the card's width, and the avatar column stays 36 pt. | `largestTextStepNeverClips` (render at the largest step: no text frame is clipped); `listFollowsTheSidebarSize` (renders at the three row size styles) |
-| Right to left | Layouts use leading and trailing. In a right-to-left language the rail, the list pane, the cards and the band's items mirror; messages have no own side, so each row mirrors as a whole. Symbols with direction use the system's mirrored variants. | `rightToLeftMirrorsTheShell` (the production window with the right-to-left layout direction: the rail, the list pane, the cards and the band's search field mirrored, the field starting where the conversation starts); the render `shellRendersRightToLeft` |
+| Right to left | Layouts use leading and trailing. In a right-to-left language the rail, the list pane, the cards and the band's items mirror; messages have no own side, so each row mirrors as a whole. Symbols with direction use the system's mirrored variants. Every part Fabric places by hand mirrors with them: the search field's magnifier, text and clear button; the list header, the section headers (a collapsed caret points left, toward the name) and the rows; the conversation header's star, title, tabs (each tab's symbol to the right of its label) and buttons, and the close circle of the card beside the search results, at the header's left end with More to its right; each message row (avatar, name row, text column, media, reactions, the jump bar and the hover bar) and the date divider's pill and the New line; the composer's bars, tools, chips and strip. Each paragraph of a message keeps the direction its own text gives it (ES 1.7.5). Text a view measures to place itself is measured aligned left, so the right-to-left natural alignment never moves it. | `rightToLeftMirrorsTheShell` (the production window with the right-to-left layout direction: the rail, the list pane, the cards and the band's search field mirrored, the field starting where the conversation starts); `bandMirrorsForRightToLeft`, `searchFieldMirrorsForRightToLeft`, `sidebarMirrorsForRightToLeft`, `headerMirrorsForRightToLeft`, `tabLabelStaysInItsTabInARightToLeftParagraph`, `besideCardsCloseCircleMirrorsForRightToLeft`, `rightToLeftMirrorsTheRow`, `dividersMirrorForRightToLeft` and `boxMirrorsForRightToLeft`; the render `shellRendersRightToLeft` and `ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft`, both in a window launched right to left |
 | Symbols and assets | SF Symbols only, plus Fabric's two custom symbols (Add Reaction; slash commands) drawn in the SF Symbols app (2.8). SF Pro and SF Mono only. No Slack logo, icon, illustration, sound or font. A padlock (`lock`) means a room people must be invited to or ask to join. Encryption uses shields only: `checkmark.shield`, `shield.slash`, and `checkmark.seal.fill` for verified people (product owner, 2026-10-28). | `imagesAreSystemSymbolsOrContent` (audit: every image in the window is a system symbol, one of the two custom symbols, or user content); `padlockNeverMeansEncryption` (audit: views that show encryption state use shield symbols only; `lock` appears only where a join rule is shown) |
 | Avatars and monograms | Avatars are rounded squares everywhere (2.4). A person without a photo gets a coloured rounded-square monogram whose hue comes from their Matrix ID; a room or space without a photo gets one from its room ID [C28 Avatar and monogram] (owner, 2026-10-28). | [C28 Avatar and monogram]'s `monogramHueFollowsTheId` |
 | Words | Fabric's names, never Slack's: conversation, room, Rooms, Favourites, Direct Messages, Low Priority, Invitations, Mentions, space. Never Channel, Starred, Workspace, Huddle, Slackbot, or Activity for mentions. Menu items, buttons and section names in title case (HIG); sentences in sentence case. | `localizedStringsUseFabricWords` (string-catalog audit for the excluded words; "Activity" is allowed only in Settings > Agents' activity log) |
@@ -7683,7 +7689,8 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 > takes half the room to the window's trailing edge, 200 to 680 pt (`searchFieldWidth`), as Slack's on owner/02 (406
 > of the 803 pt from x 323). A drag on the band's empty part moves the window and a double click acts as the title
 > bar's. No history clock (Fabric has none). In a right-to-left language every part takes the mirrored place,
-> measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`); the shell under the band
+> measured from the window's right edge, and Back points right (`bandMirrorsForRightToLeft`); inside the field the
+> magnifier, the text and the clear button mirror too (`searchFieldMirrorsForRightToLeft`); the shell under the band
 > mirrors with it, so the field still starts where the conversation does (3.3.3, `rightToLeftMirrorsTheShell`). Check:
 > `toolbarItemsAreInOrder` and `bandPlacesItsControlsAsSlacksTitleBar`. Should the
 > toolbar give the band less room than its window positions need, Help keeps the band's trailing end and the field
@@ -9281,7 +9288,8 @@ of results with a server page.
   - A file: its message, as a message result. Space or a double-click opens Quick Look over the tab's files.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
   header's buttons, its messages and its composer, which sends as usual. The close circle closes that card, and the
-  results card widens to the content area.
+  results card widens to the content area. In a right-to-left language the circle mirrors with the header: at its left
+  end, More to its right (`besideCardsCloseCircleMirrorsForRightToLeft`).
 - Return or a double-click on a message or conversation result makes that conversation the window's conversation at
   that event: the list pane selects its row and search closes. Back returns to the results as they were.
 - When the event cannot be placed, [S8.6]'s alert and its rules apply over the card beside the results.
@@ -17146,7 +17154,10 @@ the list pane collapsed, and with the main window closed; the three kind strings
 accounts; Decline alone; the child-window relation); `ringMirrorIsSlacksSolidBlueCard`;
 `ringMirrorAcceptFollowsThePowerToAnswer` (kept, with the header's Join in place of [D26]'s, 3.25.5); `ringMirrorShowsOnlyWhileFabricIsActive`
 (new: injected activation changes; the mirror leaves on deactivation and returns while the call rings; never for an
-ignored invite); renders in light and dark, and of the fallback position.
+ignored invite); `ringMirrorSitsAtTheFootOfTheListPaneRightToLeft` (the views given the direction) and
+`ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft` (a window launched right to left, in a process of its own):
+the mirror's right edge 8 pt before the rail's left edge, over the list pane; renders in light and dark, and of the
+fallback position.
 
 #### 3.25.4 The call windows
 

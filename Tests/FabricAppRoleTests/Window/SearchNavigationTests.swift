@@ -354,6 +354,49 @@ struct SearchNavigationTests {
         #expect(chosenAgain.1)
     }
 
+    /// In a right-to-left language the close circle of the card beside the results mirrors with its header (DESIGN.md
+    /// 3.0, 3.6.5): it sits at the header's left end, 11 pt from it, with More 8 pt to its right in the room the header
+    /// keeps for it, clear of the star at the right end, and it stays at the left end when the window widens.
+    @Test func besideCardsCloseCircleMirrorsForRightToLeft() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        let header = controller.header
+        header.userInterfaceLayoutDirection = .rightToLeft
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.results.content?.cards.count == 4 }
+        let card = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
+        let circle = search.besideClose
+        func placed() -> (width: CGFloat, circle: CGRect, more: CGRect, star: CGRect) {
+            header.layoutSubtreeIfNeeded()
+            return (header.bounds.width, circle.frame, header.more.frame, header.star.frame)
+        }
+
+        // Act
+        await open.scene.settled { search.results.choose(card.hit.event) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let beside = (search.presenter.arrangement, header.subviews.contains(circle), placed())
+        SearchWindowTests.resize(window, to: NSSize(width: 1600, height: 900))
+        let widened = (search.presenter.arrangement, placed())
+        await open.close()
+
+        // Assert
+        let trailing = FabricMetric[.headerTrailing]
+        #expect(beside.0 == .beside)
+        #expect(beside.1)
+        #expect(beside.2.circle.minX == trailing, "\(beside.2)")
+        #expect(beside.2.more.minX == beside.2.circle.maxX + SearchBesideCloseView.gap, "\(beside.2)")
+        #expect(beside.2.star.minX > beside.2.width / 2, "\(beside.2)")
+        #expect(widened.0 == .beside)
+        #expect(widened.1.width > beside.2.width, "\(widened.1) \(beside.2)")
+        #expect(widened.1.circle.minX == trailing, "\(widened.1)")
+        #expect(widened.1.more.minX == widened.1.circle.maxX + SearchBesideCloseView.gap, "\(widened.1)")
+    }
+
     /// Photo results can be opened (3.6.5): the Files tab draws the photos as a row of tiles, a click on a tile chooses
     /// that photo and shows its message beside the results with the tile marked, → chooses the next photo, ↓ the
     /// document under them, Space opens Quick Look over the tab's files (the photos and the document, in the list's

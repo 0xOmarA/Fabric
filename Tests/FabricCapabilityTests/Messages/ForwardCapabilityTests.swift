@@ -55,7 +55,7 @@ struct ForwardCapabilityTests {
             let copy = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let atTuwunel = try await scenario.server.messageEvents(of: review, as: bob.account).messages(from: alice.userID)
             let atNio = try await bob.messageEvents(in: review).messages(from: alice.userID)
-            #expect(cells.names.dropLast().last == TimelineRowAction.forward.title)
+            #expect(cells.names.dropLast(2).last == TimelineRowAction.forward.title)
             #expect(!cells.disabled.contains(TimelineRowAction.forward.title))
             #expect(app.prompts.conversationChoices.map { $0.map(\.room) } == [[review, plans]])
             #expect(toast == .forwarded(destination: "Design Review"))

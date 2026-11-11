@@ -140,7 +140,8 @@ extension TimelineViewController {
             top = flipped ? rowTop + 8 : rowTop - 8
         }
         let y = flipped ? top : top - height
-        hoverBar.frame = CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height)
+        // At the row's trailing end: its top left corner in a right-to-left language (C40).
+        hoverBar.frame = LayoutMirror(view)(CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height))
     }
 
     /// Takes the bar away.
