@@ -109,7 +109,7 @@ extension Trait where Self == SettingsGuard {
 /// that throws half-way still leaves what it saw; `_record` says whether the check reached `finish()`.
 ///
 /// `scripts/test.sh` merges the files into `summary.json` beside each check's pass or fail. A record may also be
-/// mirrored to a second file that outlives the run (PN-M8's once-per-machine record, `PlatformState.permissionRecord`).
+/// mirrored to a second file that outlives the run.
 final class FactRecord {
     /// The run's file of this check.
     private let file: URL

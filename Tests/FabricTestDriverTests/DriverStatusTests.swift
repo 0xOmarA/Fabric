@@ -24,8 +24,8 @@ struct DriverStatusTests {
         #expect(states == [.locked, .locked, .locked, .locked, .unlocked, .unlocked, .unlocked])
     }
 
-    /// `--request-screen-recording` alone starts the owner's one-time Screen Recording request, as
-    /// `--request-accessibility` starts the Accessibility one; neither is accepted beside a channel.
+    /// The Screen Recording request option alone starts the owner's one-time Screen Recording request, as the
+    /// Accessibility request option starts the Accessibility one; neither is accepted beside a channel.
     @Test func ownersOneTimeRequestsParse() throws {
         // Arrange
         let program = "/Applications/Fabric Test Driver.app/Contents/MacOS/FabricTestDriver"

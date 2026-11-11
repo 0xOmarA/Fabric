@@ -174,7 +174,8 @@ final class DesignScene {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
+            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time), sounds: SilentAlertSounds(),
+            capture: .silent())
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         if let template {
             noorAccount = template.noorAccount
