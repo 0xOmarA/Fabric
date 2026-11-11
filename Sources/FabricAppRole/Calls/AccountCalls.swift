@@ -103,9 +103,11 @@ package final class AccountCalls {
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
-    /// `capabilities` offer them; TURN credentials come through `sender`.
+    /// `capabilities` offer them; TURN credentials come through `sender`. The call window's device menu lists `cameras`
+    /// (`InterfaceParts.capture`), never the Mac's by default.
     package init(
-        surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, activity: any AppActivitySource, time: TimeSource,
+        surface: AccountSurface, media: CallMediaParts, cameras: any CameraListing, display: SurfaceDisplay, activity: any AppActivitySource,
+        time: TimeSource,
         sender: any RequestSender,
         recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
         poster: any AccessibilityPosting = SystemAccessibilityPoster()
@@ -139,7 +141,7 @@ package final class AccountCalls {
             }
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
-                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: SystemCameras(), choice: devices),
+                actions: actions, surfaces: media.surfaces, deviceMenu: CallDeviceMenu(listing: cameras, choice: devices),
                 menus: PopUpMenuPresenter(), labels: UserIdLabels(own: surface.account.userId), activity: activity, display: display,
                 time: time, windowFrames: frames, waitsForRoomFacts: true, poster: poster))
         coordinator.follow(registry)

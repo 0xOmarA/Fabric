@@ -173,7 +173,8 @@ extension TimelineViewController {
         let place = Self.inlineEditorFrame(inRowWidth: row.width)
         let height = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: place.width)
         let top = TimelineRowMetrics.runTop - Self.inlineEditRaise
-        inlineEdit.cover.editor.frame = CGRect(x: place.x, y: top, width: place.width, height: height)
+        inlineEdit.cover.editor.frame = LayoutMirror(width: row.width, direction: inlineEdit.cover.userInterfaceLayoutDirection)(
+            CGRect(x: place.x, y: top, width: place.width, height: height))
         inlineEdit.cover.needsDisplay = true
     }
 

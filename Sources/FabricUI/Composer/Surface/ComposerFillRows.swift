@@ -47,7 +47,7 @@ package final class ComposerNoticeRow: ComposerBandView {
     /// The text's leading edge: after the triangle, which sits at the text's inset.
     private static let textLeading: CGFloat = ComposerLayout.textInset + 16 + 8
 
-    /// The triangle at the text's inset, the sentence after it, centred above the rule.
+    /// The triangle at the text's inset, the sentence after it, centred above the rule; measured from the leading edge.
     override package func layout() {
         super.layout()
         let inner = bounds.height - 1
@@ -55,6 +55,7 @@ package final class ComposerNoticeRow: ComposerBandView {
         let textWidth = max(bounds.width - Self.textLeading - ComposerLayout.textInset, 0)
         let height = sentence.attributedStringValue.boundingRect(with: CGSize(width: textWidth, height: 1_000), options: [.usesLineFragmentOrigin]).height.rounded(.up)
         sentence.frame = CGRect(x: Self.textLeading, y: ((inner - height) / 2).rounded(), width: textWidth, height: height)
+        LayoutMirror(self).apply(to: [glyph, sentence])
     }
 }
 
@@ -125,7 +126,8 @@ package final class ComposerReplyRow: ComposerBandView {
         needsLayout = true
     }
 
-    /// The arrow at the text's inset; the title and quote 8 pt after it; the ✕ 8 pt from the trailing edge.
+    /// The arrow at the text's inset; the title and quote 8 pt after it; the ✕ 8 pt from the trailing edge; measured from
+    /// the leading edge.
     override package func layout() {
         super.layout()
         let inner = bounds.height - 1
@@ -141,6 +143,8 @@ package final class ComposerReplyRow: ComposerBandView {
         } else {
             quote.frame = CGRect(x: leading, y: ((inner - 17) / 2).rounded(), width: width, height: 17)
         }
+        let placed: [NSView] = hasTitle ? [glyph, close, quote, title] : [glyph, close, quote]
+        LayoutMirror(self).apply(to: placed)
     }
 }
 
@@ -278,7 +282,8 @@ package final class ComposerFormattingRow: ComposerBandView {
     }
 
     /// The style's cells from its leading edge, a rule with its gap either side between groups; the cells past the row's
-    /// width give way to the "More Formatting" cell, set apart by a rule in a row with rules.
+    /// width give way to the "More Formatting" cell, set apart by a rule in a row with rules. In a right-to-left language
+    /// the row runs from the right edge (DESIGN.md 3.0).
     override package func layout() {
         super.layout()
         let size = style.cell
@@ -309,6 +314,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         moreRule.frame = CGRect(
             x: lastEnd + style.ruleGap, y: centre - ComposerLayout.rule.height / 2, width: ComposerLayout.rule.width, height: ComposerLayout.rule.height)
         more.frame = CGRect(x: cut ? lastEnd + moreLead : 0, y: centre - size.height / 2, width: size.width, height: size.height)
+        LayoutMirror(self).apply(to: (cells as [NSView]) + (separators as [NSView]) + [moreRule, more])
     }
 
     /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws.

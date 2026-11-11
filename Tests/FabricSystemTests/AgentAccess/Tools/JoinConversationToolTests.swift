@@ -242,8 +242,9 @@ extension MCPScenario {
         }
     }
 
-    /// alice lets anyone in `room`, which she created, invite, leaves it at the server, and bob invites her back; the
-    /// app reads the news, so alice then holds a pending invitation.
+    /// alice lets anyone in `room`, which she created, invite, leaves it at the server, and bob invites her back with a
+    /// reason (a setup value, so AA-G17 reads it as a marker); the app reads the news, so alice then holds a pending
+    /// invitation.
     func leaveAndReinviteAtServer(_ room: RoomId) async throws {
         try await atServer {
             let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.power_levels/"
@@ -258,7 +259,9 @@ extension MCPScenario {
             _ = try await rig.tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/leave", body: [:]), as: world.alice.user)
                 .requiring(status: 200..<300, path: "leave")
             _ = try await rig.tenant.request(
-                RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite", body: ["user_id": .string(world.alice.user.userID.rawValue)]),
+                RawAdminRequest(
+                    method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/invite",
+                    body: ["user_id": .string(world.alice.user.userID.rawValue), "reason": .string(value(of: .tenantName("Invitation reason")))]),
                 as: world.bob
             ).requiring(status: 200..<300, path: "invite")
         }
