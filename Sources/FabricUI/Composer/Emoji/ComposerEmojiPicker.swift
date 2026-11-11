@@ -34,13 +34,13 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
     /// Whether the picker shows.
     package private(set) var isShown = false
     /// The picker's view, built with the controller.
-    package let pickerView: EmojiPickerView
+    package let pickerView: ComposerEmojiPickerView
 
     /// A picker drawing in the tone `preferences` keep, shown as `presentation` says.
     package init(preferences: ComposerFormattingPreference, presentation: SurfacePresentation) {
         self.preferences = preferences
         self.presentation = presentation
-        pickerView = EmojiPickerView(tone: preferences.skinTone)
+        pickerView = ComposerEmojiPickerView(tone: preferences.skinTone)
         super.init(nibName: nil, bundle: nil)
         pickerView.search.delegate = self
         pickerView.onChoose = { [weak self] entry in
@@ -157,7 +157,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
 /// The picker's content: the section strip, the search field, the grid in its scroll view, the footer and Skin Tone's
 /// chooser, laid out as Slack's (`composer/033`): a 41 pt strip, the field 36 pt tall 14 pt in and 14 pt under the strip,
 /// the grid 10 pt under the field, and a 52 pt footer.
-package final class EmojiPickerView: ComposerFlippedView {
+package final class ComposerEmojiPickerView: ComposerFlippedView {
     /// The strip's height.
     package static let stripHeight = EmojiGridLayout.metric(2)
     /// The footer's height.
@@ -178,7 +178,7 @@ package final class EmojiPickerView: ComposerFlippedView {
     /// The hairline under the strip.
     private let stripRule = ComposerFillView(fill: .hairline, radius: 0)
     /// The search field's box.
-    package let searchBox = ComposerFillView(fill: nil, radius: EmojiPickerView.searchRadius, edge: .pickerSearchEdge)
+    package let searchBox = ComposerFillView(fill: nil, radius: ComposerEmojiPickerView.searchRadius, edge: .pickerSearchEdge)
     /// The search field.
     package let search = NSTextField(string: "")
     /// The grid's scroll view.
@@ -186,7 +186,7 @@ package final class EmojiPickerView: ComposerFlippedView {
     /// The grid's scrolling, which moves the tab underline to the section at its top.
     private var scrollObservation: NotificationObservation?
     /// The grid.
-    package let grid: EmojiGridView
+    package let grid: ComposerEmojiGridView
     /// The footer band.
     package let footer = ComposerFillView(fill: .pickerFooter, radius: 0)
     /// The previewed emoji.
@@ -214,7 +214,7 @@ package final class EmojiPickerView: ComposerFlippedView {
 
     /// A picker drawing its emoji in `tone`.
     init(tone: EmojiSkinTone) {
-        grid = EmojiGridView(tone: tone)
+        grid = ComposerEmojiGridView(tone: tone)
         super.init(frame: CGRect(origin: .zero, size: CGSize(width: EmojiGridLayout.metric(0), height: EmojiGridLayout.metric(1))))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -575,7 +575,7 @@ nonisolated package struct EmojiGridLayout: Sendable {
 
 /// The grid: every heading in `pickerSection` and every emoji at Slack's 22 pt in its cell, the hovered or
 /// keyboard-chosen one on Slack's lilac (`pickerCellHover`, radius 8); a click chooses.
-package final class EmojiGridView: ComposerFlippedView {
+package final class ComposerEmojiGridView: ComposerFlippedView {
     /// What the grid shows.
     package private(set) var layout = EmojiGridLayout([])
     /// The tone emoji are drawn in.

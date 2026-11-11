@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "a0ed0b2cad08ae016c429a08af4c0ed7c238dc093cbad072f0fef1167da84bc9"
+    package static let baseDigest = "4c9f20f84afdc7284cd05e93df53f0b86244e0180cac961df19dadeb23eae82c"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1391,7 +1391,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A folded run of membership changes: the people whose membership changed in a way Fabric does not name.
     case timelineRunOther
 
-    /// Timeline row of a message that was deleted.
+    /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     case timelineRedacted
 
     /// Timeline row of an encrypted message whose key has not arrived yet.
@@ -2033,8 +2033,80 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that edits the account's own message in place (DESIGN.md C65).
     case actionsMenuEditMessage
 
-    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
-    case actionsMenuUndoSend
+    /// The message menu's destructive item that removes the account's own message for everyone, Slack's words (DESIGN.md C65).
+    case messageMenuDelete
+
+    /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).
+    case messageMenuReplyInThread
+
+    /// The message menu's item that copies the message's text, Slack's words (DESIGN.md C65).
+    case messageMenuCopy
+
+    /// The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65).
+    case messageMenuCopyLink
+
+    /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
+    case messageMenuForward
+
+    /// The message menu's item that adds the message to the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
+    case messageMenuPin
+
+    /// The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
+    case messageMenuUnpin
+
+    /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
+    case messageMenuViewSource
+
+    /// The emoji picker's VoiceOver label (DESIGN.md C50).
+    case reactionPickerLabel
+
+    /// The emoji picker's search field placeholder, Slack's words (DESIGN.md C50, `message-actions/056`).
+    case reactionPickerSearch
+
+    /// The emoji picker's section of the emoji a search found (DESIGN.md C50).
+    case reactionPickerResults
+
+    /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
+    case reactionPickerFrequentlyUsed
+
+    /// The emoji picker's section of faces and people, Slack's words (DESIGN.md C50).
+    case reactionPickerSmileys
+
+    /// The emoji picker's section of animals and plants, Slack's words (DESIGN.md C50).
+    case reactionPickerNature
+
+    /// The emoji picker's section of food and drink, Slack's words (DESIGN.md C50).
+    case reactionPickerFood
+
+    /// The emoji picker's section of sports and events, Slack's words (DESIGN.md C50).
+    case reactionPickerActivity
+
+    /// The emoji picker's section of vehicles and places, Slack's words (DESIGN.md C50).
+    case reactionPickerTravel
+
+    /// The emoji picker's section of objects, Slack's words (DESIGN.md C50).
+    case reactionPickerObjects
+
+    /// The emoji picker's section of symbols, Slack's words (DESIGN.md C50).
+    case reactionPickerSymbols
+
+    /// The emoji picker's section of flags, Slack's words (DESIGN.md C50).
+    case reactionPickerFlags
+
+    /// The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`).
+    case deleteModalTitle
+
+    /// The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`).
+    case deleteModalSentence
+
+    /// The delete confirmation's confirming button, Slack's words (DESIGN.md C68).
+    case deleteModalConfirm
+
+    /// The delete confirmation's cancelling button (DESIGN.md C68).
+    case deleteModalCancel
+
+    /// The delete confirmation's close button's VoiceOver label (DESIGN.md C68).
+    case deleteModalClose
 
     /// The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65).
     case actionsMenuForward
@@ -4713,7 +4785,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineRedacted:
             L10nTemplate(segments: [
-                .literal("Message deleted"),
+                .literal("This message was deleted."),
             ])
         case .timelineAwaitingDecryption:
             L10nTemplate(segments: [
@@ -5725,15 +5797,111 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .actionsMenuAddReaction:
             L10nTemplate(segments: [
-                .literal("Add Reaction…"),
+                .literal("Add reaction…"),
             ])
         case .actionsMenuEditMessage:
             L10nTemplate(segments: [
-                .literal("Edit Message"),
+                .literal("Edit message"),
             ])
-        case .actionsMenuUndoSend:
+        case .messageMenuDelete:
             L10nTemplate(segments: [
-                .literal("Undo Send…"),
+                .literal("Delete message…"),
+            ])
+        case .messageMenuReplyInThread:
+            L10nTemplate(segments: [
+                .literal("Reply in thread"),
+            ])
+        case .messageMenuCopy:
+            L10nTemplate(segments: [
+                .literal("Copy message"),
+            ])
+        case .messageMenuCopyLink:
+            L10nTemplate(segments: [
+                .literal("Copy link"),
+            ])
+        case .messageMenuForward:
+            L10nTemplate(segments: [
+                .literal("Forward message…"),
+            ])
+        case .messageMenuPin:
+            L10nTemplate(segments: [
+                .literal("Pin to conversation"),
+            ])
+        case .messageMenuUnpin:
+            L10nTemplate(segments: [
+                .literal("Unpin from conversation"),
+            ])
+        case .messageMenuViewSource:
+            L10nTemplate(segments: [
+                .literal("View source"),
+            ])
+        case .reactionPickerLabel:
+            L10nTemplate(segments: [
+                .literal("Emoji picker"),
+            ])
+        case .reactionPickerSearch:
+            L10nTemplate(segments: [
+                .literal("Search all emoji"),
+            ])
+        case .reactionPickerResults:
+            L10nTemplate(segments: [
+                .literal("Search results"),
+            ])
+        case .reactionPickerFrequentlyUsed:
+            L10nTemplate(segments: [
+                .literal("Frequently used"),
+            ])
+        case .reactionPickerSmileys:
+            L10nTemplate(segments: [
+                .literal("Smileys & people"),
+            ])
+        case .reactionPickerNature:
+            L10nTemplate(segments: [
+                .literal("Nature"),
+            ])
+        case .reactionPickerFood:
+            L10nTemplate(segments: [
+                .literal("Food & drink"),
+            ])
+        case .reactionPickerActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .reactionPickerTravel:
+            L10nTemplate(segments: [
+                .literal("Travel & places"),
+            ])
+        case .reactionPickerObjects:
+            L10nTemplate(segments: [
+                .literal("Objects"),
+            ])
+        case .reactionPickerSymbols:
+            L10nTemplate(segments: [
+                .literal("Symbols"),
+            ])
+        case .reactionPickerFlags:
+            L10nTemplate(segments: [
+                .literal("Flags"),
+            ])
+        case .deleteModalTitle:
+            L10nTemplate(segments: [
+                .literal("Delete message"),
+            ])
+        case .deleteModalSentence:
+            L10nTemplate(segments: [
+                .literal("Are you sure you want to delete this message? This cannot be undone."),
+            ])
+        case .deleteModalConfirm:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .deleteModalCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .deleteModalClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
             ])
         case .actionsMenuForward:
             L10nTemplate(segments: [
@@ -10549,7 +10717,7 @@ package enum L10n {
         resolver.render(.timelineRunOther, arguments: [.plain(names)])
     }
 
-    /// Timeline row of a message that was deleted.
+    /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -12395,12 +12563,204 @@ package enum L10n {
         resolver.render(.actionsMenuEditMessage, arguments: [])
     }
 
-    /// The message menu's destructive item that removes the account's own message for everyone (DESIGN.md C65).
+    /// The message menu's destructive item that removes the account's own message for everyone, Slack's words (DESIGN.md C65).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func actionsMenuUndoSend(resolver: L10nResolver = .main) -> String {
-        resolver.render(.actionsMenuUndoSend, arguments: [])
+    package static func messageMenuDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuDelete, arguments: [])
+    }
+
+    /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuReplyInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuReplyInThread, arguments: [])
+    }
+
+    /// The message menu's item that copies the message's text, Slack's words (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuCopy, arguments: [])
+    }
+
+    /// The message menu's item that copies a link to the message, in Slack's sentence case (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuCopyLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuCopyLink, arguments: [])
+    }
+
+    /// The message menu's item that sends a copy of the message to a conversation the user chooses, Slack's words (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuForward(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuForward, arguments: [])
+    }
+
+    /// The message menu's item that adds the message to the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuPin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuPin, arguments: [])
+    }
+
+    /// The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuUnpin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuUnpin, arguments: [])
+    }
+
+    /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuViewSource(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuViewSource, arguments: [])
+    }
+
+    /// The emoji picker's VoiceOver label (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerLabel, arguments: [])
+    }
+
+    /// The emoji picker's search field placeholder, Slack's words (DESIGN.md C50, `message-actions/056`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerSearch, arguments: [])
+    }
+
+    /// The emoji picker's section of the emoji a search found (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerResults, arguments: [])
+    }
+
+    /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerFrequentlyUsed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerFrequentlyUsed, arguments: [])
+    }
+
+    /// The emoji picker's section of faces and people, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerSmileys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerSmileys, arguments: [])
+    }
+
+    /// The emoji picker's section of animals and plants, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerNature(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerNature, arguments: [])
+    }
+
+    /// The emoji picker's section of food and drink, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerFood(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerFood, arguments: [])
+    }
+
+    /// The emoji picker's section of sports and events, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerActivity, arguments: [])
+    }
+
+    /// The emoji picker's section of vehicles and places, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerTravel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerTravel, arguments: [])
+    }
+
+    /// The emoji picker's section of objects, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerObjects(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerObjects, arguments: [])
+    }
+
+    /// The emoji picker's section of symbols, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerSymbols(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerSymbols, arguments: [])
+    }
+
+    /// The emoji picker's section of flags, Slack's words (DESIGN.md C50).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerFlags(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerFlags, arguments: [])
+    }
+
+    /// The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func deleteModalTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.deleteModalTitle, arguments: [])
+    }
+
+    /// The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func deleteModalSentence(resolver: L10nResolver = .main) -> String {
+        resolver.render(.deleteModalSentence, arguments: [])
+    }
+
+    /// The delete confirmation's confirming button, Slack's words (DESIGN.md C68).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func deleteModalConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.deleteModalConfirm, arguments: [])
+    }
+
+    /// The delete confirmation's cancelling button (DESIGN.md C68).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func deleteModalCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.deleteModalCancel, arguments: [])
+    }
+
+    /// The delete confirmation's close button's VoiceOver label (DESIGN.md C68).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func deleteModalClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.deleteModalClose, arguments: [])
     }
 
     /// The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65).

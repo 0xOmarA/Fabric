@@ -26,10 +26,10 @@ extension DocumentWriter {
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
         case .mention(let target, let children, let action):
-            // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in link blue; `@room`, as
-            // Slack's @here and @channel, bold in the text's own ink on its yellow pill.
+            // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
+            // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.
             let start = output.markStart()
-            let pill = target == .roomNotification ? attributes.weight(.bold) : attributes.colored(.link)
+            let pill = target == .roomNotification ? attributes.weight(.bold) : attributes.colored(.mention)
             output.append(pillText(target, children), pill)
             output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):

@@ -23,6 +23,13 @@ nonisolated package enum StickyDatePlacement {
         }
         return middle + half > 0 ? middle : nil
     }
+
+    /// Whether the sticky pill at `pill` shows over rows whose words lie at `text` (DESIGN C45, owner decision on
+    /// 2026-11-10's round 3: Slack's pill floats over its rows while they scroll under it, and at rest text never meets
+    /// the pill): always while the list scrolls; at rest only where it lies over no words.
+    package static func shows(pill: CGRect, overText text: [CGRect], scrolling: Bool) -> Bool {
+        scrolling || !text.contains { $0.intersects(pill) }
+    }
 }
 
 /// The sticky date pill's view: the divider's pill without its hairline, over the top of the list. It clips to its
