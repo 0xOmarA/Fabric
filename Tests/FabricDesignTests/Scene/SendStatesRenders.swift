@@ -41,8 +41,9 @@ struct SendStatesRenders {
     /// bar's row after the thread card closes, the hover bar's ⋮ opening each as Slack's card drawn in the window (C65).
     /// Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's message
     /// (C68) are rendered as the app shows them, each drawn in the window: the picker's Frequently Used is what the app
-    /// offered from the hover bar's Add Reaction, the account's stored recent emoji then Slack's defaults, and starts with
-    /// the bar's three emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
+    /// offered from the hover bar's Add Reaction (the scene's prompts record the app's offer, and the picker shows it as
+    /// the app's prompts do), the account's stored recent emoji then Slack's defaults, and starts with the bar's three
+    /// emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
     /// GlassAudit reports nothing of the hover bar's glass under either menu.
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
@@ -138,8 +139,6 @@ struct SendStatesRenders {
             try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
             let barEmoji = window.timeline.hoverBar.cells.compactMap { cell -> String? in if case .emoji(let key) = cell { key } else { nil } }
             let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
-            // The app's own path: the bar's Add Reaction asks for the reaction with the window's recent reactions; the
-            // scene's prompts record what the app offered, and the picker shows it as the app's prompts do.
             let asked = scene.prompts.reactionChoices.count
             await scene.operate("scene.addReaction") {
                 if let add = window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == L10n.actionsAddReaction() }) {
