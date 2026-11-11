@@ -31,6 +31,7 @@ Tests/FabricCapabilityTests/:ActivityObservation  # boundary: the observation an
 Tests/FabricCapabilityTests/:CensusName  # value: the name of the census counter the composed host reads
 Tests/FabricCapabilityTests/:RichDocument  # value: the document the user types into the composer
 Tests/FabricCapabilityTests/:UserText  # value: the text the user types
+Tests/FabricCapabilityTests/:Passphrase  # value: the passphrase the user types into the recovery sheet
 Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call media double returns
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double

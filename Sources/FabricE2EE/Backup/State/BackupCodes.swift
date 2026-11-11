@@ -28,7 +28,7 @@ package enum BackupTrustCode: Int64, PersistedCode, CaseIterable, Sendable {
     /// `BackupTrust.untrusted`.
     case untrusted = 4
     /// `BackupTrust.notApplicable`: no version, or the version must be read again before anything uploads
-    /// (after `M_WRONG_ROOM_KEYS_VERSION`, EI 1.27).
+    /// (after an upload answered `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`, EI 1.27).
     case notApplicable = 5
 
     /// Whether uploads may go to a version of this trust.
