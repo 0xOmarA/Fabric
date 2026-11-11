@@ -13,10 +13,14 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, validate, same_json, disconnect; start_call, call_progress, cancel_call and finish_call drive one call in the background
-with a progress token, so a test moves the server's clock while the call runs and reads the progress the server wrote for
-it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state and answer it is
-given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
+status, schema_report, validate, same_json, server_lines, disconnect; start_call, call_progress, cancel_call and finish_call drive one
+call in the background with a progress token, so a test moves the server's clock while the call runs and reads the progress
+the server wrote for it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state
+and answer it is given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
+
+`server_lines {"from": n}` answers every line the server wrote to the SDK from the n-th on, oldest first, each as
+`{"method": <the request it answers, or the notification's own method>, "message": <the JSON value>}`, and `next`,
+the index to read from next time: what an agent's model is shown besides the answers' data, which AA-G17 reads.
 
 `raw` drives the server command without the SDK (17.2): `{"action": "start", "command", "args", "env"}` starts it,
 `{"action": "line", "text" | "base64" | "filler", "answers": n}` writes one line as given (bad JSON, batches, unknown
@@ -177,6 +181,8 @@ WRITE_HOOKS = []
 # Every tools/list response line exactly as the server wrote it, oldest first, so a test compares two connections'
 # listings byte for byte (AA-G1).
 LISTING_LINES = []
+# Every line the server wrote to the SDK's session, oldest first, as `{"method", "message"}` (`server_lines`).
+SERVER_LINES = []
 
 
 def note_listing(line):
@@ -210,6 +216,19 @@ def progress_for(token):
     return [entry.get("progress") for entry in PROGRESS if entry.get("progressToken") == token]
 
 
+def note_server_line(line):
+    """Keeps every JSON line the server writes, with the method of the request it answers or its own method."""
+    text = line.decode() if isinstance(line, (bytes, bytearray)) else str(line)
+    try:
+        message = json.loads(text)
+    except ValueError:
+        return
+    if not isinstance(message, dict):
+        return
+    method = message.get("method") or ORACLE.requests.get(json.dumps(message.get("id")))
+    SERVER_LINES.append({"method": method, "message": message})
+
+
 def tap_transport():
     """Sees every raw line the server writes and every message the client sends."""
     original_parse = stdio_module._parse_line
@@ -218,6 +237,7 @@ def tap_transport():
         ORACLE.note_line(line)
         note_listing(line)
         note_progress(line)
+        note_server_line(line)
         return original_parse(line)
 
     stdio_module._parse_line = tapped_parse
@@ -484,6 +504,10 @@ class Peer:
         except ValueError:
             return {"same": False}
         return {"same": parsed == args.get("value")}
+
+    async def cmd_server_lines(self, args):
+        start = int(args.get("from", 0))
+        return {"lines": SERVER_LINES[start:], "next": len(SERVER_LINES)}
 
     async def cmd_raw(self, args):
         """A raw connection (17.2): `start` launches `command`, `line` writes one line and reads its answers, `end`
