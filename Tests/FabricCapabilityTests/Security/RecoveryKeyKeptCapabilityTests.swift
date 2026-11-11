@@ -25,13 +25,13 @@ struct RecoveryKeyKeptCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
-            let withheld = try await Self.withholdSyncedAccountData(on: scenario.server)
+            let withheld = try await Self.withholdSyncedAccountData(on: app)
 
             // Act
             let made = try await app.perform(.setUpRecovery(.randomKey))
             let syncedDefault = try await app.syncedDefaultKey()
             let enabled = try await app.perform(.enableBackup)
-            try await scenario.server.listener.removeRule(withheld)
+            try await app.listener.removeRule(withheld)
             guard case .completed(.recoveryKeyCreated(let shown?)) = made else {
                 Issue.record("setting up recovery ended \(made)")
                 return
@@ -62,13 +62,13 @@ struct RecoveryKeyKeptCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             let passphrase = "plenty of words make a passphrase"
-            let withheld = try await Self.withholdSyncedAccountData(on: scenario.server)
+            let withheld = try await Self.withholdSyncedAccountData(on: app)
 
             // Act
             let made = try await app.perform(.setUpRecovery(.passphrase(Passphrase(passphrase))))
             let syncedDefault = try await app.syncedDefaultKey()
             let enabled = try await app.perform(.enableBackup)
-            try await scenario.server.listener.removeRule(withheld)
+            try await app.listener.removeRule(withheld)
             let verdict = try await SecretStorageChecker.with(alice, on: scenario.server) { checker in try await checker.check(passphrase: passphrase) }
 
             // Assert
@@ -155,7 +155,7 @@ struct RecoveryKeyKeptCapabilityTests {
 
     /// Strips account data from every `/sync` answer the app gets until the rule is removed: the app's synced secret
     /// storage then stays as it was, while the server's changes as the actions make them.
-    private static func withholdSyncedAccountData(on server: CapabilityServer) async throws -> ProxyRuleID {
-        try await server.listener.addRule(ProxyMatch(method: .get, path: "/sync$"), .rewrite([.delete(path: "account_data")]))
+    private static func withholdSyncedAccountData(on app: CapabilityApp) async throws -> ProxyRuleID {
+        try await app.listener.addRule(ProxyMatch(method: .get, path: "/sync$"), .rewrite([.delete(path: "account_data")]))
     }
 }

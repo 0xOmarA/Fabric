@@ -11,7 +11,7 @@ internal import FabricCore
 /// that same text uses the server anyway instead of asking again.
 ///
 /// ```swift
-/// let setup = SetupFlowController(model: signIn.model, appIcon: NSApp.applicationIconImage)
+/// let setup = SetupFlowController(model: signIn.model, appIcon: NSApp.applicationIconImage, options: window.options)
 /// container.show(setup, back: nil)
 /// ```
 package final class SetupFlowController: NSViewController {
@@ -30,11 +30,12 @@ package final class SetupFlowController: NSViewController {
     /// What step 1's field held at its last Continue, trimmed.
     private var lookedUpText: String?
 
-    /// A flow over `model`, with `appIcon` as step 1's header; `openedByAddAccount` makes step 1's leading button Cancel.
-    package init(model: SignInModel, appIcon: NSImage?, openedByAddAccount: Bool = false) {
+    /// A flow over `model`, with `appIcon` as step 1's header, drawn with the window's display settings `options`;
+    /// `openedByAddAccount` makes step 1's leading button Cancel.
+    package init(model: SignInModel, appIcon: NSImage?, options: DisplayOptionsSource, openedByAddAccount: Bool = false) {
         self.model = model
         context = SetupContext(openedByAddAccount: openedByAddAccount, region: model.phoneRegion)
-        pageView = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: appIcon)
+        pageView = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: appIcon, options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)

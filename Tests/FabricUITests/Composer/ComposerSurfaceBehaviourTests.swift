@@ -314,6 +314,34 @@ struct ComposerSurfaceBehaviourTests {
         #expect(guest.host.requests == ["needsFullAccount", "needsFullAccount"])
     }
 
+    /// Photos… and Files… run their panel as a sheet on a window, never as a panel of its own, which AppKit would
+    /// centre on the main display: on the window the surface is in while the host has given the composer none, and on
+    /// the composer's window once it has. The surface's window is found among the app's windows.
+    @Test func addMenuPanelIsASheetOnTheComposersWindowOrTheSurfaces() {
+        // Arrange
+        _ = NSApplication.shared
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let window = Self.window()
+        window.contentView?.addSubview(surface)
+        let composerWindow = Self.window()
+        var parents: [NSWindow?] = []
+        surface.choose = { _, parent, chosen in
+            parents.append(parent)
+            chosen([])
+        }
+
+        // Act
+        surface.addMenu().performActionForItem(at: 0)
+        fixture.controller.window = composerWindow
+        surface.addMenu().performActionForItem(at: 1)
+
+        // Assert
+        #expect(parents.count == 2)
+        #expect(parents.first.flatMap { $0 } === window)
+        #expect(parents.last.flatMap { $0 } === composerWindow)
+    }
+
     /// A chip's remove button removes its own attachment and leaves the others in order.
     @Test func chipRemoveTakesItsOwnAttachment() {
         // Arrange

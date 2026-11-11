@@ -4,7 +4,10 @@ internal import AppKit
 /// line, for finding the role, identifier and label of a control when macOS changes an interface the driver drives.
 ///
 /// The preparation opens the surface first (a System Settings pane by URL, a menu-bar extra by pressing it) and is
-/// undone after the dump (System Settings quit, the extra pressed again and Escape), so a dump leaves nothing open.
+/// undone after the dump (System Settings quit, the extra pressed again), so a dump leaves nothing open. No key is
+/// posted: a key would go to whichever app has the person's focus.
+/// Both preparations take the person's focus, so while the run asks for the built-in display (`SystemWindowGate`),
+/// neither opens anything and the dump answers the gate's refusal.
 enum TreeDump {
     /// Performs the preparation of `target`, dumps the application's tree and undoes the preparation.
     static func dump(_ target: TreeDumpTarget, deadline: Deadline) -> DriverResult {
@@ -17,14 +20,15 @@ enum TreeDump {
                 return lines(of: target, deadline: deadline)
             }
         case .pressMenuExtra(let identifier):
+            if let refusal = SystemWindowGate.process.refusal(opening: "the menu-bar extra \(identifier)") {
+                return refusal
+            }
             guard let extra = MenuExtras.item(identifier, within: deadline), extra.perform("AXPress") == .success else {
                 return .failed(reason: "no menu-bar extra \(identifier) could be pressed")
             }
             Deadline.spin(for: .milliseconds(1500))
             let result = lines(of: target, deadline: deadline)
             _ = extra.perform("AXPress")
-            Deadline.spin(for: .milliseconds(300))
-            KeyboardEvents.pressEscape()
             return result
         }
     }

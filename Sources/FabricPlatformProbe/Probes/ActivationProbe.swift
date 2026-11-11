@@ -12,11 +12,12 @@ enum ActivationProbe {
     /// (`ProbeWindowScreen`, which LaunchServices would otherwise drop), and reports `launched` with the
     /// launched pid, or `failed` with the error. Once it is launched, this process hands it the activation (`ActivationHandOver`): macOS activates
     /// the headless role that received a notification click (PN-M2), so without the hand-over the launched UI role is
-    /// put behind it.
+    /// put behind it. While the run asks for the built-in display neither the launch nor the hand-over activates
+    /// anything (`ProbeFocus`).
     static func openFreshInstance(sequence: Int, then report: @escaping @Sendable ([String: String]) -> Void) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.activates = true
+        configuration.activates = ProbeFocus.mayActivate
         configuration.arguments = [ProbeInvocation.activationOption, String(sequence)]
         configuration.environment = WindowScreenRequest.forwarded(from: ProbeWindowScreen.environment())
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { application, error in
@@ -54,8 +55,12 @@ final class ActivationHandOver {
         self.target = target
     }
 
-    /// Hands the activation to `target` now and on every activation of this process within the window.
+    /// Hands the activation to `target` now and on every activation of this process within the window; nothing while
+    /// this process may not activate (`ProbeFocus.mayActivate`).
     static func start(to target: NSRunningApplication) {
+        guard ProbeFocus.mayActivate else {
+            return
+        }
         let handOver = ActivationHandOver(target: target)
         handOver.perform()
         handOver.observer = NotificationCenter.default.addObserver(

@@ -101,7 +101,7 @@ nonisolated package enum SetupReauthPages {
 /// layout pass.
 ///
 /// ```swift
-/// let sheet = FormHosting.dialogWindow(SetupReauthenticationController(model: model) { closeForm() })
+/// let sheet = FormHosting.dialogWindow(SetupReauthenticationController(model: model, options: window.options) { closeForm() })
 /// ```
 package final class SetupReauthenticationController: NSViewController {
     /// The re-authentication model.
@@ -119,15 +119,17 @@ package final class SetupReauthenticationController: NSViewController {
     /// Whether the model changed since the page was worked out.
     private var isStale = false
 
-    /// A sheet over `model` whose Cancel, while no attempt runs, calls `close`.
-    package init(model: ReauthenticationModel, close: (() -> Void)? = nil) {
+    /// A sheet over `model`, drawn with the window's display settings `options`, whose Cancel, while no attempt runs,
+    /// calls `close`.
+    package init(model: ReauthenticationModel, options: DisplayOptionsSource, close: (() -> Void)? = nil) {
         self.model = model
         self.close = close
         let url = model.options.homeserver.url
         server = SetupServer(name: url.host() ?? url.absoluteString)
         context = SetupContext(serverName: server.name)
         pageView = SetupPageView(
-            page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: close != nil), appIcon: nil)
+            page: SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: nil, closes: close != nil), appIcon: nil,
+            options: options)
         super.init(nibName: nil, bundle: nil)
         pageView.onAction = { [weak self] action in
             self?.perform(action)

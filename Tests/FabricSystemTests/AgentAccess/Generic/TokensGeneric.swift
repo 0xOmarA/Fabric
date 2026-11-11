@@ -9,7 +9,8 @@ import Testing
 /// `confirmation_required` error. Each goes back the way the answer says it does (the output member's "Pass as <input>"
 /// for a cursor, `get_operation` for an operation handle, `confirmation` for a confirmation token) from another approved
 /// client of the same account and scope, and changed in one character from its own client: both are refused with
-/// `cursor_invalid` or `operation_not_found` and no data. A tool whose case returns no token has nothing to check. A
+/// `cursor_invalid` or `operation_not_found` and no data; a confirmation token that opens to nothing confirms nothing,
+/// so its call is asked again with `confirmation_required` and no data (4.7). A tool whose case returns no token has nothing to check. A
 /// new scenario file adds its cases here with no edit.
 ///
 /// The token's own client does not send it back: following a cursor reads beyond what the case's world prepared
@@ -65,10 +66,10 @@ enum TokensGeneric {
                 }
                 let theirs = TokenAnswer(try await other.callTool(use.tool, arguments: use.arguments(token.text)))
                 let changed = TokenAnswer(try await owner.callTool(use.tool, arguments: use.arguments(token.changed)))
-                if !theirs.refusedAsUnknown {
+                if !theirs.refuses(token) {
                     findings.append(.otherClientUsed(token.path, theirs.description))
                 }
-                if !changed.refusedAsUnknown {
+                if !changed.refuses(token) {
                     findings.append(.changedTokenUsed(token.path, changed.description))
                 }
             }
@@ -111,6 +112,12 @@ struct TokenAnswer: Sendable, CustomStringConvertible {
         code.map(Self.unknown.contains) ?? false
     }
 
+    /// Whether `token`'s use was refused with no data: as an unknown token, or, for a confirmation token, by asking
+    /// again, since a confirmation that opens to nothing confirms nothing and the call plans and asks for itself (4.7).
+    func refuses(_ token: IssuedToken) -> Bool {
+        refusedAsUnknown || (token.isConfirmation && code == "confirmation_required")
+    }
+
     /// The answer as a failure shows it.
     var description: String {
         code ?? "data"
@@ -129,6 +136,14 @@ struct IssuedToken: Sendable, Equatable {
     /// The input the answer's schema says it goes back as ("Pass as <input>"), `nil` when it says none.
     let passedAs: String?
 
+    /// The path of a confirmation token in a `confirmation_required` error.
+    static let confirmationPath = "/meta/app.fabric~1error/confirmation"
+
+    /// Whether it is the confirmation token of a `confirmation_required` error.
+    var isConfirmation: Bool {
+        path == Self.confirmationPath
+    }
+
     /// Every token of a `call_tool` answer: the strings of its structured result that are sealed tokens or operation
     /// handles, each with the input its output member names, and a confirmation token of a `confirmation_required`
     /// error. Each text once.
@@ -138,7 +153,7 @@ struct IssuedToken: Sendable, Equatable {
             collect(structured, at: "/structured", passedAs: nil, schema: outputSchema, into: &found)
         }
         if let confirmation = try? answer.member("meta").member("app.fabric/error").decode(String.self, at: "confirmation") {
-            found.append(IssuedToken(path: "/meta/app.fabric~1error/confirmation", text: confirmation, passedAs: "confirmation"))
+            found.append(IssuedToken(path: confirmationPath, text: confirmation, passedAs: "confirmation"))
         }
         var seen: Set<String> = []
         return found.filter { seen.insert($0.text).inserted }

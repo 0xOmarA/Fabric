@@ -203,11 +203,12 @@ package struct OperationFailure: ToolOutput, Hashable {
     package let retryable: Bool
     /// Fabric's sentence.
     package let message: FabricSentence
-    /// The server's error code (`M_FORBIDDEN`) for `server_refused`, a public value.
-    package let errcode: FabricSentence?
+    /// The server's error code for `server_refused` (`M_FORBIDDEN`), a labelled value: a code the specification
+    /// defines, or one it does not that passed the code grammar (`RefusalCode`), never in `message` then.
+    package let errcode: ServerErrorCode?
 
     /// A failure from its parts.
-    package init(code: OperationCode, retryable: Bool, message: FabricSentence, errcode: FabricSentence?) {
+    package init(code: OperationCode, retryable: Bool, message: FabricSentence, errcode: ServerErrorCode?) {
         self.code = code
         self.retryable = retryable
         self.message = message

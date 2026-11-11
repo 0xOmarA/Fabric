@@ -15,7 +15,7 @@ import Testing
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: windows come on screen, the bundle
 /// is signed with the owner's identity and sealing items are placed in the login keychain); everywhere else they are
 /// skipped. ES-S1 needs the owner in the system browser sheet: it prints what to do and waits for the account.
-@Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppRoleGuiTests {
     /// ES-S1: on a Mac with no account, the bundled app started with `FABRIC_SIGN_IN_SERVER` (a suite setting) looks up
     /// tuwunel with native OAuth and opens its authorisation page in `ASWebAuthenticationSession`; the owner continues
