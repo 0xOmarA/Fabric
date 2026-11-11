@@ -22,7 +22,9 @@ internal import os
 /// so a form switch never runs inside the model's own mutation.
 ///
 /// ```swift
-/// let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { key in await show(key) }
+/// let surface = SignInSurface(
+///     process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions
+/// ) { key in await show(key) }
 /// window.showForm(surface.controller)
 /// ```
 package final class SignInSurface: FrameClient {
@@ -45,22 +47,26 @@ package final class SignInSurface: FrameClient {
     private let scheduler: any FrameScheduling
     /// The OAuth sign-in a suite bundle asked for, until the server's methods are shown.
     private var automation = SignInAutomation.none
+    /// The window's accessibility display settings, which every page of the sign-in draws with.
+    private let options: DisplayOptionsSource
 
     /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions`, whose
-    /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), and reporting each created
-    /// account to `created`.
+    /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), whose pages draw with the
+    /// window's display settings `options` (its `InterfaceParts.displayOptions`), and reporting each created account to
+    /// `created`.
     package init(
-        process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling, locale: Locale,
+        process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling, locale: Locale, options: DisplayOptionsSource,
         created: @escaping @MainActor (AccountKey) async -> Void
     ) {
         let authenticator = SystemWebAuthenticator(starter: sessions)
         let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, locale: locale, created: created)
         self.authenticator = authenticator
         self.scheduler = scheduler
+        self.options = options
         backend = signIn.backend
         accounts = signIn.accounts
         model = signIn.model
-        controller.show(FormHosting.signIn(model), back: nil)
+        controller.show(FormHosting.signIn(model, options: options), back: nil)
         observe()
     }
 
@@ -96,8 +102,9 @@ package final class SignInSurface: FrameClient {
                 backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
             registration = form
             let server = model.serverName ?? options.homeserver.url.host() ?? options.homeserver.url.absoluteString
-            let page = SetupRegistrationController(model: form, server: server, appIcon: NSApplication.shared.applicationIconImage, region: model.phoneRegion) {
-                [weak self] in
+            let page = SetupRegistrationController(
+                model: form, server: server, appIcon: NSApplication.shared.applicationIconImage, options: self.options, region: model.phoneRegion
+            ) { [weak self] in
                 self?.leaveRegistration()
             }
             controller.show(page, back: nil)
@@ -106,7 +113,7 @@ package final class SignInSurface: FrameClient {
                 return
             }
             registration = nil
-            controller.show(FormHosting.signIn(model), back: nil)
+            controller.show(FormHosting.signIn(model, options: options), back: nil)
         }
     }
 

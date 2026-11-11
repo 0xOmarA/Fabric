@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-internal import FabricMCP
+package import FabricMCP
 package import FabricSync
 
 /// A kind of event agents can wait for or be told about (agent access 8.3). Registered in the catalog like a tool: a
@@ -79,14 +79,87 @@ extension DerivationReads {
     }
 }
 
-/// A Fabric-written channel line (agent access 8.7): one fixed sentence per kind naming only the user's own account.
-package struct ChannelLine: Sendable, Hashable {
+/// A Fabric-written channel line (agent access 8.7, 4.9): one fixed sentence per kind naming only the user's own
+/// account, written as an interpolated literal in the kind's file (`"Fabric: an invitation for \(account)."`). Only an
+/// `OwnIdentifier` interpolates, so a stranger's user ID or server name, a room or event ID, an alias, a labelled
+/// identifier or any text does not compile into `content` (AA-T20).
+package struct ChannelLine: Sendable, Hashable, ExpressibleByStringInterpolation {
     /// The sentence.
     package let content: String
 
-    /// A line.
-    package init(content: String) {
-        self.content = content
+    /// A line with no account.
+    package init(stringLiteral value: StaticString) {
+        content = value.description
+    }
+
+    /// A line naming the user's own account.
+    package init(stringInterpolation: Interpolation) {
+        content = stringInterpolation.text
+    }
+
+    /// Builds a line from static literals and the user's own identifiers only.
+    package struct Interpolation: StringInterpolationProtocol {
+        /// Literal pieces are static strings, written in the kind's file.
+        package typealias StringLiteralType = StaticString
+
+        /// The text so far.
+        fileprivate var text = ""
+
+        /// An empty line of the expected size.
+        package init(literalCapacity: Int, interpolationCount: Int) {
+            text.reserveCapacity(literalCapacity)
+        }
+
+        /// A literal piece.
+        package mutating func appendLiteral(_ literal: StaticString) {
+            text += literal.description
+        }
+
+        /// The user's own account or server.
+        package mutating func appendInterpolation(_ identifier: OwnIdentifier) {
+            text += identifier.text
+        }
+    }
+}
+
+/// The labelled attributes of a channel push (agent access 8.7, 4.9): fixed keys Claude Code draws as attributes, each
+/// identifier a `CheckedIdentifier` or left out, so no space, quote or newline a server or a person chose can break an
+/// attribute, and the sealed cursor Fabric made.
+package struct ChannelMeta: Sendable, Hashable {
+    /// The attributes in key order.
+    package let attributes: [ChannelAttribute]
+
+    /// The attributes of one push: the kind, the account, the conversation, the sender, the event and the cursor; an
+    /// identifier that does not pass the strict grammar (an alias, a historical user ID with punctuation, a room or
+    /// event ID with a newline) is left out.
+    package init(kind: EventKindName, account: UserId, conversation: RoomId?, sender: UserId?, event: EventId?, cursor: SealedToken?) {
+        let identifiers: [(key: String, text: String?)] = [
+            ("account", account.rawValue), ("conversation", conversation?.rawValue), ("sender", sender?.rawValue), ("event", event?.rawValue),
+        ]
+        var attributes = [ChannelAttribute(key: "kind", value: kind.rawValue)]
+        for identifier in identifiers {
+            if let text = identifier.text, let checked = CheckedIdentifier(text) {
+                attributes.append(ChannelAttribute(key: identifier.key, value: checked.text))
+            }
+        }
+        if let cursor {
+            attributes.append(ChannelAttribute(key: "cursor", value: cursor.text))
+        }
+        self.attributes = attributes
+    }
+}
+
+/// One attribute of a channel push.
+package struct ChannelAttribute: Sendable, Hashable {
+    /// A fixed key (`kind`, `account`, `conversation`, `sender`, `event`, `cursor`).
+    package let key: String
+    /// Its value.
+    package let value: String
+
+    /// An attribute.
+    package init(key: String, value: String) {
+        self.key = key
+        self.value = value
     }
 }
 

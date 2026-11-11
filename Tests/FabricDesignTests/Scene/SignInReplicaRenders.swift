@@ -228,7 +228,7 @@ struct SignInReplicaRenders {
         _ page: SetupPage, state: String, reference: String, size: DesignSize, values: [SetupFieldID: String] = [:], focusing: SetupFieldID? = nil,
         into folder: RenderRunFolder
     ) throws -> SignInReplica {
-        let controller = SetupWindowController(page: page, appIcon: SetupRenderPages.appIcon(dark: false))
+        let controller = SetupWindowController(page: page, appIcon: SetupRenderPages.appIcon(dark: false), options: .fixed(.standard))
         controller.pageView.apply(values)
         let window = try #require(controller.window)
         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: size.width, height: size.height)), display: false)

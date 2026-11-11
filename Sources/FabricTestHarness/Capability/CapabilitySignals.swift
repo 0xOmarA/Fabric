@@ -3,8 +3,8 @@ internal import FabricJSON
 
 /// The live signals of a capability test (PLAN W15.2: typing, presence, read receipts, notifications and mentions), on
 /// both sides of the composed app: what a counterpart sends and sees through nio's own handling
-/// (`Tests/Peers/capability/ext_capability_signals.py`), and what tuwunel serves a member straight, never through the
-/// listener.
+/// (`Tests/Peers/capability/ext_capability_signals.py`), and what tuwunel serves a member straight, never through an
+/// app's listener.
 ///
 /// The reads answer what each side holds now: nio syncs once without waiting and tuwunel answers an initial `/sync`
 /// with `timeout=0`, so a test reads them after the app came to rest and never waits for a signal to arrive.
