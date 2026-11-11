@@ -1576,7 +1576,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | the DMs view's rows; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
 | `iconOnlyPill` | 40 wide | an icon-only row's pill holding a 20 pt avatar or glyph | [C34] |
-| `healthLine` | 28; 36 with a progress bar; as tall as a wrapped sentence's two lines and 7 pt above and below them | at most two lines, then "N more…" | [C36] |
+| `healthLine` | 28; 36 with a progress bar | at most two lines, then "N more…"; a line whose sentence wraps grows to hold its two lines (C36) | [C36] |
 | `unreadMentionsCapsule` | 28 | glass, 8 above the top health line | 3.4.8; [SM59] |
 | `presenceDot` | C28's table: 7 at 18, 8 at 20, 9 at 24, 10 at 28, 11 at 32, 12 at 36, 13 at 40, 18 at 72, 22 at 96 | its centre 0.3 of its diameter inside the avatar's bottom trailing corner; away is a ring (1.5 pt, 2 pt above 24) | [C28], [C29] |
 | `cornerBadge` | 40 percent of the avatar, at least 10 | the server notices seal, a room's space, the account tile's second account (14 pt) | [C28] |
