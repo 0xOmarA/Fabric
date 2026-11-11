@@ -83,6 +83,39 @@ struct TestVFSTests {
         #expect(commit.writes(to: .main) == 0)
     }
 
+    /// A deferred commit of the power-safe account store (`CommitFlush.deferred`, the reconciler's record, PN 1.8.4)
+    /// syncs nothing; its writer reads `synchronous = FULL` again once it returned, and the durable commit after it syncs
+    /// the log once in full, which makes the deferred one power-safe too. The first deferred commit after a checkpoint
+    /// emptied the log syncs only the restarted log's header, once.
+    @Test func deferredCommitOfThePowerSafeStoreSyncsNothingAndLeavesTheWriterPowerSafe() async throws {
+        // Arrange
+        let store = try await Self.storeInWorld()
+        try await store.writer.insertProbe(label: "first")
+        let beforeDeferred = store.world.ledger
+
+        // Act
+        try await store.writer.insertProbe(label: "deferred", flush: .deferred)
+        let deferred = store.world.ledger.since(beforeDeferred)
+        let level = try await store.writer.durabilityReport().synchronous
+        let beforeDurable = store.world.ledger
+        try await store.writer.insertProbe(label: "durable")
+        let durable = store.world.ledger.since(beforeDurable)
+        _ = try await WALCheckpointer(store: store.fixture.store, profile: .host).truncate()
+        let beforeRestart = store.world.ledger
+        try await store.writer.insertProbe(label: "restart", flush: .deferred)
+        let restart = store.world.ledger.since(beforeRestart)
+        let labels = try await store.fixture.labels()
+
+        // Assert
+        #expect(deferred.syncs.isEmpty)
+        #expect(deferred.writes(to: .wal) > 0)
+        #expect(level == .full)
+        #expect(durable.syncs.map(\.role) == [.wal])
+        #expect(durable.syncs(of: .wal, strength: .full) == 1)
+        #expect(restart.syncs.map(\.role) == [.wal])
+        #expect(labels == ["first", "deferred", "durable", "restart"])
+    }
+
     /// A checkpoint copies the log into the main file and then syncs the main file exactly once, with
     /// `SQLITE_SYNC_FULL` (`checkpoint_fullfsync=1` on every kind).
     @Test func checkpointSyncsTheMainFileOnceWithAFullSync() async throws {

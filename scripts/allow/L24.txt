@@ -54,13 +54,15 @@ Tests/FabricSystemTests/AgentAccess/Bundle/AgentAccessGuiReportTests.swift:init 
 Tests/FabricSystemTests/AgentRole/AgentRoleProcessTests.swift:agentRoleOutsideAnAssembledBundleExitsBeforeTouchingAnyDataRoot  # real-process: the executable's own exit before it touches a data root
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:run  # real-process: the bundle's executable started with a malformed role argument
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-process: launchctl, plutil and security set up and read the bundled agent's launch
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:appFirstSyncLargeAccountReport  # own-server: ES-B18's bundle signs in to the large account's prebuilt database, which the farm cannot share (gui report suite)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
+Tests/FabricSystemTests/FinalGates/Support/ParallelDiskLoad.swift:write  # real-process: attack X2's parallel dd writers load the real disk under BB-A23's report suites (EchoUnderDiskLoadReportTests, PosterUnderDiskLoadReportTests); no gating test starts them
 Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
 Tests/FabricSystemTests/PN/Support/RegistryRows.swift:setStage  # oracle: the system's sqlite3 writes a registry stage this build does not know
-Tests/FabricSystemTests/Rig/Support/OwnedServerProcessRig.swift:with  # own-server: the process rig over a configuration the farm cannot share (the large account's prebuilt database of the report suites LargeCatchUpReportTests and WakeToLiveReportTests)
+Tests/FabricSystemTests/Rig/Support/OwnedServerProcessRig.swift:with  # own-server: the process rig over a configuration the farm cannot share (the large account's prebuilt database of the report suites LargeCatchUpReportTests, WakeToLiveReportTests and FirstSyncLargeAccountReportTests)
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:firstUseInAFreshProcessSweepsWhatADeadProcessLeftInItsPrivateRoot  # tooling: the scratch facility's sweep in a fresh exit-test process
 Tests/FabricTestScratchTests/ScratchProcessTests.swift:normalExitDeletesTheProcessFolder  # tooling: the scratch facility's cleanup at a normal process exit
 Tests/FabricTestScratchTests/ScratchSweepTests.swift:childKilledFromAnotherThreadDiesOfTheSignalInsteadOfExitingNormally  # tooling: the scratch facility's kill stand-in dies of its signal

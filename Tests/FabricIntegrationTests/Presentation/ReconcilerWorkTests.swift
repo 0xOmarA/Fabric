@@ -1,15 +1,18 @@
 import FabricCore
 import FabricNotify
+import FabricSQLite
 import FabricTestDoubles
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import Testing
 
 /// The poster's work as counts (PN 1.8.3, 1.3.5, 1.15; PLAN W8.1; docs/TESTING.md rule 4), measured with the in-memory
 /// recording presenter: a pass reads the live rows' headers in one snapshot and the planned adds' payloads in another,
-/// gives each planned add to the presenter once and records the pass in one transaction; a pass with nothing to do
-/// records nothing; and a new owner's preparation reads the pending rows alone, never the delivered backlog, since it
-/// prepares before it owns (backbone 9.1 handover).
+/// gives each planned add to the presenter once and records the pass in one transaction, which makes no sync of its own
+/// (BB-A23); a pass started while another is held in its record waits for it; a pass with nothing to do records
+/// nothing; and a new owner's preparation reads the pending rows alone, never the delivered backlog, since it prepares
+/// before it owns (backbone 9.1 handover).
 @Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerWorkTests {
     /// The other member.
@@ -46,6 +49,93 @@ struct ReconcilerWorkTests {
         #expect(commits == Array(repeating: 1, count: 40))
         #expect(delivered == 800)
         await fixture.release()
+    }
+
+    /// BB-A23's poster (PN 1.8.3, 1.15; CR-W13-175): the record never holds the owner's writer through an fsync, the
+    /// part of a commit attack X2's parallel writers stretch (F4: p95 92 ms). Read from the test VFS's sync ledger inside
+    /// the writer: in each of three rounds the sync's commit of twenty messages syncs the log once in full, as every
+    /// commit that decides adds does, and the pass that adds the twenty and records them in its one transaction syncs
+    /// nothing at all, so no batch committed behind a record, and no pass after it, waits for a sync of the record's.
+    @Test func eachPassRecordsWithoutASyncWhileTheBatchThatDecidedItsAddsSyncsTheLog() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make(observed: true)
+        let world = try #require(fixture.world)
+        try await fixture.reconciler.prepare()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        var batchSyncs: [[String]] = []
+        var passSyncs: [[String]] = []
+        var added: [Int] = []
+        var commits: [Int] = []
+
+        // Act
+        for round in 0..<3 {
+            let beforeBatch = world.ledger
+            try await fixture.sync(Self.room, (0..<20).map { .text("$s\(round)m\($0)", from: Self.bob, "message \($0)") })
+            let beforePass = world.ledger
+            let before = await fixture.reconciler.work
+            let outcome = try await fixture.reconciler.pass()
+            let after = await fixture.reconciler.work
+            batchSyncs.append(beforePass.since(beforeBatch).syncs.map(Self.describe))
+            passSyncs.append(world.ledger.since(beforePass).syncs.map(Self.describe))
+            added.append(outcome.added.count)
+            commits.append(after.recordCommits - before.recordCommits)
+        }
+
+        // Assert
+        #expect(batchSyncs == Array(repeating: ["wal full"], count: 3))
+        #expect(passSyncs == Array(repeating: [], count: 3))
+        #expect(added == [20, 20, 20])
+        #expect(commits == [1, 1, 1])
+        await fixture.release()
+    }
+
+    /// Passes never overlap, record included (PN 1.8.3), so no pass plans while the adds of another are unrecorded. A
+    /// first pass adds a message and is held in its record before the commit; meanwhile the user dismisses that
+    /// notification and a second message is committed. A second pass started then waits for the first: it takes no
+    /// snapshot and adds nothing while the record is held. Once the record has committed, it finds the first row
+    /// delivered and no longer listed, and records its dismissal: the dismissed notification is added once in all,
+    /// never again with its sound, and only the second message is added beside it.
+    @Test func passStartedWhileARecordIsHeldWaitsForItSoANotificationDismissedMeanwhileIsNeverAddedAgain() async throws {
+        // Arrange
+        let gate = ClockFreeLatch()
+        let fixture = try await PosterFixture.make(recordGate: gate)
+        try await fixture.reconciler.prepare()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        let reconciler = fixture.reconciler
+        try await fixture.sync(Self.room, [.text("$first", from: Self.bob, "first")])
+        let first = try await fixture.identifier(of: try EventId("$first"), in: Self.room)
+        let firstPass = fixture.time.activity.root("notify.reconcile.first") { try? await reconciler.pass() }
+        await gate.untilHeld(atLeast: 1)
+        try fixture.center.dismiss(first)
+        try await fixture.sync(Self.room, [.text("$second", from: Self.bob, "second")])
+        let second = try await fixture.identifier(of: try EventId("$second"), in: Self.room)
+        let snapshotsBefore = await reconciler.work.snapshots
+
+        // Act
+        let secondPass = fixture.time.activity.root("notify.reconcile.second") { try? await reconciler.pass() }
+        await fixture.time.settle()
+        let snapshotsWhileHeld = await reconciler.work.snapshots - snapshotsBefore
+        let addsWhileHeld = try fixture.center.state().adds.map(\.request.identifier)
+        gate.open()
+        _ = await firstPass.value
+        _ = await secondPass.value
+        let adds = try fixture.center.state().adds.map(\.request.identifier)
+        let states = [try await fixture.row(first)?.state, try await fixture.row(second)?.state]
+
+        // Assert
+        #expect(snapshotsWhileHeld == 0)
+        #expect(addsWhileHeld == [first])
+        #expect(adds == [first, second])
+        #expect(states == [.dismissed, .delivered])
+        await fixture.release()
+    }
+
+    /// `<role> <strength>` of a ledger sync.
+    private static func describe(_ event: SQLiteIOEvent) -> String {
+        guard case .sync(let flags) = event.operation else {
+            return "\(event.role) not a sync"
+        }
+        return "\(event.role) \(flags.strength)"
     }
 
     /// With 50 and then 500 notifications delivered and recorded, a pass adds, removes and records nothing, writes no

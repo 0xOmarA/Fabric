@@ -75,6 +75,7 @@
         "AppRole": ["FabricAppRole", "Fabric", "FabricHost", "FabricHostKit"],
         "Backbone": ["FabricRuntime", "FabricWork", "FabricHost", "FabricHostKit"],
         "EI": ["FabricE2EE", "FabricAccount", "FabricHost", "FabricHostKit"],
+        "FinalGates": ["FabricAppRole", "Fabric", "FabricRuntime", "FabricHost", "FabricHostKit"],
         "Guests": ["FabricAccount", "FabricHost", "FabricHostKit"],
         "Hardening": ["FabricRuntime", "FabricHost", "FabricHostKit"],
         "HeldVerifications": ["FabricE2EE", "FabricHost", "FabricHostKit"],

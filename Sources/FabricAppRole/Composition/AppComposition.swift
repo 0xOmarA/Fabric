@@ -673,12 +673,14 @@ package final class AppComposition {
 
     /// A bench bundle's scenario (ES-S4): driven in the window once the runtime runs; its result ends the app.
     private func driveScenario(in window: MainWindowController, process: AppProcess) {
-        guard case .drive(let name, let recording, let meter, let pacing, let readings) = scenario else {
+        guard case .drive(let name, let recording, let meter, let pacing, let readings, let attendance) = scenario else {
             return
         }
-        let driver = PerfScenarioDriver(window: window, meter: meter, time: process.environment.time, readings: readings, pacing: pacing)
+        let driver = PerfScenarioDriver(
+            window: window, meter: meter, time: process.environment.time, readings: readings, pacing: pacing, attendance: attendance)
+        let form = signIn?.model
         suiteTasks.spawn {
-            recording.complete(await driver.run(name))
+            recording.complete(await driver.run(name, signIn: form, root: recording.root))
         }
     }
 
