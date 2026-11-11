@@ -154,7 +154,7 @@ struct ShellRenders {
             [ShellIdentifier.railTile.rawValue, ShellIdentifier.railSpace.rawValue].contains($0.identifier) && $0.visibility == .shown
         }
         let tileIDs = Set(tiles.map(\.id))
-        let tileParts = sidecar.views.filter { view in view.parent.map(tileIDs.contains) == true && view.visibility == .shown }
+        let tileParts = sidecar.views.filter { view in view.parent.map { tileIDs.contains($0) } == true && view.visibility == .shown }
         let faces = tiles.flatMap(\.colours).filter { $0.slot == .background && $0.source == .colour }.map(\.colour)
         let initials = tileParts.filter { $0.className == "NSTextField" }.flatMap(\.textRuns).compactMap(\.ink.declared)
         let presence = tileParts.filter { $0.className.hasSuffix(".AvatarView") }.flatMap(\.colours).filter { $0.slot == .fill }.map(\.colour)
