@@ -149,6 +149,30 @@ def line_of(text, old):
     return text[:text.index(old)].count('\n') + 1
 
 
+def changed_lines(original, old, new):
+    """The mutant as the record writes it: the first line it changes (1-based), the text it changes and what it wrote,
+    each line stripped and joined by line breaks. A pure insertion names the line it follows, before and after."""
+    start = line_of(original, old)
+    whole_old = original.split('\n')
+    first = start - 1
+    line_start = original.rfind('\n', 0, original.index(old)) + 1
+    prefix = original[line_start:original.index(old)]
+    old_lines = (prefix + old).split('\n')
+    new_lines = (prefix + new).split('\n')
+    head = 0
+    while head < min(len(old_lines), len(new_lines)) and old_lines[head] == new_lines[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(old_lines), len(new_lines)) - head and old_lines[-1 - tail] == new_lines[-1 - tail]:
+        tail += 1
+    removed = old_lines[head:len(old_lines) - tail]
+    added = new_lines[head:len(new_lines) - tail]
+    if not removed:
+        anchor = whole_old[first + head - 1].strip()
+        return first + head, anchor, '\n'.join([anchor] + [x.strip() for x in added])
+    return first + head + 1, '\n'.join(x.strip() for x in removed), '\n'.join(x.strip() for x in added if x.strip())
+
+
 def run(command, log):
     with open(log, 'ab') as out:
         out.write(('$ %s\n' % ' '.join(command)).encode())
@@ -199,10 +223,9 @@ for ident, path, old, new, operator, picked in chosen:
         failed, passed = tests(picked, log) if built == 0 else ([], False)
     finally:
         open(path, 'w', encoding='utf-8').write(original)
-    first_old = old.strip('\n').split('\n')[0].strip()
-    first_new = new.strip('\n').split('\n')[0].strip() if new.strip() else ''
+    line, before, after = changed_lines(original, old, new)
     results[ident] = {
-        'mutant': {'file': path, 'line': line_of(original, old), 'operator': operator, 'before': first_old, 'after': first_new},
+        'mutant': {'file': path, 'line': line, 'operator': operator, 'before': before, 'after': after},
         'built': built == 0, 'passed': passed, 'failed': failed,
     }
     print('%s: %s' % (ident, ('NOT VIABLE' if built else ('failed: ' + ', '.join(failed) if failed else 'SURVIVED'))), flush=True)
