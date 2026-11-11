@@ -3,8 +3,8 @@ import FabricCore
 import FabricUI
 import Testing
 
-/// The conversation header's view (DESIGN.md C35, 3.7) as Slack's channel header: its glass is exactly its buttons, the
-/// trailing ones in one container, every shape lands on whole points, the tabs go back to Messages for another
+/// The conversation header's view (DESIGN.md C35, 3.7) as Slack's channel header: no glass, the facepile and the call
+/// split button outlined and the other buttons bare, every button lands on whole points, the tabs go back to Messages for another
 /// conversation with Slack's overhanging underline, the call split button follows its state, and a preview shows its
 /// name as plain text.
 @MainActor
@@ -27,65 +27,83 @@ struct ConversationHeaderViewTests {
         return header
     }
 
-    /// Every glass view in `view`'s tree.
-    static func glass(in view: NSView) -> [NSGlassEffectView] {
-        view.subviews.flatMap { sub in (sub as? NSGlassEffectView).map { [$0] + glass(in: $0) } ?? glass(in: sub) }
+    /// Every glass view and glass container in `view`'s tree.
+    static func glass(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { sub in (sub is NSGlassEffectView || sub is NSGlassEffectContainerView ? [sub] : []) + glass(in: sub) }
     }
 
-    /// The header's glass is its buttons and nothing else, each its own shape (3.7.2): a room shows the star, the
-    /// facepile, the bell and Find, a one-to-one conversation offering a call the call split button, the bell and Find
-    /// and no star, as Slack's DM header; the star sits in a container of its own and the trailing ones in one container,
-    /// each with spacing 0, and More, the title, the badge and the tabs are never glass.
-    @Test func headerGlassIsOnlyTheCapsules() throws {
+    /// The header draws Slack's buttons (owner/02, channel-header/011, gallery 2026): nothing in it is glass; a room's
+    /// facepile and a one-to-one conversation's call split button are its only boxes, `HeaderButtonBox`es that draw
+    /// their edge; the star, the bell, Find and More are bare buttons outside any box; and a conversation shown after
+    /// another shows exactly its own boxes.
+    @Test func headerBoxesOnlyTheFacepileAndTheCallButton() throws {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
-        let person = Self.header(
-            showing: ConversationHeaderContent(
-                name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false,
-                topic: nil, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen"))
+        let person = ConversationHeaderContent(
+            name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false,
+            topic: nil, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
+        let switched = Self.header(showing: Self.room("!first"))
 
         // Act
-        let roomGlass = Self.glass(in: room).filter { !$0.isHidden }
-        let personGlass = Self.glass(in: person).filter { !$0.isHidden }
-        let containers = room.subviews.compactMap { $0 as? NSGlassEffectContainerView }
-        let starContainer = try #require(containers.first)
-        let container = try #require(containers.last)
+        let shownBoxes = { (header: ConversationHeaderView) in
+            [header.facepileBox, header.callBox].filter { !$0.isHidden }.map(ObjectIdentifier.init)
+        }
+        let roomBoxes = shownBoxes(room)
+        switched.show(person)
+        switched.layoutSubtreeIfNeeded()
+        let personBoxes = shownBoxes(switched)
+        let bare = [room.star, room.bell, room.find, room.more]
 
         // Assert
-        #expect(
-            roomGlass.map(ObjectIdentifier.init)
-                == [room.starCapsule, room.facepileCapsule, room.bellCapsule, room.findCapsule].map(ObjectIdentifier.init))
-        #expect(personGlass.map(ObjectIdentifier.init) == [person.callCapsule, person.bellCapsule, person.findCapsule].map(ObjectIdentifier.init))
-        #expect(room.glassShapes.count == 4)
-        #expect(containers.count == 2)
-        #expect(containers.allSatisfy { $0.spacing == 0 })
-        #expect(room.starCapsule.isDescendant(of: starContainer))
-        #expect(roomGlass.dropFirst().allSatisfy { $0.isDescendant(of: container) })
-        #expect(roomGlass.contains { room.more.isDescendant(of: $0) } == false)
+        #expect(Self.glass(in: room).isEmpty && Self.glass(in: switched).isEmpty)
+        #expect(roomBoxes == [ObjectIdentifier(room.facepileBox)])
+        #expect(personBoxes == [ObjectIdentifier(switched.callBox)])
+        #expect(room.facepileBox.drawsEdge && switched.callBox.drawsEdge)
+        #expect(bare.allSatisfy { button in !button.isBordered && room.subviews.contains(button) })
+        #expect(room.trailingButtons.map(ObjectIdentifier.init) == [room.facepileBox, room.bell, room.find].map(ObjectIdentifier.init))
     }
 
-    /// A shape the header stops showing leaves the glass container, so the container never draws the previous
-    /// conversation's facepile behind a one-to-one conversation's call button; it comes back, in order, with the next
-    /// room.
-    @Test func hiddenShapesLeaveTheGlassContainer() throws {
+    /// Drawn in light and in dark, the facepile and the call split button are Slack's outlined buttons (owner/02,
+    /// channel-header/011): their 1 pt edge is `headerButtonEdge` and their inside, away from the glyphs, draws nothing,
+    /// so the card's own colour shows through (owner/02: the huddle button's inside is the background's); the star, the
+    /// bell and Find draw nothing round their glyphs, no tile, rim or fill, as Slack's current header (gallery 2026).
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func headerButtonsAreSlacksOutlinedBoxesAndBareGlyphs(_ appearance: DesignAppearance) throws {
         // Arrange
-        let header = Self.header(showing: Self.room("!room"))
-        let person = ConversationHeaderContent(
-            name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil, members: nil,
-            alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
-        let container = try #require(header.subviews.compactMap { $0 as? NSGlassEffectContainerView }.last)
+        let header = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
+        header.appearance = appearance.appearance
+        header.layoutSubtreeIfNeeded()
 
         // Act
-        header.show(person)
-        header.layoutSubtreeIfNeeded()
-        let inPerson = Self.glass(in: container).map(ObjectIdentifier.init)
-        header.show(Self.room("!other"))
-        header.layoutSubtreeIfNeeded()
-        let inRoom = Self.glass(in: container).map(ObjectIdentifier.init)
+        let rep = try #require(header.bitmapImageRepForCachingDisplay(in: header.bounds))
+        header.cacheDisplay(in: header.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / header.bounds.width
+        func pixel(_ point: CGPoint) -> SRGBValue {
+            let colour = rep.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)
+            return SRGBValue(red: colour?.redComponent ?? 0, green: colour?.greenComponent ?? 0, blue: colour?.blueComponent ?? 0, alpha: colour?.alphaComponent ?? 0)
+        }
+        func ring(_ frame: CGRect) -> [CGPoint] {
+            let left = frame.minX + 1
+            let right = frame.maxX - 1.5
+            let top = frame.minY + 1
+            let bottom = frame.maxY - 1.5
+            return [CGPoint(x: left, y: top), CGPoint(x: left, y: frame.midY), CGPoint(x: frame.midX, y: top), CGPoint(x: right, y: frame.midY), CGPoint(x: frame.midX, y: bottom)]
+        }
+        let boxes: [CGRect] = [header.facepileBox.frame, header.callBox.frame]
+        let edgePoints: [CGPoint] = boxes.flatMap { [CGPoint(x: $0.minX + 0.5, y: $0.midY), CGPoint(x: $0.midX, y: $0.minY + 0.5)] }
+        let edges = edgePoints.map(pixel)
+        let insides = boxes.map { pixel(CGPoint(x: $0.minX + 2.5, y: $0.midY)) }
+        let bareFrames: [CGRect] = [header.star.frame, header.bell.frame, header.find.frame]
+        let bare = bareFrames.flatMap(ring).map(pixel)
 
         // Assert
-        #expect(inPerson == [header.callCapsule, header.bellCapsule, header.findCapsule].map(ObjectIdentifier.init))
-        #expect(inRoom == [header.facepileCapsule, header.bellCapsule, header.findCapsule].map(ObjectIdentifier.init))
+        let edge = FabricColor.resolved(.headerButtonEdge, in: appearance)
+        func near(_ value: SRGBValue, _ expected: SRGBValue) -> Bool {
+            [value.red - expected.red, value.green - expected.green, value.blue - expected.blue].allSatisfy { abs($0) <= 3 / 255 } && value.alpha > 0.98
+        }
+        #expect(edges.allSatisfy { near($0, edge) }, "\(edges) against \(edge)")
+        #expect(insides.allSatisfy { $0.alpha < 0.02 }, "\(insides)")
+        #expect(bare.allSatisfy { $0.alpha < 0.02 }, "\(bare)")
     }
 
     /// More is Slack's kebab: a plain button whose dots stand one above another (the ink drawn is taller than wide),
@@ -104,8 +122,8 @@ struct ConversationHeaderViewTests {
         #expect(ink.height > ink.width * 2, "\(ink)")
         #expect(header.more.isBordered == false)
         #expect(header.bounds.width - header.more.frame.midX == 25)
-        #expect(header.starCapsule.isHidden == false)
-        #expect(person.starCapsule.isHidden)
+        #expect(header.star.isHidden == false)
+        #expect(person.star.isHidden)
     }
 
     /// The bounds of the pixels `view` draws, in the pixels of its cached display.
@@ -121,8 +139,8 @@ struct ConversationHeaderViewTests {
         return ink
     }
 
-    /// Each capsule is a whole number of points wide at whole points in the header, so the glass and its text land on
-    /// pixels and a snapshot at the backing scale keeps the facepile's avatars and count (a 68.5 pt capsule did not).
+    /// Each trailing button is a whole number of points wide at whole points in the header, so the facepile's edge and
+    /// its text land on pixels and a snapshot at the backing scale keeps its avatars and count (a 68.5 pt box did not).
     @Test func capsulesSitOnWholePoints() {
         // Arrange
         let counts = [2, 7, 12, 128, 1_204]
@@ -130,11 +148,11 @@ struct ConversationHeaderViewTests {
         // Act
         let frames = counts.flatMap { count in
             let header = Self.header(showing: Self.room("!room\(count)", count: count))
-            return header.glassShapes.map { $0.convert($0.bounds, to: header) }
+            return header.trailingButtons.map { $0.convert($0.bounds, to: header) }
         }
 
         // Assert
-        #expect(frames.count == counts.count * 4)
+        #expect(frames.count == counts.count * 3)
         for frame in frames {
             #expect(frame.minX == frame.minX.rounded() && frame.width == frame.width.rounded() && frame.minY == frame.minY.rounded(), "\(frame)")
         }
@@ -184,20 +202,21 @@ struct ConversationHeaderViewTests {
         ready.callButton.performClick(nil)
 
         // Assert
-        #expect(ready.callCapsule.isHidden == false)
+        #expect(ready.callBox.isHidden == false)
         #expect(ready.callChevron.isHidden == false)
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
-        #expect(ready.callCapsule.frame.width == 58)
+        #expect(ready.callBox.frame.width == 58)
         #expect(!join.callChevron.isHidden)
         #expect(join.callButton.accessibilityLabel() == "Join")
-        #expect(none.callCapsule.isHidden)
+        #expect(none.callBox.isHidden)
         #expect(pressed == 1)
     }
 
     /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): a
-    /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the capsules' centre line, Slack's outlined headphones
-    /// (20 pt wide) in its 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron; the ready
-    /// button keeps its glass split button, headphones, rule and chevron, with no fill.
+    /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the buttons' centre line, Slack's outlined headphones
+    /// (20 pt wide) in its 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron, the fill
+    /// drawing the button with no box edge round it; the ready button keeps its outlined split button, headphones, rule
+    /// and chevron, with no fill.
     @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
         // Arrange
         let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
@@ -208,20 +227,20 @@ struct ConversationHeaderViewTests {
         let glyphs = [video.callButton.image, voice.callButton.image, join.joinGlyph.image].map { $0.map { (template: $0.isTemplate, width: $0.size.width) } }
         let fill = video.callFill.layer?.backgroundColor.map { FabricColor.components(of: NSColor(cgColor: $0) ?? .clear, in: .light) }
         let segments = (main: video.callButton.frame, divider: video.callDivider.frame, chevron: video.callChevron.frame)
-        let centres = [video.callCapsule.frame.midY, ready.callCapsule.frame.midY, video.bellCapsule.frame.midY]
+        let centres = [video.callBox.frame.midY, ready.callBox.frame.midY, video.bell.frame.midY]
 
         // Assert
         #expect(glyphs.allSatisfy { $0?.template == true && $0?.width == ConversationHeaderView.inCallGlyph }, "\(glyphs)")
         #expect(!video.callFill.isHidden && [FabricColor.resolved(.callActive, in: .light), FabricColor.resolved(.callActive, in: .dark)].contains(fill))
         #expect(video.callButton.contentTintColor == FabricColor.color(.onPrimary))
-        #expect(video.callCapsule.frame.size == CGSize(width: 68, height: 32) && video.callCapsule.cornerRadius == 8)
+        #expect(video.callBox.frame.size == CGSize(width: 68, height: 32) && video.callBox.cornerRadius == 8 && !video.callBox.drawsEdge)
         #expect(video.callFill.frame == CGRect(x: 0, y: 0, width: 68, height: 32) && video.callFill.layer?.cornerRadius == 8)
         #expect(segments.main == CGRect(x: 0, y: 0, width: 42, height: 32))
         #expect(!video.callDivider.isHidden && segments.divider.minX == 42 && segments.divider.width == 1)
         #expect(!video.callChevron.isHidden && video.callChevron.isEnabled && segments.chevron.minX == 43 && segments.chevron.maxX == 68)
         #expect(centres[0] == centres[1] && centres[0] == centres[2])
-        let readySize = ready.callCapsule.frame.size
-        #expect(ready.callFill.isHidden && readySize == CGSize(width: 58, height: ConversationHeaderView.buttonSide))
+        let readySize = ready.callBox.frame.size
+        #expect(ready.callFill.isHidden && ready.callBox.drawsEdge && readySize == CGSize(width: 58, height: ConversationHeaderView.buttonSide))
     }
 
     /// While the call rings for the user the call button is Slack's Join pill (`huddles/039`), measured ink to ink: 32 pt
@@ -256,7 +275,7 @@ struct ConversationHeaderViewTests {
         #expect(FabricColor.components(of: fill, in: appearance) == FabricColor.resolved(.callRingPill, in: appearance))
         #expect(FabricColor.components(of: edge, in: appearance) == FabricColor.resolved(.callRingPillEdge, in: appearance))
         #expect(join.callFill.layer?.borderWidth == 1 && join.callFill.layer?.cornerRadius == 8 && !join.callFill.isHidden)
-        #expect(join.callCapsule.frame.height == 32 && abs(join.callCapsule.frame.width - 118) <= 2, "\(join.callCapsule.frame)")
+        #expect(join.callBox.frame.height == 32 && abs(join.callBox.frame.width - 118) <= 2, "\(join.callBox.frame)")
         #expect(!join.callAvatar.isHidden && join.callAvatar.frame == CGRect(x: 12, y: 4, width: 24, height: 24))
         #expect(join.joinCount.stringValue == "1" && !join.joinCount.isHidden && join.joinGlyph.frame.width == ConversationHeaderView.inCallGlyph)
         #expect(spacing.avatar == 11 && abs(spacing.count - 8) <= 0.5 && abs(spacing.divider - 11) <= 0.5, "\(spacing)")
@@ -264,7 +283,7 @@ struct ConversationHeaderViewTests {
         #expect((join.callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled == false)
         #expect(join.callButton.image == nil && join.callButton.frame == CGRect(x: 0, y: 0, width: join.callDivider.frame.minX, height: 32))
         #expect(!join.callDivider.isHidden && join.callDivider.frame.minX == join.callButton.frame.maxX)
-        #expect(!join.callChevron.isHidden && join.callChevron.frame.width == 24 && join.callChevron.frame.maxX == join.callCapsule.frame.width)
+        #expect(!join.callChevron.isHidden && join.callChevron.frame.width == 24 && join.callChevron.frame.maxX == join.callBox.frame.width)
         #expect(pressed == 1)
     }
 
@@ -386,7 +405,7 @@ struct ConversationHeaderViewTests {
             conversation: "!glass", details: .offered, find: true, call: .hidden)
         let wide = Self.header(showing: content)
         let wideBadge = try #require(wide.notEncryptedBadgeFrame)
-        let trailing = wide.glassShapes.map { $0.convert($0.bounds, to: wide).minX }.filter { $0 > wideBadge.maxX }
+        let trailing = wide.trailingButtons.map { $0.convert($0.bounds, to: wide).minX }.filter { $0 > wideBadge.maxX }
         let capsulesLeading = try #require(trailing.min())
         let spare = capsulesLeading - 12 - (wideBadge.minX - FabricMetric[.headerBadgeGap])
         let narrowWidth = (1_000 - spare + 10).rounded(.up)
@@ -622,7 +641,7 @@ struct HeaderSlackTitleTests {
             colour = header.topic.textColor?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
         }
         let longHeader = ConversationHeaderViewTests.header(showing: long)
-        let buttons = longHeader.facepileCapsule.convert(longHeader.facepileCapsule.bounds, to: longHeader).minX
+        let buttons = longHeader.facepileBox.convert(longHeader.facepileBox.bounds, to: longHeader).minX
         let narrow = ConversationHeaderView()
         narrow.frame = CGRect(x: 0, y: 0, width: 560, height: ConversationHeaderView.height)
         narrow.show(content)

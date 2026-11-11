@@ -4,7 +4,7 @@ package import FabricPresentation
 package import FabricUI
 
 /// Everything the window shows or acts on for one account, outside its main content (DESIGN.md 3.19): its windows
-/// (View Source, the forms, the verification window, the galleries), its sheets (the details on the main window, the
+/// (View Source, the verification window, the galleries), its sheets (the details and the forms on the main window, the
 /// authentication dialogs on the window that asked), the right card's profile panel, its alerts and questions, the
 /// containers that open windows of their own (the media viewers, the call window and ring mirror), and the work in
 /// flight that ends in any of them (a store read, a server request).
@@ -145,8 +145,8 @@ package final class AccountUIScope {
     }
 
     /// Puts `window` in the middle of the screen (moved onto the display the run asks for) and in front for the account
-    /// (a form, the verification window) and registers it: at the departure it closes, with any sheet on it, and
-    /// `closed` runs. Nil once the account left.
+    /// (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
+    /// Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
         guard isLive else {
@@ -167,7 +167,7 @@ package final class AccountUIScope {
         return entry
     }
 
-    /// Begins `sheet` on `parent` for the account (its details sheet, an authentication dialog), laid out off screen, and registers it: at the
+    /// Begins `sheet` on `parent` for the account (its details sheet, a form, an authentication dialog), laid out off screen, and registers it: at the
     /// departure the sheets on it end, then it ends, and `ended` runs, also while it is still queued behind another sheet
     /// of `parent` (an alert that was up when it began), so it never shows after the account left. Nil once the account
     /// left.
@@ -269,6 +269,24 @@ package final class AccountUIScope {
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
         ask(.question) { [prompts] answered in
             prompts.chooseReaction(from: choices, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Offers a reaction from `anchor` on `window` for the account (Slack's emoji picker); as `confirm`.
+    package func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseReaction(from: choices, anchor: anchor, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for the account whether to delete the message `preview` shows (Slack's modal); as `confirm`.
+    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.confirmDelete(preview, on: window) { choice in
                 answered { answer(choice) }
             }
         }
@@ -447,8 +465,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case profilePanel
     /// A View Source window.
     case sourceWindow
-    /// A form: New Room, Join Room, Invite People, Report and Explore Space in windows of their own, an authentication
-    /// stage and re-authentication as a sign-in page in a sheet on the window that asked.
+    /// A form's sheet on the window: New Room, Join Room, Invite People, Report, Explore Space, an authentication
+    /// stage and re-authentication (the last two as a sign-in page in a sheet on the window that asked).
     case form
     /// The verification window.
     case verification

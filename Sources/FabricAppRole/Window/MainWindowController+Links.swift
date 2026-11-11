@@ -14,15 +14,15 @@ internal import os
 /// (an alias resolved by the server first, a room the account has not joined asked about before joining), the direct
 /// chat a `matrix:` URI asks for, and a user's profile.
 extension MainWindowController {
-    /// A row's Delete: asks first; once confirmed, the event is redacted through the account's inbox, with no reason (the
-    /// question has no reason field; W14.6's Remove… asks for one).
+    /// A row's Delete: asks first with Slack's "Delete message" modal showing the message (DESIGN C68); once confirmed,
+    /// the event is redacted through the account's inbox, with no reason (the question has no reason field; W14.6's
+    /// Remove… asks for one).
     func deleteEvent(_ event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
-        let question = Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm)
-        session.ui.confirm(question, on: window) { [weak self] answer in
+        session.ui.confirmDelete(deletePreview(of: event), on: window) { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }
@@ -34,6 +34,12 @@ extension MainWindowController {
                 }
             }
         }
+    }
+
+    /// What the delete modal shows of `event`: its row's sender, time and words, read from the card that shows it.
+    func deletePreview(of event: EventId) -> MessagePreview {
+        [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.messagePreview(of: event) }.first
+            ?? MessagePreview(sender: "", senderID: "", time: "", text: "")
     }
 
     /// Try Again on an unsent message: its send runs again with the same transaction ID, and the row returns to

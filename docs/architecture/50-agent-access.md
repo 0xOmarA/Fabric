@@ -1851,7 +1851,8 @@ emoji comparison of a verification. These are framework work now, not per tool:
   - the destination is a `NeedsUserDestination` (FabricWork, beside `KindStatus`, CR-W12-50):
     `.parkedIntent(CommandID)`, which the app maps to the sheet the interface already shows for that park (the UIA
     sheet, the identity-gate sheet, the unverified-devices sheet), or `.record(RecordSheetName, RecordReference)`.
-    A `RecordSheetName` is an open set of names (FabricWork), each declared by the kind registration that uses it.
+    A `RecordSheetName` is an open set of names (FabricWork), each declared by the kind registration that uses it
+    (`needsUserReasons`, whose reasons are the only ones the reader passes on from a kind's own reading).
     The app resolves a name through `RecordSheets` (FabricRuntime), a table the interface packages fill as they build
     each record sheet (the verification sheet registers `verification`, W14.11, before any kind declares it), so a
     kind whose user step is a record's state needs no framework or app change. `FabricHost` does not link the
@@ -4934,7 +4935,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   W12.7e everything else below, except `--agent-access fixtures`, which comes with W12.7f's fixtures (CR-W12-105),
   `--registrations fixtures`, which comes with W12.7g's fixture kinds, and `approveAgentClient`'s `consented`, which
   comes with W12.7i (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
-  --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only); control
+  --port <port> --client-identity <name>`, `--registrations fixtures`, `--rate-limits lifted` (AA-B8 only),
+  `--seeded-fault <name>` (17.5's seeded faults, W12.7i and W12.7s; its cases, and which host serves each, in
+  `SeededFaults.swift`); control
   lines
   `approveAgentClient {client, scope, accounts, options, consented}` (`consented`: the classes the grant consents to,
   each one `scope` admits, every one of them when absent, so a test writes a grant as an older release left it, AA-G1
@@ -5113,8 +5116,17 @@ malformation from the listed schema and the case's bound arguments; since the ra
 before decoding (5.9 steps 5 and 6), its calls go out from a fresh approved client every four calls, under the smallest
 burst. AA-G5 checks the Read Only listing, `scope_insufficient` for a send tool and `client_not_approved` for an
 unapproved client, with nothing sent. AA-G1 runs at both scopes and checks the rows of 5.7's table its listing covers
-(every row, `waits` through `reads`); its legs under narrower consented classes and a failing gate, AA-G3's nio side,
-AA-G5's request-row and account-independent-listing legs are W12.7i's, AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
+(every row, `waits` through `reads`). W12.7i added the remaining legs of these three: AA-G1 under a grant consenting to
+`read` and `converse` only (`kit.client(…, consented:)`, an older release's grant) and under a server that manages the
+profile (the agent's listener rewrites `/capabilities` to disable `m.profile_fields`, then the app quits so the agent
+reads the facts as owner), each withholding exactly the tools of the other classes or gated on the profile;
+AA-G3's nio side (bob syncs before and after the malformed calls and receives no room event, invitation or to-device
+message); AA-G5's unapproved client, refused twice, leaving one request row (`agentRequests`) and listing every catalog
+tool in catalog order with no account named. `Generic/SeededFaultGenericTests.swift` runs AA-G4 and AA-G5 unchanged
+on `fixture_step` under their seeded faults, switched on by the kit's task-local `HostSeededFault.switchedOn` (below):
+`wrong-annotation` serves `fixture_step` as reaching a state, so the listing calls it idempotent, and `unenforced-scope`
+makes the app's `approveAgentClient` write Read and Send whatever the line names; each body must record a failed
+expectation of its own and nothing else. AA-G2 and AA-G6 to AA-G23 but AA-G14 are W12.7s
 to W12.7y's over the fixture catalog, one body file each, sized so that no row's admission passes 2,700 s, and AA-G14,
 which reads `get_conversation`'s available actions, is W12.8's (CR-W12-113). AA-I4 `pagingCoversEveryItemOnce`
 (`Framework/AgentAccessPagingTests.swift`) reads the first page of `tools/list` and of `fixture_numbers`, restarts the
@@ -5131,10 +5143,28 @@ AA-G18 sends each token the case's call gave (with a `limit` its smallest page) 
 <input>", `get_operation` for an operation handle) from a second approved client and changed in one character; the
 token's own client does not follow it, since an older `read_messages` page reaches the gap before alice's join, whose
 fill waits on the agent's manual clock. AA-G20 runs in `StandardWorld(.twoAccounts)` with a client granted alice only
-(`kit.client(..., accounts:)`). The host's `--seeded-fault` (`Sources/FabricHostKit/Launch/SeededFaults.swift`) switches
-on `schema-mismatch` and `leaked-token` (fixture variants, `Sources/FabricAgentAccessFixtures/SeededFaults/`) and
-`missing-audit-row` (a trigger on `access_activity` that drops the rows of calls that succeeded); `*GenericFaultTests`
-show each oracle finding its fault.
+(`kit.client(..., accounts:)`).
+
+The seeded faults (W12.7i's and W12.7s's; W12.7t to W12.7y add theirs beside them). The host's `--seeded-fault` names
+one case of `SeededFault` (`Sources/FabricHostKit/Launch/SeededFaults.swift`), and each case says where its mistake
+lives. A host refuses a fault it cannot serve, so a test cannot think it seeded a fault no host served:
+
+| Fault | Generic test | Acts in | The host needs |
+|-------|--------------|---------|----------------|
+| `schema-mismatch` | AA-G2 | a fixture variant | `--agent-access fixtures` |
+| `wrong-annotation` | AA-G4 | a fixture variant | `--agent-access fixtures` |
+| `unenforced-scope` | AA-G5 | the app host's `approveAgentClient` | `--host-role app`, agent access on or off |
+| `missing-audit-row` | AA-G7 | the agent-access host (a trigger on `access_activity` that drops the rows of calls that succeeded) | `--agent-access on` or `fixtures` |
+| `leaked-token` | AA-G18 | a fixture variant | `--agent-access fixtures` |
+
+The fixture variants are one enum, `FixtureSeededFault` (`Sources/FabricAgentAccessFixtures/SeededFaults/`), each
+served in its fixture's place under the fixture's wire name (`FixtureCatalog.entries(seeding:)`). The kit's
+`HostSeededFault` (`Support/HostSeededFault.swift`) names the same cases with the host role each acts in. A test
+switches one on in either of two ways: `MCPScenario.with(catalog: .withFixturesSeeding(fault))` for a body that takes
+the catalog (the `*GenericFaultTests`), or the task-local `HostSeededFault.switchedOn` around a generic body that starts
+its own scenario (`SeededFaultGenericTests`). Either way the scenario passes `--seeded-fault` only to the hosts of the
+fault's role, app or agent, every time it launches one. `*GenericFaultTests` and `SeededFaultGenericTests` show each
+oracle finding its fault.
 
 Twins run without a server: AA-T8 (catalog rules) in `FabricAgentAccessTests`, and AA-T16 (every gate case has a
 witness, every event kind a trigger, every leaf type a synthesis rule, every `AgentReadable` type a leak probe in the
@@ -5143,7 +5173,31 @@ new gate, kind, leaf, read model or reason fails until it is covered: a gate, ki
 model's probe by the scenario file of the tool that registers it) in `FabricSystemTests` beside `GenericKitTests`
 (`Framework/KitCoverageTests.swift`), since the witness and trigger tables, `ArgumentSynthesis`'s rules and the
 generated index it reads live in the kit's `Support/`, which no other test target imports (W12.7i; its leak-probe leg
-is W12.8's, whose tools first read the production models, CR-W12-113).
+is W12.8's, whose tools first read the production models, CR-W12-113). As built, its checks are functions of plain
+values in `Support/KitCoverage.swift`, run over the fixture host's catalog and over tables with one hole each
+(`eachCoverageCheckFindsItsHole`): every `GateCase` a declaring fixture (`fixture_room_gated` gained `pending_invite`)
+and every declared gate a witness that makes it hold; every `AccountAction`'s classification a side its falsifier
+reaches, read from `AccountCapabilities` for a guest on the newest and the minimum version and for a member on a server
+withholding every account fact (the classification itself is an exhaustive switch, so an unclassified action does not
+compile); every kind a trigger and every `ArrivalSource` a kind; every required member's leaf a rule; every
+needs-user reason a park gives a destination naming its intent and an answer `answerNeedsUser` carries out, over a
+sample of every `ParkReason` case (and of every `SharedDocumentKey` case for a document that needs attention), each
+list read from a mirror enum whose case an exhaustive switch reads from a reason, so a new reason does not compile
+until the leg covers it; and every reason a registered kind's own reading may return, which the kind declares in
+`RegisteredCommandPayload.needsUserReasons`, read over `AgentAccessKinds.table()`. A declaration
+(`RegisteredNeedsUser`) names a reason's shape, never its sentence, which is the kind's template: `.park`, the shared
+reason of a park that waits for the user, at an intent the kind queued (a direct chat's or a join's first message);
+`.ownPark(OwnParkNeedsUser)`, a wait reason of the kind's own at its own parked intent, answered through a park
+sheet's writer (W12.7r's `fixture_compare`); or `.record(RecordNeedsUser)`, a wait reason, a record sheet's name and
+the answer's command kind, for any record. The leg samples each declaration and requires a park sheet answer for a
+park that waits for the user, or an answer command kind that is registered. Any record destination passes it, since
+the test host resolves any `.record` destination to its name and reference (4.7); whether the app has a sheet for the
+name is the app's `everyRecordDestinationOpensASheet`, so W14.11's `verification` sheet needs no kit entry.
+`OperationStatusReader` passes on only a declared reason (an undeclared one reads as running, or as the shared reading
+of its park, with a fault logged; `DeclaredNeedsUserTests` in FabricWorkTests), so no reason the leg did not check
+reaches a sheet or `answerNeedsUser`. The gaps
+known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
+and the to-device and account-data sources (W12.7m's fixture kinds).
 
 ### 17.6 Gate witnesses and event triggers
 

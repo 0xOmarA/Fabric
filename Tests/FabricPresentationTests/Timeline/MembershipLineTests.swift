@@ -129,6 +129,34 @@ struct MembershipLineTests {
         #expect(lines.map(\.subjectName) == [UserText("sam"), UserText("sam")])
     }
 
+    /// Sam joined as "sam" and was removed, so the room's state names him by his bare user ID; his message rows read
+    /// "sam", the name his join and removal lines read, not "@sam:example.org". Alice, still a member, keeps her name.
+    @Test func departedMembersMessagesTakeTheirLastName() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let sam = try UserId("@sam:example.org")
+        try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samRemoved])
+        try await store.sync([
+            Self.member(
+                "$join", subject: sam.rawValue, sender: sam.rawValue, content: #"{"membership":"join","displayname":"sam"}"#, previous: nil, at: 1_700_000_100_000),
+            TestMessage("$hello", in: Self.room, from: sam, body: "hello", at: 1_700_000_110_000),
+            TestMessage("$hi", in: Self.room, from: PresentationStore.alice, body: "hi", at: 1_700_000_111_000),
+            Self.member(
+                "$kick", subject: sam.rawValue, sender: PresentationStore.alice.rawValue, content: #"{"membership":"leave"}"#,
+                previous: #"{"membership":"join","displayname":"sam"}"#, at: 1_700_000_120_000),
+        ])
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let labels = timeline.rows.compactMap { row -> SenderLabel? in
+            if case .message(let message) = row.content { message.header.senderLabel } else { nil }
+        }
+        await store.release()
+
+        // Assert
+        #expect(labels == [.named(UserText("sam")), .named(UserText("Alice"))])
+    }
+
     /// A moderator declining a request to join (knock → leave by someone else) is a declined request, not a removal.
     @Test func rejectedKnockIsNotARemoval() async throws {
         // Arrange

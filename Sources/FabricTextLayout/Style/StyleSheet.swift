@@ -14,11 +14,16 @@ package struct StyleSheet: Sendable, Hashable {
     package let textSize: TextSize
     /// Light or dark: decides the colours baked into the lines (links).
     package let appearance: Appearance
+    /// The colours baked into link and mention text. The app passes its colour roles' (`link`, `mentionOtherText`), so
+    /// a link in a message is the blue of every other link; `TextInks.standard(for:)` holds the same values for a sheet
+    /// built without them.
+    package let inks: TextInks
 
-    /// A sheet of `textSize` and `appearance`.
-    package init(textSize: TextSize, appearance: Appearance) {
+    /// A sheet of `textSize` and `appearance`, with `inks`, or the appearance's standard inks.
+    package init(textSize: TextSize, appearance: Appearance, inks: TextInks? = nil) {
         self.textSize = textSize
         self.appearance = appearance
+        self.inks = inks ?? .standard(for: appearance)
     }
 
     /// The default: Slack's 15 pt text in the light appearance.
@@ -26,7 +31,52 @@ package struct StyleSheet: Sendable, Hashable {
 
     /// The identity of everything in this sheet that changes a layout result, for cache keys.
     package var revision: StyleRevision {
-        StyleRevision(textSize: textSize, appearance: appearance)
+        StyleRevision(textSize: textSize, appearance: appearance, inks: inks)
+    }
+}
+
+/// The colours a layout bakes into link and mention text, as sRGB components.
+package struct TextInks: Sendable, Hashable {
+    /// A link's text.
+    package let link: InkColour
+    /// The text of a pill naming a person, a room or a message.
+    package let mention: InkColour
+
+    /// Inks from their colours.
+    package init(link: InkColour, mention: InkColour) {
+        self.link = link
+        self.mention = mention
+    }
+
+    /// The colour roles' values for `appearance` (DESIGN.md 2.6.7, 2.6.9): `link` #1264A3 and #2BA5CE, `mentionOtherText`
+    /// #0F5C99 and #39AACA (Slack's, `messages/002`, `messages/004`).
+    package static func standard(for appearance: Appearance) -> TextInks {
+        switch appearance {
+        case .light: TextInks(link: InkColour(hex: 0x1264A3), mention: InkColour(hex: 0x0F5C99))
+        case .dark: TextInks(link: InkColour(hex: 0x2BA5CE), mention: InkColour(hex: 0x39AACA))
+        }
+    }
+}
+
+/// One opaque sRGB colour, components 0 to 1.
+package struct InkColour: Sendable, Hashable {
+    /// Red.
+    package let red: Double
+    /// Green.
+    package let green: Double
+    /// Blue.
+    package let blue: Double
+
+    /// A colour from components.
+    package init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    /// A colour from `0xRRGGBB`.
+    package init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 }
 
@@ -37,6 +87,8 @@ package struct StyleRevision: Sendable, Hashable {
     let textSize: TextSize
     /// The sheet's appearance.
     let appearance: Appearance
+    /// The sheet's inks.
+    let inks: TextInks
 }
 
 /// The base text size in points, limited to what the settings offer.

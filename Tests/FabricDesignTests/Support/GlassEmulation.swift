@@ -20,7 +20,11 @@ struct RenderPasses {
 /// 3. Each glass view, in the content view and in the toolbar, is painted over its fallback from the backdrop (the
 ///    content behind it, blurred inside its own rect so neighbouring content does not bleed in, then tinted, rimmed
 ///    and shadowed), and its content is drawn again on top at full strength.
-/// 4. The window controls are painted as an active window shows them.
+/// 4. A view of the content view's own that lies over glass on screen (Slack's menu card, emoji picker and modal with
+///    its scrim, each the content view's last subview, over the conversation's hover bar and message box) is left out
+///    of the backdrop and of the critic pass's base, and drawn again, with its own shadow, once the content's glass is
+///    painted and before the toolbar's: offscreen the glass would otherwise be painted over it.
+/// 5. The window controls are painted as an active window shows them.
 ///
 /// These emulate the system's drawing for the critic; Fabric never draws them, and the critic never judges
 /// translucency or vibrancy from a render, only that glass is present with the right shape.
@@ -37,6 +41,7 @@ enum GlassEmulation {
         // A glass container draws its own offscreen fallback, in the window's appearance, under its glass: the
         // backdrop leaves it out too, or dark glass in a light render (the ring mirror over the list pane) blurs it in.
         let containers = glassContainers(in: contentView)
+        let overlays = coveringViews(over: contentGlass.map { $0 as NSView } + bezelButtons.map { $0 as NSView }, in: contentView)
         // Hiding a view resigns the first responder inside it (a focused message box sits on glass), so the backdrop
         // pass keeps the responder and gives it back once the glass shows again.
         let window = ViewTreeIsland.window(of: contentView)
@@ -59,6 +64,9 @@ enum GlassEmulation {
         for container in containers {
             container.isHidden = true
         }
+        for overlay in overlays {
+            overlay.isHidden = true
+        }
         contentView.needsDisplay = true
         let backdropRep = try WindowRenderer.snapshot(contentView, scale: scale)
         for glass in contentGlass {
@@ -72,6 +80,9 @@ enum GlassEmulation {
         }
         for container in containers {
             container.isHidden = false
+        }
+        for overlay in overlays {
+            overlay.isHidden = false
         }
         if let responder, window?.firstResponder !== responder {
             window?.makeFirstResponder(responder)
@@ -89,12 +100,18 @@ enum GlassEmulation {
         let bezels = bezelButtons.map { button in
             BezelPlatter(button: button, rect: button.convert(button.bounds, to: nil), parts: bezelParts(of: button, leaves: isDark(button) != dark, scale: scale))
         }
+        var covers: [Cover] = []
+        for overlay in overlays {
+            let pixels = try WindowRenderer.snapshot(overlay, scale: scale)
+            covers.append(Cover(part: PlatterPart(image: pixels, rect: overlay.convert(overlay.bounds, to: nil)), shadow: overlay.shadow))
+        }
         let final = try WindowRenderer.snapshot(frameView, scale: scale)
         guard let plain = final.copy() as? NSBitmapImageRep else {
             throw .snapshot
         }
-        guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: final) else {
-            return RenderPasses(plain: plain, critic: final)
+        let critic = try overlays.isEmpty ? final : bare(frameView, hiding: overlays, responder: responder, scale: scale)
+        guard let backdrop = backdropRep.cgImage, let context = NSGraphicsContext(bitmapImageRep: critic) else {
+            return RenderPasses(plain: plain, critic: critic)
         }
         let preference = toolbar == .preferencePanes
         NSGraphicsContext.saveGraphicsState()
@@ -106,7 +123,7 @@ enum GlassEmulation {
         for platter in platters where !platter.inToolbar && !platter.coveredByContent {
             Platters.restore(rect: platter.rect.insetBy(dx: -1, dy: -1), from: backdrop, contentView: contentView, scale: scale)
         }
-        for platter in platters {
+        func paintPlatter(_ platter: Platter) {
             let backdropRect = contentView.convert(platter.rect, from: nil)
             let pixels = CGRect(
                 x: backdropRect.minX * CGFloat(scale),
@@ -126,7 +143,7 @@ enum GlassEmulation {
                 for part in platter.parts {
                     Platters.draw(part, ink: nil, dark: dark)
                 }
-                continue
+                return
             }
             if preference && platter.inToolbar {
                 Platters.paintFlat(rect: platter.rect, radius: platter.glass.cornerRadius, dark: dark)
@@ -147,7 +164,7 @@ enum GlassEmulation {
                 Platters.draw(part, ink: ink, dark: glassDark || onDarkBand)
             }
         }
-        for bezel in bezels {
+        func paintBezel(_ bezel: BezelPlatter) {
             let backdropRect = contentView.convert(bezel.rect, from: nil)
             let pixels = CGRect(
                 x: backdropRect.minX * CGFloat(scale),
@@ -160,75 +177,62 @@ enum GlassEmulation {
                 Platters.draw(part, ink: nil, dark: glassDark)
             }
         }
-        // A view that draws over a glass view on screen (a later sibling of it or of a view holding it, such as the
-        // search suggestions panel over the conversation header's star) was drawn under the painted platter here, so it is
-        // drawn back over it, where it crosses the platter and its shadow: the platters keep the window's z-order.
-        let painted = platters.filter { !$0.inToolbar && !$0.coveredByContent }.map { ($0.glass as NSView, $0.rect) } + bezels.map { ($0.button as NSView, $0.rect) }
-        for (glass, rect) in painted {
-            for overlay in overlays(above: glass, under: contentView, crossing: rect.insetBy(dx: -Self.shadowReach, dy: -Self.shadowReach)) {
-                Platters.redraw(overlay, within: rect.insetBy(dx: -Self.shadowReach, dy: -Self.shadowReach), scale: scale)
-            }
+        if overlays.isEmpty {
+            platters.forEach(paintPlatter)
+            bezels.forEach(paintBezel)
+        } else {
+            // The content's glass, then what covers it, then the toolbar's glass, which lies over the content view.
+            platters.filter { !$0.inToolbar }.forEach(paintPlatter)
+            bezels.forEach(paintBezel)
+            covers.forEach(Platters.cover)
+            platters.filter(\.inToolbar).forEach(paintPlatter)
         }
         WindowControls.paintActive(in: frameView, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
-        return RenderPasses(plain: plain, critic: final)
+        return RenderPasses(plain: plain, critic: critic)
     }
 
-    /// How far a painted platter's shadow reaches past its rect.
-    static let shadowReach: CGFloat = 12
-
-    /// The part of `view` its containers show, in window coordinates. `visibleRect` alone is not enough: a view that does
-    /// not clip to its bounds (the default since macOS 14) reports everything its containers show as visible.
-    static func shownRect(of view: NSView) -> NSRect {
-        view.convert(view.visibleRect.intersection(view.bounds), to: nil)
+    /// The content view's shown subviews that lie over any of `glass` on screen: later in the content view's subviews
+    /// than the subview holding that glass, within 12 pt of it (a painted platter's shadow), and holding no glass of their
+    /// own, which is painted as glass.
+    static func coveringViews(over glass: [NSView], in contentView: NSView) -> [NSView] {
+        let tops = contentView.subviews
+        func top(of view: NSView) -> Int? {
+            tops.firstIndex { view === $0 || view.isDescendant(of: $0) }
+        }
+        let placed = glass.compactMap { view in top(of: view).map { (index: $0, rect: view.convert(view.bounds, to: nil).insetBy(dx: -12, dy: -12)) } }
+        return tops.enumerated().compactMap { index, view in
+            guard !view.isHidden, view.bounds.width > 0, glassViews(in: view, excluding: nil).isEmpty, glassBezels(in: view).isEmpty else {
+                return nil
+            }
+            let rect = view.convert(view.bounds, to: nil)
+            return placed.contains { $0.index < index && $0.rect.intersects(rect) } ? view : nil
+        }
     }
 
-    /// The views that draw over `glass` on screen and cross `rect` (window coordinates): each shown later sibling of the
-    /// glass view, or of a view holding it up to `root`, nearest first; a glass view is left out (its own platter is
-    /// painted in drawing order), and a view that holds glass gives its subviews instead.
-    static func overlays(above glass: NSView, under root: NSView, crossing rect: NSRect) -> [NSView] {
-        var found: [NSView] = []
-        func isGlass(_ view: NSView) -> Bool {
-            view is NSGlassEffectView || view is NSGlassEffectContainerView || ((view as? NSButton).map { $0.bezelStyle == .glass && $0.isBordered } ?? false)
+    /// The frame view drawn with `overlays` hidden, the critic pass's base when views cover glass; the first responder
+    /// that hiding them resigns is given back.
+    private static func bare(_ frameView: NSView, hiding overlays: [NSView], responder: NSResponder?, scale: Int) throws(RenderFailure) -> NSBitmapImageRep {
+        for overlay in overlays {
+            overlay.isHidden = true
         }
-        func holdsGlass(_ view: NSView) -> Bool {
-            isGlass(view) || view.subviews.contains(where: holdsGlass)
+        frameView.needsDisplay = true
+        frameView.displayIfNeeded()
+        let drawn: Result<NSBitmapImageRep, RenderFailure>
+        do throws(RenderFailure) {
+            drawn = .success(try WindowRenderer.snapshot(frameView, scale: scale))
+        } catch {
+            drawn = .failure(error)
         }
-        func collect(_ view: NSView) {
-            // Glass is painted as a platter of its own, in drawing order, so a later glass view covers this one by itself.
-            guard !view.isHidden, view.alphaValue > 0, view.bounds.width > 0, view.bounds.height > 0, !isGlass(view),
-                shownRect(of: view).intersects(rect)
-            else {
-                return
-            }
-            if holdsGlass(view) {
-                view.subviews.forEach(collect)
-            } else {
-                found.append(view)
-            }
+        for overlay in overlays {
+            overlay.isHidden = false
         }
-        // The chain from `root` down to the glass view, found from the root since `superview` is an unsafe reference;
-        // the later siblings along it, nearest first, are what draws over the glass.
-        func chain(from view: NSView) -> [NSView]? {
-            if view === glass {
-                return [view]
-            }
-            for sub in view.subviews {
-                if let below = chain(from: sub) {
-                    return [view] + below
-                }
-            }
-            return nil
+        if let responder, let window = ViewTreeIsland.window(of: frameView), window.firstResponder !== responder {
+            window.makeFirstResponder(responder)
         }
-        guard let path = chain(from: root) else {
-            return []
-        }
-        for (parent, child) in zip(path, path.dropFirst()).reversed() {
-            if let index = parent.subviews.firstIndex(where: { $0 === child }) {
-                parent.subviews.dropFirst(index + 1).forEach(collect)
-            }
-        }
-        return found
+        frameView.needsDisplay = true
+        frameView.displayIfNeeded()
+        return try drawn.get()
     }
 
     /// The glyph and words of a glass bezel button: the whole button, or, when its appearance differs from the window's,
@@ -410,6 +414,14 @@ enum GlassEmulation {
     }
 }
 
+/// A view drawn back over the painted glass it covers on screen, with the shadow it draws.
+struct Cover {
+    /// Its pixels and where they go.
+    let part: PlatterPart
+    /// Its shadow (`NSView.shadow`), drawn from its pixels as AppKit draws it.
+    let shadow: NSShadow?
+}
+
 /// One glass bezel button to paint.
 private struct BezelPlatter {
     /// The button.
@@ -543,20 +555,16 @@ enum Platters {
         context.restoreGState()
     }
 
-    /// Draws `view` as it draws itself back over the frame view's pass, inside `clip` (window coordinates) and the part of
-    /// the view its containers show.
-    static func redraw(_ view: NSView, within clip: NSRect, scale: Int) {
-        guard let context = NSGraphicsContext.current?.cgContext, let image = try? WindowRenderer.snapshot(view, scale: scale) else {
+    /// Draws `cover` over the painted glass as AppKit drew it: its own alpha (a modal's scrim stays a scrim), never
+    /// brought to full strength, with its shadow.
+    static func cover(_ cover: Cover) {
+        guard let image = cover.part.image.cgImage else {
             return
         }
-        let shown = GlassEmulation.shownRect(of: view).intersection(clip)
-        guard !shown.isEmpty else {
-            return
-        }
-        context.saveGState()
-        context.clip(to: shown)
-        image.draw(in: view.convert(view.bounds, to: nil), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
-        context.restoreGState()
+        NSGraphicsContext.saveGraphicsState()
+        cover.shadow?.set()
+        NSImage(cgImage: image, size: cover.part.rect.size).draw(in: cover.part.rect, from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// Draws `part` over a platter at full strength, recoloured with `ink` when given.

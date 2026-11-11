@@ -94,8 +94,8 @@ struct SlackTranscriptTests {
     }
 
     /// A system row is Slack's quiet 36 pt row with its sentence on a baseline 8 pt into a 20 pt line; a removed message
-    /// is the tombstone, the trash tile at the avatar's place and its sentence on the name row's baseline in the body's
-    /// size.
+    /// is the tombstone, the trash tile at the avatar's place and Slack's "This message was deleted." on the name row's
+    /// baseline in the body's size, alone: no name and no time (`states/076`, `messages/020`).
     @Test func systemRowsAndTheTombstoneAreSlacks() throws {
         // Arrange
         let header = try Self.header("$gone")
@@ -112,6 +112,8 @@ struct SlackTranscriptTests {
         #expect(tile.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
         let sentence = try #require(drawing.lines.first)
         #expect(sentence.style == .tombstone && sentence.frame.minX == 64)
+        #expect(sentence.text == "This message was deleted.")
+        #expect(drawing.lines.map(\.text) == ["This message was deleted."])
         #expect(abs(sentence.frame.minY + RowLineStyle.tombstone.font.ascender - 20.8) < 0.2)
     }
 

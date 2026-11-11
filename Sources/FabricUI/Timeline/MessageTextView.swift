@@ -164,6 +164,11 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
+    /// Each line's words, as wide as they are, in the view's coordinates.
+    package var lineFrames: [CGRect] {
+        prepared?.lines.map { CGRect(x: $0.origin.x, y: $0.top, width: $0.metrics.width, height: $0.bottom - $0.top) } ?? []
+    }
+
     /// Shows `text`, or nothing while it is being prepared; a new text clears the selection and the revealed spoilers,
     /// releases the inline images of the old text and asks for those of the new one (ES 1.8.5: a reused row holds no
     /// interest of the text it showed before). Showing the same text again asks again for its inline images if they
@@ -284,10 +289,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         // keeps it as `kCTForegroundColorAttributeName`, and a line that mixes colours is drawn once per colour, clipped
         // to that colour's runs. Whole lines go through `CTLineDraw`, which draws underlines (`CTRunDraw` never does).
         let ink = FabricColor.color(textRole).cgColor
+        let ownPills = TextDecorationStyle.ownPillRects(in: prepared, ownMention: ownMention)
+        let ownInk = FabricColor.color(.mentionSelfText).cgColor
+        func colour(of segment: LineInkSegment, in line: PreparedLine) -> CGColor {
+            switch TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) {
+            case .body: ink
+            case .ownMention: ownInk
+            case .named(let named): named
+            }
+        }
         for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
             let segments = line.inkSegments
             guard segments.count > 1 else {
-                draw(line, ink: segments.first?.colour ?? ink, clip: nil, in: context)
+                draw(line, ink: segments.first.map { colour(of: $0, in: line) } ?? ink, clip: nil, in: context)
                 continue
             }
             // Each stretch is clipped from its start to the next one's, so no glyph is drawn twice; the first and last
@@ -297,7 +311,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 let minX = index == 0 ? bounds.minX - reach : line.origin.x + segment.start
                 let maxX = index == segments.count - 1 ? bounds.maxX + reach : line.origin.x + segments[index + 1].start
                 let clip = CGRect(x: minX, y: bounds.minY - reach, width: max(maxX - minX, 0), height: bounds.height + 2 * reach)
-                draw(line, ink: segment.colour ?? ink, clip: clip, in: context)
+                draw(line, ink: colour(of: segment, in: line), clip: clip, in: context)
             }
         }
         // A formula without a colour of its own takes the body's ink, as the words around it do.
@@ -603,6 +617,16 @@ package nonisolated final class TextRegionElement: NSAccessibilityElement {
     }
 }
 
+/// The ink a stretch of a line draws in.
+nonisolated package enum SegmentInk: Equatable {
+    /// The body's text role.
+    case body
+    /// `mentionSelfText`: the stretch is a pill naming the account's user.
+    case ownMention
+    /// The colour the layout baked into its runs (a link, a mention, a sender's colour).
+    case named(CGColor)
+}
+
 /// The colours and layering of text decorations. Package access so tests can check that a pill draws behind its text
 /// in a tint no link gets (`mentions.md`: mentions look different from other links).
 package enum TextDecorationStyle {
@@ -631,6 +655,26 @@ package enum TextDecorationStyle {
         case .quoteBar: FabricColor.color(.quoteBar)
         case .rule: FabricColor.color(.hairline)
         }
+    }
+
+    /// The rectangles of the pills naming `ownMention` (the account's user on another person's message), in the text's
+    /// coordinates; none where nothing names it.
+    package static func ownPillRects(in prepared: PreparedText, ownMention: MentionTarget?) -> [CGRect] {
+        guard let ownMention else {
+            return []
+        }
+        return prepared.decorations.filter { $0.kind == .pill(ownMention) }.flatMap(\.rects).map(\.cgRect)
+    }
+
+    /// The ink of `segment` of `line` (DESIGN C41): runs in the context's fill draw in the body's role; a stretch inside
+    /// one of `ownPills` takes `mentionSelfText` over the mention ink the layout baked; any other keeps its baked colour
+    /// (a link's and a pill's are the `link` and `mentionOtherText` roles', `TextInks.roles`).
+    package static func ink(of segment: LineInkSegment, in line: PreparedLine, ownPills: [CGRect]) -> SegmentInk {
+        guard let named = segment.colour else {
+            return .body
+        }
+        let stretch = CGRect(x: line.origin.x + segment.start, y: line.top, width: segment.end - segment.start, height: line.bottom - line.top)
+        return ownPills.contains { $0.insetBy(dx: 0.5, dy: 0.5).intersects(stretch) } ? .ownMention : .named(named)
     }
 }
 

@@ -350,6 +350,8 @@ extension MembershipCommand: RegisteredCommandPayload {
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
+    /// The park of a join's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
+    package static let needsUserReasons = [RegisteredNeedsUser.park]
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
@@ -680,6 +682,8 @@ extension OpenDMCommand: RegisteredCommandPayload {
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
+    /// The park of a direct chat's first message's send (the identity gate, the unverified devices), whose sheet opens that send's intent.
+    package static let needsUserReasons = [RegisteredNeedsUser.park]
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
