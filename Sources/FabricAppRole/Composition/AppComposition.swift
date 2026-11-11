@@ -379,9 +379,9 @@ package final class AppComposition {
         signIn = nil
         await signInFinished(account)
         let read = accountReads.begin()
-        var rows: [RegisteredAccount]
+        let registered: [RegisteredAccount]
         do throws(RegistryFailure) {
-            rows = try await process.signedInAccounts()
+            registered = try await process.registry.accounts()
         } catch {
             unreadableRegistryReads += 1
             Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
@@ -390,12 +390,10 @@ package final class AppComposition {
         }
         // A newer read applied meanwhile (a change the registry signalled) holds the rows to show by. Rows that apply are
         // taken as a change's are: an account they leave out (one that left while the sign-in ran, whose change read
-        // started before this one and is then ignored) is dropped, and one an older read left out is listed again.
-        if accountReads.apply(read) {
-            take(rows)
-        } else {
-            rows = window.signedInAccounts
-        }
+        // started before this one and is then ignored) is dropped with its conversations' switches, and one an older
+        // read left out is listed again. Showing the account lists the accounts again in Settings and names the search
+        // field for them, as a change does (`MainWindowController.show(session:)`, and `showStatus(_:)` when it cannot).
+        let rows = accountReads.apply(read) ? take(registered) : window.signedInAccounts
         guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
             return
         }
@@ -799,10 +797,8 @@ package final class AppComposition {
             Log.ui.notice("a registry read that ended after a newer one was applied was ignored")
             return .read
         }
-        parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
-        let rows = AppProcess.signedIn(registered)
         let previous = window?.signedInAccounts ?? []
-        take(rows)
+        let rows = take(registered)
         if let awaited = awaitingAccounts, let window {
             awaitingAccounts = nil
             await showAwaited(awaited, of: rows, process, in: window)
@@ -814,11 +810,15 @@ package final class AppComposition {
         return .read
     }
 
-    /// Takes `rows`, the signed-in accounts of the registry read just applied (a change's or the sign-in's): the window
-    /// lists them, the session of every other account is dropped, the UI scope of every other account torn down and the
-    /// Dock told (`accountsLeft(keeping:)`, which also gives the Dock back an account an older read left out), and every
-    /// open session takes its row and the count of signed-in accounts.
-    private func take(_ rows: [RegisteredAccount]) {
+    /// Takes `registered`, the registry's rows of the read just applied (a change's or the sign-in's), and returns its
+    /// signed-in accounts: the conversations' switches of every account not signed in or signing in go
+    /// (`ConversationPreferences.keep(stages:)`), the window lists the signed-in accounts, the session of every other
+    /// account is dropped, the UI scope of every other account torn down and the Dock told (`accountsLeft(keeping:)`,
+    /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
+    /// count of signed-in accounts.
+    private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
+        parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
         for account in sessions.keys where !remaining.contains(account) {
@@ -831,6 +831,7 @@ package final class AppComposition {
         for session in sessions.values {
             session.calls.signedInAccounts = rows.count
         }
+        return rows
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the

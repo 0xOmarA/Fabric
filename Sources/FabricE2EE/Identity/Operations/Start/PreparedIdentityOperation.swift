@@ -69,6 +69,12 @@ package struct PreparedIdentityOperation: Sendable, CustomReflectable {
         PreparedIdentityOperation(kind: .adoptIdentity, material: .secretStorageKey(unlocked.key), target: unlocked.keyId, recoveryKey: nil)
     }
 
+    /// `adoptBackupKey` with the key the user's input unlocked: only the backup key in `m.megolm_backup.v1` under it is
+    /// read, and kept when it opens the current version.
+    package static func adoptBackupKey(_ unlocked: UnlockedSecretStorageKey) -> PreparedIdentityOperation {
+        PreparedIdentityOperation(kind: .adoptBackupKey, material: .secretStorageKey(unlocked.key), target: unlocked.keyId, recoveryKey: nil)
+    }
+
     /// `enableBackup`: a new backup key, written under the default key when the user entered it.
     package static func enableBackup(defaultKey: UnlockedSecretStorageKey?) throws(OperationPreparationError) -> PreparedIdentityOperation {
         PreparedIdentityOperation(

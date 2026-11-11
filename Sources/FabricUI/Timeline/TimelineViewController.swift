@@ -31,9 +31,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The window-wide services.
     package let environment: TimelineEnvironment
     /// The scroll view.
-    let scrollView = NSScrollView()
+    package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
+    /// Live scrolls starting and ending, which decide whether the sticky date pill may lie over text (C45).
+    private var liveScrollObservations: [NotificationObservation] = []
+    /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
+    package internal(set) var isLiveScrolling = false
     /// The table.
     package let table = TimelineTableView()
     /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
@@ -91,6 +95,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
+    /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
+    package internal(set) var menuItem: TimelineRowID?
+    /// The message menu card showing, if one is.
+    var menuCard: MenuCard?
+    /// Where the user read before a restyle showed the timeline again from nothing (`keepReadingPlace(of:)`).
+    var keptReading: KeptReading?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
     /// (DESIGN.md 3.9: "the root when held"); nil in the conversation card.
     package var threadRoot: TimelineItem? {
@@ -266,6 +276,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
         ) { [weak self] in
             self?.scrolled()
         }
+        liveScrollObservations = [(NSScrollView.willStartLiveScrollNotification, true), (NSScrollView.didEndLiveScrollNotification, false)].map {
+            name, scrolling in
+            NotificationObservation(center: .default, names: [name], object: scrollView, delivery: .duringPost) { [weak self] in
+                self?.liveScrollChanged(scrolling: scrolling)
+            }
+        }
+    }
+
+    /// A live scroll started or ended: while it runs the sticky date pill floats over the rows, as Slack's does; once it
+    /// ends the pill is placed again, at rest.
+    private func liveScrollChanged(scrolling: Bool) {
+        isLiveScrolling = scrolling
+        placeStickyDate()
     }
 
     /// Frames the scroll view and the pill, and re-measures when the width changed. A list pinned to the newest message
@@ -788,7 +811,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Places the sticky date pill for the topmost visible day, or hides it (DESIGN C45): it looks back from the first
     /// visible row to that day's divider and on to the next day's, so the work is the day's rows, never the list's. The
-    /// divider's own row hides its pill while the sticky one shows its day.
+    /// divider's own row hides its pill while the sticky one shows its day. As Slack's, the pill floats over the rows
+    /// while they scroll under it; at rest it never covers text: where it would lie over a visible row's words, it does
+    /// not show (`StickyDatePlacement.shows`).
     func placeStickyDate() {
         guard isViewLoaded else {
             return
@@ -809,7 +834,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
         if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden {
-            stickyDate.show(DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale), middle: placed.middle)
+            let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
+            let pill = TimelineRowLines.datePill(label: label, centredIn: stickyDate.frame.width, on: placed.middle).frame
+            let pillInTable = table.convert(pill, from: stickyDate)
+            let shows = StickyDatePlacement.shows(pill: pillInTable, overText: visibleTextFrames(near: pillInTable), scrolling: isLiveScrolling)
+            stickyDate.show(shows ? label : nil, middle: placed.middle)
         } else {
             stickyDate.show(nil, middle: 0)
         }
@@ -823,6 +852,23 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
         stuckSeparator = shown
+    }
+
+    /// The words of the loaded rows that `rect` (in the table) crosses, in the table's coordinates; a day divider's own
+    /// pill is the one the sticky pill stands for, so a divider's label never counts.
+    private func visibleTextFrames(near rect: NSRect) -> [NSRect] {
+        let rows = table.rows(in: rect)
+        guard rows.length > 0 else {
+            return []
+        }
+        return (rows.location..<(rows.location + rows.length)).flatMap { index -> [NSRect] in
+            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]),
+                let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+            else {
+                return []
+            }
+            return view.textFrames.map { table.convert($0, from: view) }
+        }
     }
 
     /// Whether `item` is a day divider.
@@ -859,6 +905,10 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
+        if configuration.item.id == menuItem {
+            // A row reloaded while its message menu shows keeps its hover look (C65).
+            view.setHovering(true)
+        }
         statistics.rowConfigurations += 1
         return view
     }

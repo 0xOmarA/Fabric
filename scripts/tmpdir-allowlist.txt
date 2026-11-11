@@ -13,3 +13,5 @@ Tests/FabricToolingTests/LintTemporaryFolderTests.swift
 Tests/FabricToolingTests/BenchTemporaryFolderTests.swift
 # The probe of SignedBundle.launch reports the TMPDIR it was given inside the test's scratch scope.
 Tests/FabricAccountTests/SignedBundleLaunchTests.swift
+# The test command of scripts/mutate.sh records the TMPDIR the runner hands it, which must be inside the repository.
+Tests/FabricToolingTests/Mutation/MutationRunnerTests.swift

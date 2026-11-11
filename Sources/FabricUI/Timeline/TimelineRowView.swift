@@ -95,6 +95,8 @@ package final class TimelineRowView: NSTableRowView {
     private let jumpTint = NSView()
     /// The flash's 3 pt bar on the row's leading edge.
     private let jumpBar = NSView()
+    /// The parts the row frames by hand, mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
 
     /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
     package var jumpTintColour: CGColor? {
@@ -222,7 +224,31 @@ package final class TimelineRowView: NSTableRowView {
         jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
-        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
+        jumpBar.frame = jumpBarFrame
+    }
+
+    /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
+    /// language (C40).
+    private var jumpBarFrame: CGRect {
+        LayoutMirror(self)(CGRect(x: 0, y: 0, width: 3, height: bounds.height))
+    }
+
+    /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
+    private var parts: [NSView] {
+        [avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar]
+    }
+
+    /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
+    /// the reply context and quote, the reaction pills and the replies bar) take the direction with it.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            ([lines, replyContext, replyQuote, pills, repliesBar] as [NSView]).forEach {
+                $0.userInterfaceLayoutDirection = self.userInterfaceLayoutDirection
+                $0.needsLayout = true
+                $0.needsDisplay = true
+            }
+            needsLayout = true
+        }
     }
 
     /// The flash follows the appearance.
@@ -259,6 +285,14 @@ package final class TimelineRowView: NSTableRowView {
     /// The short texts drawn (tests read them back).
     package var drawnLines: [RowLine] {
         lines.shownLines
+    }
+
+    /// Where the row's words lie, in the row's coordinates: its short texts and its message's lines, each as wide as its
+    /// words (the sticky date pill keeps clear of them at rest, C45).
+    package var textFrames: [NSRect] {
+        let short = drawnLines.filter { !$0.text.isEmpty }.map(\.frame)
+        let message = messageText.isHidden ? [] : messageText.lineFrames.map { convert($0, from: messageText) }
+        return short + message
     }
 
     /// The gap row's button title, when it shows one.
@@ -375,12 +409,17 @@ package final class TimelineRowView: NSTableRowView {
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
-    /// Frames the subviews by hand from the row metrics.
+    /// Frames the subviews by hand from the row metrics, left to right; in a right-to-left language the row then mirrors
+    /// as a whole (DESIGN.md 3.0, C40): the avatar column and the jump bar at the right edge, the name row, the text
+    /// column, the media and the interaction lines measured from it. Each paragraph of the body keeps the direction its
+    /// own text gives it (ES 1.7.5).
     package override func layout() {
         super.layout()
         guard let configuration else {
             return
         }
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let width = bounds.width
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
@@ -460,7 +499,7 @@ package final class TimelineRowView: NSTableRowView {
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             configuration: configuration)
         jumpTint.frame = bounds
-        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
+        jumpBar.frame = jumpBarFrame
     }
 
     /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
@@ -514,7 +553,7 @@ package final class TimelineRowView: NSTableRowView {
                 continue
             }
             button.attributedTitle = NSAttributedString(
-                string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.accent)])
+                string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
             button.setVoiceOverLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
             button.frame = inline.frame
             button.isHidden = false
@@ -523,7 +562,7 @@ package final class TimelineRowView: NSTableRowView {
         glyphButton.isHidden = false
         failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
-        failureLine.setAccessibilityFrameInParentSpace(inline.reduce(controls.glyph) { $0.union($1) })
+        failureLine.setAccessibilityFrameInParentSpace(LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) }))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -544,6 +583,7 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hovering = false
+        pointerInside = false
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
@@ -579,13 +619,27 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The pointer entered: the timeline shows its hover bar over the row, the Add Reaction pill shows and the row reveals
-    /// its hover fill and a continuation's gutter time.
+    /// its hover fill and a continuation's gutter time. While another row's message menu card shows, the card covers the
+    /// transcript and the pointer only crosses this row on its way to the card's items: the row stays as it is, and the
+    /// menu's row keeps its hover and the bar (Slack's do, `message-actions/015`).
     package override func mouseEntered(with event: NSEvent) {
+        pointerInside = true
+        if configuration?.handler?.menuCovers(self) == true {
+            return
+        }
         setHovering(true)
     }
 
-    /// The pointer left: the hover bar, the fill, the gutter time and the Add Reaction pill go.
+    /// Whether the pointer is over the row (its hover look may outlast it while the row's message menu shows).
+    package private(set) var pointerInside = false
+
+    /// The pointer left: the hover bar, the fill, the gutter time and the Add Reaction pill go, unless the row's message
+    /// menu is open: Slack keeps the row tinted and its bar showing for as long as the menu shows (`message-actions/015`).
     package override func mouseExited(with event: NSEvent) {
+        pointerInside = false
+        if configuration?.handler?.holdsHover(of: self) == true {
+            return
+        }
         exitPoint = event.locationInWindow
         setHovering(false)
         exitPoint = nil
@@ -604,9 +658,14 @@ package final class TimelineRowView: NSTableRowView {
         configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
 
-    /// The row's actions as a context menu; an unsent message's is its fix menu (DESIGN 3.12.3).
+    /// A secondary click opens the row's message menu as Slack's card at the pointer (C65), through the timeline, which
+    /// keeps the row's hover look while it shows; an unsent message's is its fix menu (DESIGN 3.12.3). Without a timeline
+    /// to show the card, the menu shows as the system's.
     package override func menu(for event: NSEvent) -> NSMenu? {
-        messageMenu()
+        if configuration?.handler?.openMessageMenu(of: self, at: event.locationInWindow) == true {
+            return nil
+        }
+        return messageMenu()
     }
 
     /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open,
@@ -867,6 +926,13 @@ package protocol TimelineRowHandling: AnyObject {
     /// Adds the last section of `item`'s More actions menu to `menu` as it opens (owner 2026-11-08): the delivery of the
     /// account's own message and who has seen it, read from the store now.
     func addReceipts(to menu: NSMenu, for item: TimelineItem)
+    /// A secondary click at `point` (window coordinates) on `row`: its message menu opens as Slack's card there (C65);
+    /// false when the handler shows no card, so the row's menu shows as the system's.
+    func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool
+    /// Whether `row` keeps its hover look although the pointer left it: its message menu is open (`message-actions/015`).
+    func holdsHover(of row: TimelineRowView) -> Bool
+    /// Whether another row's message menu card shows over the transcript, so the pointer crossing `row` does not hover it.
+    func menuCovers(_ row: TimelineRowView) -> Bool
 }
 
 /// Whether a row holds focus.

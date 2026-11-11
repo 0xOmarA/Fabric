@@ -112,10 +112,17 @@ package final class MainWindowController: NSWindowController {
     private var menuObservations: [NotificationObservation] = []
     /// The menus open now that name an account, each with its registrations.
     var openMenus: [OpenMenu] = []
-    /// The window a menu that begins tracking opened in: the window of the event that opened it (a click, a key), else
-    /// the key window. Tests stand in for the event, which an offscreen window never gets.
+    /// The window a menu that begins tracking opened in: `menuWindow(eventWindow:keyWindow:)` of the window of the event
+    /// at hand and the key window. Tests stand in for the event, which an offscreen window never gets.
     package var menuWindow: @MainActor (NSMenu) -> NSWindow? = { _ in
-        NSApplication.shared.currentEvent?.window ?? NSApplication.shared.keyWindow
+        MainWindowController.menuWindow(eventWindow: NSApplication.shared.currentEvent?.window, keyWindow: NSApplication.shared.keyWindow)
+    }
+
+    /// The window a menu opened in, from `eventWindow`, the window the event at hand names when the menu began tracking,
+    /// and `keyWindow`: the event's window (the click on a pop-up, the key that opened a context menu), else the key
+    /// window (an event that names no window, or none).
+    package static func menuWindow(eventWindow: NSWindow?, keyWindow: NSWindow?) -> NSWindow? {
+        eventWindow ?? keyWindow
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
@@ -276,7 +283,7 @@ package final class MainWindowController: NSWindowController {
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
-            style: StyleSheet(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
+            style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
         let media = mediaInterest

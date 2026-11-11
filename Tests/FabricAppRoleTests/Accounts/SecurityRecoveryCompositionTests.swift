@@ -197,6 +197,39 @@ struct SecurityRecoveryCompositionTests {
         #expect(bodies == [expected])
     }
 
+    /// Resetting the backup with the recovery key the user typed in Reset Key Backup…'s sheet: an entry that opens no
+    /// described key, or one that opens a key other than the default, is refused before anything runs; the default key's
+    /// entry runs the reset with that key as the one the new backup key is stored under, so a server whose default key
+    /// changed meanwhile (`k2` here) ends it `concurrentRecoveryKeyChange` at its first read, as only a reset with an
+    /// entered key ends. Nothing is created, deleted or written either way.
+    @Test func resettingTheBackupWithTheRecoveryKeyRunsUnderTheDefaultKeyOnly() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let other = SecretStorageKey.generate()
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene, also: other)
+            scene.transport.answer(.get, Self.accountData + "m.secret_storage.default_key", status: 200, body: #"{"key":"k2"}"#)
+        }
+        let gateway = Self.gateway(open)
+        let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
+        let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
+
+        // Act
+        let withWrong = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(wrong)), consent: consent, responder: LateSheet())
+        let withOther = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(other.recoveryKey)), consent: consent, responder: LateSheet())
+        let withDefault = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
+        let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(withWrong == .refused(.recoveryInputWrong))
+        #expect(withOther == .refused(.recoverySecretsUseOtherKey))
+        #expect(withDefault == .identityOperationEnded(.concurrentRecoveryKeyChange))
+        #expect(versionWrites == [0, 0, 0])
+        #expect(writes == [])
+    }
+
     /// Re-encrypting under the default key with the key a secret is under: a wrong entry for that key is refused before
     /// anything runs; the right one first adopts the identity with it (the server here publishes no identity, so the
     /// adoption ends `secretsDoNotMatchIdentity` and the re-encryption never starts). Nothing is written either way.
@@ -216,16 +249,80 @@ struct SecurityRecoveryCompositionTests {
 
         // Act
         let withWrongOther = await Self.perform(on: gateway, in: open, 
-            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong)), consent: nil, responder: LateSheet())
-        let withOther = await Self.perform(on: gateway, in: open, 
-            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey)), consent: nil,
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong), obtaining: .crossSigningMaster), consent: nil,
             responder: LateSheet())
+        let withOther = await Self.perform(on: gateway, in: open, 
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey), obtaining: .crossSigningMaster),
+            consent: nil, responder: LateSheet())
         let writes = Self.secretWrites(open)
         await open.close()
 
         // Assert
         #expect(withWrongOther == .refused(.recoveryInputWrong))
         #expect(withOther == .identityOperationEnded(.secretsDoNotMatchIdentity))
+        #expect(writes == [])
+    }
+
+    /// Re-encrypting under the default key when the backup key is the secret under the older key (EI 1.28 step 12 c):
+    /// the older key's entry adopts the backup key alone, reading `m.megolm_backup.v1` and the version but no cross-signing
+    /// secret, whose copies under that key are gone after a reset or a recovery-key change. The server here holds no copy
+    /// under that key, so the adoption ends `secretsDoNotMatchIdentity` and nothing is written.
+    @Test func reencryptingTheBackupKeyAdoptsOnlyTheBackupKey() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let other = SecretStorageKey.generate()
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene, also: other)
+            for secret in ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"] {
+                scene.transport.answer(.get, Self.accountData + secret, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
+            }
+        }
+        let gateway = Self.gateway(open)
+        let crossSigningReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.cross_signing.").count
+        let backupKeyReads = open.scene.transport.paths(.get, prefix: Self.accountData + "m.megolm_backup.v1").count
+
+        // Act
+        let result = await Self.perform(
+            on: gateway, in: open,
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey), obtaining: .megolmBackupV1),
+            consent: nil, responder: LateSheet())
+        let crossSigningReadsAfter = open.scene.transport.paths(.get, prefix: Self.accountData + "m.cross_signing.").count
+        let backupKeyReadsAfter = open.scene.transport.paths(.get, prefix: Self.accountData + "m.megolm_backup.v1").count
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(result == .identityOperationEnded(.secretsDoNotMatchIdentity))
+        #expect(crossSigningReadsAfter == crossSigningReads)
+        #expect(backupKeyReadsAfter > backupKeyReads)
+        #expect(writes == [])
+    }
+
+    /// Resetting the backup whose version holds keys this Mac does not hold (none of its keys is held, so nothing can be
+    /// restored first): the reset ends before anything is created, and the gateway answers the server's count of keys at
+    /// risk, which Reset Anyway… names (EI 1.27, C73), rather than a bare end.
+    @Test func resettingABackupWithKeysAtRiskAnswersTheirCount() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let key = try BackupPrivateKey.generate()
+        let open = try await Self.launch(version: key) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene)
+            scene.transport.answer(.get, Self.accountData + "m.secret_storage.default_key", status: 200, body: #"{"key":"k1"}"#)
+        }
+        let body = #"{"algorithm":"m.megolm_backup.v1.curve25519-aes-sha2","auth_data":{"public_key":"\#(key.publicKey.base64)"},"count":7,"etag":"2","version":"1"}"#
+        open.scene.transport.answer(.get, Self.versionPath, status: 200, body: body)
+        let gateway = Self.gateway(open)
+        let consent = DestructiveConsent(confirming: .keyBackup(open.session.surface.key))
+
+        // Act
+        let result = await Self.perform(on: gateway, in: open, .resetBackup(.recoveryKey(storage.recoveryKey)), consent: consent, responder: LateSheet())
+        let versionWrites = [HTTPMethod.post, .put, .delete].map { open.scene.transport.paths($0, prefix: Self.versionPath).count }
+        let writes = Self.secretWrites(open)
+        await open.close()
+
+        // Assert
+        #expect(result == .consentRequired(keysAtRisk: 7))
+        #expect(versionWrites == [0, 0, 0])
         #expect(writes == [])
     }
 

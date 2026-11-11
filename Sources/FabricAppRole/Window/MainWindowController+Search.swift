@@ -540,8 +540,10 @@ extension MainWindowController {
         histories[entry.account, default: NavigationHistory()].visit(entry)
     }
 
-    /// Shows the close circle in the conversation header, after its actions capsule, exactly while the conversation
-    /// card is beside the results (3.6.5).
+    /// Shows the close circle in the conversation header, after its buttons, exactly while the conversation
+    /// card is beside the results (3.6.5). The circle sits at the header's trailing end, where the header keeps room for
+    /// it: the right end, or the left end in a right-to-left language (DESIGN.md 3.0), and it stays at that end as the
+    /// header's width changes.
     func followBesideClose() {
         guard let search else {
             return
@@ -557,10 +559,12 @@ extension MainWindowController {
             header.addSubview(circle)
         }
         let side = SearchBesideCloseView.side
-        circle.frame = CGRect(
-            x: header.bounds.width - FabricMetric[.headerTrailing] - side, y: ((ConversationHeaderView.titleRow - side) / 2).rounded(), width: side,
-            height: side)
-        circle.autoresizingMask = [.minXMargin]
+        let mirror = LayoutMirror(header)
+        circle.frame = mirror(
+            CGRect(
+                x: header.bounds.width - FabricMetric[.headerTrailing] - side, y: ((ConversationHeaderView.titleRow - side) / 2).rounded(), width: side,
+                height: side))
+        circle.autoresizingMask = mirror.rightToLeft ? [.maxXMargin] : [.minXMargin]
     }
 
     /// The close circle: the card beside the results closes and the results card widens to the content area; the
