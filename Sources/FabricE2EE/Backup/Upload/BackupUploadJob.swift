@@ -19,9 +19,9 @@ internal import os
 ///
 /// Uploads go only to a version whose trust allows them (`BackupTrustEvaluation`), and only while the user has
 /// not disabled backup. A stored trust that the inputs no longer support is rewritten by a chunk of its own
-/// first. That decision is `BackupUploadStanding`, which the identity operations' wait on the drain reads too. `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust
-/// `notApplicable`, which pauses uploads) and requests the read; Fabric never creates a version in response
-/// (C73). Logs carry counts only.
+/// first. That decision is `BackupUploadStanding`, which the identity operations' wait on the drain reads too.
+/// `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust `notApplicable`, which
+/// pauses uploads) and requests the read; Fabric never creates a version in response (C73). Logs carry counts only.
 ///
 /// ```swift
 /// try jobs.register(BackupUploadJob(device: own, sender: coordinator, creator: creator))

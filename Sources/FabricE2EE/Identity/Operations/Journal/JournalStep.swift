@@ -114,9 +114,9 @@ package enum IdentityOperationEnd: Int64, Sendable, Hashable, CaseIterable {
     /// written or deleted, and replacing the backup needs the user's consent naming the server's count of keys, which
     /// the journal row keeps (`IdentityOperations.consentRequest(of:in:)`; EI 1.27, C73).
     case consentRequired = 13
-    /// `resetBackup` waited for this Mac's keys to reach the version it created, and the user turned backup off
-    /// (`m.key_backup` `enabled: false`) while sessions still waited: nothing uploads to that version, so the old version
-    /// was not deleted and the key in `m.megolm_backup.v1` was not replaced (EI 1.27).
+    /// `resetBackup` waited for this Mac's keys to reach the version it created with backup turned off (`m.key_backup`
+    /// `enabled: false`, before the reset started or while it waited) and sessions still waiting: nothing uploads them to
+    /// that version, so the old version was not deleted and the key in `m.megolm_backup.v1` was not replaced (EI 1.27).
     case backupDisabled = 14
 }
 
