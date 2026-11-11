@@ -65,7 +65,7 @@
         "RichText": ["FabricRichText"],
         "Search": ["FabricSearch"],
         "ServerFacts": ["FabricSync/Send", "FabricTestServer"],
-        "(root)": []
+        "(root)": ["FabricTestServer"]
       }
     },
     "FabricSystemTests": {
