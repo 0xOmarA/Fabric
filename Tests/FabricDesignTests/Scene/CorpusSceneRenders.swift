@@ -209,8 +209,8 @@ struct CorpusSceneRenders {
 
     /// Row 20's skeleton segments: a clone of the large account's data root as it stood when the first sync had committed
     /// the skeleton's head and `DesignCorpus.skeletonImageSegment` segments of rooms, launched with its syncs held, so the
-    /// store is still being created: the list shows rooms of the committed segments, most active first, under the
-    /// pane's "Loading rooms…" line, with ink in its frame, light and dark.
+    /// store is still being created: the list shows rooms of the committed segments, most active first, above the
+    /// footer's "Loading rooms…" line [C36], with ink in its frame, light and dark.
     @Test
     func rowTwentyRendersTheSkeletonSegments() async throws {
         // Arrange

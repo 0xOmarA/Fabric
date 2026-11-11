@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSQLite
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
@@ -47,11 +48,11 @@ struct FreshnessCompositionTests {
         await scene.settle { scene.syncParked(from: nil) }
         let firstSyncPending = board.standing(of: key)
         #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
-        await scene.settle { scene.syncParked(from: "s1") && model.freshness == .live && list.statusText == nil }
+        await scene.settle { scene.syncParked(from: "s1") && model.freshness == .live && Self.footerStatus(of: composition) == nil }
         let applied = board.standing(of: key)
-        let liveStatus = list.statusText
+        let liveStatus = Self.footerStatus(of: composition)
         events.goOffline()
-        await scene.settle { model.freshness == .offline && list.statusText == RoomListText.status(.offline) }
+        await scene.settle { model.freshness == .offline && Self.footerStatus(of: composition) == HealthLine.offline.text }
         let pathLost = board.standing(of: key)
         events.goOnline()
         let restWithThePathBack = await scene.rest()
@@ -64,7 +65,7 @@ struct FreshnessCompositionTests {
         #expect(scene.answerSync(from: "s1", with: Self.unavailable))
         await scene.settle { board.standing(of: key) == .serverTrouble(.live) }
         let troubled = board.standing(of: key)
-        let troubledList = ListReading(freshness: model.freshness, status: list.statusText)
+        let troubledList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
         await scene.time.advance(by: .seconds(8))
         await scene.settle { scene.syncParked(from: "s1") }
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
@@ -117,10 +118,10 @@ struct FreshnessCompositionTests {
         await scene.time.advance(by: Self.slowFailure)
         #expect(scene.failSync(from: "s1", with: .connectionLost))
         await scene.settle {
-            board.standing(of: key) == .serverUnreachable && list.statusText == RoomListText.status(.offline) && scene.syncParked(from: "s1")
+            board.standing(of: key) == .serverUnreachable && Self.footerStatus(of: composition) == HealthLine.offline.text && scene.syncParked(from: "s1")
         }
         let unreachable = board.standing(of: key)
-        let unreachableList = ListReading(freshness: model.freshness, status: list.statusText)
+        let unreachableList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
         await scene.settle { scene.syncParked(from: "s2") && board.standing(of: key) == .answering(.live) && model.freshness == .live }
         let answered = board.standing(of: key)
@@ -129,7 +130,7 @@ struct FreshnessCompositionTests {
         // Assert
         #expect(afterFirstFailure == .answering(.live))
         #expect(unreachable == .serverUnreachable)
-        #expect(unreachableList == ListReading(freshness: .offline, status: RoomListText.status(.offline)))
+        #expect(unreachableList == ListReading(freshness: .offline, status: HealthLine.offline.text))
         #expect(answered == .answering(.live))
         #expect(end == .quit)
     }
@@ -167,7 +168,7 @@ struct FreshnessCompositionTests {
         let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
         let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
-        let troubledList = ListReading(freshness: model.freshness, status: list.statusText)
+        let troubledList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
         await scene.settle { scene.syncParked(from: "s2") && board.standing(of: key) == .answering(.live) }
         let answered = board.standing(of: key)
@@ -211,7 +212,7 @@ struct FreshnessCompositionTests {
         #expect(scene.failSync(from: "s1", with: .connectionLost))
         let restBackingOff = await scene.rest()
         let backingOff = board.standing(of: key)
-        let backingOffList = ListReading(freshness: model.freshness, status: list.statusText)
+        let backingOffList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
         await scene.time.advance(by: Self.spinBackoff)
         await scene.settle { scene.syncRequests(from: "s1") == 4 && scene.syncParked(from: "s1") }
 
@@ -219,7 +220,7 @@ struct FreshnessCompositionTests {
         let afterFirstRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
         let afterSecondRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let afterThirdRefusal = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
-        let troubledList = ListReading(freshness: model.freshness, status: list.statusText)
+        let troubledList = ListReading(freshness: model.freshness, status: Self.footerStatus(of: composition))
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["back"], joining: false)))
         await scene.settle { scene.syncParked(from: "s2") && board.standing(of: key) == .answering(.live) }
         let answered = board.standing(of: key)
@@ -228,7 +229,7 @@ struct FreshnessCompositionTests {
         // Assert
         #expect(restBackingOff == .resting)
         #expect(backingOff == .serverUnreachable)
-        #expect(backingOffList == ListReading(freshness: .offline, status: RoomListText.status(.offline)))
+        #expect(backingOffList == ListReading(freshness: .offline, status: HealthLine.offline.text))
         #expect(afterFirstRefusal == .answering(.live))
         #expect(afterSecondRefusal == .answering(.live))
         #expect(afterThirdRefusal == .serverTrouble(.live))
@@ -360,6 +361,14 @@ struct FreshnessCompositionTests {
         return standing
     }
 
+    /// The sentence of the window footer's line [C36] that states the list's freshness (DESIGN.md 3.20.2: the list pane
+    /// has no status line of its own), if one shows.
+    static func footerStatus(of composition: AppComposition) -> String? {
+        let freshness: [StreamFreshness] = [.offline, .neverLoaded]
+        let said = freshness.compactMap(RoomListText.freshnessLine) + [HealthLine(glyph: .waiting, text: L10n.listCatchingUp())]
+        return composition.window?.windowHealth.footer.lines.first { said.contains($0) }?.text
+    }
+
     /// Whether `freshness` is catching up, since whichever commit.
     static func isCatchingUp(_ freshness: StreamFreshness) -> Bool {
         guard case .catchingUp = freshness else {
@@ -369,10 +378,10 @@ struct FreshnessCompositionTests {
     }
 }
 
-/// What the room list shows for the account's stream: its model's freshness and its status line.
+/// What the window shows for the account's stream: the room list model's freshness and the footer line that states it.
 struct ListReading: Equatable {
     /// The model's freshness.
     let freshness: StreamFreshness
-    /// The status line; none while live.
+    /// The footer's freshness line [C36]; none while live.
     let status: String?
 }

@@ -27,13 +27,14 @@ struct RoomListReorderTests {
     }
 
     /// A store being created (`awaitingFirstSync`) commits its skeleton in two segments of three rooms, the most
-    /// active first: after each commit the list shows exactly the rooms committed so far, in activity order, under
-    /// the "Loading rooms" line (R2-PERFORMANCE-09).
+    /// active first: after each commit the list shows exactly the rooms committed so far, in activity order, while its
+    /// freshness is the "Loading rooms…" footer line (R2-PERFORMANCE-09; the window's footer draws it, C36).
     @Test func roomListRendersEachCommittedSkeletonSegment() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let window = RoomListWindow(store: store)
-        await window.run { window.list.statusText != nil && window.scheduler.state == .paused }
+        let footerLine = { window.list.model.flatMap { RoomListText.freshnessLine($0.freshness)?.text } }
+        await window.run { footerLine() != nil && window.scheduler.state == .paused }
         let first = Array(Self.rooms[0..<3])
         let second = Array(Self.rooms[3..<6])
 
@@ -43,7 +44,7 @@ struct RoomListReorderTests {
         await window.run { Set(window.shownRooms) == Set(first) && window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
         let afterFirst = window.shownRooms
         let modelAfterFirst = window.modelRooms
-        let statusAfterFirst = window.list.statusText
+        let statusAfterFirst = footerLine()
         try await store.joinAll(second.enumerated().map { ListsRoom(room: $1, name: "Second \($0)") })
         try await store.sync(second.enumerated().map { Self.message("$s\($0)", in: $1, at: Int64($0)) })
         await window.run { window.shownRooms.count == 6 && window.shownRooms == window.modelRooms && window.scheduler.state == .paused }

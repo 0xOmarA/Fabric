@@ -126,7 +126,8 @@ package final class WindowHealth {
         card.show(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines)
-        session.list.footerHeight = drawn.lines.isEmpty ? 0 : footer.contentHeight(forWidth: footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth)
+        let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
+        session.list.footerHeight = drawn.lines.isEmpty ? 0 : footer.contentHeight(forWidth: width)
         let bannerChanged = showBanner(drawn.banner)
         if lines.count != drawn.lines.count || bannerChanged {
             // The ring mirror sits 8 pt above the footer lines when they show (3.25.3), and the banner moves the pane's foot.

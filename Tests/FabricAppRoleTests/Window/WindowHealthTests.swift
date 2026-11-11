@@ -104,8 +104,9 @@ struct WindowHealthTests {
     /// progress line, which says it better; the first sync's skeleton reads "Loading rooms…"; a live list adds nothing;
     /// a restricted account adds nothing (its card or line says why the list is not current); the migration's line
     /// stays the last.
-    @Test func listFreshnessIsAFooterLineDrawnOnce() {
+    @Test func listFreshnessIsAFooterLineDrawnOnce() throws {
         // Arrange
+        let updating = StreamFreshness.catchingUp(since: try CommitSeq(3))
         let quiet = HealthTiers.none
         let networkOffline = HealthTiers(card: nil, lines: [.offline], catchingUp: nil)
         let preparing = HealthTiers(card: nil, lines: [], catchingUp: .serverPreparing)
@@ -120,8 +121,8 @@ struct WindowHealthTests {
         let live = draw(quiet, .unrestricted, .none, .live)
         let offline = draw(quiet, .unrestricted, .none, .offline)
         let bothOffline = draw(networkOffline, .unrestricted, .none, .offline)
-        let catchingUp = draw(quiet, .unrestricted, .none, .catchingUp)
-        let withProgress = draw(preparing, .unrestricted, .none, .catchingUp)
+        let catchingUp = draw(quiet, .unrestricted, .none, updating)
+        let withProgress = draw(preparing, .unrestricted, .none, updating)
         let loading = draw(quiet, .unrestricted, .none, .neverLoaded)
         let migrating = draw(quiet, .unrestricted, .running(processed: 3, total: 6), .offline)
         let suspended = draw(quiet, .restricted(.suspended, reason: nil), .none, .offline)
