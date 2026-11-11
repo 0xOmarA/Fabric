@@ -91,7 +91,7 @@ struct AnnouncementsCompositionTests {
     /// health problem announced twice, the same scope said twice, and words no event of the table gives.
     @Test func capsCheckFailsOnPlantedMistakes() {
         // Arrange
-        let zero = ContinuousClock.now
+        let zero = TimeSourceInstantClock(ManualTimeSource().timeSource).now()
         let kinds = AnnouncementCaps.Kinds(typing: ["Ava is typing…"], scope: [Self.spaceName])
         let planted = [
             RecordedAnnouncement(text: "New message from Alice", priority: .medium, at: zero),

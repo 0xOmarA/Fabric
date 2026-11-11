@@ -66,6 +66,14 @@ extension MainWindowController {
         (text.map { [$0] } ?? []) + [box]
     }
 
+    /// The window's typing announcer: on the window's clock, poster and screen reader, speaking while keyboard focus is
+    /// in the shown conversation.
+    func makeTypingAnnouncer() -> TypingAnnouncer {
+        TypingAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: parts.poster) { [weak self] in
+            self?.conversationHasFocus ?? false
+        }
+    }
+
     /// Whether keyboard focus is in the shown conversation: its transcript or its composer.
     var conversationHasFocus: Bool {
         focusedRegion == .conversation || focusedRegion == .composer

@@ -43,10 +43,7 @@ package final class MainWindowController: NSWindowController {
     package let focus = FocusCoordinator()
     /// Announces who types in the shown conversation while it has keyboard focus (DESIGN.md 3.32.6), fed by the shown
     /// room's typing line.
-    package private(set) lazy var typingAnnouncer = TypingAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: parts.poster) {
-        [weak self] in
-        self?.conversationHasFocus ?? false
-    }
+    package private(set) lazy var typingAnnouncer = makeTypingAnnouncer()
     /// The timeline controller, shared by every room the window shows.
     package let timeline: TimelineViewController
     /// The content pane.

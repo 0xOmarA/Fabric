@@ -17,6 +17,7 @@ nonisolated package enum VoiceOverHeading {
     package static let role = NSAccessibility.Role(rawValue: "AXHeading")
 }
 
+/// A title label read as a heading.
 extension NSControl {
     /// Makes the control (a title label) read as a heading, on its cell, the element VoiceOver reads, and on the
     /// control.

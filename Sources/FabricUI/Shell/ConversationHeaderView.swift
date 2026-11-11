@@ -358,8 +358,13 @@ package final class ConversationHeaderView: NSView {
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
     /// The conversation's name as a heading (3.32.4): around the name button that opens the details, or the name itself
     /// where no details open (a preview, an invitation).
-    private lazy var nameHeading = VoiceOverGroup(role: VoiceOverHeading.role, label: "", host: self) { [unowned self] in
-        [titleButton.isHidden ? name : titleButton]
+    private lazy var nameHeading = makeNameHeading()
+
+    /// The heading around the conversation's name: the name button while it shows, else the name.
+    private func makeNameHeading() -> VoiceOverGroup {
+        VoiceOverGroup(role: VoiceOverHeading.role, label: "", host: self) { [unowned self] in
+            [titleButton.isHidden ? name : titleButton]
+        }
     }
 
     /// The header's elements, with the tabs inside their tab group.
