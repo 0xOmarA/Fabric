@@ -3,7 +3,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
-package import FabricSync
+internal import FabricSync
 package import Foundation
 
 /// The words of a room row (ES 1.8.4, 1.8.9): its title, preview, badge, and the label VoiceOver reads ("name, unread
