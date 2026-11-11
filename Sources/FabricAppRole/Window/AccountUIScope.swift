@@ -282,6 +282,24 @@ package final class AccountUIScope {
         }
     }
 
+    /// Offers a reaction from `anchor` on `window` for the account (Slack's emoji picker); as `confirm`.
+    package func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseReaction(from: choices, anchor: anchor, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for the account whether to delete the message `preview` shows (Slack's modal); as `confirm`.
+    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.confirmDelete(preview, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Offers the conversations of `choices` on `window` for the account (Forward…); as `confirm`.
     package func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void) {
         ask(.question) { [prompts] answered in

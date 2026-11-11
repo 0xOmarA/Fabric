@@ -22,6 +22,14 @@ package protocol WindowPrompting: AnyObject {
     /// Offers the reactions of `choices` on `window` and calls `answer` once with the one chosen.
     @discardableResult
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt
+    /// Offers a reaction from `anchor` (the control the request came from; the window's middle when nil): Slack's emoji
+    /// picker with `choices` as Frequently used and every emoji, searchable (DESIGN.md C50); `answer` hears once.
+    @discardableResult
+    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void)
+        -> ShownPrompt
+    /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
+    @discardableResult
+    func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
     @discardableResult
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
@@ -98,6 +106,20 @@ extension WindowPrompting {
         confirm(question, on: window) { answer($0, option.isOn) }
     }
 
+    /// Offers the reactions without an anchor (askers that draw no picker).
+    @discardableResult
+    package func chooseReaction(
+        from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
+    ) -> ShownPrompt {
+        chooseReaction(from: choices, on: window, answer: answer)
+    }
+
+    /// Asks the delete question as any other (askers that draw no modal of their own).
+    @discardableResult
+    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
+    }
+
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
@@ -172,13 +194,15 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 }
 
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
-/// alert, and the reaction choice as a pop-up menu at the window's centre. Without a window nothing can be asked, so the
-/// command is cancelled. Before a prompt begins, its window is brought forward where it must be (`windows`,
-/// `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown window is
-/// placed there and shown, since AppKit would otherwise run the sheet as a window of its own on the main display. On a
-/// miniaturised window or one that went away with the hidden app the prompt waits and shows when the window comes back.
-/// With no target (no request, or one display) the prompt begins on its window as it is, as it always did: on a closed window AppKit runs it at once
-/// as a window of its own, on a miniaturised or hidden one it waits for the window.
+/// alert; the reaction choice as Slack's emoji picker anchored to the control it came from (`EmojiPicker`); the delete
+/// question as Slack's "Delete message" modal (`DeleteMessageModal`), Escape cancelling each. Without a window nothing
+/// can be asked, so the command is cancelled. Before a prompt begins, its window is brought forward where it must be
+/// (`windows`, `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown
+/// window is placed there and shown, since AppKit would otherwise run the sheet as a window of its own on the main
+/// display. On a miniaturised window or one that went away with the hidden app the prompt waits and shows when the
+/// window comes back. With no target (no request, or one display) the prompt begins on its window as it is, as it
+/// always did: on a closed window AppKit runs it at once as a window of its own, on a miniaturised or hidden one it
+/// waits for the window.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
 /// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account
@@ -275,28 +299,67 @@ package final class SheetPrompts: WindowPrompting {
         AccountUIScope.end(sheet, on: sheets.holder(of: window))
     }
 
-    /// A pop-up menu of the reactions, once the window is brought forward where it must be
-    /// (`PromptWindows.bringForward(toAskOn:)`); dismissing it chooses none. The menu tracks until it closes, so nothing
-    /// is left to take down afterwards.
+    /// The emoji picker from the window's middle (Room › React with no row to anchor to), once the window is brought forward
+    /// where it must be (`PromptWindows.bringForward(toAskOn:)`).
     @discardableResult
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+        chooseReaction(from: choices, anchor: nil, on: window, answer: answer)
+    }
+
+    /// Slack's emoji picker anchored to `anchor`, `choices` as Frequently used (DESIGN.md C50, `message-actions/053`);
+    /// choosing none, Escape or a click outside, answers cancelled. Dismissing the prompt takes the picker down.
+    @discardableResult
+    package func chooseReaction(
+        from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
+    ) -> ShownPrompt {
         guard let window, let content = window.contentView else {
             answer(.cancelled)
             return .gone
         }
         windows.bringForward(toAskOn: window)
-        let menu = NSMenu(title: AppCopy.react)
-        let picker = ReactionMenuTarget()
-        for key in choices {
-            let item = NSMenuItem(title: key, action: #selector(ReactionMenuTarget.choose(_:)), keyEquivalent: "")
-            item.target = picker
-            item.representedObject = key
-            menu.addItem(item)
+        let slot = PromptSlot()
+        let from = anchor ?? content
+        let rect = anchor == nil ? NSRect(x: content.bounds.midX - EmojiPickerView.width / 2, y: content.bounds.midY, width: 0, height: 0) : nil
+        guard
+            let picker = EmojiPicker.show(from: from, rect: rect, frequentlyUsed: choices, answer: { key in
+                slot.shown?.answered()
+                answer(key.map(ReactionChoice.chosen) ?? .cancelled)
+            })
+        else {
+            answer(.cancelled)
+            return .gone
         }
-        let point = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
-        menu.popUp(positioning: nil, at: point, in: content)
-        answer(picker.chosen.map(ReactionChoice.chosen) ?? .cancelled)
-        return .gone
+        let shown = ShownPrompt { [weak picker] in
+            picker?.close(choosing: nil)
+        }
+        slot.shown = shown
+        return shown
+    }
+
+    /// Slack's "Delete message" modal over the window (DESIGN.md C68, `message-actions/036`); dismissing the prompt
+    /// cancels it.
+    @discardableResult
+    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
+        }
+        windows.bringForward(toAskOn: window)
+        let slot = PromptSlot()
+        guard
+            let modal = DeleteMessageModal.show(preview, in: window, answer: { confirmed in
+                slot.shown?.answered()
+                answer(confirmed ? .confirmed : .cancelled)
+            })
+        else {
+            answer(.cancelled)
+            return .gone
+        }
+        let shown = ShownPrompt { [weak modal] in
+            modal?.close(confirmed: false)
+        }
+        slot.shown = shown
+        return shown
     }
 
     /// A sheet asking which conversation the copy goes to, the conversations in a menu under the question, then Cancel
@@ -393,13 +456,9 @@ nonisolated package enum PersonEntryReading: Sendable, Equatable {
     case notAMatrixID
 }
 
-/// The target of the reaction menu's items: remembers the key chosen while the menu tracked.
-private final class ReactionMenuTarget: NSObject {
-    /// The key chosen, if any.
-    var chosen: String?
-
-    /// An item was chosen.
-    @objc func choose(_ sender: NSMenuItem) {
-        chosen = sender.representedObject as? String
-    }
+/// The prompt of a picker or modal that answers later, filled in once it is made.
+@MainActor
+private final class PromptSlot {
+    /// The prompt.
+    var shown: ShownPrompt?
 }

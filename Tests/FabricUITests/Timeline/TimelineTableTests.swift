@@ -5,8 +5,9 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
-import FabricUI
 import Testing
+
+@testable import FabricUI
 
 /// The timeline table over a real account store (ES 1.8.5): rows measured before insertion, anchored updates, the
 /// live-edge pin and the new-messages pill.
@@ -101,6 +102,93 @@ struct TimelineTableTests {
         #expect(earlier.pillHidden == false)
         #expect(withJumpPill.label == nil)
         #expect(withJumpPill.pillHidden == false)
+        window.close()
+        await store.release()
+    }
+
+    /// A change of appearance shows the timeline again from nothing; it opens where the user was reading, not at its
+    /// anchor again, so the light and the dark window of one conversation show the same rows in the same places.
+    @Test func restyledTimelineOpensWhereTheUserWasReading() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        try await store.sync(Self.messages(40))
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        let timeline = window.timeline
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: 12).minY + 7))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        func reading() -> (row: TimelineRowID?, offset: CGFloat) {
+            let visible = timeline.scrollView.contentView.documentVisibleRect
+            let first = timeline.table.rows(in: visible).location
+            return (timeline.displayed.indices.contains(first) ? timeline.displayed[first].id : nil, timeline.table.rect(ofRow: first).minY - visible.minY)
+        }
+        let before = reading()
+
+        // Act
+        timeline.keepReadingPlace(of: model)
+        timeline.hide()
+        timeline.show(model, history: window.pagination)
+        await window.run { !timeline.displayed.isEmpty }
+        let after = reading()
+
+        // Assert
+        #expect(before.row != nil && after.row == before.row)
+        #expect(abs(after.offset - before.offset) < 0.5)
+        window.close()
+        await store.release()
+    }
+
+    /// Slack's sticky date pill floats over its day's rows while they scroll under it, and at rest it never covers words
+    /// (owner decision, round 3): scrolled so a long message's line lies under the pill, the pill does not show at rest,
+    /// shows for as long as a live scroll runs, and goes again once the scroll ends. The scroll to the message starts the
+    /// preparation of the rows it brings into view, and the controller's own tasks report when their lines are handed to
+    /// the row views, so a row that never gets its lines fails, never hangs.
+    @Test func stickyDatePillNeverCoversWordsAtRest() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        let words = String(repeating: "Spacing between the header capsules and the tabs needs one more point everywhere. ", count: 4)
+        let firstDay = (1..<14).map { index in ListsMessage("$long\(index)", in: Self.room, body: "\(index) \(words)", at: 1_700_000_100_000 + Int64(index) * 1_000) }
+        let nextDay = (20..<23).map { index in
+            ListsMessage("$m\(index)", in: Self.room, body: "message number \(index)", at: 1_700_000_100_000 + 86_400_000 + Int64(index) * 1_000)
+        }
+        try await store.sync(firstDay + nextDay)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let target = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$long5"))) })
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        await timeline.tasks.untilRunning(atMost: 0)
+        window.layout()
+        let view = try #require(timeline.table.rowView(atRow: target, makeIfNecessary: false) as? TimelineRowView)
+        try #require(view.textView.text != nil)
+        view.layoutSubtreeIfNeeded()
+        let line = try #require(view.textFrames.max { $0.width < $1.width })
+        let pillMiddle = TimelineRowMetrics.dayRuleTop + 0.5
+        func shown(_ post: Notification.Name? = nil) -> String? {
+            if let post {
+                NotificationCenter.default.post(name: post, object: timeline.scrollView)
+            }
+            return timeline.stickyDate.isHidden ? nil : timeline.stickyDate.label
+        }
+
+        // Act
+        timeline.scrollView.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: target).minY + line.midY - pillMiddle))
+        timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+        window.layout()
+        let atRest = shown()
+        let scrolling = shown(NSScrollView.willStartLiveScrollNotification)
+        let ended = shown(NSScrollView.didEndLiveScrollNotification)
+
+        // Assert
+        #expect(line.width > TimelineWindow.size.width / 2)
+        #expect(atRest == nil)
+        #expect(scrolling != nil)
+        #expect(ended == nil)
         window.close()
         await store.release()
     }

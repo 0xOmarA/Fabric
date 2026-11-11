@@ -10,6 +10,7 @@ travel over the JSON-line control protocol:
     {"op": "flip", "path": "rooms/join/*/timeline/limited"}
     {"op": "append", "path": "rooms/join/*/timeline/events", "values": [{...}]}
     {"op": "append", "path": "rooms/join/!r:x/state/events", "values": [{...}], "create": true}
+    {"op": "insert", "path": "rooms/invite/!r:x", "value": {...}}
     {"op": "move_key", "path": "rooms/join/*", "to": "rooms/leave"}
     {"op": "copy_key", "path": "rooms/join/*", "to": "rooms/invite", "value": {...}}
     {"op": "strip_empty"}
@@ -19,6 +20,10 @@ An ``append`` with ``"create": true`` (a path without ``*`` only) creates the ar
 they are missing, and only those two: the object above them must exist, so a room the response does not carry is never
 made up. A server may leave an empty array or object out (the sweep's ``spec-minimum`` profile does), and a test that
 inflates a section must find it whether or not the server sent it.
+
+An ``insert`` (a path without ``*`` only) sets the value at its path, creating every object on the way that the
+response left out: the one rule that makes up what the server never sent, such as an invitation to a room the server
+does not know (a hostile server's room ID, AA-G17). A value on the way that is not an object stops it.
 
 ``keys_first`` works on the document itself (it has no path): the named top-level keys move to the front in the
 given order and the others keep theirs, so a reader that streams the body meets ``rooms`` before ``to_device``
@@ -47,6 +52,9 @@ def apply_rule(document, rule):
     path = rule.get("path")
     if not isinstance(path, str):
         raise RewriteError(f"rule {rule!r} has no path")
+    if operation == "insert":
+        _insert(document, path, rule.get("value"))
+        return document
     targets = list(resolve(document, path))
     if operation == "append" and rule.get("create") and not targets:
         targets = _create(document, path)
@@ -105,6 +113,21 @@ def _create(document, path):
         return []
     node.setdefault(segments[-1], [])
     return [(node, segments[-1])]
+
+
+def _insert(document, path, value):
+    """Sets ``value`` at a path without wildcards, creating each missing object on the way; does nothing when a value
+    on the way is not an object."""
+    segments = [segment for segment in path.split("/") if segment != ""]
+    if not segments or "*" in segments:
+        raise RewriteError(f"insert needs a path without wildcards, not {path!r}")
+    node = document
+    for segment in segments[:-1]:
+        if not isinstance(node, dict):
+            return
+        node = node.setdefault(segment, {})
+    if isinstance(node, dict):
+        node[segments[-1]] = copy.deepcopy(value)
 
 
 def resolve(document, path):
