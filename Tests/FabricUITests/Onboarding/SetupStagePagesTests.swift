@@ -220,7 +220,7 @@ struct SetupStagePagesTests {
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let options = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]))
         let model = ReauthenticationModel(backend: backend, options: options)
-        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard))
+        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)
 
         // Act
