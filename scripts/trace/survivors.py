@@ -176,7 +176,9 @@ for i, line in enumerate(lines):
     # Each survivor of the before sample says what became of it: killed in the after sample, or an equivalent.
     for r in survivors:
         if line == '- ' + text_of(r):
-            later = next((x for rows in after.values() for k, x in rows.items() if k == key_of(r)), None)
+            # The same mutant, also where edits above it moved its line.
+            later = next((x for rows in after.values() for k, x in rows.items() if k == key_of(r)), None) or next(
+                (x for rows in after.values() for k, x in rows.items() if k[0] == r['file'] and k[2:] == key_of(r)[2:]), None)
             if later and later['outcome'] in ('killed', 'hang'):
                 lines[i] += ' Killed in the after sample (W15.3).'
             elif key_of(r) in equivalents:

@@ -350,6 +350,33 @@ struct SurvivorTableTests {
         return "{\"seed\": \"1\", \"perFile\": 1, \"filesPerTarget\": 1, \"mutants\": [\(entries.joined(separator: ", "))]}\n"
     }
 
+    /// A survivor of the before sample whose mutant the after sample killed at another line (edits above it moved it)
+    /// is marked killed; one whose text the after sample has only as a survivor is not.
+    @Test func survivorTableMarksABeforeSurvivorKilledWhereEditsMovedItsLine() async throws {
+        // Arrange
+        let root = try LintRoot.make()
+        try root.write("Sources/FabricAlpha/File.swift", "let a = true\n")
+        let mutant = { (line: Int, before: String, outcome: String) in
+            "{\"operator\": \"negate-condition\", \"line\": \(line), \"before\": \"\(before)\", \"after\": \"!(\(before))\", \"file\": \"Sources/FabricAlpha/A.swift\", \"target\": \"FabricAlpha\", \"outcome\": \"\(outcome)\", \"seconds\": 1}"
+        }
+        let sample = "scripts/trace/mutation-sample"
+        try root.write("\(sample)/sample-1.json", "{\"mutants\": [\(mutant(3, "a", "survived")), \(mutant(5, "b", "survived"))]}\n")
+        try root.write("\(sample)/w153-FabricAlpha.json", "{\"mutants\": [\(mutant(8, "a", "killed")), \(mutant(9, "b", "survived"))]}\n")
+        let output = root.url.appending(path: "survivors.md")
+
+        // Act
+        let run = try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: ["-I", "-B", Tooling.script("trace/survivors.py").path(percentEncoded: false), root.url.path(percentEncoded: false),
+                        output.path(percentEncoded: false)])
+
+        // Assert
+        #expect(run.status == 0)
+        let lines = try String(contentsOf: output, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(lines.contains("- `Sources/FabricAlpha/A.swift:3` negate-condition: `a` -> `!(a)` Killed in the after sample (W15.3)."))
+        #expect(lines.contains("- `Sources/FabricAlpha/A.swift:5` negate-condition: `b` -> `!(b)`"))
+    }
+
     /// The table lists every Sources target with its before counts and its after counts; a target without an after
     /// report is not sampled yet. A later report of the same mutant (`w153-<Target>-2.json`) replaces the earlier
     /// outcome, a survivor a record lists among its equivalents counts apart and is listed with its reason, and each

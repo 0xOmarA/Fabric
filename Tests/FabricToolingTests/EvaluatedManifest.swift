@@ -11,6 +11,10 @@ struct EvaluatedManifest {
     let regularTargets: Set<String>
     /// The names of the executable targets.
     let executableTargets: Set<String>
+    /// The names of the binary targets (the vendored WebRTC framework).
+    let binaryTargets: Set<String>
+    /// The SwiftPM resources of every target that has any, as `<rule> <path>` (`process Design/Symbols.xcassets`).
+    let resources: [String: [String]]
     /// `dump-package`'s output as it printed it, which `scripts/affected.py --graph` reads.
     let dump: Data
 
@@ -40,6 +44,12 @@ struct EvaluatedManifest {
             testTargets: Set(package.targets.filter { $0.type == "test" }.map(\.name)),
             regularTargets: Set(package.targets.filter { $0.type == "regular" }.map(\.name)),
             executableTargets: Set(package.targets.filter { $0.type == "executable" }.map(\.name)),
+            binaryTargets: Set(package.targets.filter { $0.type == "binary" }.map(\.name)),
+            resources: Dictionary(
+                uniqueKeysWithValues: package.targets.compactMap { target in
+                    let listed = (target.resources ?? []).map { "\($0.rule.keys.sorted().joined(separator: "+")) \($0.path)" }
+                    return listed.isEmpty ? nil : (target.name, listed)
+                }),
             dump: dump)
     }
 
@@ -71,7 +81,20 @@ private struct DumpedTarget: Decodable {
     let type: String
     /// Its dependencies.
     let dependencies: [DumpedDependency]
+    /// Its resources, when it lists any.
+    let resources: [DumpedResource]?
 }
+
+/// One resource of a target: `{"path": "Resources/Fonts", "rule": {"copy": {}}}`.
+private struct DumpedResource: Decodable {
+    /// The path inside the target's folder.
+    let path: String
+    /// The rule, as an object with one key (`process`, `copy`, `embedInCode`).
+    let rule: [String: EmptyRule]
+}
+
+/// The empty object a resource rule's key holds (a `process` rule's localisation is not used here).
+private struct EmptyRule: Decodable {}
 
 /// One dependency entry, `{"target": [name, condition]}` or `{"byName": [name, condition]}`.
 private struct DumpedDependency: Decodable {
