@@ -38,7 +38,8 @@ struct ServerSupportCapabilityTests {
     func menusOfferWhatTheServerAdvertises(_ server: AdvertisedServer) async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let listener = scenario.server.listener
+            let app = try await scenario.launchApp()
+            let listener = app.listener
             if !server.profiles.isEmpty {
                 try await listener.setProfiles(server.profiles, for: .userAgentPrefix(ServerFace.fabricUserAgentPrefix))
             }
@@ -53,7 +54,6 @@ struct ServerSupportCapabilityTests {
                 .requiring(status: 200..<300, path: "capabilities")
             let advertised = try #require(try JSONSerialization.jsonObject(with: versionsAnswer.body) as? [String: Any])["versions"] as? [String]
             let named = try #require(try JSONSerialization.jsonObject(with: capabilitiesAnswer.body) as? [String: Any])["capabilities"] as? [String: Any]
-            let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
             try await app.open(room)
             let readers = session.surface.readers
