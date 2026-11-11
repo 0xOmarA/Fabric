@@ -369,4 +369,9 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
     case iceConfigurationRejected
     /// The session ID is unknown (a Fabric bug).
     case unknownSession
+    /// The Mac's call devices are available only in the bundled app: this process is not the shipping app (an unbundled
+    /// `swift run Fabric`, a test process or a bundle assembled for a test suite), so an engine configured for them
+    /// refused the call before it asked for access or opened anything (`SystemDeviceGate`, ES 1.6.6, E5). Never a
+    /// microphone, camera or permission fault.
+    case outsideTheBundledApp
 }

@@ -14,8 +14,9 @@ candidates: @DESIGNCITED@.
 
 ## 14. Work lists
 
-These counts are this trace's (W15.1). W15.2 closes section 12; W15.3 closes every other Gap cell, either with a test
-that fails when the requirement breaks or by confirming the test the trace found.
+These counts are this trace's (W15.1), less what W15.3's records have closed since. W15.2 closes section 12; W15.3
+closes every other Gap cell, either with a test that fails when the requirement breaks or by confirming the test the
+trace found, each with the mutant it fails under.
 
 @COUNTS@
 

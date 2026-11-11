@@ -54,7 +54,7 @@ struct PhoneRegionCompositionTests {
             frames: parts.frames, presentation: parts.presentation, exporter: parts.exporter, chooser: parts.chooser,
             activator: parts.activator, recording: parts.recording, time: parts.time, clock: parts.clock, locale: locale,
             webSessions: parts.webSessions, prompts: parts.prompts, preferences: parts.preferences, calls: parts.calls,
-            systemSettings: parts.systemSettings, timeZone: parts.timeZone)
+            systemSettings: parts.systemSettings, timeZone: parts.timeZone, sounds: parts.sounds, capture: parts.capture)
         return AppComposition(parts: localized, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
     }
 

@@ -7,17 +7,15 @@ internal import SwiftUI
 /// of a flow has its words; no screen has a button the phase would refuse.
 ///
 /// ```swift
-/// VerificationSheetView(model: sheet) { dismiss() }
+/// VerificationSheetView(model: sheet, cameras: parts.capture.qrCameras) { dismiss() }
 /// ```
 struct VerificationSheetView: View {
     /// The model whose state is shown.
     let model: VerificationSheetModel
+    /// Where the scan view's camera comes from (`InterfaceParts.capture`).
+    let cameras: any QRCodeCameras
     /// Closes the sheet.
     let close: () -> Void
-    /// Whether the camera is open.
-    @State private var scanning = false
-    /// Why the camera cannot be used, when it cannot.
-    @State private var cameraProblem: CameraScanFailure?
 
     /// The sheet.
     var body: some View {
@@ -30,7 +28,7 @@ struct VerificationSheetView: View {
                 NoticeRow(text: VerificationCopy.notice(notice))
             }
             content
-            if cameraProblem != nil {
+            if case .failed = model.state.camera {
                 NoticeRow(text: VerificationCopy.cameraProblem)
             }
             buttons
@@ -47,15 +45,9 @@ struct VerificationSheetView: View {
             if let code = choices.shownCode {
                 QRCodeImage(bytes: code, label: VerificationCopy.qrLabel)
             }
-            if scanning {
-                CameraScanView(found: { bytes in
-                    scanning = false
-                    model.perform(.scanQR(bytes))
-                }, failed: { problem in
-                    scanning = false
-                    cameraProblem = problem
-                })
-                .frame(width: 280, height: 210)
+            if model.state.camera == .scanning {
+                CameraScanView(cameras: cameras, found: { model.scanned($0) }, failed: { model.cameraFailed($0) })
+                    .frame(width: 280, height: 210)
             }
         case .comparing(let comparison):
             comparisonView(comparison)
@@ -101,7 +93,7 @@ struct VerificationSheetView: View {
                 button(VerificationCopy.cancel) { model.perform(.cancel) }
                 Spacer()
                 if choices.canScan {
-                    button(VerificationCopy.scan) { scanning = true }
+                    button(VerificationCopy.scan) { model.openCamera() }
                 }
                 if choices.canCompare {
                     button(VerificationCopy.compare) { model.perform(.startSas) }
