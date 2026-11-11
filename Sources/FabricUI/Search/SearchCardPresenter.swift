@@ -50,7 +50,7 @@ nonisolated package enum SearchLayout {
 /// again. The presenter never wraps that hook itself: a window builds a presenter per account shown.
 ///
 /// ```swift
-/// let presenter = SearchCardPresenter(split: shell.split, results: results, options: .shared)
+/// let presenter = SearchCardPresenter(split: shell.split, results: results, options: shell.options)
 /// presenter.open(windowWidth: window.frame.width)
 /// presenter.chose(true, windowWidth: window.frame.width)
 /// presenter.close()

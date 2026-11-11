@@ -105,6 +105,16 @@ package struct AnyAccessResource: Sendable {
         changedBy = Resource.changedBy
         read = Resource.read
     }
+
+    /// The title of the copy listed for one of the user's accounts (agent access 9, 4.9): the static title, then the
+    /// account when its user ID passes the strict grammar; only an `OwnIdentifier` can name it, so no other identifier
+    /// reaches a title.
+    package func title(of account: OwnIdentifier?) -> String {
+        guard let account else {
+            return "\(title) of an account"
+        }
+        return "\(title) of \(account.text)"
+    }
 }
 
 /// A resource the catalog accepted, with its parsed template (agent access 9).

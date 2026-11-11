@@ -19,7 +19,10 @@ package struct InterfaceParts {
     /// Makes a window's frame source.
     package let frames: any FrameSourceMaking
     /// Whether windows, panels and sheets are ordered on screen or recorded off screen.
-    package let presentation: SurfacePresentation
+    package var presentation: SurfacePresentation
+    /// The display the window's windows are placed on before they show (`WindowScreenPlacement`): the process's by
+    /// default; a test that puts the window's show paths on screen gives the displays it places over.
+    package var screen: WindowScreenPlacement
     /// Writes the log file of Export Logs.
     package let exporter: any LogExporting
     /// The save panel of Export Logs.
@@ -92,8 +95,10 @@ package struct InterfaceParts {
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
-        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts
+        echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
+        screen: WindowScreenPlacement = .process
     ) {
+        self.screen = screen
         self.sounds = sounds
         self.capture = capture
         self.agentHelperPath = agentHelperPath
@@ -132,18 +137,22 @@ package struct InterfaceParts {
     }
 
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
-    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet; calls, alert
-    /// sounds and capture devices on `devices`, the Mac's own in the shipping app and silent stand-ins in a suite bundle.
+    /// one runs), windows on screen on the display the run asks for (`WindowScreenPlacement.process`), the prompts as
+    /// sheets that bring an ordered-out window forward there first (`PromptWindows`), the unified log, the system panels
+    /// and the system browser sheet; calls, alert sounds and capture devices on `devices`, the Mac's own in the shipping
+    /// app and silent stand-ins in a suite bundle.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices
     ) -> InterfaceParts {
-        InterfaceParts(
+        let screen = WindowScreenPlacement.process
+        return InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
-            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
+            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
+            preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), capture: devices.capture())
+            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen)
     }
 }
 

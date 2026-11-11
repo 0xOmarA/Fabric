@@ -196,7 +196,13 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
 /// alert; the reaction choice as Slack's emoji picker anchored to the control it came from (`EmojiPicker`); the delete
 /// question as Slack's "Delete message" modal (`DeleteMessageModal`), Escape cancelling each. Without a window nothing
-/// can be asked, so the command is cancelled.
+/// can be asked, so the command is cancelled. Before a prompt begins, its window is brought forward where it must be
+/// (`windows`, `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown
+/// window is placed there and shown, since AppKit would otherwise run the sheet as a window of its own on the main
+/// display. On a miniaturised window or one that went away with the hidden app the prompt waits and shows when the
+/// window comes back. With no target (no request, or one display) the prompt begins on its window as it is, as it
+/// always did: on a closed window AppKit runs it at once as a window of its own, on a miniaturised or hidden one it
+/// waits for the window.
 ///
 /// A dismissed question, message or person prompt ends its sheet as Cancel does, whether the sheet shows or still waits
 /// in the window's queue behind another sheet (`AccountUIScope.end(_:on:)`), so it never comes up after its account
@@ -204,10 +210,13 @@ nonisolated package enum PersonAnswer: Sendable, Equatable {
 package final class SheetPrompts: WindowPrompting {
     /// Where the sheets begin: AppKit's in the running app.
     private let sheets: any WindowSheets
+    /// What brings an ordered-out window forward before a prompt begins on it.
+    private let windows: PromptWindows
 
-    /// The asker, beginning its sheets through `sheets`.
-    package init(sheets: any WindowSheets = AppKitSheets()) {
+    /// The asker, beginning its sheets through `sheets` once `windows` brought their window forward where it must.
+    package init(sheets: any WindowSheets = AppKitSheets(), windows: PromptWindows) {
         self.sheets = sheets
+        self.windows = windows
     }
 
     /// A yes-or-no sheet.
@@ -254,9 +263,11 @@ package final class SheetPrompts: WindowPrompting {
         PromptQuestion(title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive)
     }
 
-    /// Begins `sheet` on `window` through the window's sheets, its presses ending it there; `ended` hears the response
-    /// once. The prompt it returns ends the sheet as Cancel does when dismissed.
+    /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
+    /// forward where it must be (`PromptWindows.bringForward(toAskOn:)`); `ended` hears the response once. The prompt it
+    /// returns ends the sheet as Cancel does when dismissed.
     private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+        windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window
         sheet.onEnd = { [weak holder, weak sheetWindow] response in
@@ -288,7 +299,8 @@ package final class SheetPrompts: WindowPrompting {
         AccountUIScope.end(sheet, on: sheets.holder(of: window))
     }
 
-    /// The emoji picker from the window's middle (Room › React with no row to anchor to).
+    /// The emoji picker from the window's middle (Room › React with no row to anchor to), once the window is brought forward
+    /// where it must be (`PromptWindows.bringForward(toAskOn:)`).
     @discardableResult
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         chooseReaction(from: choices, anchor: nil, on: window, answer: answer)
@@ -304,6 +316,7 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
+        windows.bringForward(toAskOn: window)
         let slot = PromptSlot()
         let from = anchor ?? content
         let rect = anchor == nil ? NSRect(x: content.bounds.midX - EmojiPickerView.width / 2, y: content.bounds.midY, width: 0, height: 0) : nil
@@ -331,6 +344,7 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
+        windows.bringForward(toAskOn: window)
         let slot = PromptSlot()
         guard
             let modal = DeleteMessageModal.show(preview, in: window, answer: { confirmed in

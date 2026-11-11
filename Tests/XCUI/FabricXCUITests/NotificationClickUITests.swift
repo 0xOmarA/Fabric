@@ -8,6 +8,12 @@ import XCTest
 /// that the installed Fabric will notify (its text in `FABRIC_XCUI_BANNER`); the test finds the banner in Notification
 /// Center's interface and clicks it, then checks what PN 1.8.7 promises: the UI comes to the front with one regular
 /// instance of the bundle, whether it was running (PN-M1) or not (PN-M2).
+///
+/// Both tests are skipped while the run asks for the built-in display (`FABRIC_WINDOW_SCREEN=builtin`, which the machine
+/// queue sets and `scripts/gui-automation.sh` passes on in both modes): each clicks a banner, which XCUI posts as the
+/// person's input, PN-M1 activates Finder, which takes the person's focus, and the UI role PN-M2's click starts opens
+/// unplaced on the main display, since macOS starts it with no environment of the run (docs/TESTING.md section 2 "UI").
+/// They run only when the owner starts the run at the Mac, outside the queue.
 @MainActor
 final class NotificationClickUITests: XCTestCase {
     /// The banner text to click, as the runner passed it.
@@ -15,10 +21,15 @@ final class NotificationClickUITests: XCTestCase {
     /// The production bundle's identifier.
     private var identifier = ""
 
-    /// Reads the runner's settings, or skips.
+    /// Reads the runner's settings, or skips: always while the run asks for the built-in display.
     override func setUp() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
+        if environment["FABRIC_WINDOW_SCREEN"]?.lowercased() == "builtin" {
+            throw XCTSkip(
+                "skipped(windowOffTheBuiltInDisplay): the run asks for the built-in display, and these tests click a banner, activate Finder and "
+                    + "start the UI where macOS puts it")
+        }
         guard let banner = environment["FABRIC_XCUI_BANNER"], let identifier = environment["FABRIC_XCUI_BUNDLE_ID"] else {
             throw XCTSkip("FABRIC_XCUI_BANNER and FABRIC_XCUI_BUNDLE_ID are set by scripts/gui-automation.sh gui-notify")
         }

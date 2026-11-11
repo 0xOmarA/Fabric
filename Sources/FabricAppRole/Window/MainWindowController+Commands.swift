@@ -666,7 +666,7 @@ extension MainWindowController: MenuCommandHandling {
         let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
         help = controller
         statistics.helpOpened += 1
-        parts.presentation.orderFront(controller, as: .help)
+        parts.presentation.orderFront(controller, as: .help, screen: parts.screen)
     }
 }
 

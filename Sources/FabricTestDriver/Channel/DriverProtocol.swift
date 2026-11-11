@@ -75,8 +75,8 @@ enum DriverCommand: Codable, Equatable {
     /// Dump the Accessibility tree of an application as text, after opening the surface `target` names, for finding
     /// the controls of an interface macOS changed.
     case dumpTree(target: TreeDumpTarget)
-    /// Post a mouse gesture to the HID event tap at screen points (the global display space, origin at the top left of
-    /// the main display), as a person's hand would: a drag or a double click.
+    /// Deliver a mouse gesture at screen points (the global display space, origin at the top left of the main display) to
+    /// the scratch bundle's process whose window is there, and to no other process: a drag or a double click.
     case pointer(gesture: PointerGesture)
     /// Restore every journaled setting, newest first; entries whose target no longer exists are dropped, entries that
     /// cannot be restored stay journaled and are reported.

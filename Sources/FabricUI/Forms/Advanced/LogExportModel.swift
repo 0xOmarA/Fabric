@@ -1,3 +1,4 @@
+package import AppKit
 package import FabricCore
 package import FabricPlatform
 package import Foundation
@@ -59,7 +60,7 @@ nonisolated package enum LogExportState: Sendable, Equatable {
 /// the log is written to it, and the export ends in a typed result, never in a spinner.
 ///
 /// ```swift
-/// model.begin(chooser: PanelFileChooser())
+/// model.begin(chooser: PanelFileChooser(), on: window)
 /// ```
 package final class LogExportModel: StateModel<LogExportState> {
     /// How long an export may take before the form says so.
@@ -90,13 +91,23 @@ package final class LogExportModel: StateModel<LogExportState> {
         runner.discarded
     }
 
-    /// Asks for the file and starts the export; a cancelled panel changes nothing.
-    package func begin(chooser: any FileChoosing) {
+    /// Asks for the file with a save panel that is a sheet on `window`, the window the form is in, and starts the
+    /// export once it is chosen; a cancelled panel changes nothing.
+    package func begin(chooser: any FileChoosing, on window: NSWindow?) {
         switch state {
         case .exporting: return
         case .idle, .finished: break
         }
-        guard let destination = chooser.chooseExportDestination(suggestedName: Self.suggestedName) else {
+        chooser.chooseExportDestination(suggestedName: Self.suggestedName, on: window) { [weak self] destination in
+            if let destination {
+                self?.export(to: destination)
+            }
+        }
+    }
+
+    /// Writes the log to `destination`, unless an export already runs.
+    private func export(to destination: URL) {
+        if case .exporting = state {
             return
         }
         move(to: .exporting(destination))

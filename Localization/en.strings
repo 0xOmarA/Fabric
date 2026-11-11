@@ -503,6 +503,10 @@
 /* Application menu item that shows the About panel. */
 "menuAbout" = "About Fabric";
 
+/* The About panel's version line: the app's version, then its build in parentheses. */
+/* @args version:text, build:text */
+"aboutVersion" = "Version %1$@ (%2$@)";
+
 /* Application menu item that opens Settings. */
 "menuSettings" = "Settings…";
 

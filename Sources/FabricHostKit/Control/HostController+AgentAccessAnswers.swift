@@ -135,7 +135,7 @@ extension HostController {
         if let composed = serving.kinds {
             kinds = composed
         } else {
-            kinds = try Self.productionKinds()
+            kinds = try hostKinds()
         }
         let source = ProcessOperationsSource(access: access, kinds: kinds, relays: AccountChangeRelays())
         let lookup: OperationLookupResult
@@ -266,10 +266,11 @@ extension HostController {
         return challenge
     }
 
-    /// The production command kinds, for a host whose server is not composed.
-    private static func productionKinds() throws(ControlFailure) -> RegisteredKinds {
+    /// The host's command kinds (production's, and the fixtures' under `--registrations fixtures`), for a host whose
+    /// server is not composed.
+    private func hostKinds() throws(ControlFailure) -> RegisteredKinds {
         do {
-            return try AgentAccessKinds.table()
+            return try environment.options.registrations.accessKindTable()
         } catch {
             throw .hostFailure("the agent-access kinds could not be registered: \(error)")
         }

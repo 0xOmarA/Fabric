@@ -23,7 +23,7 @@ internal import FabricMedia
 /// recalculate its key-view loop.
 ///
 /// ```swift
-/// let view = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage)
+/// let view = SetupPageView(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage, options: window.options)
 /// view.onAction = { action in flow.perform(action) }
 /// ```
 package final class SetupPageView: NSView {
@@ -67,8 +67,17 @@ package final class SetupPageView: NSView {
     package var contrast: ContrastSetting = .standard {
         didSet { rebuild() }
     }
-    /// The display options' motion: under Reduce Motion a refused field does not shake.
-    package var motion: MotionSetting = DisplayOptions.reading(NSWorkspace.shared).motion
+    /// The display options' motion, from the source the page was given (the window's) and kept with it: under Reduce
+    /// Motion a refused field does not shake and the status row's and the primary's spinners stand still.
+    package var motion: MotionSetting {
+        didSet {
+            if motion != oldValue {
+                rebuild()
+            }
+        }
+    }
+    /// The registration with the display options' source, which keeps `motion` current.
+    private var optionsRegistration: DisplayOptionsRegistration?
     /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read when Tab moves and when a click asks the region
     /// pop-up or a checkbox for the focus: with it off, Tab stops only at the page's text fields and neither takes the
     /// focus.
@@ -119,14 +128,24 @@ package final class SetupPageView: NSView {
     /// kept its title.
     private var returnsFocus = false
 
-    /// A page view drawing `page`, with `appIcon` as step 1's header.
-    package init(page: SetupPage, appIcon: NSImage?) {
+    /// A page view drawing `page`, with `appIcon` as step 1's header, moving as `options` say: the window's display
+    /// settings, never this Mac's read on the page's own.
+    package init(page: SetupPage, appIcon: NSImage?, options: DisplayOptionsSource) {
         self.page = page
         self.appIcon = appIcon
+        motion = options.options.motion
         super.init(frame: NSRect(origin: .zero, size: Self.contentSize))
         wantsLayer = true
         addSubview(column)
         rebuild()
+        optionsRegistration = options.observe { [weak self] options in
+            self?.motion = options.motion
+        }
+    }
+
+    /// Cancels the observation of the display options.
+    isolated deinit {
+        optionsRegistration?.cancel()
     }
 
     /// Views are built in code only.
