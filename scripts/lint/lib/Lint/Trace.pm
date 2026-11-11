@@ -17,6 +17,8 @@ package Lint::Trace;
 use strict;
 use warnings;
 use Lint::Views;
+use JSON::PP ();
+use B ();
 
 # The trace table, relative to the checked root.
 our $TRACE = 'docs/TRACE.md';
@@ -364,6 +366,207 @@ sub tests_cell {
     $rest =~ s/`[^`]+`(?:\s*\([a-z][a-z-]*\))?//g;
     $rest =~ s/[\s,;]+//g;
     return { kind => 'refs', refs => \@refs, rest => $rest };
+}
+
+# W15.3's trace records (scripts/trace/gen_trace.py reads the same): each area writes scripts/trace/w153/<area>.json
+# for the rows it closes, and $AREAS gives each area the rows it owns. A record's row lists the tests that fail when the
+# row breaks, each with a proof (the mutant it failed under, or the defect it caught, an entry of the record's
+# `defects`), or an `na` reason; the record also lists equivalent mutants and fixed defects.
+our $AREAS = 'scripts/trace/w153-areas.json';
+our $RECORDS = 'scripts/trace/w153';
+my %RECORD_KEYS = map { $_ => 1 } qw(rows equivalents defects note);
+my %ROW_KEYS = map { $_ => 1 } qw(tests proof na note);
+my %PROOF_KEYS = map { $_ => 1 } qw(test mutant defect failed note);
+my @MUTANT_KEYS = qw(file line operator before after);
+my %EQUIVALENT_KEYS = map { $_ => 1 } (@MUTANT_KEYS, 'why', 'target');
+my @DEFECT_KEYS = qw(file record test);
+
+# The Gap texts the generator writes for a claimed row's tests without a proof, and for those whose proofs are stale.
+sub unproven_gap {
+    my ($rel, @refs) = @_;
+    return sprintf('no proof yet in its record (%s) that %s %s when the row breaks', $rel, join(', ', map { "`$_`" } @refs),
+        @refs == 1 ? 'fails' : 'fail');
+}
+sub stale_gap {
+    my ($rel, @refs) = @_;
+    return sprintf('the proof of %s in its record (%s) no longer matches its file, which changed; prove %s again',
+        join(', ', map { "`$_`" } @refs), $rel, @refs == 1 ? 'it' : 'them');
+}
+
+sub is_text { my ($v) = @_; return defined $v && !ref $v && (B::svref_2object(\$v)->FLAGS & B::SVp_POK()) ? 1 : 0 }
+sub is_whole { my ($v) = @_; return defined $v && !ref $v && (B::svref_2object(\$v)->FLAGS & B::SVp_IOK()) && $v >= 1 }
+sub is_true { my ($v) = @_; return ref($v) eq 'JSON::PP::Boolean' && $v }
+
+# mutant_problems($m, \%allowed): what makes a mutant ({file, line, operator, before, after}) unreadable.
+sub mutant_problems {
+    my ($m, $allowed) = @_;
+    return ('the mutant is an object {file, line, operator, before, after}') unless ref($m) eq 'HASH';
+    my @problems = map { "unknown field `$_`" } grep { !$allowed->{$_} } sort keys %$m;
+    my @missing = grep { !exists $m->{$_} } @MUTANT_KEYS;
+    return (@problems, 'the mutant lacks ' . join(', ', @missing)) if @missing;
+    my $path = $m->{file};
+    if (!is_text($path) || $path eq '' || $path =~ m{^/} || grep { $_ eq '..' } split m{/}, $path) {
+        push @problems, "the mutant's file is a path inside the repository";
+    } elsif ($path =~ m{^Tests/} && $path !~ m{^Tests/Fixtures/}) {
+        push @problems, "the mutant is of a test file ($path); a proof breaks the code the row guards";
+    }
+    push @problems, "the mutant's line is a whole number of at least 1" unless is_whole($m->{line});
+    push @problems, "the mutant's operator is a lower-case name (negate-condition)"
+        unless is_text($m->{operator}) && $m->{operator} =~ /^[a-z]+(?:-[a-z]+)*$/;
+    if (!is_text($m->{before}) || $m->{before} !~ /\S/ || !is_text($m->{after})) {
+        push @problems, "the mutant's before is the text it changes and its after what it wrote (empty for a removal)";
+    } elsif ($m->{before} eq $m->{after}) {
+        push @problems, "the mutant's after equals its before, so it changes nothing";
+    }
+    return @problems;
+}
+
+# stale($root, $m): whether a mutant's file is gone or no longer holds each line of the text it changed (reorder-awaits
+# joins its two lines with ` / `).
+sub stale {
+    my ($root, $m) = @_;
+    my $text = Lint::slurp("$root/$m->{file}");
+    return 1 unless defined $text && $text ne '';
+    my @pieces = split /\n/, $m->{before};
+    @pieces = map { split m{ / } } @pieces if $m->{operator} eq 'reorder-awaits';
+    for my $piece (@pieces) {
+        $piece =~ s/^\s+|\s+$//g;
+        next if $piece eq '';
+        return 1 if index($text, $piece) < 0;
+    }
+    return 0;
+}
+
+# records($root, \%row_ids, $resolve): the rows the records claim, by id, as { key, rel, line, entry, unproven => [...],
+# stale => [...] }, and the problems of the records, as ({ path, line, message }, ...). $resolve->($ref) gives the
+# problem of a test reference, or undef when it names one test that runs. A record names only rows of the table
+# (%row_ids) that its area owns and no other record claims.
+sub records {
+    my ($root, $row_ids, $resolve) = @_;
+    my (@problems, %claims, %owner);
+    my $add = sub { my ($rel, $line, $message) = @_; push @problems, { path => $rel, line => $line, message => $message } };
+    my $areas_text = Lint::slurp("$root/$AREAS");
+    if (defined $areas_text) {
+        my $areas = eval { JSON::PP->new->decode($areas_text) };
+        if (ref($areas) ne 'HASH' || grep { ref($_) ne 'ARRAY' || grep { !is_text($_) } @$_ } values %$areas) {
+            $add->($AREAS, 1, 'the areas file is an object of area keys, each with the list of row ids it owns');
+        } else {
+            for my $key (sort keys %$areas) {
+                for my $id (@{ $areas->{$key} }) {
+                    if ($owner{$id}) { $add->($AREAS, 1, "row $id belongs to both $owner{$id} and $key"); next }
+                    $owner{$id} = $key;
+                }
+            }
+        }
+    }
+    my %areas = map { $_ => 1 } values %owner;
+    opendir(my $dir, "$root/$RECORDS") or return (\%claims, \@problems);
+    my @names = sort grep { /\.json$/ } readdir $dir;
+    closedir $dir;
+    for my $name (@names) {
+        (my $key = $name) =~ s/\.json$//;
+        my $rel = "$RECORDS/$name";
+        if (!$areas{$key}) { $add->($rel, 1, "no area of $AREAS is called $key"); next }
+        my $text = Lint::slurp("$root/$rel") // '';
+        my @lines = split /\n/, $text;
+        my $line_of = sub {
+            my ($needle) = @_;
+            for my $i (0 .. $#lines) { return $i + 1 if index($lines[$i], $needle) >= 0 }
+            return 1;
+        };
+        my $record = eval { JSON::PP->new->decode($text) };
+        if (!defined $record) {
+            (my $why = $@ || 'unreadable') =~ s/,? at character offset.*//s;
+            $add->($rel, 1, "the record is not JSON ($why)");
+            next;
+        }
+        if (ref($record) ne 'HASH') { $add->($rel, 1, 'a record is an object {rows, equivalents, defects}'); next }
+        $add->($rel, 1, "unknown field `$_`") for grep { !$RECORD_KEYS{$_} } sort keys %$record;
+        my ($rows, $defects, $equivalents) = ($record->{rows} // {}, $record->{defects} // [], $record->{equivalents} // []);
+        if (ref($rows) ne 'HASH' || ref($defects) ne 'ARRAY' || ref($equivalents) ne 'ARRAY') {
+            $add->($rel, 1, 'rows is an object by row id, equivalents and defects are lists');
+            next;
+        }
+        my %defect_tests;
+        for my $i (0 .. $#$defects) {
+            my $d = $defects->[$i];
+            my $at = $line_of->('"defects"');
+            if (ref($d) ne 'HASH' || join(',', sort keys %$d) ne join(',', @DEFECT_KEYS)) {
+                $add->($rel, $at, "defects[$i]: a defect is {file, test, record}");
+                next;
+            }
+            if (grep { !is_text($d->{$_}) || $d->{$_} !~ /\S/ } @DEFECT_KEYS) {
+                $add->($rel, $at, "defects[$i]: file, test and record are text");
+                next;
+            }
+            my $problem = $resolve->($d->{test});
+            $add->($rel, $line_of->(qq{"$d->{test}"}), "defects[$i]: $problem") if defined $problem;
+            $defect_tests{ $d->{test} } = 1;
+        }
+        for my $i (0 .. $#$equivalents) {
+            my $e = $equivalents->[$i];
+            my $at = $line_of->('"equivalents"');
+            $add->($rel, $at, "equivalents[$i]: $_") for mutant_problems($e, \%EQUIVALENT_KEYS);
+            $add->($rel, $at, "equivalents[$i]: an equivalent says why no test can tell it from the original")
+                if ref($e) eq 'HASH' && !(is_text($e->{why}) && $e->{why} =~ /\S/);
+        }
+        for my $id (sort keys %$rows) {
+            my $entry = $rows->{$id};
+            my $at = $line_of->(qq{"$id"});
+            my $before = @problems;
+            my $say = sub { $add->($rel, $at, "row $id: $_[0]") };
+            if (!$row_ids->{$id}) { $say->("the table has no row $id"); next }
+            if (($owner{$id} // '') ne $key) { $say->('the row belongs to ' . ($owner{$id} // 'no area') . ", not $key"); next }
+            if (ref($entry) ne 'HASH') { $say->('a row is an object {tests, proof, na, note}'); next }
+            $say->("unknown field `$_`") for grep { !$ROW_KEYS{$_} } sort keys %$entry;
+            my ($tests, $proofs, $na) = ($entry->{tests} // [], $entry->{proof} // [], $entry->{na});
+            if (ref($tests) ne 'ARRAY' || ref($proofs) ne 'ARRAY' || (defined $na && !is_text($na))) {
+                $say->('tests and proof are lists, na a reason or null');
+                next;
+            }
+            if (defined $na && ($na !~ /\S/ || @$tests || @$proofs)) { $say->('an n/a row gives its reason and lists no test or proof'); next }
+            if (defined $na && $na =~ /[|\n]/) { $say->('the n/a reason is one line without `|`, as the table cell holds it'); next }
+            if (!defined $na && !@$tests) { $say->('the row lists no test and no n/a reason'); next }
+            my %listed;
+            for my $ref (@$tests) {
+                if (!is_text($ref)) { $say->('a test is a string `Target/test`'); next }
+                $say->('a test is listed twice') if $listed{$ref}++;
+                my $problem = $resolve->($ref);
+                $say->($problem) if defined $problem;
+            }
+            my (%proved, %fresh);
+            for my $j (0 .. $#$proofs) {
+                my $proof = $proofs->[$j];
+                my $tell = sub { $say->("proof[$j]: $_[0]") };
+                if (ref($proof) ne 'HASH') { $tell->('a proof is {test, mutant, failed} or {test, defect, failed}'); next }
+                $tell->("unknown field `$_`") for grep { !$PROOF_KEYS{$_} } sort keys %$proof;
+                my $test = $proof->{test} // '';
+                $tell->("`$test` is not among the row's tests") unless is_text($test) && $listed{$test};
+                $tell->('a proof is a run in which the test failed ("failed": true)') unless is_true($proof->{failed});
+                if (exists $proof->{mutant} == exists $proof->{defect}) {
+                    $tell->('a proof gives the mutant the test failed under or the defect it caught');
+                    next;
+                }
+                if (exists $proof->{mutant}) {
+                    my @bad = mutant_problems($proof->{mutant}, { map { $_ => 1 } @MUTANT_KEYS });
+                    $tell->($_) for @bad;
+                    next if @bad || !is_text($test);
+                    $proved{$test} = 1;
+                    $fresh{$test} = 1 unless stale($root, $proof->{mutant});
+                    next;
+                }
+                if (!is_text($proof->{defect}) || $proof->{defect} !~ /\S/) { $tell->('the defect says what the test caught'); next }
+                if (!$defect_tests{$test}) { $tell->("the record's defects have no entry for `$test`"); next }
+                $proved{$test} = $fresh{$test} = 1;
+            }
+            # A row with a problem is the record's to fix; the table is judged against it once it reads.
+            next if @problems > $before;
+            my @texts = grep { is_text($_) } @$tests;
+            $claims{$id} = { key => $key, rel => $rel, line => $at, entry => $entry, na => $na,
+                unproven => [grep { !$proved{$_} } @texts], stale => [grep { $proved{$_} && !$fresh{$_} } @texts] };
+        }
+    }
+    return (\%claims, \@problems);
 }
 
 # Type declarations a scope can open; `class` before `func`, `var` or `let` is a modifier.
