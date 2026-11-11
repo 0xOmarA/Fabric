@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -159,6 +160,7 @@ struct AnnouncementsCompositionTests {
 }
 
 /// DESIGN.md 3.32.6's caps over what the recorder heard.
+@MainActor
 enum AnnouncementCaps {
     /// An announcement's event.
     enum Kind: Equatable {
@@ -167,6 +169,7 @@ enum AnnouncementCaps {
 
     /// How a test's announcements map to their events: typing lines and scope words by the texts the test drove, new
     /// messages by their words, health problems by their high priority.
+    @MainActor
     struct Kinds {
         /// The typing lines the test drove.
         let typing: Set<String>
@@ -214,8 +217,9 @@ enum AnnouncementCaps {
             switch kind {
             case .newMessages, .typing:
                 if let at = request.at, let previous = last[kind], at - previous < .seconds(5) {
-                    let gap = Double((at - previous).components.seconds) + Double((at - previous).components.attoseconds) / 1e18
-                    problems.append("\(kind == .typing ? "typing" : "new messages") \(String(format: "%.1f", gap)) s apart: \(request.text)")
+                    let gap = (at - previous).components
+                    let tenths = Int(gap.seconds) * 10 + Int(gap.attoseconds / 100_000_000_000_000_000)
+                    problems.append("\(kind == .typing ? "typing" : "new messages") \(tenths / 10).\(tenths % 10) s apart: \(request.text)")
                 }
                 last[kind] = request.at ?? last[kind]
             case .scope, .health:

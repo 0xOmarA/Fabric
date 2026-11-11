@@ -114,6 +114,7 @@ struct AccessibilityRenders {
 /// Reads a render's sidecar for text the window clips at a text step (2.2, 3.32.7), in the cards, where the step
 /// applies: a run whose frame is narrower than its one line of text (cut short) or shorter than that line, runs of two
 /// views drawn over each other, a message row's avatar that is not 36 pt, and a message body that runs past its card.
+@MainActor
 enum TextClipCheck {
     /// The tolerance of every comparison, in points.
     static let slack: Double = 1

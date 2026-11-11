@@ -54,7 +54,7 @@ package final class ShellWindow: NSWindow {
             super.recalculateKeyViewLoop()
             return
         }
-        let items = toolbar?.items.compactMap(\.view).filter { $0.window === self } ?? []
+        let items = toolbar?.items.compactMap(\.view) ?? []
         let stops = KeyViewLoop.stops(toolbar: items, regions: keyViewRegions(), rest: content)
         KeyViewLoop.link(stops, replacing: linkedStops.compactMap(\.view))
         linkedStops = stops.map(WeakKeyView.init)
