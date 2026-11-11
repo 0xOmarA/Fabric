@@ -51,7 +51,7 @@ final class NotificationResponder: NSObject, UNUserNotificationCenterDelegate, S
 enum ResponseRelay: Sendable {
     /// The headless role: launch a fresh UI-role instance (`ActivationRelay`'s path, PN 1.8.7).
     case launchFreshInterface
-    /// The UI role: bring itself to the front.
+    /// The UI role: bring itself to the front, unless the run asks for the built-in display (`ProbeFocus`).
     case activateSelf
 
     /// Performs the relay on the main thread.
@@ -63,7 +63,7 @@ enum ResponseRelay: Sendable {
                 recorder.record(.commandResult, token: "response-relay", values: values)
             }
         case .activateSelf:
-            NSApplication.shared.activate()
+            ProbeFocus.activate()
         }
     }
 }

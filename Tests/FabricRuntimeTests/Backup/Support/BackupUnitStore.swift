@@ -16,10 +16,17 @@ struct BackupUnitStore {
     static func with(sessions: Int64, uploadedTo generation: Int64?) async throws -> BackupUnitStore {
         let bound = try await CryptoStore.bound()
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
-            _ = try txn.intern(try Self.room())
-            try txn.execute(PlantedSessions.insert, Parameters(sessions, generation), effect: .bookkeeping)
+            try Self.plant(sessions: sessions, uploadedTo: generation, in: &txn)
         }
         return BackupUnitStore(bound: bound)
+    }
+
+    /// Plants `sessions` sessions of `room()` into the store `txn` writes, interning the room first, each marked as held
+    /// by `generation` (or never uploaded when it is `nil`); their IDs are `planted-1`, `planted-2` and so on, each at row
+    /// version 1.
+    static func plant(sessions: Int64, uploadedTo generation: Int64?, in txn: inout WriteTransaction) throws(StoreFailure) {
+        _ = try txn.intern(try Self.room())
+        try txn.execute(PlantedSessions.insert, Parameters(sessions, generation), effect: .bookkeeping)
     }
 
     /// The room every planted session belongs to.

@@ -107,12 +107,11 @@ extension MainWindowController {
     }
 
     /// The call window's name capsule (DESIGN.md 3.25.4): shows the call's conversation, switching the window's account
-    /// first when it shows another, and brings the window forward, as Slack's "Go to" does.
+    /// first when it shows another, and brings the window forward, placed first on the display the run asks for
+    /// (`bringForward()`), as Slack's "Go to" does.
     func showCallConversation(_ room: RoomId, of account: AccountKey) {
         navigate(to: .room(account, .room(room), via: []))
-        if case .onScreen = parts.presentation {
-            showWindow(nil)
-        }
+        bringForward()
     }
 
     /// Places every account's ring mirror where the window now lets it sit.

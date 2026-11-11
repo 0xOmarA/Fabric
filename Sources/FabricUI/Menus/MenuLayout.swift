@@ -6,9 +6,10 @@ package import FabricStrings
 ///
 /// Fabric's own items send a `FabricMenuActions` selector; the text system's and the application's items keep their
 /// standard actions (bold and italic are `addFontTrait:` sent to the font manager, Find Next and Find Previous are
-/// `performTextFinderAction:` with the finder action as tag), except ⌘F, which is Search, and ⌘E, which is Edit Last
-/// Message. Each item names the row of DESIGN.md 1.5's feature trace it draws, or `.platform` for a standard item of
-/// the system's menus.
+/// `performTextFinderAction:` with the finder action as tag), except ⌘F, which is Search, ⌘E, which is Edit Last
+/// Message, and About Fabric, which sends `showAboutFabric:` to the app delegate: Fabric shows its own About panel,
+/// placed on the display the run asks for before it shows (`AboutPanel`), where AppKit's would show unplaced. Each item
+/// names the row of DESIGN.md 1.5's feature trace it draws, or `.platform` for a standard item of the system's menus.
 nonisolated package enum MenuLayout {
     /// The top-level menus.
     package static let menus: [MenuSpec] = [application, file, edit, view, conversation, format, window, help]
@@ -17,7 +18,7 @@ nonisolated package enum MenuLayout {
     static let application = MenuSpec(
         title: .menuFabric, role: .application,
         entries: [
-            .item(.standard(.menuAbout, "orderFrontStandardAboutPanel:", key: nil)),
+            .item(.standard(.menuAbout, "showAboutFabric:", key: nil)),
             .separator,
             .item(.fabric(.menuSettings, .openSettings, MenuKeyEquivalent(",", [.command]), trace: .windowAndNavigation)),
             .separator,

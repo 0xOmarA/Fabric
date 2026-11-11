@@ -19,7 +19,7 @@ import Testing
 ///
 /// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac); everywhere else they are skipped. The
 /// bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the process launchd started.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AgentBundleGuiTests {
     /// ES-S6 and PN-P7's window and policy facts (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures
     /// are `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent

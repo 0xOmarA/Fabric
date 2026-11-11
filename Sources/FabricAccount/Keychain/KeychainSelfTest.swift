@@ -4,7 +4,7 @@ internal import FabricStore
 internal import Foundation
 
 /// The cases of the opt-in `keychain` suite that must run inside the signed bundle, launched through
-/// LaunchServices (`open -n -W Fabric.app --args --self-test keychain <case> <run> <result-file>`, EI 4.2, K13):
+/// LaunchServices (`open -g -n -W Fabric.app --args --self-test keychain <case> <run> <result-file>`, EI 4.2, K13):
 /// only such a process reads and writes the login keychain with the bundle's code identity.
 ///
 /// Every case works on items under `app.fabric.test.<run>`, never on a real account's item, and writes one

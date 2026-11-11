@@ -156,19 +156,35 @@ struct AgentAccessProbeTests {
             ])
     }
 
-    /// A parked operation reads back with its command, tool, wait, client, the client's name and whether its grant
-    /// still covers it.
+    /// A parked operation reads back with its command, tool, wait and its "Requested by" block: the client, the client's
+    /// name and icon, the command's preview and whether its grant still covers it.
     @Test func parkedAgentWorkProbeNamesEachAttribution() throws {
         // Arrange
         let command = CommandID.random()
+        let other = CommandID.random()
         let client = try ClientKey(bytes: Array(repeating: 5, count: 16))
-        let operation = ParkedAgentOperation(
-            command: command, tool: try CommandTag("fixture_uia"),
-            reason: NeedsUserReason(wait: .forYouInFabric, sentence: "Fabric needs you.", destination: .parkedIntent(command), answer: .parkSheet(.interactiveAuthRequired)),
-            attribution: AgentAttribution(client: client, display: .verified(name: "Claude Code", icon: .generic), preview: .unavailable, coverage: .covered))
+        let removed = try ClientKey(bytes: Array(repeating: 6, count: 16))
+        let room = try RoomId("!room:example.org")
+        let preview = CommandPreview(
+            rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Message", value: .messageContent)],
+            stepLine: .line("This sends a message."))
+        let operations = [
+            ParkedAgentOperation(
+                command: command, tool: try CommandTag("fixture_uia"),
+                reason: NeedsUserReason(
+                    wait: .forYouInFabric, sentence: "Fabric needs you.", destination: .parkedIntent(command), answer: .parkSheet(.interactiveAuthRequired)),
+                attribution: AgentAttribution(
+                    client: client, display: .verified(name: "Claude Code", icon: .file("/Applications/Claude.app/icon.icns")), preview: .preview(preview),
+                    coverage: .covered)),
+            ParkedAgentOperation(
+                command: other, tool: try CommandTag("fixture_uia"),
+                reason: NeedsUserReason(
+                    wait: .forYouInFabric, sentence: "Fabric needs you.", destination: .parkedIntent(other), answer: .parkSheet(.interactiveAuthRequired)),
+                attribution: AgentAttribution(client: removed, display: .unknownClient, preview: .unavailable, coverage: .changed)),
+        ]
 
         // Act
-        let answer = HostProbes.parkedAgentWork([operation])
+        let answer = HostProbes.parkedAgentWork(operations)
 
         // Assert
         #expect(
@@ -176,8 +192,17 @@ struct AgentAccessProbeTests {
                 "operations": [
                     [
                         "command": .string(command.description), "tool": "fixture_uia", "wait": "for_you_in_fabric", "client": .string(client.hex),
-                        "clientName": "Claude Code", "coverage": "covered",
-                    ]
+                        "clientName": "Claude Code", "icon": "/Applications/Claude.app/icon.icns",
+                        "preview": [
+                            "rows": [["label": "Conversation", "value": "!room:example.org"], ["label": "Message", "value": "message"]],
+                            "stepLine": "This sends a message.",
+                        ],
+                        "coverage": "covered",
+                    ],
+                    [
+                        "command": .string(other.description), "tool": "fixture_uia", "wait": "for_you_in_fabric", "client": .string(removed.hex),
+                        "clientName": nil, "icon": nil, "preview": "unavailable", "coverage": "changed",
+                    ],
                 ]
             ])
     }

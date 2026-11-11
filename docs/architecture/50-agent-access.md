@@ -4175,8 +4175,9 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   row for that call, and the pane still shows its command from the inbox and the intent, see Durability below,
   CR-W12-108), per refused call (approval, scope, gate, rate, encrypted conversations
   excluded, file location), and per approval event the agent observes (approved, scope widened or narrowed, accounts
-  changed, revoked, denied). Reads and channel pushes are counted, not listed: one row per (client, account, tool or
-  `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
+  changed, revoked, denied). Reads and channel pushes are counted, not listed (a read that acted through its raised
+  scope, `fixture_raise` with `act`, is a call that changed something: it is listed with the operation it submitted):
+  one row per (client, account, tool or `push`, conversation, hour) with a count, upserted in the call's or the push's own write in `agent.sqlite`, never
   held in memory, so an agent killed by `SIGTERM`, an update or a crash (2.1) loses no count, and a model reading a
   busy room all day adds 24 rows. A push row records whether it carried names and text. The upsert is one indexed
   write without a sync, inside AA-B5's and AA-B8's figures.
@@ -5084,7 +5085,7 @@ they claim.
 | AA-G15 | `resultsStayUnderTheBudget`: on the world's long-message room and `LargeAccount`, every tool's text mirror stays under 48,000 characters and a paged tool still returns a cursor | SDK |
 | AA-G16 | `retriesWithTheSameRequestIdActOnce` (command tools): the same `client_request_id` with the same arguments twice, also across a bridge kill, gives one operation and the second call adds no state-changing request; the same id with other arguments (another conversation, other text) is refused with `request_id_conflict` and adds nothing; a `get_operation` from a second connection after an agent kill returns the same outcome | proxy log, the case's probe, `get_operation` |
 | AA-G17 | `untrustedTextStaysInDataFields`: markers from nio in a message, a display name, a room name, a topic, an invitation reason and a file name, and hostile identifiers from a second tuwunel and the `hostile` proxy profile (aliases with spaces, newlines and a forged "Fabric:" line; historical user IDs with punctuation; room and event IDs rewritten to contain a newline), appear only inside `UntrustedText`, `UntrustedAlias` or labelled identifier fields, never in a description, instruction, error text, resource name or title, notice or step text, or channel `content` or `meta` | SDK, schema descriptions, recording presenter |
-| AA-G18 | `tokensAreBoundToTheirClient` (tools returning tokens): another client's page cursor, event cursor, operation handle, media handle and confirmation token give `cursor_invalid` or `operation_not_found`, never data; a tampered token likewise | SDK |
+| AA-G18 | `tokensAreBoundToTheirClient` (tools returning tokens): another client's page cursor, event cursor, operation handle and media handle give `cursor_invalid` or `operation_not_found`, never data, and its confirmation token confirms nothing, so the call is asked again with `confirmation_required` (4.7) and nothing is done; a tampered token likewise | SDK |
 | AA-G19 | `encryptedConversationsFollowTheGrant`: with them excluded, no listing, read, event, resource or write reaches an encrypted room, every refusal reads like an unknown room, `message_person` to bob (whose chat is encrypted) answers `encrypted_conversations_excluded` with nothing created, and a room that turns encryption on mid-test disappears from a pending wait and a subscription | SDK, nio |
 | AA-G20 | `ungrantedAccountsAreIndistinguishableFromUnknownOnes` | SDK |
 | AA-G21 | `filesFromThisMacNeedTheUsersAllow` (tools that take files): a path in a hidden folder, under `~/Library`, under Fabric's data root and outside the home folder is refused with `file_not_allowed` and the relay read nothing; an ordinary path answers waiting for the `file_from_this_mac` step with nothing read; Don't Allow leaves nothing read or sent; Allow reads once and the tool's effect happens once; a file changed after the Allow is refused; with the grant's option off an ordinary path is read at once and the refused locations are still refused; base64 never asks | host `bridgeTransfers`, proxy log, nio |
@@ -5140,7 +5141,8 @@ each client's rows by the `approval:approved` row its approval left, and expects
 one counted row), the call with an unknown member (`failed:invalid_argument`, no account), a Read Only client's call of
 a send tool and an unapproved client's call exactly their rows, with no argument text in `agent.sqlite` or its log.
 AA-G18 sends each token the case's call gave (with a `limit` its smallest page) back the way the answer says ("Pass as
-<input>", `get_operation` for an operation handle) from a second approved client and changed in one character; the
+<input>", `get_operation` for an operation handle) from a second approved client and changed in one character (a confirmation
+token that opens to nothing is answered `confirmation_required` again, not `cursor_invalid`, 4.7); the
 token's own client does not follow it, since an older `read_messages` page reaches the gap before alice's join, whose
 fill waits on the agent's manual clock. AA-G20 runs in `StandardWorld(.twoAccounts)` with a client granted alice only
 (`kit.client(..., accounts:)`).

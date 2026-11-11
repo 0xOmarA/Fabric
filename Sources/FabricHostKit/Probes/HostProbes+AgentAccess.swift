@@ -150,17 +150,26 @@ extension HostProbes {
         ]
     }
 
-    /// `parkedAgentWork`: the operations that wait for the user, each with its attribution, as the app's Settings >
-    /// Agents lists them.
+    /// `parkedAgentWork`: the operations that wait for the user, each with its attribution (the "Requested by" block:
+    /// the client, its name and icon, the command's preview and whether the grant still covers it), as the app's
+    /// Settings > Agents lists them.
     static func parkedAgentWork(_ operations: [ParkedAgentOperation]) -> JSONValue {
         [
             "operations": .array(
                 operations.map { operation in
-                    let display: JSONValue =
-                        switch operation.attribution.display {
-                        case .verified(let name, _): .string(name)
-                        case .unknownClient: .null
-                        }
+                    let display: JSONValue
+                    let icon: JSONValue
+                    switch operation.attribution.display {
+                    case .verified(let name, .file(let path)):
+                        display = .string(name)
+                        icon = .string(path)
+                    case .verified(let name, .generic):
+                        display = .string(name)
+                        icon = "generic"
+                    case .unknownClient:
+                        display = .null
+                        icon = .null
+                    }
                     let coverage: JSONValue =
                         switch operation.attribution.coverage {
                         case .covered: "covered"
@@ -169,10 +178,34 @@ extension HostProbes {
                     return [
                         "command": .string(operation.command.description), "tool": .string(operation.tool.rawValue),
                         "wait": .string(operation.reason.wait.rawValue), "client": .string(operation.attribution.client.hex), "clientName": display,
-                        "coverage": coverage,
+                        "icon": icon, "preview": attributionPreview(operation.attribution.preview), "coverage": coverage,
                     ]
                 })
         ]
+    }
+
+    /// The command's preview as the "Requested by" block quotes it: its labelled rows and Fabric's line (`null` for
+    /// none), or `"unavailable"` when its kind cannot read the payload.
+    private static func attributionPreview(_ lookup: PreviewLookup) -> JSONValue {
+        guard case .preview(let preview) = lookup else {
+            return "unavailable"
+        }
+        let line: JSONValue =
+            switch preview.stepLine {
+            case .none: .null
+            case .line(let text): .string(text)
+            }
+        let rows: [JSONValue] = preview.rows.map { row in
+            let value: JSONValue =
+                switch row.value {
+                case .conversation(let room): .string(room.rawValue)
+                case .person(let user): .string(user.rawValue)
+                case .fabric(let text): .string(text)
+                case .messageContent: "message"
+                }
+            return ["label": .string(row.label), "value": value]
+        }
+        return ["rows": .array(rows), "stepLine": line]
     }
 
     /// `servingPlan`: the plan `ServingStanding` reported last, `{"plan": "none"}` before any.

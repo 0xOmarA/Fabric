@@ -195,8 +195,9 @@ struct GenericKitTests {
 
     /// Each identifier leaf's grammar has its rule (a room ID or a conversation is the plain room, a user bob, an event
     /// the plain room's latest, a device a fresh one of alice's, an alias the public room's, an MXC URI one naming no
-    /// media, a handle and a cursor well-formed ones nobody was given), text a fresh name and a file input the corpus
-    /// JPEG; a leaf of another shape stops the case with the tool and member named, never a guessed value.
+    /// media, a handle and a cursor well-formed ones nobody was given, a snake_case code the kit's own), text a fresh
+    /// name and a file input the corpus JPEG; a leaf of another shape (an object of other members, a string whose
+    /// grammar no rule knows, an array) stops the case with the tool and member named, never a guessed value.
     @Test func everyLeafHasItsRuleAndALeafWithoutOneStopsTheCase() throws {
         // Arrange
         let leaves: [(JSONValue, SynthesisRule?)] = [
@@ -216,8 +217,9 @@ struct GenericKitTests {
             (["type": "string", "enum": ["kick", "ban"]], .literal("kick")),
             (["type": "integer", "minimum": 2], .literal(2)),
             (["type": "boolean"], .literal(false)),
+            (["type": "string", "pattern": "^[a-z][a-z0-9_]*$"], .literal("kit_code")),
             (["type": "object", "properties": ["x": ["type": "string"]]], nil),
-            (["type": "string", "pattern": "^[a-z][a-z0-9_]*$"], nil),
+            (["type": "string", "pattern": "^[0-9]+$"], nil),
             (["type": "array"], nil),
         ]
 
