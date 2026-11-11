@@ -160,7 +160,7 @@ enum FileIntakeStep {
             case .end:
                 do {
                     let staged = try stream.finish()
-                    return StagedFileInput(staged: staged, name: field.input.name, mimeType: field.input.mimeType)
+                    return StagedFileInput(staged: staged, folder: folder, name: field.input.name, mimeType: field.input.mimeType)
                 } catch {
                     throw .accountUnavailable(error == .full ? .storageFull : .storage)
                 }
@@ -182,7 +182,7 @@ enum FileIntakeStep {
         let folder = try services.staging.folder(for: account)
         do {
             let staged = try StagingWriter.stage(MemoryByteSource(data: bytes), in: folder, census: services.staging.census)
-            return StagedFileInput(staged: staged, name: field.input.name, mimeType: field.input.mimeType)
+            return StagedFileInput(staged: staged, folder: folder, name: field.input.name, mimeType: field.input.mimeType)
         } catch {
             throw .accountUnavailable(error == .full ? .storageFull : .storage)
         }
@@ -279,6 +279,8 @@ private struct TakenFile: Sendable {
 package struct StagedFileInput: Sendable, Equatable {
     /// The staged ciphertext.
     package let staged: StagedCiphertext
+    /// The account's staging folder it is in, where a body's `AttachmentPreparer` stages what it prepares from it.
+    package let folder: AccountFolder
     /// The name the model suggested.
     package let name: String?
     /// The MIME type the model suggested.

@@ -202,7 +202,9 @@ package actor AccessServer: MCPHandler {
         let counting: ActivityCounting
         switch (tool.descriptor.effect, recorded) {
         case (.command, _), (_, .failed), (_, .pending), (_, .refused): counting = .listed
-        case (.readsLocalState, _), (.reads, _), (.waits, _): counting = .counted
+        case (.readsLocalState, _), (.reads, _), (.waits, _):
+            // A read that acted through its raised scope changed something (11): it gets its own row with the operation.
+            counting = audit.snapshot.operation == nil ? .counted : .listed
         }
         await record(tool, client: client.key, counting: counting, outcome: counting == .counted ? .counted : recorded, audit: audit)
         return outcome
@@ -342,7 +344,7 @@ package actor AccessServer: MCPHandler {
             case .listedPerAccount:
                 for grant in client.grants {
                     if let uri = try? entry.template.expand(["account": grant.user.rawValue]) {
-                        listed.append(entry.listed(ResourceURI(canonical: uri), title: "\(entry.resource.title) of \(grant.user.rawValue)"))
+                        listed.append(entry.listed(ResourceURI(canonical: uri), title: entry.resource.title(of: OwnIdentifier(account: grant))))
                     }
                 }
             }

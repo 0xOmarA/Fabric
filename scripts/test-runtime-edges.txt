@@ -68,6 +68,7 @@ scripts/check-unloggable.sh -> FabricCoreTests FabricMCPRelayTests FabricIntegra
 scripts/gen-endpoints.rb -> FabricAPITests  # ManifestTests regenerates the endpoint table
 scripts/gen-strings.rb -> FabricStringsTests  # the strings tests run the generator
 scripts/large-tables.txt -> FabricSyncTests  # StatementPlanTests reads the large-table list
+scripts/reveal-allowlist.txt -> FabricAgentAccessTests lint  # FreeTextEncoderCompilerTests checks TextValues.swift is its only agent-access entry (AA-T20); L5 and L32 read it
 scripts/lint.sh -> FabricE2EETests  # CryptoStateLintTests runs lint on a fixture root
 scripts/test.sh -> FabricAccountTests FabricTestScratchTests  # SignedBundleLaunchTests and ScratchScopeTests read the runner
 Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleManifestTests read the role dispatch
