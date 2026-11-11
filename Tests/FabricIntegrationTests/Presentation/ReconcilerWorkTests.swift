@@ -51,7 +51,7 @@ struct ReconcilerWorkTests {
         await fixture.release()
     }
 
-    /// BB-A23's poster (PN 1.8.3, 1.15; CR-W13-173): the record never holds the owner's writer through an fsync, the
+    /// BB-A23's poster (PN 1.8.3, 1.15; CR-W13-175): the record never holds the owner's writer through an fsync, the
     /// part of a commit attack X2's parallel writers stretch (F4: p95 92 ms). Read from the test VFS's sync ledger inside
     /// the writer: in each of three rounds the sync's commit of twenty messages syncs the log once in full, as every
     /// commit that decides adds does, and the pass that adds the twenty and records them in its one transaction syncs
