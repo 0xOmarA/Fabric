@@ -63,10 +63,10 @@ struct OwnershipSystemTests {
     /// (`--ignore-yields`, so it neither handles the app's signal nor yields at its own boundaries). The account's
     /// `owner.lock` is unlinked and created anew under it; an app launched on the root takes the new file's lock at
     /// once and commits the next generation. The agent's next commit is fenced: its lease ends as `fenced`. That commit
-    /// is of the first news tuwunel has for the agent once the app took the account: the presence the app's first
-    /// `/sync` sets, which the settle after the launch hands to the agent's parked poll (CR-W13-165), or at the latest a
-    /// message bob then sends, which the next settle hands to every parked poll. Once the rig settled after bob's
-    /// message, the app stores the message once, and the store's ownership row names the app's generation and pid.
+    /// is of the first news tuwunel has for the agent once the app took the account: a message bob then sends, which
+    /// the next settle hands to every parked poll (the presence the app's first `/sync` sets is no news for the agent,
+    /// whose filter asks for no presence, so its listener passes none on). Once the rig settled after bob's message,
+    /// the app stores the message once, and the store's ownership row names the app's generation and pid.
     @Test func replacedLockFileFencesTheStaleOwnerOnManualTime() async throws {
         try await ProcessRig.with { rig in
             // Arrange

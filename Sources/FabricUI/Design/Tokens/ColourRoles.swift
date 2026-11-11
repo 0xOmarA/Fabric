@@ -275,10 +275,20 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerBody
     /// 2.6.10; used by C56: Slack's upload toast above the message box (`composer/020`)
     case uploadPill
-    /// 2.6.10; used by C56: an attachment chip's tile for a PDF, Slack's red (`composer/009`)
+    /// 2.6.10; used by C56: an attachment chip's tile for a PDF, Slack's red (`composer/009`); C42 file cards
     case fileTilePDF
-    /// 2.6.10; used by C56: an attachment chip's tile for any other file, Slack's blue (`composer/020`)
+    /// 2.6.10; used by C56: an attachment chip's tile for any other file, Slack's blue (`composer/020`); C42 file cards
     case fileTileGeneric
+    /// 2.6.10; used by C42: an audio clip's 40 pt tile, Slack's audio blue (`message-actions/026`, `rich-content/058`)
+    case fileTileAudio
+    /// 2.6.10; used by C65, C50, C68: Slack's own menu card, emoji picker and modal (`message-actions/015`, `026`, `036`)
+    case menuCardFill
+    /// 2.6.10; used by C65: the highlighted row of Slack's menu card, full width, white text on it (`message-actions/018`, `026`)
+    case menuCardHighlight
+    /// 2.6.10; used by C50, C68: the dimmed window behind Slack's modal and the red Delete button's fill (`message-actions/036`)
+    case modalScrim
+    /// 2.6.10; used by C68: Slack's red Delete button in a delete confirmation (`message-actions/036`, `038`)
+    case destructiveButton
     /// 2.6.10; used by 3.25 the call window's root, its stage and the margins of a shared screen: Slack's huddle window
     /// aubergine (`huddles/037`), the same in light and dark as Slack's huddle window is
     case callStage
@@ -388,9 +398,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
         case .mentionSelfFill: ColourDefinition(.hex(0xFDF5DD), .hex(0xF2B634, alpha: 0.22), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
-        case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xF2C94C), .hex(0x3D2D00), .hex(0xFFE6A6))
-        case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x1D9BD1, alpha: 0.16), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
-        case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x4CB4DE), .hex(0x0A4778), .hex(0x9AD6F2))
+        case .mentionSelfText: ColourDefinition(.hex(0x1264A3), .hex(0xF2C94C), .hex(0x0B4F84), .hex(0xFFE6A6))
+        case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x14303E), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
+        case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
         case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xE7AC30, alpha: 0.2), .hex(0xF5D46B), .hex(0xE7AC30, alpha: 0.24))
         case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xF0B93E), .hex(0x3B2A00), .hex(0xFFDA85))
         case .reactionFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0.07), .hex(0x1D1C1D, alpha: 0.05), .white(0.07))
@@ -461,6 +471,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
         case .fileTilePDF: ColourDefinition(.hex(0xE12861), .hex(0xE12861), .hex(0xB8134A), .hex(0xB8134A))
         case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
+        case .fileTileAudio: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))
+        case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
+        case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
         case .callStage: ColourDefinition(.hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B))
         case .callBandLight: ColourDefinition(.hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B))
         case .callBandDark: ColourDefinition(.hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B))

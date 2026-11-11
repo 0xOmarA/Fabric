@@ -207,6 +207,13 @@ extension TimelineViewController {
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
+        if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
+            // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
+            keptReading = nil
+            return AnchorCapture(
+                edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset) }, focusedView: nil)
+        }
+        keptReading = nil
         let visible = scrollView.contentView.documentVisibleRect
         let focusedView = focus.row.flatMap(index(of:)).flatMap { table.rowView(atRow: $0, makeIfNecessary: false) }
         let edge: LiveEdgePin =
@@ -227,6 +234,25 @@ extension TimelineViewController {
         }
         let anchors = candidates.filter { $0.offset >= 0 } + candidates.filter { $0.offset < 0 }
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)
+    }
+
+    /// Keeps where the user reads `model` now, so the next time the timeline shows it from nothing (`hide()` then
+    /// `show(_:history:)`, as a change of appearance or text size does) it opens there rather than at its anchor again:
+    /// pinned to the newest message if it was, else the first visible row at its offset. A light and a dark window of
+    /// the same conversation show the same rows in the same places.
+    package func keepReadingPlace(of model: TimelineModel) {
+        guard !displayed.isEmpty else {
+            return
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: visible)
+        let anchors = (range.lowerBound..<range.upperBound).compactMap { index -> KeptReading.Anchor? in
+            guard displayed.indices.contains(index) else {
+                return nil
+            }
+            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY)
+        }
+        keptReading = KeptReading(model: ObjectIdentifier(model), pinned: isPinnedToLiveEdge, anchors: anchors.filter { $0.offset >= 0 } + anchors.filter { $0.offset < 0 })
     }
 
     /// Scrolls so the first anchor still shown keeps its offset (or stays pinned, or centres a focused event), in the
@@ -354,6 +380,24 @@ nonisolated private enum LiveEdgePin {
     case unpinned
     /// A first display around an event: the event is centred.
     case centering(EventId)
+}
+
+/// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).
+nonisolated struct KeptReading {
+    /// A row and its offset from the viewport's top.
+    struct Anchor {
+        /// The row.
+        let row: TimelineRowID
+        /// Its offset.
+        let offset: CGFloat
+    }
+
+    /// The model it was read in.
+    let model: ObjectIdentifier
+    /// Whether the view followed the live edge.
+    let pinned: Bool
+    /// The visible rows, fully visible ones first.
+    let anchors: [Anchor]
 }
 
 /// A row the user reads, with its offset from the viewport's top (negative when it starts above).

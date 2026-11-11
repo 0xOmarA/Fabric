@@ -61,6 +61,18 @@ nonisolated package enum SheetInteraction: Sendable, Equatable {
     case acted
 }
 
+/// The sheet's camera, which scans the code the other device shows (ES 1.8.11): closed until the user chooses Scan
+/// Their Code, open while the scan view scans with the camera of the sheet's parts, and closed again by the code it saw
+/// or by the reason it could not be used.
+nonisolated package enum VerificationCamera: Sendable, Equatable {
+    /// Not open.
+    case closed
+    /// Open: the scan view scans while the step offers a scan.
+    case scanning
+    /// It could not be used, for this reason, which the sheet says.
+    case failed(CameraScanFailure)
+}
+
 /// What the verification sheet shows.
 nonisolated package struct VerificationSheetState: Sendable, Equatable {
     /// The screen of the flow's phase.
@@ -69,6 +81,8 @@ nonisolated package struct VerificationSheetState: Sendable, Equatable {
     package let pending: VerificationAction?
     /// What went wrong with the last action, if anything.
     package let notice: VerificationNotice?
+    /// The camera that scans the other device's code.
+    package let camera: VerificationCamera
 }
 
 /// The model of one verification sheet (ES 1.8.11, EI 1.24): shows the screen of the flow's phase, records the user's
@@ -114,7 +128,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         self.languages = languages
         clock = .continuous(of: time)
         activity = time.activity
-        super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil))
+        super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil, camera: .closed))
         settles(on: tasks)
     }
 
@@ -140,7 +154,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         }
         move(
             to: VerificationSheetState(
-                step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice))
+                step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice, camera: state.camera))
     }
 
     /// Records `action`; its buttons wait until the flow moves, the recording fails or `responseWait` passes.
@@ -151,7 +165,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         interaction = .acted
         attempt += 1
         let mine = attempt
-        move(to: VerificationSheetState(step: state.step, pending: action, notice: nil))
+        move(to: VerificationSheetState(step: state.step, pending: action, notice: nil, camera: state.camera))
         let gateway = gateway
         let id = flow.id
         tasks.spawn { [weak self] in
@@ -162,6 +176,22 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
                 self?.awaitResponse(attempt: mine)
             }
         }
+    }
+
+    /// Scan Their Code: opens the camera, which the sheet's scan view shows while the step offers a scan.
+    package func openCamera() {
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .scanning))
+    }
+
+    /// The camera saw the other device's code: closes it and records the scan (`scanQR`).
+    package func scanned(_ bytes: [UInt8]) {
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .closed))
+        perform(.scanQR(bytes))
+    }
+
+    /// The camera could not be used: closes it, and the sheet says why.
+    package func cameraFailed(_ problem: CameraScanFailure) {
+        move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .failed(problem)))
     }
 
     /// Starts the wait of the accepted action `mine` for the flow to move: `noResponse` once `responseWait` passes on the
@@ -186,6 +216,6 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         guard mine == attempt, state.pending != nil else {
             return
         }
-        move(to: VerificationSheetState(step: state.step, pending: nil, notice: notice))
+        move(to: VerificationSheetState(step: state.step, pending: nil, notice: notice, camera: state.camera))
     }
 }

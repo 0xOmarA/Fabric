@@ -53,7 +53,7 @@ extension MainWindowController {
                 }
             }
         case .addReaction:
-            react(to: event, in: timeline)
+            react(to: event, in: timeline, anchor: anchor)
         case .openThread:
             openThread(event, in: timeline)
         case .showOriginal(let original):
@@ -306,12 +306,12 @@ extension MainWindowController {
         closeThread()
     }
 
-    /// ⋯ in the thread card's header: the root's message menu from the button.
+    /// ⋯ in the thread card's header: the root's message menu from the button, as Slack's menu card (C65).
     private func showThreadRootMenu(from anchor: NSView) {
         guard let menu = threadRootMenu() else {
             return
         }
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+        MenuCard.show(menu, from: anchor)
     }
 
     /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into

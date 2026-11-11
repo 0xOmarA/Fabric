@@ -176,18 +176,16 @@ struct AffectedSelectionTests {
 
     /// GlassScreenCheck captures the probe shell's window on the real screen, the tests' one approved screen capture
     /// (docs/TESTING.md section 2 "Devices", product owner 2026-11-09), so it runs only in `platform --opt-in`: no call
-    /// of a default suite (`all`, `cost` and the suites they run, `design`) selects it, and a change to the check, its
-    /// shell or the driver's capture makes `affected` (the merge train's run) select no suite or pattern that would,
+    /// of a default suite (`all`, `cost` and the suites they run, `design`) selects it, and a change to any file of the
+    /// platform checks (`Tests/Platform/`) or the platform probe (`Sources/FabricPlatformProbe/`), each enumerated from
+    /// disk, or to the driver's capture makes `affected` (the merge train's run) select no suite or pattern that would,
     /// reporting the platform checks as not run. The platform suite's own filter selects the sample, so the sample is
     /// shaped like the real check's ID.
     @Test func noDefaultOrAffectedRunSelectsTheGlassScreenCheck() async throws {
         // Arrange
         let glass = SampleTests.glassScreenCheck
         let suites = ["unit", "integration", "interop", "calls", "system", "ui", "locale", "design", "all", "cost"]
-        let paths = [
-            "Tests/Platform/Glass/GlassShellChecks.swift", "Tests/Platform/Glass/GlassItems.swift",
-            "Sources/FabricPlatformProbe/Roles/GlassShellRole.swift", "Sources/FabricTestDriver/Capture/WindowCapture.swift",
-        ]
+        let paths = try Self.files(under: ["Tests/Platform", "Sources/FabricPlatformProbe"]) + ["Sources/FabricTestDriver/Capture/WindowCapture.swift"]
 
         // Act
         var selecting: [String] = []
@@ -200,18 +198,57 @@ struct AffectedSelectionTests {
         let narrowing = try affected.suites.filter { try SwiftTestingSelection(words: ["--filter", $0.value]).selects(glass) }
 
         // Assert
+        #expect(paths.contains("Tests/Platform/Glass/GlassShellChecks.swift"))
+        #expect(paths.contains("Sources/FabricPlatformProbe/Roles/GlassShellRole.swift"))
         #expect(try SwiftTestingSelection(words: ["--filter", "FabricPlatformChecks"]).selects(glass))
         #expect(selecting == [])
         #expect(affected.selection.filter { $0.hasPrefix("FabricPlatformChecks") } == [])
         #expect(affected.targets.filter { $0.target == "FabricPlatformChecks" }.map(\.suite) == [])
         #expect(narrowing.isEmpty, "\(narrowing)")
-        #expect(paths.filter { affected.paths?[$0]?.notRun.contains("FabricPlatformChecks") != true } == [])
+        #expect(paths.filter { $0.hasPrefix("Tests/Platform/") && affected.paths?[$0]?.notRun.contains("FabricPlatformChecks") != true } == [])
+    }
+
+    /// `affected`'s own rule never selects the platform checks, whatever changed: mapping every tracked file selects no
+    /// FabricPlatformChecks target, area or suite, and reports them as not run instead.
+    @Test func affectedNeverSelectsThePlatformChecks() async throws {
+        // Arrange
+        let tracked = try await AffectedRepository.trackedFiles()
+
+        // Act
+        let mapped = try await AffectedRepository.everyTrackedPath()
+        let selecting = (mapped.paths ?? [:]).filter { _, mapping in mapping.tests.contains { $0 == "FabricPlatformChecks" || $0.hasPrefix("FabricPlatformChecks/") } }
+
+        // Assert
+        #expect(tracked.contains { $0.hasPrefix("Tests/Platform/") })
+        #expect(mapped.selection.filter { $0.hasPrefix("FabricPlatformChecks") } == [])
+        #expect(mapped.targets.filter { $0.target == "FabricPlatformChecks" }.map(\.suite) == [])
+        #expect(selecting.keys.sorted() == [])
+        #expect(mapped.paths?["Tests/Platform/Glass/GlassShellChecks.swift"]?.notRun.contains("FabricPlatformChecks") == true)
+    }
+
+    /// Every regular file under `folders` of the work tree, read from disk, as repository paths; hidden files are left
+    /// out.
+    private static func files(under folders: [String]) throws -> [String] {
+        let root = Tooling.repositoryRoot.standardizedFileURL.path(percentEncoded: false)
+        var paths: [String] = []
+        for folder in folders {
+            let url = Tooling.repositoryRoot.appending(path: folder, directoryHint: .isDirectory)
+            let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+            while let file = walk?.nextObject() as? URL {
+                guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                    continue
+                }
+                let full = file.standardizedFileURL.path(percentEncoded: false)
+                paths.append(String(full.dropFirst(root.hasSuffix("/") ? root.count : root.count + 1)))
+            }
+        }
+        return paths.sorted()
     }
 
     /// A diff of documents only runs lint and no suite.
     @Test func docsOnlyChangeRunsLintOnly() async throws {
         // Arrange
-        let paths = ["docs/PLAN.md", "docs/architecture/00-backbone.md"]
+        let paths = ["docs/TESTING.md", "docs/architecture/30-e2ee-and-identity.md"]
 
         // Act
         let result = try await AffectedRepository.map(paths)

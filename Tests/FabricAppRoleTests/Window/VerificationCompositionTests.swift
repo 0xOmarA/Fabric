@@ -1,3 +1,4 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -46,15 +47,68 @@ struct VerificationCompositionTests {
         #expect(sheets == 1)
     }
 
+    /// Scan Their Code in the window's sheet of a ready flow whose other device shows a code (the button calls
+    /// `openCamera()` on the sheet's model) opens the scan view on the window's verification camera
+    /// (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts, shown in the sheet, so no test
+    /// opens the Mac's camera or reaches its device gate. The code the camera sees is recorded as the sheet's scan.
+    @Test func scanInTheWindowsSheetStartsOneScanOnTheWindowsCamera() async throws {
+        // Arrange
+        let ready = VerificationPhase.ready(
+            ReadyInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: [.qrCodeShowV1, .reciprocateV1], shownCode: nil))
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await Self.placeFlow(in: scene, account: account, phase: ready, role: .initiator)
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle {
+            guard case .choosingMethod(let choices) = open.window.verificationSheet.model?.state.step else {
+                return false
+            }
+            return choices.canScan
+        }
+        let model = try #require(open.window.verificationSheet.model)
+        guard case .shown(_, let sheet, _) = open.window.verificationSheet, let host = sheet.contentView else {
+            Issue.record("no verification sheet: \(open.window.verificationSheet)")
+            await open.close()
+            return
+        }
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let cameras = open.scene.capture.qrCameras
+        let before = cameras.scans.count
+
+        // Act
+        model.openCamera()
+        host.layoutSubtreeIfNeeded()
+        let scans = cameras.scans
+        let shownInSheet = scans.map { $0.view.isDescendant(of: host) }
+        scans.first?.found([1, 2, 3])
+        let camera = model.state.camera
+        let pending = model.state.pending
+        await open.close()
+
+        // Assert
+        #expect(before == 0)
+        #expect(scans.count == 1)
+        #expect(shownInSheet == [true])
+        #expect(camera == .closed)
+        #expect(pending == .scanQR([1, 2, 3]))
+    }
+
     /// Writes a request Alice's device sent this device, its prompt open until 2100, as the owner's ingest leaves it.
     static func placeRequest(in scene: AppScene, account: RegisteredAccount) async throws {
         let request = VerificationPhase.requested(
             RequestInfo(ourMethods: VerificationMachine.supportedMethods, theirMethods: [.sasV1], targets: [], origin: .received(requestedAt: 0), buffered: []))
+        try await placeFlow(in: scene, account: account, phase: request, role: .responder)
+    }
+
+    /// Writes a flow with Alice's device in `phase`, this device its `role`, open until 2100, as the owner's ingest
+    /// leaves it.
+    static func placeFlow(in scene: AppScene, account: RegisteredAccount, phase: VerificationPhase, role: FlowRole) async throws {
         let flow = StoredFlow(
             identity: FlowIdentity(
-                id: try FlowID("flow-from-alice"), transport: .toDevice, role: .responder, peerUser: AppScene.alice, peerDevice: try DeviceId("ALICEDEV"),
+                id: try FlowID("flow-from-alice"), transport: .toDevice, role: role, peerUser: AppScene.alice, peerDevice: try DeviceId("ALICEDEV"),
                 pinned: nil),
-            state: VerificationFlowState(phase: request, seen: []), startedAt: ServerInstant(milliseconds: 0), expiresAt: ServerInstant(milliseconds: 4_102_444_800_000),
+            state: VerificationFlowState(phase: phase, seen: []), startedAt: ServerInstant(milliseconds: 0), expiresAt: ServerInstant(milliseconds: 4_102_444_800_000),
             secrets: try FlowSecrets.generate())
         try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
             try VerificationFlowStore.save(flow, own: AppScene.me, in: &txn)
