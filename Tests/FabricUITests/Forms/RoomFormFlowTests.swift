@@ -477,14 +477,15 @@ struct RoomFormFlowTests {
         var menus: [NSMenu] = []
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "garden.png")
-        sheet.choosePhotoFile = { file }
+        let panels = PanelRecord(answer: [file])
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let reads = Recorded<URL>()
         let picture = try #require(Self.picture())
         sheet.readPhoto = { url in
             reads.append(url)
             return picture
         }
-        _ = NSWindow(contentViewController: sheet)
+        let window = ShownWindow.holding(sheet)
         let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
         // Act
@@ -505,6 +506,8 @@ struct RoomFormFlowTests {
         #expect(enabledAfterChoosing == true)
         #expect(gateways.asked == ["apply \(RoomSettingChange.photo(RoomPhotoChoice(file: file)))"])
         #expect(reads.values == [file])
+        #expect(panels.asked == [.openPicture])
+        #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
     /// A chosen file that is not a picture is not taken: the photo stays as it was, Save Changes stays off, and the
@@ -517,13 +520,14 @@ struct RoomFormFlowTests {
         var menus: [NSMenu] = []
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "notes.txt")
-        sheet.choosePhotoFile = { file }
+        let panels = PanelRecord(answer: [file])
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let reads = Recorded<URL>()
         sheet.readPhoto = { url in
             reads.append(url)
             return nil
         }
-        _ = NSWindow(contentViewController: sheet)
+        let window = ShownWindow.holding(sheet)
         let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
 
         // Act
@@ -538,6 +542,7 @@ struct RoomFormFlowTests {
         #expect(save()?.isEnabled == false)
         #expect(words.contains(FormsCopy.notAPicture("notes.txt")))
         #expect(reads.values == [file])
+        #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
     /// Choosing a photo never holds the sheet (3.18.2): Choose Photo… returns while the chosen file is still being read
@@ -551,14 +556,15 @@ struct RoomFormFlowTests {
         var menus: [NSMenu] = []
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "large.png")
-        sheet.choosePhotoFile = { file }
+        let panels = PanelRecord(answer: [file])
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let picture = try #require(Self.picture())
         let gate = PhotoGate()
         sheet.readPhoto = { _ in
             await gate.wait()
             return picture
         }
-        _ = NSWindow(contentViewController: sheet)
+        let window = ShownWindow.holding(sheet)
 
         // Act
         Self.press(sheet.editPhotoButton)
@@ -572,6 +578,7 @@ struct RoomFormFlowTests {
         // Assert
         #expect(photoWhileReading == .unchanged)
         #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
+        #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
     /// A one-pixel picture.

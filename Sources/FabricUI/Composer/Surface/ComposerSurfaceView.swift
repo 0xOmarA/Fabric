@@ -64,7 +64,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var readKeyState: @MainActor (NSWindow) -> WindowKeyState? = ComposerSurfaceView.keyState(of:)
     /// The work the surface did, which ES-B5 counts per keystroke.
     package private(set) var statistics = ComposerSurfaceStatistics()
-    /// Opens the panel that chooses files for Photos… and Files…; tests answer it.
+    /// Opens the panel that chooses files for Photos… and Files… as a sheet on the window it is given; tests answer it.
     package var choose: @MainActor (_ visual: Bool, _ window: NSWindow?, _ chosen: @escaping @MainActor ([URL]) -> Void) -> Void = ComposerSurfaceView.openPanel
     /// The surface's height changed: the host lays the card out again.
     package var heightChanged: @MainActor () -> Void = {}
@@ -891,7 +891,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         addMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
     }
 
-    /// Photos… or Files…: the chosen files become chips; an account that may not upload is told why instead.
+    /// Photos… or Files…: the chosen files become chips; an account that may not upload is told why instead. The panel
+    /// is a sheet on the composer's window, or, before the host has given the composer one, on the window the surface
+    /// is in, whose Add menu was used.
     @objc private func addChosen(_ sender: NSMenuItem) {
         guard let composer else {
             return
@@ -900,7 +902,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             composer.refuseAttachment()
             return
         }
-        choose(sender.tag == 1, composer.window) { [weak composer] urls in
+        choose(sender.tag == 1, composer.window ?? FormKit.window(of: self)) { [weak composer] urls in
             composer?.attach(urls.map { .file($0) })
         }
     }
@@ -1103,25 +1105,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
-    /// The system's open panel as a sheet on `window`, for images and movies or any file.
+    /// The system's open panel as a sheet on `window`, for images and movies or any file (`FilePanels`); never a panel
+    /// of its own, which AppKit would centre on the main display.
     private static func openPanel(visual: Bool, window: NSWindow?, chosen: @escaping @MainActor ([URL]) -> Void) {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        let filter = visual ? VisualFileFilter() : nil
-        panel.delegate = filter
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
-            MainActor.assumeIsolated {
-                withExtendedLifetime(filter) {
-                    chosen(response == .OK ? panel.urls : [])
-                }
-            }
-        }
-        if let window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
-        }
+        FilePanels.system.choose(.openFiles(visual: visual), on: window, chosen: chosen)
     }
 }
 

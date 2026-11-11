@@ -1,3 +1,4 @@
+import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -6,9 +7,16 @@ import Testing
 /// The opt-in `keychain` suite (EI 4.2, K11 to K13): the login keychain itself, written only by the signed
 /// bundle launched through LaunchServices, never by this shell-launched test process. Runs only under
 /// `scripts/test.sh keychain --opt-in` with the owner present; every item lives under `app.fabric.test.<run>`
-/// and is deleted at the end.
+/// and is deleted at the end. It is skipped whenever the run asks for the built-in display
+/// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets), with one display or more: its self-tests read and
+/// write the login keychain, where macOS may show a Keychain dialog, a modal window that comes forward where macOS
+/// chooses and takes the person's focus (the platform suite's custody checks skip for the same reason;
+/// `FocusSourceTests`, FabricToolingTests).
 @Suite(
     .serialized, .enabled(if: ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "keychain"),
+    .enabled(
+        "skipped(takesFocus): the keychain suite reads and writes the login keychain, where a Keychain dialog may come forward, and the run asks for the built-in display"
+    ) { WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment) },
     .scratchDirectory)
 struct KeychainSuiteTests {
     /// An item the signed bundle created is read silently after a rebuild and re-sign with the same Apple
@@ -71,13 +79,13 @@ enum SignedBundle {
         return output.appending(path: "Fabric.app", directoryHint: .isDirectory)
     }
 
-    /// Launches the bundle through LaunchServices with `--self-test keychain <case> <run> <result>` and returns
-    /// the result lines as a dictionary.
+    /// Launches the bundle through LaunchServices with `--self-test keychain <case> <run> <result>`, never activated
+    /// (`open -g`), and returns the result lines as a dictionary.
     static func selfTest(_ bundle: URL, case name: String, run: String) throws -> [String: String] {
         let result = try TestScratch.newFolder(named: "account").appending(path: "result.txt")
         try launch(
             URL(filePath: "/usr/bin/open"),
-            ["-n", "-W", bundle.path(percentEncoded: false), "--args", "--self-test", "keychain", name, run,
+            ["-g", "-n", "-W", bundle.path(percentEncoded: false), "--args", "--self-test", "keychain", name, run,
              result.path(percentEncoded: false)])
         let text = try String(contentsOf: result, encoding: .utf8)
         return Dictionary(

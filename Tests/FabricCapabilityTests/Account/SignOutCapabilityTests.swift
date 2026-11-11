@@ -36,7 +36,7 @@ struct SignOutCapabilityTests {
             try await app.open(room)
             let devicesBefore = try await scenario.server.devices(of: alice)
             let keyedBefore = try await bob.keyedDevices(of: alice.userID)
-            let tokens = try await scenario.server.tokensSeen()
+            let tokens = try await scenario.server.tokensSeen(through: app.listener)
             let form = try await app.openAccountInformation()
             try await app.settle("Sign Out… offered") { form.facts.signOut }
 

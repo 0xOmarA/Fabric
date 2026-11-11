@@ -118,19 +118,19 @@ final class ScriptedFiles: FileChoosing {
     init() {}
 
     /// Nothing chosen.
-    func chooseExportDestination(suggestedName: String) -> URL? {
-        nil
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 
     /// Nothing chosen.
-    func chooseImportSource() -> URL? {
-        nil
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 
     /// The scripted picture.
-    func choosePicture() -> URL? {
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         pictureAsks += 1
-        return picture
+        chosen(picture)
     }
 }
 

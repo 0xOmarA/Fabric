@@ -7,16 +7,16 @@ package import AppKit
 /// method button.
 ///
 /// ```swift
-/// let setup = SetupWindowController(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage)
+/// let setup = SetupWindowController(page: SetupPages.page(for: model.state, context: context), appIcon: NSApp.applicationIconImage, options: .system())
 /// setup.showWindow(nil)
 /// ```
 package final class SetupWindowController: NSWindowController {
     /// The page view.
     package let pageView: SetupPageView
 
-    /// A window showing `page`, with `appIcon` as step 1's header.
-    package init(page: SetupPage, appIcon: NSImage?) {
-        pageView = SetupPageView(page: page, appIcon: appIcon)
+    /// A window showing `page`, with `appIcon` as step 1's header, drawn with the display settings `options`.
+    package init(page: SetupPage, appIcon: NSImage?, options: DisplayOptionsSource) {
+        pageView = SetupPageView(page: page, appIcon: appIcon, options: options)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: SetupPageView.contentSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered, defer: true)

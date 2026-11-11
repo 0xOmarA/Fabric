@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAccount
 import FabricCore
@@ -129,20 +130,22 @@ struct FixedFileChooser: FileChoosing {
     let destination: URL?
     /// The file to read, or `nil` for a cancelled panel.
     let source: URL?
+    /// The picture to read, or `nil` for a cancelled panel.
+    var picture: URL?
 
-    /// The fixed destination.
-    func chooseExportDestination(suggestedName: String) -> URL? {
-        destination
+    /// The fixed destination, at once.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(destination)
     }
 
-    /// The fixed source.
-    func chooseImportSource() -> URL? {
-        source
+    /// The fixed source, at once.
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(source)
     }
 
-    /// No picture.
-    func choosePicture() -> URL? {
-        nil
+    /// The fixed picture, at once.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(picture)
     }
 }
 
@@ -585,9 +588,9 @@ struct SessionsAndLogExportTests {
         let model = LogExportModel(exporter: exporter, time: ManualTimeSource().timeSource)
 
         // Act
-        model.begin(chooser: FixedFileChooser(destination: nil, source: nil))
+        model.begin(chooser: FixedFileChooser(destination: nil, source: nil), on: nil)
         let cancelled = model.state
-        model.begin(chooser: FixedFileChooser(destination: target, source: nil))
+        model.begin(chooser: FixedFileChooser(destination: target, source: nil), on: nil)
         await model.settled()
         let state = model.state
         model.dismiss()
@@ -611,8 +614,8 @@ struct SessionsAndLogExportTests {
             return .written(LogExportSummary(scope: .thisProcess, entries: 0))
         }
         let silent = LogExportModel(exporter: exporter, time: time.timeSource)
-        failing.begin(chooser: FixedFileChooser(destination: target, source: nil))
-        silent.begin(chooser: FixedFileChooser(destination: target, source: nil))
+        failing.begin(chooser: FixedFileChooser(destination: target, source: nil), on: nil)
+        silent.begin(chooser: FixedFileChooser(destination: target, source: nil), on: nil)
         await silent.awaitHeld(at: release)
         await time.settle()
 

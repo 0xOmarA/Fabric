@@ -30,11 +30,19 @@ package final class NotificationResponseDelegate: NSObject, UNUserNotificationCe
     /// Decodes the response and lets the router submit and activate; returns when the router has.
     package func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let fields = autoreleasepool { ResponseFields(response) }
+        await respond(to: fields)
+    }
+
+    /// Hands a response read as `fields` to the router and returns what it did, once it did; nil for a response to a
+    /// notification that is not Fabric's, which is ignored. The center's callback above calls it, and so does a test
+    /// that stands where the center calls in (the capability tests, which cannot make a `UNNotificationResponse`).
+    @discardableResult
+    package func respond(to fields: ResponseFields) async -> ResponseOutcome? {
         guard case .fabric(let delivered) = ResponseMapping.read(fields) else {
             Log.notifications.notice("a response to a notification that is not Fabric's was ignored")
-            return
+            return nil
         }
-        _ = await respond(delivered)
+        return await respond(delivered)
     }
 
     /// Hands a decoded response to the role's router and returns what it did, once it has: what every response macOS

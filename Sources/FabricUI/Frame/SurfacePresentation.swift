@@ -37,7 +37,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case autocompletePopup
     /// A question of the composer as a sheet (unknown command, send as file, link address).
     case composerPrompt
-    /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock menu.
+    /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock and its
+    /// menu, Window › Fabric, the last state of an activation, the call window's name capsule.
     case mainWindow
     /// A Quick Look or player window showing a file.
     case mediaViewer

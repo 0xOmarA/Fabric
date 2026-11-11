@@ -15,7 +15,7 @@ import Testing
 /// The `gui` suite runs it (`scripts/test.sh gui --opt-in`, the owner at the Mac: the bundle is signed with the owner's
 /// identity and the call's window comes on screen; the suite bundle's call plays and records through the silent audio
 /// device, so it makes no sound and asks for no access); everywhere else it is skipped.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppHardeningGuiTests {
     /// `bundledAppIsHardenedAndCallsStillWork` (ES-S8): the bundle's executable carries the `runtime` flag and exactly the
     /// entitlements file's three entitlements; `--self-test webrtc` (the WebRTC loopback of ES-S2: a peer connection and

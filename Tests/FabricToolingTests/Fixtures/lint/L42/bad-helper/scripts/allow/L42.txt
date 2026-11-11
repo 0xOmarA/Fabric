@@ -1,0 +1,3 @@
+# Allowlist of the fixture.
+Tests/FabricCapabilityTests/:AppRoot  # root: the fixture's composition root
+Sources/FabricTestDoubles/:Ledger  # value: the ledger a double records, a value with no behaviour of its own

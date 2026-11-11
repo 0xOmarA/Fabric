@@ -1,57 +1,54 @@
 package import AppKit
-internal import FabricMedia
 package import Foundation
 
-/// Lets the user pick the file a key export writes or a key import reads (ES 1.8.11). The production chooser shows
-/// the system panels; tests answer with fixed URLs, so no test opens a panel.
+/// Lets the user pick the file a key export or Export Logs writes or a key import reads (ES 1.8.11). The production
+/// chooser shows the system panels, each as a sheet on the window the request came from (`FilePanels`); tests answer
+/// with fixed URLs, so no test opens a panel.
 ///
 /// ```swift
-/// guard let destination = chooser.chooseExportDestination(suggestedName: "fabric-keys.txt") else { return }
+/// chooser.chooseExportDestination(suggestedName: "fabric-keys.txt", on: host.window) { destination in
+///     if let destination { export(to: destination) }
+/// }
 /// ```
 package protocol FileChoosing {
-    /// The file to write, or `nil` when the user cancelled the panel.
-    func chooseExportDestination(suggestedName: String) -> URL?
-    /// The file to read, or `nil` when the user cancelled the panel.
-    func chooseImportSource() -> URL?
-    /// The picture to read (Choose Photo…, DESIGN 3.24.2): an open panel for one file that offers images only, or `nil`
-    /// when the user cancelled it.
-    func choosePicture() -> URL?
+    /// Asks for the file to write, as a sheet on `window`; `chosen` hears it, or nil when the user cancelled.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
+    /// Asks for the file to read, as a sheet on `window`; `chosen` hears it, or nil when the user cancelled.
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
+    /// Asks for the picture to read (Choose Photo…, DESIGN 3.24.2), as a sheet on `window`, in an open panel for one file
+    /// that offers images only; `chosen` hears it, or nil when the user cancelled.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
 }
 
-/// The system open and save panels.
+/// The system open and save panels, each a sheet on the window that asked (`FilePanels`), so it shows on the display
+/// that window was placed on (`WindowScreenPlacement`).
 package struct PanelFileChooser: FileChoosing {
-    /// A chooser that shows the system panels.
-    package init() {}
+    /// The panels it runs.
+    private let panels: FilePanels
 
-    /// Shows a save panel with `suggestedName`.
-    package func chooseExportDestination(suggestedName: String) -> URL? {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedName
-        panel.canCreateDirectories = true
-        return panel.runModal() == .OK ? panel.url : nil
+    /// A chooser running `panels`: AppKit's by default.
+    package init(panels: FilePanels = .system) {
+        self.panels = panels
     }
 
-    /// Shows the open panel for one picture (`picturePanel()`).
-    package func choosePicture() -> URL? {
-        let panel = Self.picturePanel()
-        return panel.runModal() == .OK ? panel.url : nil
+    /// A save panel offering `suggestedName`, as a sheet on `window`.
+    package func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.save(suggestedName: suggestedName), on: window) { files in
+            chosen(files.first)
+        }
     }
 
-    /// The open panel `choosePicture()` runs, configured and not shown: one file, no folder, and only the image types
-    /// (`PictureTypes.chooserTypes`) can be chosen. Tests read its configuration without running it.
-    package static func picturePanel() -> NSOpenPanel {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = PictureTypes.chooserTypes
-        return panel
+    /// An open panel for one file, as a sheet on `window`.
+    package func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.openFile, on: window) { files in
+            chosen(files.first)
+        }
     }
 
-    /// Shows an open panel for one file.
-    package func chooseImportSource() -> URL? {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        return panel.runModal() == .OK ? panel.url : nil
+    /// An open panel for one picture (images only), as a sheet on `window`.
+    package func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.openPicture, on: window) { files in
+            chosen(files.first)
+        }
     }
 }

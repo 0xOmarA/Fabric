@@ -18,38 +18,45 @@ extension CapabilityApp {
     // MARK: Driving
 
     /// Types `text` into the shown room's composer one key at a time, as the keyboard's text input inserts each
-    /// character: every key is a committed change the composer hears of (its typing notifications, its autocomplete),
-    /// unlike `send(_:)`, which places a whole document at once.
+    /// character: every key is a committed change the composer hears of (its typing notifications, its autocomplete,
+    /// its draft).
     func type(_ text: String) async throws {
         guard let composer = try window.pane.composer else {
             throw CapabilityFailure.noComposer
         }
+        await type(text, into: composer)
+    }
+
+    /// Types `text` into `composer`'s text view one key at a time (`type(_:)`).
+    func type(_ text: String, into composer: ComposerController) async {
         for character in text {
             await act { composer.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) }
         }
     }
 
-    /// Accepts the composer's first autocomplete suggestion once its panel shows one, as Return in the panel does.
+    /// Accepts the composer's first autocomplete suggestion once its panel shows one, by pressing Return in the
+    /// composer's text view: its key rules give Return to the open panel (`pressReturn(in:)`).
     func acceptSuggestion() async throws {
         guard let composer = try window.pane.composer else {
             throw CapabilityFailure.noComposer
         }
         try await settle("the composer's suggestions") { composer.popupVisibility == .visible }
-        await act { composer.composer(composer.textView, popupCommand: .accept) }
+        await pressReturn(in: composer)
     }
 
-    /// Presses Send in the shown room's composer, sending what was typed.
+    /// Clicks Send in the shown room's composer, sending what was typed: the button's action, gated as the button
+    /// gates it.
     func pressSend() async throws {
-        guard let composer = try window.pane.composer else {
-            throw CapabilityFailure.noComposer
-        }
-        await act { composer.send() }
+        let button = try window.pane.composerSurface.sendButton
+        await act { button.performClick(nil) }
     }
 
     /// The user brings Fabric's window forward: the system reports it key and visible to the window's attention, as
     /// AppKit's key and occlusion notifications do. A window the composition keeps off screen never becomes key by
     /// itself, so the test says what AppKit would (the application is active and the user's input recent already,
-    /// `ActiveApplication`, `RecentInput`).
+    /// `ActiveApplication`, `RecentInput`), and says it to the window's attention publisher directly: this driver stays
+    /// at the AppKit boundary, so the `WindowAttentionTracker` that `MainWindowController.present()` wires between the
+    /// window's notifications and that publisher is not covered by any capability test.
     func attend() async throws {
         let window = try window
         await act { window.publisher.windowChanged(.keyAndVisible) }
@@ -74,11 +81,12 @@ extension CapabilityApp {
     }
 
     /// The people the Seen by row of `event`'s More actions menu lists, read as the menu fills it once it opened: none
-    /// for "Not seen yet"; nil when the menu offers no Seen by row.
+    /// for "Not seen yet"; nil when the menu offers no Seen by row. The menu is the one the conversation's row of the
+    /// event opens (its context menu and its hover bar's More), built by the row and filled by the row's handler.
     func seenBy(_ event: EventId) async throws -> [UserId]? {
-        let timeline = try window.timeline
+        let row = try rowView(of: event, in: .conversation)
         var built: NSMenu?
-        await act { built = timeline.messageMenu(of: .item(.event(event))) }
+        await act { built = row.messageMenu() }
         guard let menu = built, let row = menu.items.last, !row.isSeparatorItem else {
             return nil
         }

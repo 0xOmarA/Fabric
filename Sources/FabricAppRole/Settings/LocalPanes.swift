@@ -53,7 +53,7 @@ package final class SettingsAccountModels {
         if let builtForm {
             return builtForm
         }
-        let made = AccountFormModel(facts: formFacts()) { [weak self] action in
+        let made = AccountFormModel(facts: formFacts(), chooser: parts.chooser) { [weak self] action in
             self?.perform(action)
         }
         builtForm = made
@@ -480,12 +480,9 @@ package final class SettingsAccountModels {
                 let outcome = await settings.profile.setDisplayName(name)
                 self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
             }
-        case .choosePhoto:
-            // The open panel offers images only (`choosePicture`); the picture is decoded away from the main actor and
-            // shown in the Photo sheet, and nothing is uploaded before its Save.
-            guard let file = parts.chooser.choosePicture() else {
-                return
-            }
+        case .choosePhoto(let file):
+            // The open panel offered images only (`FileChoosing.choosePicture`); the picture is decoded away from the main
+            // actor and shown in the Photo sheet, and nothing is uploaded before its Save.
             tasks.spawn { [weak self] in
                 guard let image = await ProfileSettings.preview(of: file) else {
                     self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }

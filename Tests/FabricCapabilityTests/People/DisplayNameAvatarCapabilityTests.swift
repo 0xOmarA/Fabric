@@ -193,7 +193,7 @@ struct DisplayNameAvatarCapabilityTests {
 
     /// Presses Choose Photo… and settles until the Photo sheet shows the picked picture.
     static func choosePhoto(in form: AccountFormModel, app: CapabilityApp) async throws {
-        await app.perform(.choosePhoto, on: form)
+        await app.act { form.choosePhoto(on: nil) }
         try await app.settle("the Photo sheet with the picked picture") { form.photoSheet != nil }
     }
 

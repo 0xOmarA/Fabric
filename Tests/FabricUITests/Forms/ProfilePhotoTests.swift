@@ -38,11 +38,14 @@ struct ProfilePhotoTests {
     }
 
     /// Account Information draws the photo control, and its Choose Photo… and Remove Photo reach the form as
-    /// `.choosePhoto` and `.removePhoto`: the form's own wiring, not a stand-in.
+    /// `.choosePhoto(file)` (the file the open panel gave) and `.removePhoto`: the form's own wiring, not a stand-in.
     @Test func accountInformationDrawsThePhotoWiredToTheForm() throws {
         // Arrange
         var performed: [AccountFormAction] = []
-        let model = AccountFormModel(facts: try Self.facts(hasPhoto: true)) { performed.append($0) }
+        let file = URL(filePath: "garden.png")
+        let model = AccountFormModel(facts: try Self.facts(hasPhoto: true), chooser: FixedFileChooser(destination: nil, source: nil, picture: file)) {
+            performed.append($0)
+        }
         let host = NSHostingView(rootView: SettingsPaneViews.accountInformation(model))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -59,7 +62,7 @@ struct ProfilePhotoTests {
 
         // Assert
         #expect(menu.items.map(\.title) == [AccountFormCopy.choosePhoto, AccountFormCopy.removePhoto])
-        #expect(performed == [.choosePhoto, .removePhoto])
+        #expect(performed == [.choosePhoto(file), .removePhoto])
     }
 
     /// The menu offers Choose Photo… alone without a photo and both with one; VoiceOver reads one button "Profile photo"
@@ -233,10 +236,10 @@ struct ProfilePhotoTests {
     }
 
     /// Choose Photo…'s open panel (DESIGN 3.24.2) offers one file of the image types alone and no folder: read from the
-    /// panel the production chooser runs (`PanelFileChooser.picturePanel()`), configured and never shown.
-    @Test func picturePanelOffersImagesOnly() {
+    /// panel the production chooser runs (`FilePanels.configuredPanel(.openPicture)`), configured and never shown.
+    @Test func picturePanelOffersImagesOnly() throws {
         // Arrange
-        let panel = PanelFileChooser.picturePanel()
+        let panel = try #require(FilePanels.configuredPanel(.openPicture) as? NSOpenPanel)
 
         // Act
         let types = panel.allowedContentTypes

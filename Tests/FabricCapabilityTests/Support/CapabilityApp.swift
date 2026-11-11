@@ -1,3 +1,4 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -19,15 +20,19 @@ import Foundation
 /// The app as it ships, composed in this process for a capability test (PLAN W15.2): `AppComposition` over
 /// `AppSystem` and `InterfaceParts`, the two parts `AppRole.run()` fills from the running bundle, filled here from
 /// their test column instead (a scratch data root, a Keychain in memory, offscreen windows, hand-driven frames, one
-/// `ManualTimeSource`) and nothing else. Everything the window, the runtime, the stores and the request code do is the
-/// shipping code: the transport is the production URL loading system (`systemTransport`), and its requests reach
-/// tuwunel through the capability server's listener, the homeserver the user signs in to.
+/// `ManualTimeSource`, fixed accessibility display settings) and nothing else, started through the role's own interface
+/// (`AppInterface`, what `AppRole.runInterface` wires): its `AppDelegate` and the events it hands the role's task, the
+/// notification response delegate over the composition's router, and the role's task itself (`AppMain`), with the
+/// first activation AppKit sends at launch. Everything the window, the runtime, the stores and the request code do is
+/// the shipping code: the transport is the production URL loading system (`systemTransport`), and its requests reach
+/// tuwunel through the app's own listener (`CapabilityServer.openListener()`), the homeserver the user signs in to.
 ///
 /// The test drives the app headlessly through its presentation layer, as a user would: the sign-in form's model, the
-/// window's session, the composer. It never builds a component the composition builds (lint L42); a backend that is
-/// built but not wired is a capability that fails.
+/// window's session, the composer's text view; and where AppKit or the notification center call in, through the
+/// delegates they call (`activate()`, `open(urls:)`, `respond(to:)`, `quit()`). It never builds a component the
+/// composition builds (lint L42); a backend that is built but not wired is a capability that fails.
 ///
-/// Time: the composition runs on `time`, which only the server's `Timeline` moves, together with the listener's virtual
+/// Time: the composition runs on `time`, which only the server's `Timeline` moves, together with its listener's virtual
 /// clock. `settle(_:until:)` settles both and reads the condition; at rest short of it, the composition's own short
 /// timers run (deadlines within `restPatience` of what the wait already passed: the commit signal's trailing edge, a
 /// short poll), and a rest with no such deadline fails at once with the clock's report. A backoff or a timeout is the
@@ -37,13 +42,16 @@ import Foundation
 /// let app = try await CapabilityApp.launch(on: server)
 /// let session = try await app.signIn(alice)
 /// try await app.open(room)
-/// try await app.send("hello", in: room)
-/// await app.quit()
+/// try await app.send("hello")
+/// try await app.quit()
 /// ```
 @MainActor
 final class CapabilityApp {
     /// The server the app signs in to.
     let server: CapabilityServer
+    /// The app's own listener: every request of the app (and of its Mac's agent) goes through it, and its URL is the
+    /// homeserver the app signs in to.
+    let listener: FaultProxy
     /// The composition's one clock.
     let time: ManualTimeSource
     /// The window's frames.
@@ -66,10 +74,21 @@ final class CapabilityApp {
     let parts: InterfaceParts
     /// The shipping composition root.
     let composition: AppComposition
+    /// The role's interface over it: the application delegate, its events, the notification response delegate.
+    let interface: AppInterface
+    /// AppKit's side of termination: the role's replies to `applicationShouldTerminate`.
+    let termination: RecordedTermination
     /// The composition as a host of the server's timeline.
     let host: ComposedAppHost
-    /// The app role's run.
-    private let run: Task<AppRunEnd, Never>
+    /// Whether the user answers the quit sheet with Quit Anyway when quitting asks it; a test that leaves it unanswered
+    /// sees the quit fail.
+    var answersQuitSheet = true
+    /// The app role's task (`AppMain`).
+    private let run: Task<Void, Never>
+    /// Whether the role's task returned.
+    private let ran: RunEnd
+    /// Whether `quit()` was called.
+    private var quitStarted = false
 
     /// The most clock time one wait lets pass at rest: the composition's trailing-edge windows and short polls, never a
     /// backoff or a deadline a test is about (AppScene's rest patience).
@@ -80,21 +99,26 @@ final class CapabilityApp {
     /// The most deadlines the quit passes before it fails: the teardown's own bounds are a handful.
     static let teardownDeadlines = 1_000
 
-    /// Composes the app over `mac` (a Mac of its own, whose app registers no agent, by default), launches it as
-    /// `applicationWillFinishLaunching` does and joins it to `server`'s timeline through its listener; its calls use
-    /// `calls`' media (an engine that refuses every session unless the test gives one that answers).
+    /// Composes the app over `mac` (a Mac of its own, whose app registers no agent, by default) with the accessibility
+    /// display settings `display` (every one off, as a Mac ships, by default), launches it as `AppRole.runInterface` and
+    /// AppKit do (`applicationWillFinishLaunching`, the role's task, the first `applicationDidBecomeActive`) and joins it
+    /// to `server`'s timeline through a listener of its own; its calls use `calls`' media (an engine that refuses every
+    /// session unless the test gives one that answers).
     static func launch(
-        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia()
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
     ) async throws -> CapabilityApp {
-        let app = try CapabilityApp(server: server, mac: try mac ?? CapabilityMac(), calls: calls)
-        _ = await server.timeline.join(app.host, through: server.listener)
+        let listener = try await server.openListener()
+        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display)
+        try await server.join(app.host, through: listener)
         return app
     }
 
-    /// The composition's parts over `mac`, its run started as a tracked task of the Mac's clock.
-    private init(server: CapabilityServer, mac: CapabilityMac, calls: any CallMediaMaking) throws {
+    /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
+    /// clock.
+    private init(server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions) throws {
         self.server = server
         self.mac = mac
+        self.listener = listener
         let time = mac.time
         self.time = time
         let root = mac.root
@@ -126,16 +150,26 @@ final class CapabilityApp {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), poster: announcements, agentHelperPath: Self.agentHelperPath, sounds: SilentAlertSounds(),
-            capture: .silent())
+            appActivity: ActiveApplication(), poster: announcements, agentHelperPath: Self.agentHelperPath,
+            displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         self.composition = composition
+        let interface = AppInterface(composition: composition)
+        self.interface = interface
+        let termination = RecordedTermination()
+        self.termination = termination
         host = ComposedAppHost(
             name: "app", root: root, time: time, exchanges: census.counter(CensusName("net.inFlight")), frames: frames, beside: mac.agentExchanges)
-        composition.prepareWindow()
-        let operation: @MainActor () async -> AppRunEnd = { await composition.run(system) }
+        interface.delegate.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+        let ran = RunEnd()
+        self.ran = ran
+        let operation: @MainActor () async -> Void = {
+            await interface.run(system, replying: termination)
+            ran.ended = true
+        }
         run = time.activity.root("capability.run", operation: operation)
+        interface.delegate.applicationDidBecomeActive(Notification(name: NSApplication.didBecomeActiveNotification))
     }
 
     /// The installed app's bundle, which the agent's registration stamp names (PN 1.2.3).
@@ -160,7 +194,7 @@ final class CapabilityApp {
         guard let form = composition.signIn else {
             throw CapabilityFailure.noSignInForm
         }
-        let homeserver = server.homeserver.absoluteString
+        let homeserver = listener.url.absoluteString
         await act { form.model.submitServer(homeserver) }
         try await settle("the server's sign-in methods") {
             if case .choosing = form.model.state { true } else { false }
@@ -173,6 +207,17 @@ final class CapabilityApp {
         let key = session.surface.account.key
         try await settle("the runtime owns the account", untilAsync: { await coordinator.runtime(of: key) != nil })
         return session
+    }
+
+    /// The page the window's sign-in form draws, once the window shows the sign-in (no account is signed in yet).
+    func signInPage() async throws -> SetupPageView {
+        let composition = composition
+        let milestones = milestones
+        try await settle("the sign-in form") { milestones.contains("firstFrame") && composition.signIn != nil }
+        guard let flow = composition.signIn?.controller.form as? SetupFlowController else {
+            throw CapabilityFailure.noSignInForm
+        }
+        return flow.pageView
     }
 
     /// The shown session; a test that asks before signing in has made a mistake.
@@ -206,15 +251,21 @@ final class CapabilityApp {
         }
     }
 
-    /// Types `text` into the shown room's composer and presses Return.
+    /// Types `text` into the shown room's composer one key at a time and presses Return, through the composer's text
+    /// view as the keyboard reaches it (`type(_:)`, then `pressReturn(in:)`): its key rules decide what Return does, and
+    /// its typing notifications and draft hear every key.
     func send(_ text: String) async throws {
         guard let composer = try window.pane.composer else {
             throw CapabilityFailure.noComposer
         }
-        await act {
-            composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText(text))])]))
-            composer.send()
-        }
+        try await type(text)
+        await pressReturn(in: composer)
+    }
+
+    /// Presses Return in `composer` as the text system reports the key: `insertNewline:` through the text view's
+    /// `doCommand(by:)`, which `ComposerKeyRules` decide (send, accept the open suggestion, commit marked text).
+    func pressReturn(in composer: ComposerController) async {
+        await act { composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
     }
 
     /// The messages the shown room's timeline draws, in order: each placed event's sender, event and visible text.
@@ -252,35 +303,90 @@ final class CapabilityApp {
         throw CapabilityFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(time.report)")
     }
 
-    /// Quits the app as Fabric › Quit does and waits for its run to end, moving the composition's clock to each next
-    /// deadline of its teardown (the final pass's bound) whenever it rests short of the end; the timeline no longer
-    /// moves it afterwards. A second quit does nothing.
-    func quit() async {
-        guard !host.hasEnded else {
+    /// Quits the app as Fabric › Quit does: AppKit asks the application delegate (`applicationShouldTerminate`), the
+    /// role's task asks the quit question when quitting would leave an account's notifications worse (answered Quit
+    /// Anyway unless `answersQuitSheet` is off), quits the composition and replies; a `true` reply is where AppKit ends
+    /// the process, so the role's task is cancelled then and must return at once. Whenever the app rests short of the
+    /// reply, the composition's clock moves to its next deadline (the teardown's bounds); the timeline no longer moves it.
+    ///
+    /// Fails with the clock's report, without waiting for the task, when the app refuses to quit, rests with no deadline
+    /// left, passes `deadlines` deadlines, or its task does not return once cancelled; the app's listener is closed first,
+    /// so no request it still holds outlives the test. A second quit does nothing.
+    func quit(deadlines: Int = teardownDeadlines) async throws {
+        guard !quitStarted else {
             return
         }
+        quitStarted = true
         host.end()
         let composition = composition
         let frames = frames
-        let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
-        let asked = time.activity.root("capability.quit", operation: quitting)
-        for _ in 0...Self.teardownDeadlines {
-            _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
-            if composition.phase == .ended || composition.phase == .failed {
-                break
+        let delegate = interface.delegate
+        var asked = NSApplication.TerminateReply.terminateCancel
+        await act { asked = delegate.applicationShouldTerminate(NSApplication.shared) }
+        if asked == .terminateLater {
+            for _ in 0...deadlines {
+                _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
+                if termination.replies.last != nil {
+                    break
+                }
+                if answersQuitSheet, let sheet = composition.window?.quitSheet, case .asking = sheet.state {
+                    await act { sheet.quitAnyway() }
+                    continue
+                }
+                if frames.frameWanted {
+                    let frame: @MainActor () async -> Void = { frames.refresh() }
+                    await time.activity.root("capability.frame", operation: frame).value
+                    continue
+                }
+                guard let next = time.nextDeadline else {
+                    break
+                }
+                await time.advance(by: next.after)
             }
-            if frames.frameWanted {
-                let frame: @MainActor () async -> Void = { frames.refresh() }
-                await time.activity.root("capability.frame", operation: frame).value
-                continue
-            }
-            guard let next = time.nextDeadline else {
-                break
-            }
-            await time.advance(by: next.after)
         }
-        _ = await asked.value
-        _ = await run.value
+        let ended = asked == .terminateNow || termination.replies.last == true
+        guard ended else {
+            let why = termination.replies.last == false ? "it refused to quit" : "it rested short of quitting"
+            throw await abandon(why)
+        }
+        run.cancel()
+        _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
+        guard ran.ended else {
+            throw await abandon("its task did not return once AppKit ended the process")
+        }
+        await run.value
+    }
+
+    /// Ends a quit that failed: the app's listener closes (every request it holds is cancelled), the role's task is
+    /// cancelled and left, and the failure carries the clock's report.
+    private func abandon(_ why: String) async -> CapabilityFailure {
+        let report = "\(time.report)"
+        await server.close(listener)
+        run.cancel()
+        return .notQuit(why, phase: "\(composition.phase)", report: report)
+    }
+}
+
+/// Whether the app role's task returned.
+@MainActor
+final class RunEnd {
+    /// It did.
+    var ended = false
+}
+
+/// AppKit's side of the app's termination, as the capability harness stands for it: the role's replies to
+/// `applicationShouldTerminate`, in order. A `true` reply is where AppKit would end the process.
+@MainActor
+final class RecordedTermination: TerminationReplying {
+    /// The replies, oldest first.
+    private(set) var replies: [Bool] = []
+
+    /// Nothing replied yet.
+    init() {}
+
+    /// Records the reply.
+    func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
+        replies.append(shouldTerminate)
     }
 }
 
@@ -312,6 +418,8 @@ enum CapabilityFailure: Error, CustomStringConvertible {
     case missingHost(String)
     /// The Settings window or its Agents pane is not there.
     case noSettings
+    /// The app did not quit: why, the composition's phase and the clock's report.
+    case notQuit(String, phase: String, report: String)
     /// The Add menu's item asked the file chooser with other `visual` flags than its own (true for Photos…).
     case chooser(String, asked: [Bool])
 
@@ -326,6 +434,7 @@ enum CapabilityFailure: Error, CustomStringConvertible {
         case .refused(let text): "the agent refused the call: \(text)"
         case .missingHost(let path): "no FabricHost executable at \(path)"
         case .noSettings: "the Settings window shows no Agents pane"
+        case .notQuit(let why, let phase, let report): "the app did not quit (\(phase)): \(why): \(report)"
         case .chooser(let item, let asked): "\(item) asked the file chooser with the visual flags \(asked)"
         }
     }

@@ -517,8 +517,7 @@ package final class RoomSettingsTabController: NSViewController {
     /// Edit on the Name row.
     @objc package func editName() {
         let sheet = SettingsEditSheet(model: model, kind: .name)
-        let chooser = chooser
-        sheet.choosePhotoFile = { chooser.choosePicture() }
+        sheet.chooser = chooser
         open(sheet)
     }
 
@@ -658,9 +657,9 @@ package final class SettingsEditSheet: FormSheetController {
     package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
-    /// Chooses the photo's file: the open panel for one picture, which offers images only (`FileChoosing.choosePicture`,
-    /// the tab's chooser), nil when cancelled; a sheet no tab opened asks the system panel directly.
-    package var choosePhotoFile: @MainActor () -> URL? = { PanelFileChooser().choosePicture() }
+    /// Chooses the photo's file: the open panel for one picture (images only, `FileChoosing.choosePicture`), run as a
+    /// sheet on the sheet's own window (`FilePanels`); tests answer with a file.
+    package var chooser: any FileChoosing = PanelFileChooser()
     /// Decodes a chosen file's picture once, when it is chosen, away from the main actor, so a large file never stalls
     /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
     package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
@@ -834,11 +833,18 @@ package final class SettingsEditSheet: FormSheetController {
         showMenu(photoMenu(), sender)
     }
 
-    /// Choose Photo… was chosen: the chosen image shows in the avatar and Save Changes saves it with the name.
+    /// Choose Photo… was chosen: the open panel runs as a sheet on the sheet's own window, which shows where the room's
+    /// window was placed; the chosen image shows in the avatar and Save Changes saves it with the name.
     @objc private func choosePhotoChosen() {
-        guard let file = choosePhotoFile() else {
-            return
+        chooser.choosePicture(on: FormKit.window(of: view)) { [weak self] file in
+            if let file {
+                self?.choose(file)
+            }
         }
+    }
+
+    /// `file` was chosen: its picture is read once, away from the main actor, and taken when the read ends.
+    private func choose(_ file: URL) {
         keepTypedName()
         photoAttempt += 1
         let attempt = photoAttempt

@@ -409,8 +409,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
 nonisolated package enum AccountFormAction: Sendable, Hashable {
     /// Set the display name.
     case setName(String)
-    /// Choose Photo…: the open panel for one picture (`FileChoosing.choosePicture`), whose picture opens the Photo sheet.
-    case choosePhoto
+    /// Choose Photo…'s open panel (`FileChoosing.choosePicture`) gave this picture file, which opens the Photo sheet.
+    case choosePhoto(URL)
     /// The Photo sheet's Save: the sheet's picture, cropped to the square behind its circle, becomes the profile photo.
     case savePhoto(ProfilePhotoCrop)
     /// The Photo sheet's Cancel: nothing is uploaded.
@@ -515,11 +515,25 @@ package final class AccountFormModel: Observable {
     private var storedPhotoPicture: ProfilePhotoPicture?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
+    /// Asks for Choose Photo…'s picture.
+    private let chooser: any FileChoosing
 
-    /// A form over `facts`.
-    package init(facts: AccountFormFacts, perform: @escaping (AccountFormAction) -> Void) {
+    /// A form over `facts` whose Choose Photo… asks `chooser` (the system's open panel by default).
+    package init(facts: AccountFormFacts, chooser: any FileChoosing = PanelFileChooser(), perform: @escaping (AccountFormAction) -> Void) {
         storedFacts = facts
+        self.chooser = chooser
         self.perform = perform
+    }
+
+    /// Choose Photo…: the system's open panel for one picture, which offers images only, as a sheet on `window`, the
+    /// Settings window the form is in (`FilePanels`), so it shows where that window was placed; the chosen file opens
+    /// the Photo sheet, and a file that is not a picture Fabric reads ends in the photo's failure line.
+    package func choosePhoto(on window: NSWindow?) {
+        chooser.choosePicture(on: window) { [perform] file in
+            if let file {
+                perform(.choosePhoto(file))
+            }
+        }
     }
 
     /// The facts shown.
@@ -944,7 +958,7 @@ private struct ProfilePhoto: NSViewRepresentable {
     func makeNSView(context: Context) -> ProfilePhotoButton {
         let button = ProfilePhotoButton()
         let model = model
-        button.onChoose = { model.perform(.choosePhoto) }
+        button.onChoose = { [weak button] in model.choosePhoto(on: button?.window) }
         button.onRemove = { model.perform(.removePhoto) }
         return button
     }

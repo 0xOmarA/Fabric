@@ -15,7 +15,7 @@ import Testing
 /// rows is `AgentBundleGuiTests` (no window, policy `.prohibited`, the censuses and refusals, the data job's end, the new
 /// build) and the resource census of S-IDLE-RESIDUE. The bundled agent runs on the system clocks, so real time passes
 /// here: only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at the Mac.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct AgentBundleGuiReportTests {
     /// PN-P7's figures with ES-S6's additions: the agent's footprint idle (target 25 MB) and after a 10,000-event
     /// catch-up (target 40 MB), and the dirty memory of WebRTC and the UI frameworks it maps but never uses (target 3 MB

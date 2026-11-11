@@ -200,19 +200,19 @@ struct ChosenFile: FileChoosing {
     /// The file.
     let url: URL
 
-    /// The file.
-    func chooseExportDestination(suggestedName: String) -> URL? {
-        url
+    /// The file, at once.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(url)
     }
 
     /// Nothing to import.
-    func chooseImportSource() -> URL? {
-        nil
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 
     /// No picture.
-    func choosePicture() -> URL? {
-        nil
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 }
 

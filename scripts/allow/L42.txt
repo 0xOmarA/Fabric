@@ -1,9 +1,14 @@
-# Lint L42 (capability subjects, PLAN W15.2): the production types the capability tests may build themselves, each
-# because it is none of their subjects. `Tests/FabricCapabilityTests/:Type  # tag: reason`; the tags are root:,
-# boundary: and value: (scripts/lint/rules/L42.pm).
+# Lint L42 (capability subjects, PLAN W15.2): the production types the capability tests, and the test-support helpers
+# they reach, may build themselves, each because it is none of their subjects. `Tests/FabricCapabilityTests/:Type  #
+# tag: reason`, or the helper's folder (`Sources/FabricTestDoubles/:Type`, `Sources/:Type` for a value every helper
+# builds); a nested type is named with its outer type (`JSONObject.Member`). The tags are root:, boundary: and value:
+# (scripts/lint/rules/L42.pm).
 Tests/FabricCapabilityTests/:AppComposition  # root: the app role's composition root, built as AppRole.run() builds it
 Tests/FabricCapabilityTests/:AppSystem  # root: the operating-system parts AppRole.run() fills with AppSystem.production, filled from its test column
 Tests/FabricCapabilityTests/:InterfaceParts  # root: the AppKit parts AppRole.run() fills with InterfaceParts.production, filled from its test column
+Tests/FabricCapabilityTests/:AppInterface  # root: the role's interface over the composition (its application delegate, events, notification response delegate and task), built as AppRole.runInterface builds it
+Tests/FabricCapabilityTests/:DisplayOptions  # boundary: the accessibility display settings the Mac's System Settings hold, fixed by the test as the design harness fixes them
+Tests/FabricCapabilityTests/:ResponseFields  # boundary: the fields of a notification response, as the notification center hands one to the response delegate
 Tests/FabricCapabilityTests/:AgentComposition  # root: the agent role's composition root, built as AgentRole.run() builds it
 Tests/FabricCapabilityTests/:AgentSystem  # root: the operating-system parts AgentRole.run() fills with AgentSystem.production, filled from its test column
 Tests/FabricCapabilityTests/:AgentEpisodeSystem  # root: the episodes' operating-system parts AgentEpisodeSystem.production fills, filled from their test column (the Mac's Keychain, the URL loading system counted per episode)
@@ -31,18 +36,50 @@ Tests/FabricCapabilityTests/:ActivityObservation  # boundary: the observation an
 Tests/FabricCapabilityTests/:CensusName  # value: the name of the census counter the composed host reads
 Tests/FabricCapabilityTests/:RichDocument  # value: the document the user types into the composer
 Tests/FabricCapabilityTests/:UserText  # value: the text the user types
+Tests/FabricCapabilityTests/:Passphrase  # value: the passphrase the user types into the recovery sheet
 Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call media double returns
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
 Tests/FabricCapabilityTests/:BootSessionUUID  # value: the fixed boot session of the host double
 Tests/FabricCapabilityTests/:JSONObject  # value: a JSON body the test sends tuwunel straight with a member's token, apart from the app
+Tests/FabricCapabilityTests/:JSONObject.Member  # value: one member of such a body (the user a keys/query asks about)
 Tests/FabricCapabilityTests/:JSONKey  # value: a user ID or device ID as a key of the JSON the test reads from tuwunel straight
-Sources/FabricTestHarness/Capability/:JSONObject  # value: the power-levels content and the device-keys query the harness sends straight to tuwunel to set a room up for a test
-Sources/FabricTestHarness/Capability/:JSONKey  # value: a user's key in that content or query, and the key of a request body a set-up step writes straight at tuwunel (m.direct's other user)
 Tests/FabricCapabilityTests/:MediaSessionID  # value: the session number an answering call media double hands out, as WebRTCCallEngine numbers its sessions
 Tests/FabricCapabilityTests/:SignallingPayload  # value: the SDP an answering call media double makes, as WebRTC's descriptions arrive wrapped
 Tests/FabricCapabilityTests/:SessionDescription  # value: the offer or answer an answering call media double makes
-Sources/FabricTestHarness/Capability/:JSONNumber  # value: a power level the harness sets, and a number of the content a counterpart sends (a call's lifetime, a file's size)
+Sources/:JSONObject  # value: the JSON object a harness step or helper writes or reads (the power-levels content and device-keys query sent straight to tuwunel, a peer's command, a control line, a journal entry)
+Sources/:JSONObject.Member  # value: one member of such an object
+Sources/:JSONKey  # value: a key of such an object (a user's key in a power-levels content or a device-keys query, m.direct's other user)
+Sources/:JSONNumber  # value: a number of such an object (a power level, a call's lifetime, a file's size, a count a peer reports)
+Sources/:TrackedStream  # value: the event stream a helper hands out (a listener's accepted connections, a presenter's listing hold)
+Sources/FabricHostKit/:TeamIdentifier  # boundary: the test team HostAccessListener measures every client as, where the Mach service reads the code signature
+Sources/FabricHostKit/:SigningIdentifier  # boundary: the signing identity HostAccessListener gives a client from the relay's preamble, in place of its code signature
+Sources/FabricHostKit/:ExecutablePath  # boundary: the client executable path HostAccessListener measures from the relay's preamble
+Sources/FabricHostKit/:ProcessID  # boundary: the relay's parent process HostAccessListener reads from the Mac's process table
+Sources/FabricHostKit/:MeasuredClient  # boundary: the client measurement HostAccessListener hands agent access in place of the Mach service's audit-token reading
+Sources/FabricHostKit/:PeerMeasurement  # boundary: the same measurement as agent access's listener protocol carries it
+Sources/FabricHostKit/:SystemProcessTable  # boundary: the Mac's process table HostAccessListener reads the relay's parent from
+Sources/FabricHostKit/:ConnectionClosed  # value: the error a HostAccessListener connection throws when its client hangs up
+Sources/FabricHostKit/:FrameBodies  # boundary: the relay framing HostAccessListener reads the preamble with, the wire the shipped relay writes
+Sources/FabricHostKit/:DrainWaiters  # boundary: the loopback relay link's drain waits, the socket side of HostAccessListener's connections
+Sources/FabricHostKit/:Stopwatch  # boundary: the host's control-line timing (HostOutput), reached by name only: no capability test runs a host
+Sources/FabricTestDoubles/:PresenterRequest  # value: a notification request the shared notification centre's journal decodes, as the presenter added it
+Sources/FabricTestDoubles/:RenderedNotificationText  # value: that request's title, subtitle and body
+Sources/FabricTestDoubles/:ActivationURL  # value: that request's x-fabric-open URL
+Sources/FabricTestDoubles/:HealthNoticeTag  # value: that request's health notice marker
+Sources/FabricTestDoubles/:NotificationIdentifier  # value: a notification's identifier in the journal
+Sources/FabricTestDoubles/:BuildStamp  # value: the build a journal entry was added as
+Sources/FabricTestDoubles/:PresenterAuthorization  # boundary: the notification permission the shared notification centre holds, as System Settings does
+Sources/FabricTestDoubles/:DeliveredNotification  # value: a delivered notification the recording presenter lists, as UserNotifications lists one
+Sources/FabricTestDoubles/:CrashPoint  # value: the recording presenter's crash point name, which no capability test arms
+Sources/FabricTestDoubles/:KeychainStatus  # boundary: the status the in-memory Keychain answers with, as Security.framework does
+Sources/FabricTestHarness/:UserId  # value: the user a registration straight at tuwunel answered
+Sources/FabricTestHarness/:DeviceId  # value: the device that registration answered
+Sources/FabricTestHarness/:JSONDecodingError  # value: the error a harness reader throws for a malformed answer
+Sources/FabricTestHarness/:JSONConstraintViolation  # value: the rule such an error names
+Sources/FabricTestStore/:SecretBytes  # boundary: an item the in-memory Keychain holds, as the Mac's Keychain does
+Sources/FabricTestStore/:CrashScope  # boundary: the crash world's scope, reached by name only (the recording presenter's crash checks): no capability test arms a crash
+Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hands the composition, the test's in place of the Mac's
 Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
 Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
 Tests/FabricCapabilityTests/:onTermination  # boundary: the termination hook of the event stream an answering call media double makes itself (TrackedStream, above), where WebRTC answers; never a hook the composition set
