@@ -58,17 +58,18 @@ package final class CapabilityServer: Sendable {
     }
 
     /// Joins `host`, a composition in this process, to the timeline through `listener`, which must be one of this
-    /// server's and joined by no other host: the timeline compares a host's exchanges with its listener's requests, so a
-    /// shared listener would never let either settle.
+    /// server's and joined by no other running host: the timeline compares a host's exchanges with its listener's
+    /// requests, so a shared listener would never let either settle. A listener whose host has ended (the app quit) may
+    /// be joined again, by the agent that goes on using the homeserver the app signed in to.
     package func join(_ host: any TimelineHost, through listener: FaultProxy) async throws(CapabilityServerFailure) {
         try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> Void in
             guard let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) else {
                 throw .notThisServers(listener.url)
             }
-            guard opened[index].host == nil else {
-                throw .listenerShared(listener.url, joined: opened[index].host ?? "", joining: host.name)
+            if let joined = opened[index].host, !joined.hasEnded {
+                throw .listenerShared(listener.url, joined: joined.name, joining: host.name)
             }
-            opened[index].host = host.name
+            opened[index].host = host
         }
         _ = await timeline.join(host, through: listener)
     }
@@ -307,8 +308,8 @@ package enum CapabilityServerFailure: Error, Sendable, Equatable {
 private struct OpenedListener: Sendable {
     /// The listener.
     let proxy: FaultProxy
-    /// The name of the host that joined the timeline through it.
-    var host: String?
+    /// The host that joined the timeline through it last.
+    var host: (any TimelineHost)?
     /// How it closed, once it did.
     var closed: ListenerClose?
 }

@@ -29,7 +29,7 @@ struct AgentDeliveryCapabilityTests {
             let account = try await app.signIn(alice).surface.account.key
             try await app.settle("the app at rest") { true }
             try await app.quit()
-            let alone = try await agent.alone(on: scenario.server)
+            let alone = try await agent.alone(after: app)
             try await alone.settle("the agent at rest with the app quit") { true }
             let postedBefore = try alone.posted()
 
@@ -75,7 +75,7 @@ struct AgentDeliveryCapabilityTests {
             try await app.settle("the app at rest") { true }
             let whileTheAppRan = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
             try await app.quit()
-            let alone = try await agent.alone(on: scenario.server)
+            let alone = try await agent.alone(after: app)
 
             // Act
             _ = try await bob.sendText("Are you around?", to: room)
