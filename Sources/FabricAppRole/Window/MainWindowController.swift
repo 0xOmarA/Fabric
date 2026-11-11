@@ -188,6 +188,9 @@ package final class MainWindowController: NSWindowController {
     package let recentReactions = RecentReactions()
     /// The follower of the shown account's `m.recent_emoji`, which fills `recentReactions`.
     package private(set) var recentEmoji: AccountRecentEmoji?
+    /// Whether the launch's first frame is drawn: the recent emoji are read only after it, so their read never delays
+    /// the launch (ES 1.9, ES-B1's fixed list of statements before the first frame).
+    private var launchFrameShown = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -604,10 +607,20 @@ package final class MainWindowController: NSWindowController {
         stopRecentEmoji()
     }
 
+    /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown
+    /// account's recent emoji are read and followed from now on, and every account shown later at once.
+    package func launchFrameDrawn() {
+        launchFrameShown = true
+        if let session {
+            followRecentEmoji(of: session)
+        }
+    }
+
     /// Follows the recent emoji of `session`'s account into `recentReactions`, unless the window already follows that
-    /// account's: the hover bars and the picker offer the account's own reactions first, never another account's.
+    /// account's or has not drawn the launch's first frame yet: the hover bars and the picker offer the account's own
+    /// reactions first, never another account's.
     private func followRecentEmoji(of session: AccountSession) {
-        guard recentEmoji?.account != session.surface.key else {
+        guard launchFrameShown, recentEmoji?.account != session.surface.key else {
             return
         }
         stopRecentEmoji()

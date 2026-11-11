@@ -5384,8 +5384,9 @@ of the message's More actions menu [C65].
 - Frequently Used shows up to 16 of the most recent `m.recent_emoji` entries
   Fabric can draw as one emoji, then Slack's one-click defaults ✅ 👀 🙌 that
   are not among them (`RecentReactions`, the window's one list, which the
-  shown account's `AccountRecentEmoji` follower refills on each account-data
-  commit; the picker gets it from Room › React, the Add Reaction pill and the
+  shown account's `AccountRecentEmoji` follower reads once the launch's
+  first frame is drawn, so it never delays the launch (ES 1.9), and refills
+  on each account-data commit; the picker gets it from Room › React, the Add Reaction pill and the
   hover bar's Add Reaction alike) (`recent_emoji.md`): a value that is exactly
   one emoji listed in `emoji-test.txt` for the system's Unicode version (an
   Emoji_Presentation character such as 😀, a base followed by U+FE0F such as
