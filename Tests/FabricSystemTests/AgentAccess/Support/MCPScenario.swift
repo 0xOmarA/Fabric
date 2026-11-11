@@ -451,11 +451,6 @@ final class MCPScenario: Sendable {
         return try answer.member("operations").elements().map { try $0.decode(String.self, at: "tool") }
     }
 
-    /// The app host while it runs, which then owns alice's account; `nil` while no app runs and the agent owns it.
-    var runningApp: ProcessRigHost? {
-        app.withLock { $0 }
-    }
-
     /// Settles the rig: every host and listener reached its next wait.
     func settle() async throws {
         try await rig.settle()
