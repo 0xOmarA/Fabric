@@ -161,3 +161,91 @@ struct ShellIncreaseContrastTests {
         #expect(Self.same(standard.badgeWords, FabricColor.resolved(.metaText, in: appearance)), "\(String(describing: standard.badgeWords))")
     }
 }
+
+extension ShellIncreaseContrastTests {
+    /// What the rail draws that C31 and 2.9.9 change under Increase Contrast, resolved in the rail's appearance.
+    struct RailColours {
+        /// The selected Home tile's fill.
+        let homeFill: SRGBValue?
+        /// The selected Home tile's inner edge: its width and colour.
+        let homeEdge: (width: CGFloat, colour: SRGBValue?)
+        /// The edge widths of the tabs not selected.
+        let otherEdges: [CGFloat]
+        /// The account tile's face and letter.
+        let account: (face: SRGBValue?, letter: SRGBValue?)
+        /// The + circle's fill.
+        let create: SRGBValue?
+        /// The tab labels' colours.
+        let labels: [SRGBValue?]
+        /// The own avatar's presence dot.
+        let presence: SRGBValue?
+    }
+
+    /// The rail's colours as drawn now.
+    static func drawn(_ rail: RailView) -> RailColours {
+        let home = rail.tabTiles[0]
+        var letter: SRGBValue?
+        var labels: [SRGBValue?] = []
+        rail.effectiveAppearance.performAsCurrentDrawingAppearance {
+            letter = value(of: rail.accountTile.drawnInitials?.colour?.cgColor)
+            labels = rail.tabLabelColours.map { value(of: $0?.cgColor) }
+        }
+        let avatar = rail.profileTile.subviews.compactMap { $0 as? AvatarView }.first
+        return RailColours(
+            homeFill: value(of: home.layer?.backgroundColor), homeEdge: (home.layer?.borderWidth ?? 0, value(of: home.layer?.borderColor)),
+            otherEdges: rail.tabTiles.dropFirst().map { $0.layer?.borderWidth ?? 0 },
+            account: (value(of: rail.accountTile.layer?.backgroundColor), letter), create: value(of: rail.createTile.layer?.backgroundColor),
+            labels: labels, presence: value(of: avatar?.presenceColour))
+    }
+
+    /// Whether the rail drew every role at `appearance`'s values, with the selected tab's edge only where the appearance
+    /// is a high-contrast one.
+    static func expectRail(_ drawn: RailColours, in appearance: DesignAppearance, sourceLocation: SourceLocation = #_sourceLocation) {
+        let role = { (role: ThemeColourRole) in FabricColor.resolved(role, in: appearance) }
+        #expect(same(drawn.homeFill, role(.railTileSelected)), "\(String(describing: drawn.homeFill))", sourceLocation: sourceLocation)
+        if appearance.isHighContrast {
+            #expect(drawn.homeEdge.width == 1, sourceLocation: sourceLocation)
+            #expect(same(drawn.homeEdge.colour, role(.railGlyph)), "\(String(describing: drawn.homeEdge.colour))", sourceLocation: sourceLocation)
+        } else {
+            #expect(drawn.homeEdge.width == 0, sourceLocation: sourceLocation)
+        }
+        #expect(drawn.otherEdges == [0, 0], sourceLocation: sourceLocation)
+        #expect(same(drawn.account.face, role(.accountTile)), "\(String(describing: drawn.account.face))", sourceLocation: sourceLocation)
+        #expect(same(drawn.account.letter, role(.accountTileText)), "\(String(describing: drawn.account.letter))", sourceLocation: sourceLocation)
+        #expect(same(drawn.create, role(.railCreateFill)), "\(String(describing: drawn.create))", sourceLocation: sourceLocation)
+        #expect(drawn.labels.count == 3 && drawn.labels.allSatisfy { same($0, role(.railLabel)) }, "\(drawn.labels)", sourceLocation: sourceLocation)
+        #expect(same(drawn.presence, role(.presenceOnTheme)), "\(String(describing: drawn.presence))", sourceLocation: sourceLocation)
+    }
+
+    /// With Increase Contrast in the window's display options, which the shell hands its rail, the rail draws C31's
+    /// increased-contrast forms in light and in dark: the selected Home tile in `railTileSelected`'s increased-contrast
+    /// fill with its 1 pt inner edge in `railGlyph`, the other tabs with no edge, and the account tile's face and letter,
+    /// the + circle, the tab labels and the own avatar's presence dot in their roles' increased-contrast values. Turned
+    /// off while the window is up, the standard values come back and the edge goes; on again, the edge returns.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func railTakesItsIncreasedContrastValues(_ appearance: DesignAppearance) {
+        // Arrange
+        let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .increased))
+        let (shell, window) = Self.shell(appearance, options: options)
+        let rail = shell.rail
+        rail.show(account: RailAccount(user: "@noor:example.org", server: "example.org", displayName: "Noor", locale: Locale(identifier: "en_US_POSIX")))
+        rail.showOwnPresence(.online)
+        let high = appearance.highContrast
+
+        // Act
+        let increased = Self.drawn(rail)
+        options.set(.standard)
+        let standard = Self.drawn(rail)
+        options.set(DisplayOptions(contrast: .increased))
+        let again = Self.drawn(rail)
+
+        // Assert
+        #expect(window.isVisible == false)
+        for role in [ThemeColourRole.railTileSelected, .accountTile, .accountTileText, .railCreateFill, .presenceOnTheme] {
+            #expect(FabricColor.resolved(role, in: high) != FabricColor.resolved(role, in: appearance), "\(role)")
+        }
+        Self.expectRail(increased, in: high)
+        Self.expectRail(standard, in: appearance)
+        Self.expectRail(again, in: high)
+    }
+}

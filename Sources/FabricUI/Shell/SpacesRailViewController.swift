@@ -18,7 +18,7 @@ internal import FabricSync
 ///
 /// ```swift
 /// let spaces = SpacesRailViewController(scheduler: scheduler, reader: pool, feed: feed, locale: locale, avatars: avatars) { list.setFilter($0) }
-/// rail.showSpaces(spaces.view)
+/// rail.showSpaces(spaces)
 /// ```
 package final class SpacesRailViewController: NSViewController, FrameClient {
     /// The live query.
@@ -51,6 +51,18 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package var isEnabled = true {
         didSet {
             tiles.forEach(applyEnabled(to:))
+        }
+    }
+    /// The display options' contrast the tiles draw at, which the rail hosting the region gives it: under Increase
+    /// Contrast the tiles' faces, initials, rings, dots and counts take their increased-contrast values (C31, 2.9.9).
+    package var contrast = ContrastSetting.standard {
+        didSet {
+            guard contrast != oldValue else {
+                return
+            }
+            for tile in tiles {
+                tile.contrast = contrast
+            }
         }
     }
     /// Called after the shown spaces changed (the rail's hairline follows whether there are any).
@@ -245,6 +257,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         releasePhotos()
         tiles = displayed.enumerated().map { index, item in
             let tile = RailTileButton(kind: .space(item.id))
+            tile.contrast = contrast
             let title = title(at: index) ?? ""
             tile.show(space: item.id, name: title, label: title, locale: locale)
             if let uri = item.avatar, let avatars {

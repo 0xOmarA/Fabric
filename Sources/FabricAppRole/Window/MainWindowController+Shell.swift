@@ -795,7 +795,7 @@ extension MainWindowController: MenuBarFacts {
         }
         followOwnPresence(of: session)
         let spaces = session.rail
-        shell.rail.showSpaces(spaces.view)
+        shell.rail.showSpaces(spaces)
         shell.rail.hasSpaces = !spaces.displayed.isEmpty
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any

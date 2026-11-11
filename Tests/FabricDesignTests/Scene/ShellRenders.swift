@@ -56,6 +56,7 @@ struct ShellRenders {
     /// critic packet lists them. Set C's renders inject Increase Contrast into Fabric's drawing (5.3): their sidecars
     /// record it, and the conversation card carries its 1 pt `cardEdge` in light and dark (2.9.6,
     /// `cardsCarryTheirSeparation`), which a render that only names the high-contrast appearance never draws offscreen.
+    /// In every render the header and the rail draw at the render's contrast (`expectShellFollowsTheContrast`).
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "shell")
@@ -128,6 +129,63 @@ struct ShellRenders {
             let edge = Self.cardEdge(output.sidecar.render.appearance)
             #expect(Self.cardEdges(in: output.sidecar).contains { $0.deltaE(to: edge) <= 1 && abs($0.alpha - edge.alpha) <= 0.02 }, "\(output.sidecar.render)")
         }
+        for output in outputs {
+            Self.expectShellFollowsTheContrast(of: output.sidecar)
+        }
+    }
+
+    /// The window's header and rail draw at the contrast of the display options the scene injects into the app's
+    /// parts (5.3), through the production window's composition: the conversation header's underline in
+    /// `tabUnderline` and its hairline in `hairline` (3.7.4); the account and space tiles' faces in `accountTile` with
+    /// their initials in `accountTileText`, the own avatar's presence dot in `presenceOnTheme`, and the selected tab
+    /// tile's 1 pt inner edge in `railGlyph` under Increase Contrast only (C31), each at the render's contrast. A part
+    /// that read the Mac's own settings instead draws its standard values in the Increase Contrast renders.
+    static func expectShellFollowsTheContrast(of sidecar: RenderSidecar) {
+        let render = sidecar.render
+        let tree = SidecarTree(sidecar)
+        let headers = sidecar.views.filter { $0.identifier == ShellIdentifier.conversationHeader.rawValue && $0.visibility == .shown }
+        let headerParts = headers.flatMap(tree.descendants(of:)).filter { $0.visibility == .shown }
+        let underline = headerParts.filter { $0.className.hasSuffix(".HeaderUnderline") }.flatMap(\.colours).filter { $0.slot == .background }.map(\.colour)
+        let hairline = headerParts.filter { $0.identifier == ShellIdentifier.headerHairline.rawValue }.flatMap(\.colours).filter { $0.slot == .background }
+            .map(\.colour)
+        #expect(!underline.isEmpty && underline.allSatisfy { Self.matches($0, Self.value(of: .theme(.tabUnderline), in: render)) }, "\(render) \(underline)")
+        #expect(!hairline.isEmpty && hairline.allSatisfy { Self.matches($0, Self.value(of: .fixed(.hairline), in: render)) }, "\(render) \(hairline)")
+        let tiles = sidecar.views.filter {
+            [ShellIdentifier.railTile.rawValue, ShellIdentifier.railSpace.rawValue].contains($0.identifier) && $0.visibility == .shown
+        }
+        let tileIDs = Set(tiles.map(\.id))
+        let tileParts = sidecar.views.filter { view in view.parent.map(tileIDs.contains) == true && view.visibility == .shown }
+        let faces = tiles.flatMap(\.colours).filter { $0.slot == .background && $0.source == .colour }.map(\.colour)
+        let initials = tileParts.filter { $0.className == "NSTextField" }.flatMap(\.textRuns).compactMap(\.ink.declared)
+        let presence = tileParts.filter { $0.className.hasSuffix(".AvatarView") }.flatMap(\.colours).filter { $0.slot == .fill }.map(\.colour)
+        #expect(faces.count > 1 && faces.allSatisfy { Self.matches($0, Self.value(of: .theme(.accountTile), in: render)) }, "\(render) \(faces)")
+        #expect(initials.count > 1 && initials.allSatisfy { Self.matches($0, Self.value(of: .theme(.accountTileText), in: render)) }, "\(render) \(initials)")
+        #expect(!presence.isEmpty && presence.allSatisfy { Self.matches($0, Self.value(of: .theme(.presenceOnTheme), in: render)) }, "\(render) \(presence)")
+        let tabEdges = sidecar.views.filter { $0.identifier == ShellIdentifier.railTab.rawValue && $0.visibility == .shown }.flatMap(\.colours)
+            .filter { $0.slot == .border }.map(\.colour)
+        if render.contrast == .high {
+            #expect(tabEdges.count == 1 && tabEdges.allSatisfy { Self.matches($0, Self.value(of: .theme(.railGlyph), in: render)) }, "\(render) \(tabEdges)")
+        } else {
+            #expect(tabEdges.isEmpty, "\(render) \(tabEdges)")
+        }
+    }
+
+    /// `role`'s value in `render`'s appearance at its contrast, as a sidecar records it.
+    static func value(of role: PaintRole, in render: RenderKey) -> SRGBColour {
+        let appearance: FabricUI.DesignAppearance =
+            switch (render.appearance, render.contrast) {
+            case (.light, .standard): .light
+            case (.dark, .standard): .dark
+            case (.light, .high): .highContrastLight
+            case (.dark, .high): .highContrastDark
+            }
+        let value = FabricColor.resolved(role, in: appearance)
+        return SRGBColour(red: Double(value.red), green: Double(value.green), blue: Double(value.blue), alpha: Double(value.alpha))
+    }
+
+    /// Whether a recorded colour is `expected`: within 1 ΔE00 and two hundredths of alpha.
+    static func matches(_ colour: SRGBColour, _ expected: SRGBColour) -> Bool {
+        colour.deltaE(to: expected) <= 1 && abs(colour.alpha - expected.alpha) <= 0.02
     }
 
     /// The border colours the conversation card's edge overlay draws in a render.
