@@ -1,4 +1,5 @@
 package import FabricCrypto
+internal import FabricProtocol
 package import FabricStore
 
 /// Whether `e2ee.backupUpload` uploads now (EI 1.27): the one decision its chunks act on and the waits on its drain read
