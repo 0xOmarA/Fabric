@@ -20,56 +20,61 @@ struct AnnouncementsCompositionTests {
     /// The space the scope tests choose.
     nonisolated static let spaceName = "Climbing Club"
 
-    /// With VoiceOver running and the composer focused: a flood of 100 messages from Alice (five a second for 20 s), two
-    /// people starting to type a second apart, a scope change and a health problem. New messages are announced at
-    /// medium priority at most once every 5 s and every message is counted in exactly one announcement; typing at low
-    /// priority once, then once 5 s later; the scope at medium priority once; the health problem at high priority once;
-    /// nothing else is said.
+    /// With VoiceOver running and the composer focused: a flood of 100 messages from Alice through the account's own
+    /// sync (five a second for 20 s, each batch a `/sync` answer of the scene's homeserver), two people starting to type a
+    /// second apart, a change of the list's view and a health problem. New messages are announced at medium priority at
+    /// most once every 5 s and every message is counted in exactly one announcement; typing at low priority once, then
+    /// once 5 s later; the view at medium priority once; the health problem at high priority once; nothing else is said.
     @Test func announcementsStayWithinTheirCaps() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: Self.spaceName, spaceChildren: [0])
-        let time = open.scene.time
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let room = "!flood:fabric.test"
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: room, messages: ["hello"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s0") }
+        let window = try #require(composition.window)
+        let session = try #require(window.session)
+        let roomId = try RoomId(room)
+        await scene.settled { session.open(roomId, origin: .keyboard) }
+        await scene.settle { !window.timeline.displayed.isEmpty && window.pane.composer != nil }
         let composer = try #require(window.pane.composer?.textView)
         window.window?.makeFirstResponder(composer)
         window.publisher.windowChanged(.keyAndVisible)
-        open.scene.screenReader.state = .running
-        let start = try #require(open.scene.announcements.clock?.now())
+        scene.screenReader.state = .running
+        let start = try #require(scene.announcements.clock?.now())
         let shown = window.timeline.displayed.count
         let typing = window.typingAnnouncer
         let ava = L10n.typingOne(person: UserText("Ava"))
         let both = L10n.typingTwo(first: UserText("Ava"), second: UserText("Ben"))
-        let board = try #require(open.composition.process?.environment.board)
+        let board = try #require(composition.process?.environment.board)
 
         // Act
         typing.typingChanged(ava, from: window.pane.composerSurface)
         for batch in 0..<20 {
-            let messages = (0..<5).map { index in
-                SceneMessage.text(
-                    "$flood\(batch)-\(index):fabric.test", in: open.rooms[0], body: "flood \(batch).\(index)",
-                    at: 1_700_000_500_000 + Int64(batch * 5 + index) * 200)
-            }
-            try await open.scene.sync(messages, in: open.account.key)
-            await open.scene.settle { window.timeline.displayed.count >= shown + (batch + 1) * 5 }
+            let bodies = (0..<5).map { "flood \(batch) \($0)" }
+            #expect(scene.answerSync(from: "s\(batch)", with: try AppScene.syncResponse(next: "s\(batch + 1)", room: room, messages: bodies, joining: false)))
+            await scene.settle { scene.syncParked(from: "s\(batch + 1)") && window.timeline.displayed.count >= shown + (batch + 1) * 5 }
             if batch == 1 {
                 typing.typingChanged(both, from: window.pane.composerSurface)
             }
-            await time.advance(by: .seconds(1))
+            await scene.time.advance(by: .seconds(1))
         }
-        await time.advance(by: .seconds(5))
+        await scene.time.advance(by: .seconds(5))
         await window.timeline.environment.announcer.settled()
         await typing.settled()
-        let spaceId = try RoomId("!space:fabric.test")
-        await open.scene.settled { open.session.chooseScope(.space(spaceId)) }
-        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
-        await open.scene.settle { open.session.health.selection == .banner(.delivery(.sessionEnded)) }
-        let requests = open.scene.announcements.requests
+        await scene.settled { session.chooseView(.directMessages) }
+        await board.report(.problem(.sessionEnded), from: .session, account: account.key)
+        await scene.settle { session.health.selection == .banner(.delivery(.sessionEnded)) }
+        let requests = scene.announcements.requests
         let counts = window.timeline.environment.announcer.announcedCounts
-        await open.close()
+        _ = await scene.quit(composition, run: run)
 
         // Assert
-        let kinds = AnnouncementCaps.Kinds(typing: [ava, both], scope: [Self.spaceName])
+        let kinds = AnnouncementCaps.Kinds(typing: [ava, both], scope: [L10n.railDirectMessages()])
         let problems = AnnouncementCaps.problems(in: requests, kinds: kinds)
         #expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
         #expect(counts.reduce(0, +) == 100, "\(counts)")
