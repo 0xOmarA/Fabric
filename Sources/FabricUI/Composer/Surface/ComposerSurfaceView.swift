@@ -13,7 +13,8 @@ internal import FabricStrings
 /// from Slack's. Everything inside the glass is plain, top to bottom: the context bands (notice, upload, reply), Slack's
 /// formatting bar, the text, the chip band, and the tool row with + first, then Aa, Emoji and Mention, a rule, Commands,
 /// and Send at the far right. Send is drawn inside the glass, so it reads as part of the composer's one surface. A bar
-/// that replaces the composer ([C60]) takes the same glass.
+/// that replaces the composer ([C60]) takes the same glass. In a right-to-left language every part inside the box and
+/// in the strip is measured from the right edge (DESIGN.md 3.0): + at the right, Send at the far left.
 ///
 /// The view is the card's bottom accessory: the host sizes it with `accessoryHeight(cardHeight:)`, places it at the
 /// card's bottom across the card's width, and ends the list 10 pt above the glass.
@@ -679,6 +680,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         sendButton.frame = CGRect(
             x: ComposerLayout.sendLeading(glassWidth: glassWidth), y: centre - ComposerLayout.sendSize.height / 2, width: ComposerLayout.sendSize.width,
             height: ComposerLayout.sendSize.height)
+        let placed: [NSView] = [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, overflowing ? moreToolsButton : commandsButton, sendButton]
+        LayoutMirror(width: glassWidth, direction: userInterfaceLayoutDirection).apply(to: placed + (places.rules.isEmpty ? [] : [toolRule]))
     }
 
     /// The bands, the text area, the placeholder and the chip band.
@@ -728,6 +731,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 x += size.width + ComposerLayout.chipGap
             }
             chipDocument.frame = CGRect(x: 0, y: 0, width: bandWidth + 12, height: rowTop + ComposerLayout.chipHeight)
+            LayoutMirror(width: bandWidth + 12, direction: userInterfaceLayoutDirection).apply(to: chips)
         }
     }
 
@@ -853,6 +857,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         returnHint.isHidden = !showsHint
         let font = FabricFont.font(.returnHint)
         returnHint.frame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
+        let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
+        returnHint.alignment = mirror.rightToLeft ? .left : .right
+        mirror.apply(to: [typingLine, returnHint])
     }
 
     // MARK: Actions

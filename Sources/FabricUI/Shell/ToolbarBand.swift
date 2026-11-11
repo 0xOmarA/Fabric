@@ -159,9 +159,10 @@ package final class ToolbarBandView: NSView {
         place(searchField, at: start, width: width)
     }
 
-    /// The direction changed: the arrows point the other way.
+    /// The direction changed: the arrows point the other way and the search field mirrors its parts.
     override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
         didSet {
+            searchField.userInterfaceLayoutDirection = userInterfaceLayoutDirection
             needsLayout = true
         }
     }
@@ -234,7 +235,9 @@ package final class BandGlyphButton: NSButton {
 /// The band's search field (Slack's title-bar search, [C63]): a flat 28 pt field with 6 pt corners in
 /// `bandSearchFill` over the band, the ink of a 13.5 pt `magnifyingglass` (13 pt square, as Slack's) 9 pt from its
 /// leading edge and the placeholder's or query's ink 31.5 pt from it in 13 pt Lato, the placeholder in `railLabel`
-/// and the query in `railGlyph`, as measured on shell/002. The focus ring follows the field's corners.
+/// and the query in `railGlyph`, as measured on shell/002. In a right-to-left language the field mirrors: the
+/// magnifier 9 pt from its right edge, the text aligned to the right 31.5 pt from it, the clear button at its left end.
+/// The focus ring follows the field's corners.
 package final class BandSearchField: NSSearchField {
     /// The field's corner radius.
     package static let radius: CGFloat = 6
@@ -283,6 +286,7 @@ package final class BandSearchField: NSSearchField {
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 28))
         cell = BandSearchFieldCell(textCell: "")
+        cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
         isBezeled = false
         isBordered = false
         drawsBackground = false
@@ -344,12 +348,30 @@ package final class BandSearchField: NSSearchField {
     /// through as Slack's does (the system's cross follows the window's light appearance and drew dark on the band).
     package private(set) var clearInk: NSColor = .clear
 
-    /// The query and placeholder colours in the field's appearance, and the clear button's cross in the secondary ink.
+    /// The direction changed: the magnifier, the text and the clear button take the mirrored places.
+    override package var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+            applyColours()
+        }
+    }
+
+    /// The query's and the placeholder's alignment: the field's leading edge, the right one in a right-to-left
+    /// language.
+    package var textAlignment: NSTextAlignment {
+        userInterfaceLayoutDirection == .rightToLeft ? .right : .natural
+    }
+
+    /// The query and placeholder colours in the field's appearance, aligned to its leading edge, and the clear button's
+    /// cross in the secondary ink.
     private func applyColours() {
+        alignment = textAlignment
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = textAlignment
         effectiveAppearance.performAsCurrentDrawingAppearance {
             textColor = FabricColor.color(.railGlyph)
             placeholderAttributedString = NSAttributedString(
-                string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel)])
+                string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel), .paragraphStyle: paragraph])
         }
         clearInk = Self.secondaryInk(in: DesignAppearance(effectiveAppearance))
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = FabricSymbol.image(Self.clearGlyph) {
@@ -368,12 +390,15 @@ package final class BandSearchField: NSSearchField {
             shape.fill()
             if let symbol = FabricSymbol.image(Self.glyph) {
                 let glyph = Self.tinted(symbol, FabricColor.color(.railLabel))
-                let size = glyph.size
-                let rect = CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-                glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                glyph.draw(in: glyphRect(of: glyph.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
         }
         super.draw(dirtyRect)
+    }
+
+    /// Where the magnifier's image of `size` is drawn: `glyphInset` from the field's leading edge, centred on its height.
+    package func glyphRect(of size: CGSize) -> CGRect {
+        LayoutMirror(self)(CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height))
     }
 
     /// The focus ring hugs the rounded field.
@@ -388,17 +413,25 @@ package final class BandSearchField: NSSearchField {
 }
 
 /// The band field's cell: no search button (the field draws its glyph), the text 31 pt in and centred on the field's
-/// height, the cancel button at the trailing end. The typed query is edited in the same rect the placeholder is drawn
-/// in: the unbezelled field hands its editor the whole field, so the cell places the editor itself.
+/// height, the cancel button at the trailing end, each measured from the field's leading edge, which is its right edge
+/// in a right-to-left language. The typed query is edited in the same rect the placeholder is drawn in: the unbezelled
+/// field hands its editor the whole field, so the cell places the editor itself.
 final class BandSearchFieldCell: NSSearchFieldCell {
+    /// The mirror of `rect` in the cell's layout direction, which the field gives it.
+    private func mirror(in rect: NSRect) -> LayoutMirror {
+        LayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)
+    }
+
     /// The text between the glyph and the cancel button, one line high and centred.
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? BandSearchField.font
         let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        let cancel = cancelButtonRect(forBounds: rect)
-        let trailing = cancel.isEmpty ? rect.maxX - 8 : cancel.minX - 4
-        return NSRect(x: rect.minX + BandSearchField.textInset, y: rect.minY + ((rect.height - line) / 2).rounded(), width: max(trailing - rect.minX - BandSearchField.textInset, 0), height: line)
+        let width = max(rect.width - BandSearchField.textInset - Self.cancelReach - 4, 0)
+        return mirror(in: rect)(NSRect(x: rect.minX + BandSearchField.textInset, y: rect.minY + ((rect.height - line) / 2).rounded(), width: width, height: line))
     }
+
+    /// How far the cancel button reaches in from the field's trailing edge: 6 pt and its 16 pt.
+    static let cancelReach: CGFloat = 22
 
     /// The editor of a click into the field sits where the placeholder is drawn.
     override func edit(withFrame rect: NSRect, in controlView: NSView, editor textObj: NSText, delegate: Any?, event: NSEvent?) {
@@ -423,6 +456,6 @@ final class BandSearchFieldCell: NSSearchFieldCell {
 
     /// The cancel button, 16 pt, 6 pt from the trailing edge.
     override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
-        NSRect(x: rect.maxX - 22, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
+        mirror(in: rect)(NSRect(x: rect.maxX - Self.cancelReach, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16))
     }
 }

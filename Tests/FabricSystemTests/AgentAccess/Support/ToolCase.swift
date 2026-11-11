@@ -103,6 +103,15 @@ enum ToolArgument: Sendable, Hashable {
     case file(WorldFile)
     /// A fixed value, for an argument no role gives (a count, a flag).
     case literal(JSONValue)
+    /// A directory search term that every public room of the scenario's tenant matches, and no other tenant's but one
+    /// whose tag extends this one's: the tenant's `-<tag>`, which every name it makes ends with. Binding it builds the
+    /// world's public room and its directory entries, so a search finds them (and AA-G17's marker room, 4.9).
+    case directorySearchTerm
+    /// The calling client's event cursor, taken with `wait_for_events` before the case's setup runs, so the call reads
+    /// what the setup made. Only a bind given the client that calls (`bind(_:for:runningSetup:caller:)`) takes one; a
+    /// bind without it leaves the argument out, and the wait reads from now: a cursor opens only for the client it was
+    /// given to (4.8), and a body that calls through several clients has no one client to take it for.
+    case eventCursorBeforeSetup
 }
 
 /// A room role of the standard world (agent access 17.3).
@@ -162,6 +171,8 @@ enum EffectProbe: Sendable, Hashable {
 
 /// A value a case's setup gives the world and its probe reads back (agent access 17.4), symbolic over the scenario, so
 /// the setup and the probe name the same value when the case runs and no value of an earlier case can pass for it.
+/// A setup writes every text a tool may read back (a message, a name, an invitation's reason) as one of these: AA-G17
+/// makes each carry a marker (`MCPScenario.markSetupValues(with:)`), so the text the case's tool reads is checked.
 enum SetupValue: Sendable, Hashable {
     /// `base` made unique to the scenario's tenant (`TestTenant.name`).
     case tenantName(String)

@@ -238,6 +238,42 @@ struct ToolbarBandTests {
         withExtendedLifetime([window, plainWindow]) {}
     }
 
+    /// In a right-to-left language the search field mirrors with the band (DESIGN.md 3.0, C63): the magnifier 9 pt of ink
+    /// from the field's right edge, the text 29 pt in from that edge and aligned to it, placeholder and query alike, and
+    /// the clear button 6 pt from the left edge; left to right the same places from the other side. A field that kept the
+    /// magnifier at its left end while the text aligned right left about 450 pt of empty field between the two.
+    @Test func searchFieldMirrorsForRightToLeft() throws {
+        // Arrange
+        let (mirrored, window) = Self.band(windowWidth: 1_440, contentLeading: 332, direction: .rightToLeft)
+        let (plain, plainWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
+        mirrored.searchField.placeholderString = "Search all of example.org"
+        let glyph = try #require(FabricSymbol.image(BandSearchField.glyph)).size
+
+        // Act
+        let field = mirrored.searchField
+        let width = field.bounds.width
+        let cell = try #require(field.cell as? NSSearchFieldCell)
+        let text = cell.searchTextRect(forBounds: field.bounds)
+        let cancel = cell.cancelButtonRect(forBounds: field.bounds)
+        let magnifier = field.glyphRect(of: glyph)
+        let plainCell = try #require(plain.searchField.cell as? NSSearchFieldCell)
+        let plainText = plainCell.searchTextRect(forBounds: plain.searchField.bounds)
+        let plainMagnifier = plain.searchField.glyphRect(of: glyph)
+        let placeholder = try AttributedString(try #require(field.placeholderAttributedString), including: \.appKit)
+        let paragraph = placeholder.runs.first?.appKit.paragraphStyle
+
+        // Assert
+        #expect(width == 554)
+        #expect(magnifier.maxX == width - BandSearchField.glyphInset && magnifier.width == glyph.width, "\(magnifier)")
+        #expect(text.maxX == width - BandSearchField.textInset && text.minX == 26, "\(text)")
+        #expect(cancel.minX == 6 && cancel.width == 16, "\(cancel)")
+        #expect(text.minX >= cancel.maxX && text.maxX <= magnifier.minX, "\(text) \(magnifier) \(cancel)")
+        #expect(field.alignment == .right && paragraph?.alignment == .right)
+        #expect(plainMagnifier.minX == BandSearchField.glyphInset && plainText.minX == BandSearchField.textInset)
+        #expect(plain.searchField.alignment == .natural)
+        withExtendedLifetime([window, plainWindow]) {}
+    }
+
     /// Which half of `button`'s 28 pt square holds its glyph's tallest column of ink: the arrowhead's side.
     static func arrowheadSide(of button: NSButton) throws -> Side {
         let host = SurfaceHost(colour: SRGBValue(hex: 0x4A154B), size: CGSize(width: 28, height: 28))
