@@ -210,7 +210,8 @@ struct CorpusSceneRenders {
     /// Row 20's skeleton segments: a clone of the large account's data root as it stood when the first sync had committed
     /// the skeleton's head and `DesignCorpus.skeletonImageSegment` segments of rooms, launched with its syncs held, so the
     /// store is still being created: the list shows rooms of the committed segments, most active first, above the
-    /// footer's "Loading rooms…" line [C36], with ink in its frame, light and dark.
+    /// footer's "Loading rooms…" line [C36], with ink in its frame, light and dark. The list runs on past the pane and
+    /// ends at the footer's top line, so no room's name is drawn under a line (`SidebarLook.footerCoverProblems`).
     @Test
     func rowTwentyRendersTheSkeletonSegments() async throws {
         // Arrange
@@ -239,7 +240,7 @@ struct CorpusSceneRenders {
         #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
         for output in run.value {
             let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
-            var problems = Self.drawn([L10n.roomListLoading()], in: output)
+            var problems = Self.drawn([L10n.roomListLoading()], in: output) + SidebarLook.footerCoverProblems(in: output.sidecar)
             if rooms.count < Self.atScale {
                 problems.append("\(rooms.count) room rows in \(RenderedTranscript.listRows(in: output.sidecar))")
             }

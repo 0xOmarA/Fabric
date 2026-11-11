@@ -2823,6 +2823,7 @@ scroll view (API §2.7), so every header and composer below is an
 | Composer or replacement bar, with the 18 pt typing strip under it | automatic | Text outside glass in the bottom accessory. |
 | List pane under its header | automatic | The system default. |
 | Toolbar band | none | Nothing scrolls under it: the list and the cards start below the band (`allowsFullHeightLayout = false`). |
+| Footer lines at the list pane's foot [C36] | none | Nothing scrolls under them: the list ends at the top line. |
 | Hover bar, jump pills, date pill, "Unread mentions" capsule | none | Transient controls over content that keeps its place. |
 
 - Headers in cards side by side have the same height, so their hard edges
@@ -3890,10 +3891,11 @@ Title row, leading to trailing, vertically centred on y 22:
 
 A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
 
-- Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`), its list scrolling under
-  it with the `.automatic` edge, because the lines are text outside glass; the list's bottom inset is the lines'
-  height, so its last row scrolls clear of them (3.4.8). Lines stack upward; the lowest line's
-  bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt above the top line (3.4.8).
+- Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
+  outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
+  them: no row is drawn under a line at rest or scrolled, and the last row scrolls into view above them. Lines stack
+  upward; the lowest line's bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt
+  above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
   text from x 42 in 12.5 pt `listText`, one line where it fits; a sentence the pane is too narrow for wraps onto a
   second line from 7 pt below the row's top to the edge less 16, as Slack's sidebar foot lines wrap (`sidebar/041`),
@@ -3937,7 +3939,9 @@ A notifications permission problem is not a line: it is the notifications banner
   the icon-only form); `healthLineTruncatesBeforeItsButton` (3.14's `ownDeviceRequestLineKeepsItsVerb` is one case);
   `longSentenceWrapsOntoASecondLine`; `listFreshnessIsAFooterLineDrawnOnce` (the list's freshness merged into the
   footer once); row 17's and row 19's s4 renders read from their sidecars (`SidebarLook`: the offline line with
-  `wifi.slash`, the catch-up's line whole, no status line of the pane's own); gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
+  `wifi.slash`, the catch-up's line whole, no status line of the pane's own, no list text under a line); row 20's
+  skeleton-segment renders, a list longer than the pane under the footer's lines, light and dark
+  (`SidebarLook.footerCoverProblems`: no visible list text overlaps a line's frame); gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
 
 #### C37 Banner (owner W14.1 for the view, W14.13 for its content)
 
@@ -8550,8 +8554,8 @@ It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
 place on the list pane where glass may sit; the window tells the list the
 footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
-above the top line and the list takes that height as its bottom inset, its
-last row scrolling clear of the lines. VoiceOver: "Unread mentions below, button". Checks:
+above the top line and the list ends at that line, never drawing a row under
+the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
 in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt`
 (its host, its place above the footer); `GlassAudit` over the s4 renders.

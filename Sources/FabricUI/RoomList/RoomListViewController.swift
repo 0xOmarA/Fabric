@@ -17,7 +17,8 @@ internal import SwiftUI
 /// Filter menu (Unread, and Tags when the account has user tags); New Message does what ⌘N does. The account's
 /// freshness is no part of the list: the window's footer draws it as a [C36] line (`RoomListText.freshnessLine`), and
 /// while the store is being created that line reads "Loading rooms…" as each committed skeleton segment's rooms appear
-/// (R2-PERFORMANCE-09). The "Unread mentions" capsule floats 8 pt above the footer's top line (`footerHeight`).
+/// (R2-PERFORMANCE-09). The list ends at the footer's top line (`footerHeight`), so no row draws under the lines, and
+/// the "Unread mentions" capsule floats 8 pt above it.
 ///
 /// ```swift
 /// let list = RoomListViewController(environment: environment)
@@ -45,20 +46,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let mentionsCapsule = UnreadMentionsCapsule()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
-    /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list scrolls under them
-    /// with as much inset at its foot, so its last row can scroll clear of them, and the capsule floats 8 pt above the
-    /// top line (3.4.8). The window sets it as the footer's height changes.
+    /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
+    /// line, so no row draws under them at rest or scrolled and its last row scrolls into view above them, and the
+    /// capsule floats 8 pt above that line (3.4.8). The window sets it as the footer's height changes.
     package var footerHeight: CGFloat = 0 {
         didSet {
             if footerHeight != oldValue, isViewLoaded {
-                scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: footerHeight, right: 0)
+                frameList()
                 updateMentionsCapsule()
+                view.needsLayout = true
             }
         }
     }
-    /// The list's scroll insets (tests read them back).
-    package var listInsets: NSEdgeInsets {
-        scrollView.contentInsets
+    /// The list's frame in the pane (tests read it back): from the footer's top line up to the header.
+    package var listFrame: NSRect {
+        scrollView.frame
     }
     /// Whether the capsule is in the view tree (only while it shows).
     private var capsulePlacement = CapsulePlacement.detached
@@ -147,9 +149,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
-        // The list's only inset is the window's footer lines at its foot (`footerHeight`), never the window's own.
+        // The list takes no inset, the window's own or the footer lines': it ends where the lines begin (`frameList`).
         scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: footerHeight, right: 0)
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.backgroundColor = .clear
@@ -219,18 +220,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Frames the header and the list down to the pane's foot, where it scrolls under the window's footer lines
-    /// (C36), and tracks the pointer over the list.
+    /// Frames the header and the list down to the window's footer lines (C36), or the pane's foot while none show,
+    /// and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
         let headerHeight = header.height
         header.frame = NSRect(x: 0, y: bounds.height - headerHeight, width: bounds.width, height: headerHeight)
-        // The Home list's header ends in Slack's rule (C32); the DMs view's header has none, as Slack's DMs list.
-        let ruleHeight = header.content.kind == .directMessages ? 0 : ListHeaderRule.band
+        let ruleHeight = headerRuleHeight
         headerRule.isHidden = ruleHeight == 0
         headerRule.frame = NSRect(x: 0, y: bounds.height - headerHeight - ruleHeight, width: bounds.width, height: ruleHeight)
-        scrollView.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - headerHeight - ruleHeight, 0))
+        frameList()
         remeasurePreviews()
         if let tracking {
             scrollView.removeTrackingArea(tracking)
@@ -240,6 +240,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
         tracking = area
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The height of the rule under the header: Slack's rule under the Home list's header (C32), none under the DMs
+    /// view's, as Slack's DMs list.
+    private var headerRuleHeight: CGFloat {
+        header.content.kind == .directMessages ? 0 : ListHeaderRule.band
+    }
+
+    /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
+    /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
+    private func frameList() {
+        let bounds = view.bounds
+        let top = bounds.height - header.height - headerRuleHeight
+        scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
     }
 
     /// Shows `model`'s list.
@@ -741,9 +755,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Shows the capsule while a row with an unread mention is out of view, pointing at it, centred 8 pt above the
-    /// list's bottom, or above the window's footer lines when they show. The capsule sits in its host, the pane's
-    /// `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no glass of it is
-    /// ever drawn.
+    /// list's bottom: the pane's foot, or the window's footer lines' top edge when they show. The capsule sits in its
+    /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
+    /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
         guard isViewLoaded, let direction = UnreadMentionsDirection.of(mentionRows: mentionRows, visible: visibleRows) else {
             mentionsCapsule.isHidden = true
@@ -763,7 +777,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
         mentionsCapsuleHost.frame = NSRect(
-            x: ((view.bounds.width - size.width) / 2).rounded(), y: scrollView.frame.minY + footerHeight + UnreadMentionsCapsule.bottomGap,
+            x: ((view.bounds.width - size.width) / 2).rounded(), y: scrollView.frame.minY + UnreadMentionsCapsule.bottomGap,
             width: size.width, height: size.height)
         mentionsCapsule.frame = mentionsCapsuleHost.bounds
     }

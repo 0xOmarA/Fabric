@@ -5,8 +5,9 @@ import Foundation
 
 /// What the list pane draws, read from a render's sidecar (DESIGN.md 3.4.3, 3.4.8, 3.20.2): the section headers'
 /// carets, names and fonts, which must be one treatment in light and dark (`SidebarLook.sectionHeaderProblems`), and
-/// the footer lines [C36] at the pane's foot, each with its glyph and its whole sentence, never cut and never a bare
-/// status line beside them. The text checks read the sidecar's text runs, never the pixels.
+/// the footer lines [C36] at the pane's foot, each with its glyph and its whole sentence, never cut, never a bare
+/// status line beside them and never over the list's rows (`footerCoverProblems`). The text checks read the sidecar's
+/// text runs, never the pixels.
 @MainActor
 enum SidebarLook {
     /// The class names the checks look for.
@@ -14,6 +15,7 @@ enum SidebarLook {
     static let caretClass = "FabricUI.SectionCaretView"
     static let footerRowClass = "FabricUI.HealthLineRowView"
     static let listPaneClass = "FabricUI.ListPaneView"
+    static let tableClass = "FabricUI.RoomListTableView"
 
     /// One section header as drawn: whether its caret shows and where, and its name's text, font, size and start.
     struct Header: Equatable, CustomStringConvertible {
@@ -131,9 +133,75 @@ enum SidebarLook {
         return views.filter { $0.visibility == .shown && !owned($0.id) }.flatMap(\.textRuns).filter { !$0.text.isEmpty && inside($0.frame) }.map(\.text)
     }
 
+    /// The list pane's scrolling list: the pane's own `ListScrollView`, never another pane's list.
+    static func listScroll(in sidecar: RenderSidecar) -> SidecarView? {
+        let views = sidecar.views
+        guard let pane = views.first(where: { $0.className == listPaneClass && $0.visibility == .shown }) else {
+            return nil
+        }
+        return views.first { $0.parent == pane.id && $0.className.hasSuffix("ListScrollView") && $0.visibility == .shown }
+    }
+
+    /// The list's text drawn under the footer lines (C36, 3.4.8): each text run of the scrolling list (its rows and
+    /// section headers), cut to the part the list shows, that overlaps a shown footer line's frame. The footer has no
+    /// backdrop, so any such run prints the line's sentence over a room's name; the list ends at the top line instead.
+    static func listTextUnderFooter(in sidecar: RenderSidecar) -> [String] {
+        let views = sidecar.views
+        guard let scroll = listScroll(in: sidecar) else {
+            return []
+        }
+        var parents: [Int: Int] = [:]
+        for view in views {
+            parents[view.id] = view.parent
+        }
+        func inList(_ id: Int) -> Bool {
+            var current = parents[id]
+            while let at = current {
+                if at == scroll.id {
+                    return true
+                }
+                current = parents[at]
+            }
+            return false
+        }
+        let lines = footerLines(in: sidecar)
+        let runs = views.filter { $0.visibility == .shown && inList($0.id) }.flatMap(\.textRuns).filter { !$0.text.isEmpty }
+        return runs.flatMap { run -> [String] in
+            let drawn = run.frame.intersection(scroll.frame)
+            guard !drawn.isEmpty else {
+                return []
+            }
+            return lines.filter { !drawn.intersection($0.frame).isEmpty }.map { "\"\(run.text)\" at \(drawn) under \($0) at \($0.frame)" }
+        }
+    }
+
+    /// A list longer than the pane under footer lines (row 20's skeleton segments; C36, 3.4.8): the footer shows at
+    /// least one line, the list's rows run on past what the pane shows, and no list text is drawn under a line
+    /// (`listTextUnderFooter`). A list that ran on under the footer, with only an inset at its foot, fails.
+    static func footerCoverProblems(in sidecar: RenderSidecar) -> [String] {
+        var problems: [String] = []
+        let lines = footerLines(in: sidecar)
+        if lines.isEmpty {
+            problems.append("the footer draws no line")
+        }
+        guard let scroll = listScroll(in: sidecar) else {
+            return problems + ["the list pane draws no list"]
+        }
+        let views = sidecar.views
+        let clip = views.first { $0.parent == scroll.id && $0.className.hasSuffix("ClipView") }
+        if let table = clip.flatMap({ clip in views.first { $0.parent == clip.id && $0.className == tableClass } }) {
+            if table.frame.height <= scroll.frame.height {
+                problems.append("the list is \(table.frame.height) pt, no longer than the \(scroll.frame.height) pt it shows")
+            }
+        } else {
+            problems.append("the list draws no table")
+        }
+        return problems + listTextUnderFooter(in: sidecar)
+    }
+
     /// Row 17's offline state at the pane's foot (3.20.2, C36; F18 of the W14.15 review): the offline fact is one footer
-    /// line, `wifi.slash` with "Offline · Fabric will reconnect" whole, with no status line of the pane's own beside it,
-    /// and the conversation card beside it draws its no-selection state.
+    /// line, `wifi.slash` with "Offline · Fabric will reconnect" whole, with no status line of the pane's own beside it
+    /// and no list text under it, and the conversation card beside it draws its no-selection state.
     static func offlineProblems(in sidecar: RenderSidecar) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
@@ -148,6 +216,7 @@ enum SidebarLook {
         if !stray.isEmpty {
             problems.append("the list pane draws \(stray) outside its rows and footer lines")
         }
+        problems += listTextUnderFooter(in: sidecar)
         if RenderedText.frames(of: "No Conversation Selected", in: sidecar).isEmpty {
             problems.append("the card draws no empty state: \(RenderedText.texts(in: sidecar))")
         }
@@ -156,7 +225,7 @@ enum SidebarLook {
 
     /// Row 19's catch-up at the pane's foot (3.20.2, C36; F19 of the W14.15 review): one waiting line with the spinner
     /// (the catch-up's progress, the one line that says the list is catching up), its sentence whole on as many lines
-    /// as it needs, with no status line of the pane's own under it.
+    /// as it needs, with no status line of the pane's own under it and no list text under it.
     static func catchUpProblems(in sidecar: RenderSidecar) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
@@ -170,6 +239,7 @@ enum SidebarLook {
         if !stray.isEmpty {
             problems.append("the list pane draws \(stray) outside its rows and footer lines")
         }
+        problems += listTextUnderFooter(in: sidecar)
         return problems
     }
 }
