@@ -46,7 +46,6 @@ struct AnnouncementsCompositionTests {
         window.publisher.windowChanged(.keyAndVisible)
         scene.screenReader.state = .running
         let start = try #require(scene.announcements.clock?.now())
-        let shown = window.timeline.displayed.count
         let typing = window.typingAnnouncer
         let ava = L10n.typingOne(person: UserText("Ava"))
         let both = L10n.typingTwo(first: UserText("Ava"), second: UserText("Ben"))
@@ -57,7 +56,8 @@ struct AnnouncementsCompositionTests {
         for batch in 0..<20 {
             let bodies = (0..<5).map { "flood \(batch) \($0)" }
             #expect(scene.answerSync(from: "s\(batch)", with: try AppScene.syncResponse(next: "s\(batch + 1)", room: room, messages: bodies, joining: false)))
-            await scene.settle { scene.syncParked(from: "s\(batch + 1)") && window.timeline.displayed.count >= shown + (batch + 1) * 5 }
+            let last = try EventId("$flood-\(batch)-4")
+            await scene.settle { scene.syncParked(from: "s\(batch + 1)") && window.timeline.displayed.contains { $0.id == .item(.event(last)) } }
             if batch == 1 {
                 typing.typingChanged(both, from: window.pane.composerSurface)
             }
