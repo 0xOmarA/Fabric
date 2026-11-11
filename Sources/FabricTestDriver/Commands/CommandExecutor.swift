@@ -252,14 +252,14 @@ extension String {
 }
 
 /// `openApplication`: LaunchServices opens a bundle, as Finder and the Dock do or as `open -n` does, passing on the
-/// driver's window-screen request (`WindowScreenRequest`), which LaunchServices would otherwise drop.
+/// driver's window-screen request and signpost switch (`LaunchForwarding`), which LaunchServices would otherwise drop.
 enum ApplicationOpener {
     /// Opens the bundle at `path` and waits for LaunchServices' answer.
     static func open(path: String, mode: OpenMode, deadline: Deadline) -> DriverResult {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.createsNewApplicationInstance = mode == .newInstance
-        configuration.environment = WindowScreenRequest.forwarded()
+        configuration.environment = LaunchForwarding.variables()
         let answer = LaunchAnswer()
         NSWorkspace.shared.openApplication(at: URL(filePath: path, directoryHint: .isDirectory), configuration: configuration) {
             application, error in

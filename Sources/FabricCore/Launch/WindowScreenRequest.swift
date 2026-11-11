@@ -3,14 +3,15 @@ internal import Foundation
 /// Which display a run asks its windows to open on: `FABRIC_WINDOW_SCREEN=builtin` asks for the Mac's built-in display
 /// (FabricUI's `WindowScreenPlacement` moves the windows there). The machine's build and test queue sets it for every
 /// job. A process started through LaunchServices (`open`, `NSWorkspace.openApplication`, XCUI) does not inherit the
-/// caller's environment, so whatever starts a bundle that shows windows passes the request on with `forwarded(from:)`.
+/// caller's environment, so whatever starts a bundle that shows windows passes the request on with `forwarded(from:)`,
+/// through `LaunchForwarding`, which adds the signpost switch.
 /// A process launchd starts (an agent registered through `SMAppService`) gets no environment from the run at all; for
 /// those the run leaves the request in a file the process finds from its bundle location (`fileName`, the platform
 /// suite's results folder), and the process adds it to the environment it forwards (`adoption(of:in:)`).
 ///
 /// ```swift
-/// configuration.environment = ["FABRIC_DATA_ROOT": root].merging(WindowScreenRequest.forwarded()) { _, forwarded in forwarded }
-/// try Processes.tool("/usr/bin/open", ["-n"] + WindowScreenRequest.openArguments() + [app.path()])
+/// configuration.environment = ["FABRIC_DATA_ROOT": root].merging(LaunchForwarding.variables()) { _, forwarded in forwarded }
+/// let onBuiltin = WindowScreenRequest.asksForBuiltin(ProcessInfo.processInfo.environment)
 /// ```
 nonisolated package enum WindowScreenRequest {
     /// The environment variable.
@@ -27,11 +28,6 @@ nonisolated package enum WindowScreenRequest {
     /// nothing otherwise.
     package static func forwarded(from environment: [String: String] = currentEnvironment()) -> [String: String] {
         environment[variable].map { [variable: $0] } ?? [:]
-    }
-
-    /// The request of `environment` as `/usr/bin/open` arguments (`--env NAME=value`), nothing when it is unset.
-    package static func openArguments(from environment: [String: String] = currentEnvironment()) -> [String] {
-        forwarded(from: environment).flatMap { ["--env", "\($0.key)=\($0.value)"] }
     }
 
     /// The file a run leaves its request in for processes launchd starts, holding the variable's value.

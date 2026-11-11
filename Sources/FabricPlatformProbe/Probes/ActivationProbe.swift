@@ -9,7 +9,7 @@ enum ActivationProbe {
     static let responseSequence = 1
 
     /// Opens a fresh instance of the running bundle with `--activation <sequence>` and the run's window-screen request
-    /// (`ProbeWindowScreen`, which LaunchServices would otherwise drop), and reports `launched` with the
+    /// and signpost switch (`ProbeWindowScreen`, `LaunchForwarding`, which LaunchServices would otherwise drop), and reports `launched` with the
     /// launched pid, or `failed` with the error. Once it is launched, this process hands it the activation (`ActivationHandOver`): macOS activates
     /// the headless role that received a notification click (PN-M2), so without the hand-over the launched UI role is
     /// put behind it.
@@ -18,7 +18,7 @@ enum ActivationProbe {
         configuration.createsNewApplicationInstance = true
         configuration.activates = true
         configuration.arguments = [ProbeInvocation.activationOption, String(sequence)]
-        configuration.environment = WindowScreenRequest.forwarded(from: ProbeWindowScreen.environment())
+        configuration.environment = LaunchForwarding.variables(from: ProbeWindowScreen.environment())
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { application, error in
             if let application {
                 DispatchQueue.main.async {

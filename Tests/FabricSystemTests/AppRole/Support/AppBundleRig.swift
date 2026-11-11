@@ -42,7 +42,7 @@ enum AppBundleRig {
     }
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
-    /// the suite settings of `environment` added, and the run's window-screen request passed on (LaunchServices gives
+    /// the suite settings of `environment` added, and the run's window-screen request and signpost switch passed on (LaunchServices gives
     /// the app none of this process's environment, so its windows would open on the main display).
     @MainActor
     static func open(
@@ -55,7 +55,7 @@ enum AppBundleRig {
         configuration.arguments = ["--no-agent-registration"] + arguments
         configuration.environment = [
             "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
-        ].merging(WindowScreenRequest.forwarded()) { _, forwarded in forwarded }.merging(environment) { _, added in added }
+        ].merging(LaunchForwarding.variables()) { _, forwarded in forwarded }.merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }

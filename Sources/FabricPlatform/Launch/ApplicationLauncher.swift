@@ -8,7 +8,7 @@ internal import os
 ///
 /// Cold path (`openFreshInstance`): `NSWorkspace.openApplication(at:configuration:)` on this bundle with
 /// `createsNewApplicationInstance` and `activates`, the activation argument of `ActivationArgument` and the run's
-/// window-screen request (`LaunchConfiguration`); the launch
+/// window-screen request and signpost switch (`LaunchConfiguration`); the launch
 /// can never start the headless role, which needs the agent argument (backbone 1.4.1). macOS activates the process a
 /// notification response was delivered to, the headless role included, possibly after the launch (F-PN18), so once
 /// the launch returns the process this process hands its activation to the launched one (`yieldActivation(to:)`, then
@@ -38,11 +38,11 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     private let time: TimeSource
     /// The hand-over in progress, if any.
     private var handOver: ActivationHandOver?
-    /// The environment whose window-screen request each launch passes on (`LaunchConfiguration`).
+    /// The environment whose window-screen request and signpost switch each launch passes on (`LaunchConfiguration`).
     private let environment: [String: String]
 
     /// A launcher of `bundle` (the running bundle by default) whose hand-over window runs on `time` and whose launches
-    /// pass on the window-screen request of `environment` (this process's by default).
+    /// pass on the window-screen request and signpost switch of `environment` (this process's by default).
     package init(
         time: TimeSource, bundle: URL = Bundle.main.bundleURL, probe: RunningProcessProbe = RunningProcessProbe(),
         environment: [String: String] = WindowScreenRequest.currentEnvironment()
@@ -72,8 +72,8 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
         return .handedOver(pid: interface.processIdentifier)
     }
 
-    /// The configuration a cold launch naming `activation` opens the bundle with: the window-screen request of this
-    /// launcher's environment passed on.
+    /// The configuration a cold launch naming `activation` opens the bundle with: the window-screen request and
+    /// signpost switch of this launcher's environment passed on.
     package func configuration(for activation: ActivationLaunch) -> LaunchConfiguration {
         LaunchConfiguration(activation, environment: environment)
     }
@@ -123,9 +123,9 @@ package enum ActivatorOutcome: Sendable, Equatable {
 }
 
 /// The open configuration of a cold launch: always a new instance, always activating, with the activation argument and
-/// this process's window-screen request (`WindowScreenRequest`: LaunchServices passes none of the caller's environment
-/// on, so without it a UI role the headless role starts would open its windows on the main display; nothing when the
-/// request is unset).
+/// this process's window-screen request and signpost switch (`LaunchForwarding`: LaunchServices passes none of the
+/// caller's environment on, so without them a UI role the headless role starts would open its windows on the main
+/// display and signpost in a quiet test run; nothing when they are unset).
 package struct LaunchConfiguration: Sendable, Equatable {
     /// `createsNewApplicationInstance`: the headless role is a running instance of the same bundle, so without a new
     /// instance LaunchServices hands the open to it (F-PN23).
@@ -134,7 +134,8 @@ package struct LaunchConfiguration: Sendable, Equatable {
     package let activation: ActivationChoice
     /// The launch arguments.
     package let arguments: [String]
-    /// The variables set in the launched process: the window-screen request of `environment`.
+    /// The variables set in the launched process: the window-screen request and signpost switch of `environment`
+    /// (`LaunchForwarding`).
     package let environment: [String: String]
 
     /// The configuration of a launch naming `launch`, from a process whose environment is `environment`.
@@ -142,7 +143,7 @@ package struct LaunchConfiguration: Sendable, Equatable {
         instance = .newInstance
         activation = .activates
         arguments = ActivationArgument.arguments(for: launch)
-        self.environment = WindowScreenRequest.forwarded(from: environment)
+        self.environment = LaunchForwarding.variables(from: environment)
     }
 
     /// The configuration as `NSWorkspace` takes it.
