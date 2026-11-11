@@ -288,7 +288,7 @@ struct SetupStagePagesTests {
         // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel()
-        let controller = SetupStageController(model: stages, server: "example.org", region: nil) { _ in }
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
         await activity.quiescent()
