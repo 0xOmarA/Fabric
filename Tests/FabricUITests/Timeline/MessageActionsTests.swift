@@ -171,7 +171,7 @@ struct MessageActionsTests {
         let buttons = [card.cancelButton, card.deleteButton]
         let fonts = buttons.map { button in
             var runs: [String] = []
-            button.attributedTitle.enumerateAttribute(.font, in: NSRange(location: 0, length: button.attributedTitle.length)) { value, _, _ in
+            unsafe button.attributedTitle.enumerateAttribute(.font, in: NSRange(location: 0, length: button.attributedTitle.length)) { value, _, _ in
                 runs.append((value as? NSFont).map { "\($0.fontName) \($0.pointSize)" } ?? "none")
             }
             return (title: button.title, font: button.font.map { "\($0.fontName) \($0.pointSize)" }, runs: runs)

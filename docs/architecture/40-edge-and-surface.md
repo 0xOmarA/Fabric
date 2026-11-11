@@ -4012,7 +4012,8 @@ showing it and its inspector, and a refused leave, such as the server notices
 room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
 with a sheet saying why, as does a refused Decline of an invite
 (`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
-quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
+picker, whose Frequently Used is the window's `RecentReactions` (the shown account's `m.recent_emoji`, followed by
+`AccountRecentEmoji`, then Slack's ✅ 👀 🙌, the hover bar's emoji the first three); New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
 Room Info `sync.setState` per changed setting, a chosen photo staged as an attachment is and queued as
