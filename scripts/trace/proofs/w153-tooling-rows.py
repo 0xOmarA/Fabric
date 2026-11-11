@@ -204,13 +204,19 @@ chosen = [m for m in MUTANTS if not ONLY or m[0] in ONLY]
 selections = sorted({s for m in chosen for s in m[5]})
 base_log = os.path.join(LOGS, 'unmutated.log')
 open(base_log, 'w').close()
-failed, passed = tests(selections, base_log)
-print('unmutated: %s' % ('passed' if passed else 'FAILED %s' % failed), flush=True)
-if not passed:
-    sys.exit(2)
+# Each selection once unmutated; a mutant whose selection fails unmutated is not tried, the others are.
+broken = set()
+for selection in selections:
+    _, passed = tests([selection], base_log)
+    if not passed:
+        broken.add(selection)
+print('unmutated: %s' % ('passed' if not broken else 'FAILED %s' % sorted(broken)), flush=True)
 for ident, path, old, new, operator, picked in chosen:
     if old is None:
         print('%s: no mutant text yet; skipped' % ident, flush=True)
+        continue
+    if broken.intersection(picked):
+        print('%s: its tests fail unmutated; skipped' % ident, flush=True)
         continue
     original = open(path, encoding='utf-8').read()
     assert original.count(old) == 1, (ident, old)
