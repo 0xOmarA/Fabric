@@ -455,12 +455,14 @@ enum EscalationHolder: String, Sendable, CaseIterable, CustomTestStringConvertib
             let tally = ProbeTally(perStep: [answers.count], answers: Set(answers))
             let owned = app.ownership(of: account).contains { $0.state == "owning" }
             try await rig.advance(by: .seconds(2))
-            let next = try await app.waitForOwning(account, after: first)
-            let exit = await agent.system.controller.process.exited()
+            // Read before waiting: without the probe that confirms the headless role no SIGTERM ends the agent's
+            // lease, and nothing would end the wait for the app's owning event.
             let probes = app.probes(of: agent.pid)
             guard probes == ["headlessRole"] else {
                 throw HarnessFailure.malformed(what: "the app's probes of the agent at the escalation", reason: "\(probes)")
             }
+            let next = try await app.waitForOwning(account, after: first)
+            let exit = await agent.system.controller.process.exited()
             return EscalationOutcome(
                 probesWhileHeld: tally, ownedWhileHeld: owned, next: next, agentYields: agent.yieldReasons(of: account), agentExit: exit)
         }
