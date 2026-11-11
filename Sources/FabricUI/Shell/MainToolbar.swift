@@ -67,7 +67,36 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         searchField.target = self
         searchField.action = #selector(searchSubmitted(_:))
         searchField.sendsWholeSearchString = true
+        band.onMove = { [weak self] in
+            self?.hideItemViewer()
+        }
         rebuild()
+    }
+
+    /// AppKit wraps the band in its toolbar item viewer, an accessibility group of its own with no name (an item's
+    /// label names its viewer only when the item's view is one control) and AppKit's "Remove from toolbar" action. The
+    /// viewer is taken out of the accessibility tree whenever the band moves into one, so VoiceOver reaches Back,
+    /// Forward, the search field and Help directly in the toolbar, as 3.32.2 lists them. A band outside a toolbar (in a
+    /// window's content) is left as it is.
+    private func hideItemViewer() {
+        guard let window = band.window, let content = window.contentView, !band.isDescendant(of: content),
+            let frame = content.ancestorShared(with: band), let viewer = Self.view(holding: band, under: frame, outside: content)
+        else {
+            return
+        }
+        viewer.setAccessibilityElement(false)
+    }
+
+    /// The view under `root`, outside `content`, whose subviews hold `view`.
+    private static func view(holding view: NSView, under root: NSView, outside content: NSView) -> NSView? {
+        var pending = [root]
+        while let candidate = pending.popLast() {
+            if candidate.subviews.contains(where: { $0 === view }) {
+                return candidate
+            }
+            pending += candidate.subviews.filter { $0 !== content }
+        }
+        return nil
     }
 
     /// The identifiers the toolbar holds in `state`, in order.
@@ -162,10 +191,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         case Self.bandItem:
             let item = NSToolbarItem(itemIdentifier: itemIdentifier)
             item.isBordered = false
-            // The item's viewer is the group VoiceOver enters around Back, Forward, the search field and Help, named by
-            // the item's label (3.32.2); the toolbar shows icons only, so the label is never drawn.
-            item.label = L10n.toolbarBand()
-            item.paletteLabel = L10n.toolbarBand()
+            item.label = ""
             item.visibilityPriority = .high
             // A lower bound alone lets the toolbar stretch the band over the room it has (an upper bound, even a large
             // one, makes it measure the band at nothing).

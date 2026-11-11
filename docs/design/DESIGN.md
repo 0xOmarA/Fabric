@@ -19338,7 +19338,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Region | Element and role | Label, for example | Specified in |
 |--------|------------------|--------------------|--------------|
 | Window | the window; its title | "design-review"; with several accounts "design-review – @noor:example.org" | 3.3.1 |
-| Toolbar | the band's item, a group named "Navigation and Search" by its label and palette label; inside it the buttons and the search field | "Navigation and Search"; "Back", "Forward", "Search", "Help" | 3.3.2, 3.3.6 |
+| Toolbar | buttons and the search field, the toolbar's own elements: AppKit's item viewer around the band (an unnamed group with a "Remove from toolbar" action, as an item's label names its viewer only for a one-control item) is out of the tree | "Back", "Forward", "Search", "Help" | 3.3.2, 3.3.6 |
 | Rail | a group named "Navigation" | | 3.3.6 |
 | Account tile | menu button | "Account, Noor Haddad, example.org", adding "unread in another account" when the dot shows | 3.19 |
 | Home, DMs, Mentions | a tab group named "Views", each tab a radio button | "Direct Messages, 2 unread conversations" | 3.3.6 |
@@ -19357,8 +19357,8 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Toasts | not focusable; an announcement | "Link copied" | [C70] |
 | The field, gutters, list pane background, separators, a skeleton's parts | not exposed; a skeleton is one element | "Loading" | 3.0, [C38] |
 
-Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's group,
-the docked call bar's and the header's plain title, `toolbarBandIsANamedGroup`,
+Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's elements,
+the docked call bar's and the header's plain title, `toolbarBandControlsAreTheToolbarsOwnElements`,
 `dockedCallBarNamesTheCallAndShowCallWindowItsAction` and `plainHeaderTitleIsTheConversationsHeading`.
 
 #### 3.32.3 How labels read

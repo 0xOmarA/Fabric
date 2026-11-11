@@ -119,6 +119,21 @@ package final class ToolbarBandView: NSView {
         min(max((windowWidth - leading) * searchShare, searchWidths.lowerBound), searchWidths.upperBound).rounded()
     }
 
+    /// Told whenever the band moves into another view or window: the toolbar's item viewer then holds it.
+    package var onMove: () -> Void = {}
+
+    /// The band moved into a window.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onMove()
+    }
+
+    /// The band moved into another view.
+    override package func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        onMove()
+    }
+
     /// Places the parts at their window positions, measured from the window's leading edge, which is its right edge in
     /// a right-to-left language. When the toolbar gives the band less room than its window positions need (its item
     /// narrower, or starting later, than the window's width suggests), Help keeps the band's trailing end and the field

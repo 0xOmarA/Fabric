@@ -4,8 +4,8 @@ import FabricUI
 import Testing
 
 /// What VoiceOver reads of the shell's toolbar, docked call bar and header title (DESIGN.md 3.32.2 to 3.32.4), each read
-/// through the in-process `AccessibilityAudit` the render harness runs: the toolbar's one item is a group named
-/// "Navigation and Search" around Back, Forward, the search field and Help; the docked call bar is a group named for
+/// through the in-process `AccessibilityAudit` the render harness runs: Back, Forward, the search field and Help are the
+/// toolbar's own elements, with no unnamed group of AppKit's around them; the docked call bar is a group named for
 /// the call and its duration, holding Show Call Window under its own name, which its tooltip starts with; and the
 /// header's plain title, in a preview or an invite, is the conversation's heading, read once.
 @MainActor
@@ -36,10 +36,11 @@ struct ShellAccessibilityNamesTests {
     }
 
     /// The main window's toolbar in the shell's window, offscreen, laid out and displayed as the renderer settles it:
-    /// the toolbar view holds the band's item viewer, and the audit of the frame view finds nothing unnamed there; the
-    /// viewer reads the item's label, "Navigation and Search", and the band's controls are reached inside it under
-    /// their own names. The label is the item's palette label too, so it names the band wherever AppKit lists it.
-    @Test func toolbarBandIsANamedGroup() throws {
+    /// AppKit's item viewer around the band, an unnamed group with its own "Remove from toolbar" action, is out of the
+    /// accessibility tree, so the audit of the frame view finds nothing in the toolbar and Back, Forward, the search
+    /// field and Help are the toolbar's own elements under their names. The toolbar hidden and shown again builds the
+    /// item and its viewer anew, and the new viewer is out of the tree too.
+    @Test func toolbarBandControlsAreTheToolbarsOwnElements() throws {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 1_440, height: 900))
         window.isReleasedWhenClosed = false
@@ -47,24 +48,38 @@ struct ShellAccessibilityNamesTests {
         window.toolbar = toolbar.toolbar
         toolbar.window = window
         let frame = try #require(Self.frameView(of: window))
+        func settle() {
+            window.layoutIfNeeded()
+            frame.layoutSubtreeIfNeeded()
+            frame.displayIfNeeded()
+        }
+        func viewers() -> [NSView] {
+            Self.views(under: frame).filter { NSStringFromClass(type(of: $0)).contains("NSToolbarItemViewer") }
+        }
+        func toolbarElements() -> [any NSAccessibilityProtocol] {
+            Self.views(under: frame).filter { NSStringFromClass(type(of: $0)) == "NSToolbarView" }.flatMap { Self.elements(under: $0) }
+        }
 
         // Act
-        window.layoutIfNeeded()
-        frame.layoutSubtreeIfNeeded()
-        frame.displayIfNeeded()
-        let viewers = Self.views(under: frame).filter { NSStringFromClass(type(of: $0)).contains("NSToolbarItemViewer") }
+        settle()
+        let first = viewers()
         let report = AccessibilityAudit.audit(frame)
         let toolbarFindings = report.findings.filter { finding in finding.path.contains { $0.hasPrefix("NSToolbar") } }
-        let reached = report.elements.filter { element in element.path.contains { $0.hasPrefix("NSToolbarItemViewer") } }.map(\.label)
-        let item = try #require(toolbar.item(MainToolbar.bandItem))
+        let labels = toolbarElements().compactMap { $0.accessibilityLabel() }
+        toolbar.apply(.hidden)
+        toolbar.apply(.shown)
+        settle()
+        let rebuilt = viewers()
+        let rebuiltFindings = AccessibilityAudit.audit(frame).findings.filter { finding in finding.path.contains { $0.hasPrefix("NSToolbar") } }
 
         // Assert
         #expect(window.isVisible == false)
-        #expect(viewers.count == 1)
-        #expect(viewers.allSatisfy { $0.accessibilityLabel() == "Navigation and Search" }, "\(viewers.map { $0.accessibilityLabel() ?? "nil" })")
+        #expect(first.count == 1 && rebuilt.count == 1)
+        #expect(first.allSatisfy { !$0.isAccessibilityElement() })
+        #expect(rebuilt.allSatisfy { !$0.isAccessibilityElement() })
         #expect(toolbarFindings.isEmpty, "\(toolbarFindings)")
-        #expect(Set(reached).isSuperset(of: ["Back", "Forward", "Search"]), "\(reached)")
-        #expect(item.label == "Navigation and Search" && item.paletteLabel == "Navigation and Search")
+        #expect(rebuiltFindings.isEmpty, "\(rebuiltFindings)")
+        #expect(Set(labels).isSuperset(of: ["Back", "Forward", "Search"]), "\(labels)")
     }
 
     /// The docked call bar for a call with Alice Chen at 1:02 is a group VoiceOver reads as "Call with Alice Chen, 1:02";
