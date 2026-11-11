@@ -5,8 +5,10 @@ internal import UserNotifications
 /// PN-M8).
 ///
 /// Every call reports through a completion handler that writes a record, so no task is started (lint L8). Only
-/// `requestAuthorization` can show a system prompt; the suite sends it only while `FabricTestDriver` waits to
-/// answer that prompt (authorising the scratch identifier when it is undecided, and PN-M8).
+/// `requestAuthorization` can show a system prompt, and no check reaches it (product owner 2026-11-09): only the owner's
+/// one-time setup command starts it, as the one-shot probe `OneShotProbe.requestNotifications` (step 4 of
+/// Tests/Platform/ManualChecks.md, next to the driver's Screen Recording request). The checks read the permission and
+/// report it as not granted when it is not.
 enum NotificationProbe {
     /// The category of every probe notification: a text reply and one action button, so PN-M1 can see which
     /// process receives each kind of response.
