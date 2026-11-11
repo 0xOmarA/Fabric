@@ -68,7 +68,8 @@ struct ReadMessagesToolTests {
 }
 
 /// What the generic tests need to call `read_messages` (agent access 17.4): the plain room alice shares with bob, after
-/// bob writes two messages there, read one at a time, so the latest page stops at the second message beyond its limit.
+/// bob writes two messages there (setup values, so AA-G17 reads the newest as a marker), read one at a time, so the
+/// latest page stops at the second message beyond its limit.
 /// A page that reached the gap before alice's join would ask for a fill and wait up to 4 seconds of the agent's manual
 /// clock, which a generic case never moves.
 extension ReadMessagesToolTests: ToolCaseProvider {
@@ -79,7 +80,7 @@ extension ReadMessagesToolTests: ToolCaseProvider {
             let room = try rooms.room(.plain)
             for number in 1...2 {
                 try await kit.atServer {
-                    _ = try await kit.rig.post(kit.rig.tenant.name("Case \(number)"), to: room, as: kit.world.bob, transaction: "read-case-\(number)")
+                    _ = try await kit.rig.post(kit.value(of: .tenantName("Case \(number)")), to: room, as: kit.world.bob, transaction: "read-case-\(number)")
                 }
             }
         })
