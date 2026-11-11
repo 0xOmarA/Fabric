@@ -7,7 +7,8 @@ package import FabricStore
 /// Other users' receipts are stored by `ReceiptIngest` (one row per user, type and thread, `resolved_key` never falling),
 /// resolved against the room's live sequence. A thread reply the live sequence does not hold (one the thread's own
 /// pagination loaded, DC 8.5) is placed by the thread's order instead: a receipt counts when its event holds a slot of
-/// that thread at or after the reply's. A receipt counts for the main timeline when it is unthreaded or `main`,
+/// that thread at or after the reply's, and an unthreaded receipt on an event outside the thread counts when that event
+/// was sent at or after the reply. A receipt counts for the main timeline when it is unthreaded or `main`,
 /// and for thread R when it is unthreaded or of R: a `main` receipt never marks a thread reply read, and on a server
 /// without threaded receipts every receipt is unthreaded, so a thread's replies count the main ones there with no switch.
 /// `m.read.private` is never shared by the server, so only the account's own is stored and none counts; the own user and
@@ -45,7 +46,7 @@ package enum MessageReaders {
             return .readers([])
         }
         let readers = try snapshot.query(
-            OthersThreadReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, root.value)
+            OthersThreadReadReceiptsQuery.atOrAfter, Parameters(room, own, key.bytes, ReceiptScope.unthreaded.code, thread.code, root.value, event)
         ).map(\.reader)
         return .readers(readers)
     }
@@ -110,25 +111,32 @@ enum ThreadReplyKeyQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// Other users' `m.read` receipts, unthreaded or of one thread, whose event holds a slot of that thread's order at or
-/// after a key, one per user (the user's greatest slot), newest receipt first, without the account's user or ignored
-/// users.
+/// Other users' `m.read` receipts that cover a thread reply the room's live sequence does not hold, one per user (the
+/// user's greatest slot of the thread, else their newest), newest receipt first, without the account's user or ignored
+/// users. A receipt counts when its event holds a slot of the thread at or after the reply's and the receipt is
+/// unthreaded or of that thread. An unthreaded receipt whose event lies outside the thread (a main-timeline message: on
+/// a server without threaded receipts every receipt is one, usually on the newest main message) has no slot to compare,
+/// so it counts when its event was sent at or after the reply: an unthreaded receipt marks everything before its event
+/// read, in every thread (`receipts.md`).
 enum OthersThreadReadReceiptsQuery: StoreQuery {
     /// At or after the key.
     case atOrAfter
 
-    /// Room, the account's user, the key, the unthreaded code, then the thread's code and root.
-    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64>
+    /// Room, the account's user, the key, the unthreaded code, the thread's code and root, then the reply.
+    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8], ReceiptThread, ReceiptThread, Int64, EventNid>
     /// One reader.
     typealias Row = MessageReaderRow
 
-    /// The SQL; `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`).
+    /// The SQL; `receipt_ts` is the column of the row with the greatest slot (SQLite's bare column with `MAX`; a user
+    /// whose only covering receipts sit outside the thread has no slot, and their one row is taken).
     var sql: StaticString {
         """
         SELECT u.user_id, r.receipt_ts, MAX(t.order_key) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
-          JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
-        WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND t.order_key >= ?3
-          AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6))
+          LEFT JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
+          LEFT JOIN event AS e ON e.event_nid = r.event_nid
+        WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2
+          AND ((t.order_key IS NOT NULL AND t.order_key >= ?3 AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6)))
+            OR (t.order_key IS NULL AND r.thread = ?4 AND e.origin_ts >= (SELECT origin_ts FROM event WHERE event_nid = ?7)))
           AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
         GROUP BY r.user_nid ORDER BY r.receipt_ts DESC, u.user_id
         """

@@ -78,3 +78,4 @@ Sources/FabricTestHarness/:JSONConstraintViolation  # value: the rule such an er
 Sources/FabricTestStore/:SecretBytes  # boundary: an item the in-memory Keychain holds, as the Mac's Keychain does
 Sources/FabricTestStore/:CrashScope  # boundary: the crash world's scope, reached by name only (the recording presenter's crash checks): no capability test arms a crash
 Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hands the composition, the test's in place of the Mac's
+Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification

@@ -89,16 +89,18 @@ final class CapabilityScenario {
     }
 
     /// Launches the app as it ships on a Mac of its own whose launchd starts the agent as it ships when the app
-    /// registers it (`CapabilityMac(withAgent:)`, `CapabilityAgent`), and settles until the agent runs: the app and
-    /// the agent share the Mac's clock, data root, Keychain, signals and notification centre, and the agent's
-    /// requests go through the app's listener, the homeserver the account was signed in to.
+    /// registers it (`CapabilityMac(withAgent:)`, `CapabilityAgent`), and settles until the agent runs and its
+    /// composition has started agent access's listener, which production does once agent access is composed (a
+    /// composition that never starts it fails here at rest, not at a client's first call): the app and the agent share
+    /// the Mac's clock, data root, Keychain, signals and notification centre, and the agent's requests go through the
+    /// app's listener, the homeserver the account was signed in to.
     func launchAppWithAgent() async throws -> (app: CapabilityApp, agent: CapabilityAgent) {
         let mac = try CapabilityMac(withAgent: true)
         let agent = try await CapabilityAgent.prepare(on: mac)
         agents.append(agent)
         let app = try await CapabilityApp.launch(on: server, mac: mac)
         apps.append(app)
-        try await app.settle("the agent started by the app's registration") { agent.isRunning }
+        try await app.settle("the agent started by the app's registration, agent access listening") { agent.isRunning && agent.accessStarted }
         return (app, agent)
     }
 

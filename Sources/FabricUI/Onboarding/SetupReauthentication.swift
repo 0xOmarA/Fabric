@@ -191,6 +191,11 @@ package final class SetupReauthenticationController: NSViewController {
         show()
     }
 
+    /// Escape, wherever the focus is in the sheet: Cancel.
+    override package func cancelOperation(_ sender: Any?) {
+        perform(.cancel)
+    }
+
     /// Sign In re-authenticates with the password (or refuses it empty), a browser button with its method, and Cancel
     /// stops the attempt that runs, or closes the sheet when none runs.
     package func perform(_ action: SetupAction) {

@@ -24,6 +24,21 @@ extension CapabilityApp {
         return agents
     }
 
+    /// Opens Settings › Agents as the person does from the menu, with no request named (agent access 4.4 step 7: no
+    /// notice, as without notification permission or once the notice is gone), and settles until the pane lists the
+    /// request `code` as waiting.
+    func agentsPaneWithoutNotice(listing code: String) async throws -> AgentsPaneModel {
+        let window = try window
+        await act { window.openSettings(.agents(request: nil)) }
+        try await settle("Settings open on Agents") { window.settings != nil }
+        guard let settings = window.settings else {
+            throw CapabilityFailure.noSettings
+        }
+        let agents = settings.panes.agents
+        try await settle("the request listed in Settings › Agents") { agents.facts.apps.rows.contains { $0.request == code } }
+        return agents
+    }
+
     /// Approves `client` as its user would (agent access 4.4): its first call is refused with its request's code,
     /// Settings › Agents opens on the request, Review… shows the approval sheet, and Allow keeps Read Only, or Read and
     /// Send when `readAndSend`, with "I understand" checked and the rest as the sheet starts; returns once the pane shows

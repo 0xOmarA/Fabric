@@ -15,6 +15,17 @@ package enum GrantWriteFailure: Error, Sendable, Hashable {
     case contended
     /// No account of the approval verified on the request row (4.3: Allow only where the row's MAC verifies).
     case nothingToApprove
+    /// The request's client already has a decision (`answer(_:_:)`): the request was answered, so a second answer
+    /// (an Escape that lands after Allow) never overwrites the first.
+    case alreadyDecided
+}
+
+/// The answer to a pending request on its approval sheet (agent access 4.4 step 5).
+package enum RequestAnswer: Sendable, Hashable {
+    /// Allow, with the grants of the ticked accounts.
+    case allow([AccountKey: GrantBody])
+    /// Don't Allow.
+    case deny
 }
 
 /// The app's only writer of agent access's registry module (agent access 4.3, 4.4, 4.6, 11; CR-W12-51): it approves,
@@ -74,6 +85,23 @@ package actor AccessGrantWriter: StepAnswerRecording {
     /// Don't Allow (4.4 step 5): writes `denied`, with no grants, re-anchors and signals.
     package func deny(_ request: VerifiedAccessRequest) async throws(GrantWriteFailure) {
         try await writeClient(request.identity, decision: .denied, grants: [:])
+    }
+
+    /// The approval sheet's answer to `request` (4.4 step 5): `approve` or `deny`, written only while the request's
+    /// client has no decision. The check reads the same snapshot whose generation the write expects, so of two answers
+    /// to one request the first written stands and the other throws `alreadyDecided`, also when they race: a write that
+    /// lost the compare-and-set reads the module again and finds the decision.
+    package func answer(_ request: VerifiedAccessRequest, _ answer: RequestAnswer) async throws(GrantWriteFailure) {
+        switch answer {
+        case .allow(let grants):
+            let allowed = grants.filter { request.verifiedAccounts.contains($0.key) }
+            guard !allowed.isEmpty else {
+                throw .nothingToApprove
+            }
+            try await writeClient(request.identity, decision: .approved, grants: allowed, undecidedOnly: true)
+        case .deny:
+            try await writeClient(request.identity, decision: .denied, grants: [:], undecidedOnly: true)
+        }
     }
 
     /// Remove… (4.6): deletes the client's row and grants, re-anchors and signals.
@@ -140,10 +168,13 @@ package actor AccessGrantWriter: StepAnswerRecording {
 
     // MARK: - Private
 
-    /// Writes `identity` with `decision` and exactly `grants`.
-    private func writeClient(_ identity: ClientIdentity, decision: ClientDecision, grants: [AccountKey: GrantBody]) async throws(GrantWriteFailure) {
+    /// Writes `identity` with `decision` and exactly `grants`; with `undecidedOnly`, only while the client has no
+    /// decision.
+    private func writeClient(
+        _ identity: ClientIdentity, decision: ClientDecision, grants: [AccountKey: GrantBody], undecidedOnly: Bool = false
+    ) async throws(GrantWriteFailure) {
         let key = identity.key
-        try await rewrite(dropping: key, replacing: grants) { expected throws(StoreFailure) in
+        try await rewrite(dropping: key, replacing: grants, undecidedOnly: undecidedOnly) { expected throws(StoreFailure) in
             var sealed: [AccountKey: [UInt8]] = [:]
             for (account, body) in grants {
                 let rowKey = StoredGrantRowKey(client: key, account: account, generation: expected + 1)
@@ -153,13 +184,17 @@ package actor AccessGrantWriter: StepAnswerRecording {
         }
     }
 
-    /// One anchored rewrite of `client`'s grants to `replacing` (empty to delete them): stage, write, promote.
+    /// One anchored rewrite of `client`'s grants to `replacing` (empty to delete them): stage, write, promote. With
+    /// `undecidedOnly`, every attempt first checks that the snapshot it writes against holds no decision of `client`.
     private func rewrite(
-        dropping client: ClientKey, replacing grants: [AccountKey: GrantBody],
+        dropping client: ClientKey, replacing grants: [AccountKey: GrantBody], undecidedOnly: Bool = false,
         write: @Sendable (Int64) async throws(StoreFailure) -> ModuleWrite
     ) async throws(GrantWriteFailure) {
         for _ in 0..<Self.attempts {
             let snapshot = try await snapshot()
+            if undecidedOnly, snapshot.clients.contains(where: { $0.identity.key == client }) {
+                throw .alreadyDecided
+            }
             let next = snapshot.generation + 1
             let kept = snapshot.grants.filter { $0.client != client }
             let replaced = grants.keys.map { StoredGrantRow(client: client, account: $0, generation: next, body: []) }

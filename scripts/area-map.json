@@ -113,6 +113,7 @@
       "areas": {
         "Fixtures": [],
         "Harness": ["FabricTestHarness/Design"],
+        "Press": ["FabricUI/Forms/Settings", "FabricAppRole/Settings"],
         "Scene": ["FabricUI/Design", "FabricTestHarness/Design"],
         "Support": []
       }

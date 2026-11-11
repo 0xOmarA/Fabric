@@ -179,8 +179,8 @@ final class SetupStageDriver {
 /// The interactive-authentication sheet of an account operation (DESIGN 3.22.10, 3.22.12): each stage as a page of the
 /// sign-in window (`SetupStagePages`), drawn by `SetupPageView` in a 520 pt sheet as tall as its page, so a password,
 /// terms, an address, a number, its code or a browser step look like Slack's sign-in steps in light and dark. Cancel at
-/// the column's foot ends the exchange. A change of the model's state marks the view for layout, and the page is
-/// worked out again before the next layout pass.
+/// the column's foot ends the exchange, and Escape presses it wherever the focus is. A change of the model's state
+/// marks the view for layout, and the page is worked out again before the next layout pass.
 ///
 /// ```swift
 /// let sheet = SetupStageController(model: stages, server: "example.org", options: window.options)
@@ -261,6 +261,14 @@ package final class SetupStageController: NSViewController {
     package func perform(_ action: SetupAction) {
         pageView.apply(driver.perform(action))
         show()
+    }
+
+    /// Escape, wherever the focus is in the sheet: the page's Cancel, while it can be pressed (DESIGN 3.22.10).
+    override package func cancelOperation(_ sender: Any?) {
+        guard let cancel = pageView.page.footer.leading, cancel.action == .cancel, cancel.isEnabled else {
+            return
+        }
+        perform(.cancel)
     }
 }
 

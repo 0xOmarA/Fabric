@@ -42,6 +42,12 @@ package final class NotificationResponseDelegate: NSObject, UNUserNotificationCe
             Log.notifications.notice("a response to a notification that is not Fabric's was ignored")
             return nil
         }
+        _ = await respond(delivered)
+    }
+
+    /// Hands a decoded response to the role's router and returns what it did, once it has: what every response macOS
+    /// delivers goes through, and what a test that composes the role as it ships clicks a delivered notification with.
+    package func respond(_ delivered: DeliveredResponse) async -> ResponseOutcome {
         let outcome = await router.handle(delivered)
         Log.notifications.info("handled a notification response: \(String(describing: outcome), privacy: .public)")
         return outcome
