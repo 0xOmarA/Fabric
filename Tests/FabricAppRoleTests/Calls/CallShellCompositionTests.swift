@@ -332,7 +332,10 @@ struct CallShellCompositionTests {
 
     /// In a right-to-left language the rail runs along the window's right edge and the list pane lies to its left, so
     /// the ring mirror's leading edge, 8 pt after the rail, is its right edge 8 pt before the rail's left edge: the
-    /// whole mirror lies over the list pane, inside the window, never past the window's right edge.
+    /// whole mirror lies over the list pane, inside the window, never past the window's right edge. Here the views are
+    /// given the direction after the window was built, while the application stays left to right; a window launched
+    /// right to left, the application's direction with it, is checked in a process of its own by
+    /// `ShellRightToLeftRenders.ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft`.
     @Test func ringMirrorSitsAtTheFootOfTheListPaneRightToLeft() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)

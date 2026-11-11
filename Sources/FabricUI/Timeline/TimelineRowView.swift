@@ -98,6 +98,8 @@ package final class TimelineRowView: NSTableRowView {
     private let jumpTint = NSView()
     /// The flash's 3 pt bar on the row's leading edge.
     private let jumpBar = NSView()
+    /// The parts the row frames by hand, mirrored in a right-to-left language.
+    private var mirrored = MirroredParts()
 
     /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
     package var jumpTintColour: CGColor? {
@@ -226,7 +228,31 @@ package final class TimelineRowView: NSTableRowView {
         jumpTint.isHidden = jumpFlash == nil || jumpFlash == .waiting
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
-        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
+        jumpBar.frame = jumpBarFrame
+    }
+
+    /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
+    /// language (C40).
+    private var jumpBarFrame: CGRect {
+        LayoutMirror(self)(CGRect(x: 0, y: 0, width: 3, height: bounds.height))
+    }
+
+    /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
+    private var parts: [NSView] {
+        [avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar]
+    }
+
+    /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
+    /// the reply context and quote, the reaction pills and the replies bar) take the direction with it.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet {
+            ([lines, replyContext, replyQuote, pills, repliesBar] as [NSView]).forEach {
+                $0.userInterfaceLayoutDirection = self.userInterfaceLayoutDirection
+                $0.needsLayout = true
+                $0.needsDisplay = true
+            }
+            needsLayout = true
+        }
     }
 
     /// The flash follows the appearance.
@@ -387,12 +413,17 @@ package final class TimelineRowView: NSTableRowView {
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
-    /// Frames the subviews by hand from the row metrics.
+    /// Frames the subviews by hand from the row metrics, left to right; in a right-to-left language the row then mirrors
+    /// as a whole (DESIGN.md 3.0, C40): the avatar column and the jump bar at the right edge, the name row, the text
+    /// column, the media and the interaction lines measured from it. Each paragraph of the body keeps the direction its
+    /// own text gives it (ES 1.7.5).
     package override func layout() {
         super.layout()
         guard let configuration else {
             return
         }
+        mirrored.begin(parts)
+        defer { mirrored.end(parts, LayoutMirror(self)) }
         let width = bounds.width
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
@@ -472,7 +503,7 @@ package final class TimelineRowView: NSTableRowView {
             nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             configuration: configuration)
         jumpTint.frame = bounds
-        jumpBar.frame = CGRect(x: 0, y: 0, width: 3, height: bounds.height)
+        jumpBar.frame = jumpBarFrame
     }
 
     /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
@@ -535,7 +566,7 @@ package final class TimelineRowView: NSTableRowView {
         glyphButton.isHidden = false
         failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
-        failureLine.setAccessibilityFrameInParentSpace(inline.reduce(controls.glyph) { $0.union($1) })
+        failureLine.setAccessibilityFrameInParentSpace(LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) }))
         glyphButton.setAccessibilityParent(failureLine)
     }
 

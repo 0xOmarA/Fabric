@@ -5,6 +5,11 @@ package import FabricMCP
 /// A FabricCore identifier crossing the MCP edge (agent access 5.1): `string` with the type's `format`, a `pattern`
 /// for its sigil and server part, `maxLength: 255` and the labelled-identifier description of 4.9. Decoding goes
 /// through FabricCore's own parser, so the edge accepts exactly what the engine accepts.
+///
+/// The `pattern` admits every text the parser accepts, since an identifier the engine received goes back out in
+/// structured content that clients validate against it (a hostile server's event ID holding a newline must not make
+/// a whole `read_messages` result invalid). JSON Schema's regular expressions are ECMA-262's, where `.` stops at a line
+/// terminator, so an opaque body is `[^\x00]+` (anything but the NUL the parser refuses), never `.+`.
 package protocol EdgeIdentifier: SchemaValue, Hashable {
     /// The JSON Schema `format` (`matrix-user-id`).
     static var format: StaticString { get }
@@ -51,8 +56,8 @@ extension EdgeIdentifier {
 extension UserId: EdgeIdentifier {
     /// `matrix-user-id`.
     package static var format: StaticString { "matrix-user-id" }
-    /// A sigil, a localpart and a server name.
-    package static var pattern: StaticString { "^@[^:]+:.+$" }
+    /// A sigil, a localpart (historical ones may be empty or hold any code point but `:` and NUL) and a server name.
+    package static var pattern: StaticString { "^@[^:\\x00]*:.+$" }
 
     /// Parses with the lenient grammar the engine applies to received IDs.
     package init(edgeText: String) throws(IdentifierError) {
@@ -67,8 +72,8 @@ extension UserId: EdgeIdentifier {
 extension RoomId: EdgeIdentifier {
     /// `matrix-room-id`.
     package static var format: StaticString { "matrix-room-id" }
-    /// A sigil and an opaque body (room version 12 IDs carry no server name).
-    package static var pattern: StaticString { "^![^:]+(:.+)?$" }
+    /// A sigil and an opaque body (room version 12 IDs carry no server name; old versions' bodies are server-chosen).
+    package static var pattern: StaticString { "^![^\\x00]+$" }
 
     /// Parses with the engine's grammar.
     package init(edgeText: String) throws(IdentifierError) {
@@ -100,7 +105,7 @@ extension EventId: EdgeIdentifier {
     /// `matrix-event-id`.
     package static var format: StaticString { "matrix-event-id" }
     /// A sigil and an opaque body.
-    package static var pattern: StaticString { "^\\$.+$" }
+    package static var pattern: StaticString { "^\\$[^\\x00]+$" }
 
     /// Parses with the engine's grammar.
     package init(edgeText: String) throws(IdentifierError) {
@@ -149,7 +154,7 @@ package enum ConversationRef: SchemaValue, Hashable {
     /// `string`, `format: matrix-room-id-or-alias`.
     package static var schema: JSONSchema {
         JSONSchema([
-            "type": "string", "format": "matrix-room-id-or-alias", "pattern": "^([!][^:]+(:.+)?|#[^:]+:.+)$", "maxLength": 255,
+            "type": "string", "format": "matrix-room-id-or-alias", "pattern": "^(![^\\x00]+|#[^:]+:.+)$", "maxLength": 255,
             "description": .string(labelledIdentifierDescription),
         ])
     }
@@ -201,7 +206,7 @@ extension DeviceId: EdgeIdentifier {
     /// `matrix-device-id`.
     package static var format: StaticString { "matrix-device-id" }
     /// Any non-empty text.
-    package static var pattern: StaticString { "^.+$" }
+    package static var pattern: StaticString { "^[^\\x00]+$" }
 
     /// Parses with the engine's grammar.
     package init(edgeText: String) throws(IdentifierError) {
