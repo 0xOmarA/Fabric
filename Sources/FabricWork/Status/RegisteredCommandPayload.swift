@@ -23,6 +23,9 @@ package protocol RegisteredCommandPayload: CommandPayload {
     static var failureReasons: [KindFailureReason] { get }
     /// The kind's own waits, each with what ends it, so no operation keeps an account demanded for ever.
     static var waits: [RegisteredWait] { get }
+    /// The needs-user reasons the kind's own readings return (4.7): the reader passes on no other, and AA-T16 checks
+    /// each one's destination and answer.
+    static var needsUserReasons: [RegisteredNeedsUser] { get }
     /// How an imported command of the kind is cancelled.
     static var cancelRule: CancelRule { get }
     /// The kind's reading of an imported command whose intent row exists, from committed data.
@@ -42,6 +45,13 @@ package protocol RegisteredCommandPayload: CommandPayload {
     /// The preview of an imported command, read back from its intent (the park and record sheets' "Requested by" block,
     /// agent access 4.7).
     static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
+}
+
+extension RegisteredCommandPayload {
+    /// None: the kind needs the user only when its own intent parks, which the reader reads itself.
+    package static var needsUserReasons: [RegisteredNeedsUser] {
+        []
+    }
 }
 
 /// A preview read back from an intent.
@@ -76,7 +86,7 @@ package enum FinishedReading<Success: KindSuccess>: Sendable {
     /// dependent send still on its way): the operation still runs.
     case notYetVisible
     /// A dependent send the command queued waits for the user in Fabric (a direct chat's first message held by the
-    /// identity gate or the unverified-devices policy).
+    /// identity gate or the unverified-devices policy): a reason the kind declares in `needsUserReasons`.
     case needsUser(NeedsUserReason)
     /// A dependent send the command queued ended without being sent, for a reason the kind registered.
     case failed(KindFailureReason)
@@ -95,7 +105,8 @@ package enum KindReading<Success: KindSuccess>: Sendable {
     case running(KindProgress)
     /// Waiting for something that ends by itself.
     case waiting(WaitReasonName)
-    /// A record the kind drives needs the user.
+    /// A record the kind drives, or an intent it queued, needs the user: a reason the kind declares in
+    /// `needsUserReasons`.
     case needsUser(NeedsUserReason)
     /// Done, with the kind's success value.
     case succeeded(Success)

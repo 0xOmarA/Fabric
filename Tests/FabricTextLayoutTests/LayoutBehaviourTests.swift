@@ -254,9 +254,10 @@ struct LayoutBehaviourTests {
         #expect(after.top >= wrapped.maxY)
     }
 
-    /// Pills follow Slack's (`rich-content/002`, `messages/024`): a person's in the link colour at the body's weight;
-    /// `@room`, as Slack's @here, bold in the text's own ink (the context's fill, no colour of its own).
-    @Test func roomPillIsBoldInTheTextsInkAndAPersonsIsLinkBlue() throws {
+    /// Pills follow Slack's (`rich-content/002`, `messages/024`): a person's in the sheet's mention ink at the body's
+    /// weight, which is not the link ink; `@room`, as Slack's @here, bold in the text's own ink (the context's fill, no
+    /// colour of its own).
+    @Test func roomPillIsBoldInTheTextsInkAndAPersonsIsMentionBlue() throws {
         // Arrange
         let alice = try UserId("@alice:example.org")
         let document = RichDocument(blocks: [
@@ -275,7 +276,8 @@ struct LayoutBehaviourTests {
         let roomColour = LayoutFixtures.runAttribute(kCTForegroundColorAttributeName, at: room, in: prepared)
         let personFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: person, in: prepared))
         let roomFont = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: room, in: prepared))
-        #expect(personColour.map { CFEqual($0 as AnyObject, StyleMetrics(sheet: .standard).linkColor) } == true)
+        #expect(personColour.map { CFEqual($0 as AnyObject, StyleMetrics(sheet: .standard).mentionColor) } == true)
+        #expect(!CFEqual(StyleMetrics(sheet: .standard).mentionColor, StyleMetrics(sheet: .standard).linkColor))
         #expect(roomColour == nil)
         #expect(!CTFontGetSymbolicTraits(personFont as! CTFont).contains(.traitBold))
         #expect(CTFontGetSymbolicTraits(roomFont as! CTFont).contains(.traitBold))

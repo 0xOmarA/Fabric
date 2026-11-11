@@ -492,7 +492,9 @@ package enum LongPollMode: Sendable, Equatable {
     /// write answered while the request is parked makes it ask again with `timeout=0`, passing on an answer with news.
     /// So news of such a write is never on its way while a settle reads the request as parked (CR-W13-165). Not counted:
     /// a presence refresh tuwunel makes at a `/sync` of the listener's own once the user's presence is 30 s old in real
-    /// time, and the writes of a counterpart that writes on its own while a settle runs.
+    /// time, and the writes of a counterpart that writes on its own while a settle runs. A client whose filter asks
+    /// for no presence (Fabric's agent) gets every `/sync` answer without `presence`, so presence alone is no news for
+    /// it and that refresh never ends its long poll (tuwunel 1.9.3 sends it presence anyway).
     case virtual
     /// Forwarded to a shared server, which ends them: the listener refuses its `counters()`
     /// (`CounterpartFailure.Kind.syncCountsRefused`). Lint L24 allowlists every use; `reason` says why the test needs

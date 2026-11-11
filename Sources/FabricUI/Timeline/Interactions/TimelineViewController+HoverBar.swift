@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricSync
@@ -41,9 +41,74 @@ extension TimelineViewController {
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: selected)
             placeHoverBar()
             hoverBar.isHidden = false
-        } else if hoveredItem == row.item?.id, !pointerIsOverHoverBar(row.exitPoint) {
+        } else if hoveredItem == row.item?.id, menuItem != row.item?.id, !pointerIsOverHoverBar(row.exitPoint) {
             hideHoverBar()
         }
+    }
+
+    /// Opens `row`'s message menu as Slack's card (C65) from `anchor`: the row keeps its hover look and the bar shows with
+    /// More pressed for as long as the card shows, as Slack's do (`message-actions/015`, `001`). False when the row has no
+    /// menu.
+    @discardableResult
+    package func openMessageMenu(of row: TimelineRowView, from anchor: NSView, placement: MenuCard.Placement) -> Bool {
+        guard let item = row.item, let menu = row.messageMenu() else {
+            return false
+        }
+        if !row.hovering {
+            row.setHovering(true)
+        }
+        menuItem = item.id
+        hoverBar.pressMore(true)
+        guard let card = MenuCard.show(menu, from: anchor, placement: placement, onClose: { [weak self] _ in self?.messageMenuClosed() }) else {
+            messageMenuClosed()
+            return false
+        }
+        menuCard = card
+        return true
+    }
+
+    /// A secondary click on `row` at `point`: its message menu opens there.
+    package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool {
+        openMessageMenu(of: row, from: row, placement: .at(point))
+    }
+
+    /// Whether `row` keeps its hover look: its message menu shows.
+    package func holdsHover(of row: TimelineRowView) -> Bool {
+        menuItem != nil && menuItem == row.item?.id
+    }
+
+    /// Whether another row's message menu card covers `row`: while it shows, the pointer crossing `row` neither hovers it
+    /// nor moves the bar.
+    package func menuCovers(_ row: TimelineRowView) -> Bool {
+        menuItem != nil && menuItem != row.item?.id
+    }
+
+    /// The message menu card closed: More is no longer pressed, and the row and bar keep their hover only while the
+    /// pointer is over one of them; a row the pointer went into while the card covered it takes the hover now.
+    private func messageMenuClosed() {
+        let held = menuItem
+        menuItem = nil
+        menuCard = nil
+        hoverBar.pressMore(false)
+        if let held, let index = displayed.firstIndex(where: { $0.id == held }),
+            let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
+            !row.pointerInside, !hoverBar.pointerInside
+        {
+            row.setHovering(false)
+            if hoveredItem == held {
+                hideHoverBar()
+            }
+        }
+        guard !hoverBar.pointerInside else {
+            return
+        }
+        var under: TimelineRowView?
+        table.enumerateAvailableRowViews { view, _ in
+            if under == nil, let row = view as? TimelineRowView, row.pointerInside, !row.hovering {
+                under = row
+            }
+        }
+        under?.setHovering(true)
     }
 
     /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found
@@ -103,6 +168,9 @@ extension TimelineViewController {
 
     /// The pointer left the bar at `point` (window coordinates): the bar goes unless the pointer is back over its row.
     private func hoverBarLeft(at point: CGPoint) {
+        guard menuItem == nil else {
+            return
+        }
         guard let row = hoveredRow else {
             hideHoverBar()
             return
@@ -113,9 +181,9 @@ extension TimelineViewController {
         }
     }
 
-    /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply
-    /// and Reply in Thread act as the row's actions, More opens the message menu from the cell.
-    func hoverCellChosen(_ cell: TimelineHoverBar.Cell, anchor: NSView) {
+    /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply,
+    /// Reply in Thread and Forward act as the row's actions, More opens the message menu card from the cell.
+    package func hoverCellChosen(_ cell: TimelineHoverBar.Cell, anchor: NSView) {
         guard let row = hoveredRow, let item = row.item else {
             return
         }
@@ -124,11 +192,9 @@ extension TimelineViewController {
         case .addReaction: interact(.addReaction, on: item, anchor: anchor)
         case .reply: perform(.reply, on: item)
         case .replyInThread: perform(.replyInThread, on: item)
+        case .forward: perform(.forward, on: item)
         case .more:
-            guard let menu = row.messageMenu() else {
-                return
-            }
-            menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+            openMessageMenu(of: row, from: anchor, placement: .besideLeading)
         }
     }
 
@@ -241,5 +307,26 @@ private final class ItemMenuChoice: NSObject {
     init(action: TimelineRowAction, item: TimelineItem) {
         self.action = action
         self.item = item
+    }
+}
+
+extension TimelineViewController {
+    /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
+    /// the rows' locale; nil when this card does not show it.
+    package func messagePreview(of event: EventId) -> MessagePreview? {
+        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return MessagePreview(
+            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
+            text: TimelineText.summary(of: item.content, context: rowContext))
+    }
+
+    /// The row view of `id` while the table has it loaded, to anchor a picker or a menu to.
+    package func shownRowView(of id: TimelineRowID) -> NSView? {
+        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        return table.rowView(atRow: index, makeIfNecessary: false)
     }
 }
