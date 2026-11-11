@@ -154,7 +154,7 @@ struct DispatchOrderTests {
     }
 
     /// A read that asks the homeserver and outlives its deadline answers `server_unreachable` naming the account's
-    /// own server, not `waiting_for_owner`.
+    /// own server in its error object's `ids` (the sentence names no server, agent access 4.9), not `waiting_for_owner`.
     @Test func directoryReadPastItsDeadlineNamesTheAccountsServer() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -177,7 +177,8 @@ struct DispatchOrderTests {
 
         // Assert
         #expect(outcome.errorCode == "server_unreachable")
-        #expect(outcome.body?.content == [.text("server_unreachable: The account's server example.org could not be reached. Try again later.")])
+        #expect(outcome.body?.content == [.text("server_unreachable: The server could not be reached. Try again later.")])
+        #expect(outcome.body?.meta["app.fabric/error"] == ["code": "server_unreachable", "retryable": true, "ids": ["server": "example.org"]])
         await world.finish()
     }
 

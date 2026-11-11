@@ -13,9 +13,6 @@ enum ProbeCommand: Equatable {
     case removeAllDelivered
     /// Record the notification authorization status (PN-P5).
     case authorization
-    /// Request notification authorization, which may show the system prompt: sent by the suite only while
-    /// `FabricTestDriver` waits to answer it (authorising an undecided scratch identifier, PN-M8).
-    case requestAuthorization
     /// Run one Keychain operation on the custody item (PN-P5, EI K12, K13).
     case keychain(KeychainOperation)
     /// Register the agent job from this process (PN-P1, PN-P2).
@@ -82,7 +79,6 @@ extension ProbeRequest {
         case "ping": return .ping
         case "listDelivered": return .listDelivered
         case "authorization": return .authorization
-        case "requestAuthorization": return .requestAuthorization
         case "register": return .register
         case "unregister": return .unregister
         case "registrationStatus": return .registrationStatus

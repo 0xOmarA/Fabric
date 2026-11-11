@@ -94,11 +94,12 @@ extension MainWindowController {
             return
         case .refusedAccess:
             let question = Confirmation(message: L10n.callScreenAccessTitle(), detail: L10n.callScreenAccessDetail(), confirmTitle: L10n.callOpenSystemSettings())
+            let settings = parts.systemSettings
             parts.prompts.confirm(question, on: window) { answer in
-                guard answer == .confirmed, let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
+                guard answer == .confirmed else {
                     return
                 }
-                NSWorkspace.shared.open(settings)
+                settings.open(.screenRecordingPrivacy)
             }
         case .failed:
             parts.prompts.inform(L10n.callShareFailed(), on: window)
@@ -106,12 +107,11 @@ extension MainWindowController {
     }
 
     /// The call window's name capsule (DESIGN.md 3.25.4): shows the call's conversation, switching the window's account
-    /// first when it shows another, and brings the window forward, as Slack's "Go to" does.
+    /// first when it shows another, and brings the window forward, placed first on the display the run asks for
+    /// (`bringForward()`), as Slack's "Go to" does.
     func showCallConversation(_ room: RoomId, of account: AccountKey) {
         navigate(to: .room(account, .room(room), via: []))
-        if case .onScreen = parts.presentation {
-            showWindow(nil)
-        }
+        bringForward()
     }
 
     /// Places every account's ring mirror where the window now lets it sit.

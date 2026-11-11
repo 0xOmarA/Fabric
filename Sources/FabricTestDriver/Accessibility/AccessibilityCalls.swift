@@ -3,8 +3,8 @@ internal import ApplicationServices
 /// The Accessibility C calls that return their results through out-pointers, and the one Core Foundation cast that
 /// Swift cannot express safely: the only `unsafe` code of the test driver (backbone 1.6, change record CR-W0-10).
 ///
-/// `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames` and
-/// `AXUIElementCopyElementAtPosition` have no pointer-free variant, and a `CFTypeRef`
+/// `AXUIElementCopyAttributeValue`, `AXUIElementCopyActionNames`, `AXUIElementCopyAttributeNames`,
+/// `AXUIElementCopyElementAtPosition` and `AXUIElementGetPid` have no pointer-free variant, and a `CFTypeRef`
 /// holding an `AXUIElement` can only be narrowed with an unchecked downcast (the checked `as?` is refused because a
 /// Core Foundation cast "always succeeds"), so the type identifier is compared first. Every other Accessibility call
 /// the driver makes takes and returns plain values and lives outside this file.
@@ -50,6 +50,16 @@ enum AccessibilityCalls {
             return nil
         }
         return element
+    }
+
+    /// The process that draws `element`, or nothing when it did not answer.
+    static func pid(of element: AXUIElement) -> pid_t? {
+        var pid: pid_t = 0
+        let error = unsafe AXUIElementGetPid(element, &pid)
+        guard error == .success else {
+            return nil
+        }
+        return pid
     }
 
     /// `value` as an element when it is one.

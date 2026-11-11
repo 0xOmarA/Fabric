@@ -171,7 +171,10 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .kinds(error)
         }
-        return try context.registrations.kinds(kinds)
+        return try context.registrations.kinds(
+            kinds,
+            lease: AddedKindContext(
+                account: context.key, user: me, time: lease.time, readers: lease.readers, feed: lease.feed, paths: context.store.paths))
     }
 
     /// The pagination controller `sync.fillHistory` fills through (DC 12.1, agent access 6.4): the lease's page exchange
@@ -258,7 +261,7 @@ package struct OwnerAssembly: Sendable {
         } catch {
             throw .handlers(error)
         }
-        return try context.registrations.handlers(handlers)
+        return try context.registrations.handlers(handlers, kinds: kinds)
     }
 
     /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the context's data migrations

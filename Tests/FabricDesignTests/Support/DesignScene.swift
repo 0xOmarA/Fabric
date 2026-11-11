@@ -174,7 +174,8 @@ final class DesignScene {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time))
+            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time), sounds: SilentAlertSounds(),
+            capture: .silent())
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         if let template {
             noorAccount = template.noorAccount
@@ -719,7 +720,7 @@ final class DesignScene {
                 return
             }
             let locale = Locale(identifier: "en_US_POSIX")
-            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale) { _ in })
+            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale, options: window.parts.displayOptions) { _ in })
         }
         guard addedSignIns.count > before, let surface = addedSignIns.last else {
             throw DesignSceneFailure.noWindow

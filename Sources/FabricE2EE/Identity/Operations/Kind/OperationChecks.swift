@@ -29,7 +29,7 @@ struct OperationChecks {
         case .stillWinning: [.version]
         case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
         case .backupCopiesWithoutKey: [.document(.secret(.megolmBackupV1))]
-        case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
+        case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1)), .version]
         }
     }
 
@@ -124,6 +124,13 @@ struct OperationChecks {
             }
             return try flow.advance(payload.updatingFacts { $0.staleSets[.megolmBackupV1] = copies }, in: &txn)
         case .backupKeyStaleSet:
+            guard case .some(.ours(let adopted)) = payload.facts.backup.winner else {
+                return .failed(.localFault)
+            }
+            guard try Self.isStillCurrent(adopted, read: version(results, 2), in: txn) else {
+                Log.backup.notice("the backup version the reset made is no longer current; its key is not stored and the old version stays")
+                return try flow.end(payload, .backupVersionChanged, in: &txn)
+            }
             let copies = SecretEntries(content: content(document(results, 1))).keyIds
             guard let target = payload.facts.target else {
                 if !copies.isEmpty {
@@ -139,6 +146,22 @@ struct OperationChecks {
         case .replacedKeysHeld:
             return try replacedKeysHeld(version(results, 0), payload, in: &txn)
         }
+    }
+
+    /// `resetBackup` step 9 (EI 1.27): before the key step writes the new key over the old one and step 11 deletes the old
+    /// version, the version the reset made and uploaded to is still the server's current one (read last, after the
+    /// documents) and the one the store knows as current. Another device that replaced it after the upload drain (or
+    /// during it, before any version read recorded that, as when no session waited) leaves its own version current; a
+    /// reset that went on would write a key that opens no current version over that device's key and delete the old
+    /// version, so it ends `backupVersionChanged` with nothing written. A resume of the key step comes back here and
+    /// reads the version again.
+    private static func isStillCurrent(_ adopted: BackupVersionID, read: VersionRead, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard case .version(let current) = read, current.version == adopted else {
+            return false
+        }
+        return try BackupProgressRows.isCurrent(adopted, in: txn)
     }
 
     /// The count of held sessions known to be in the version `resetBackup` replaces, frozen as the keys-held check

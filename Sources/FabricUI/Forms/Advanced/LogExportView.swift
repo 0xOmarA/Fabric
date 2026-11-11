@@ -37,13 +37,15 @@ struct LogExportRows: View {
     let model: LogExportModel
     /// Picks the file.
     let chooser: any FileChoosing
+    /// The window the rows are in, which the save panel is a sheet on.
+    @State private var host = HostWindow()
 
     /// The rows.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch model.state {
             case .idle:
-                PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser) }])
+                PrefsButtonRow([PrefsButton(LogExportCopy.button) { model.begin(chooser: chooser, on: host.window) }])
             case .exporting:
                 PrefsStatusLine(LogExportCopy.exporting).padding(.bottom, 10)
             case .finished(let url, let result):
@@ -52,5 +54,6 @@ struct LogExportRows: View {
             }
             PrefsText(LogExportCopy.explanation, role: .prefsHelp, colour: .fixed(.metaText))
         }
+        .background(HostWindowReader(host: host))
     }
 }

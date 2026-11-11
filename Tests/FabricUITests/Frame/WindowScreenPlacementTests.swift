@@ -203,6 +203,108 @@ struct WindowScreenPlacementTests {
         #expect(Self.builtin.visibleFrame.contains(window.frame))
     }
 
+    /// A window lying mostly on the built-in display but reaching onto the external one (a restored frame that straddles
+    /// the boundary) is pulled inside the built-in display's visible frame with its size, so none of it shows on the
+    /// external display.
+    @Test func windowStraddlingFromTheBuiltInDisplayIsPulledInsideIt() {
+        // Arrange
+        let window = Self.window(CGRect(x: 2300, y: 200, width: 800, height: 600))
+        let placement = Self.placement()
+
+        // Act
+        let moved = placement.place(window)
+
+        // Assert
+        #expect(moved)
+        #expect(window.frame == CGRect(x: 2560, y: 200, width: 800, height: 600))
+        #expect(Self.builtin.visibleFrame.contains(window.frame))
+    }
+
+    /// A straddling window taller than the built-in display's visible frame is shrunk to its height as it is pulled in.
+    @Test func straddlingWindowTallerThanTheBuiltInDisplayIsShrunkInside() {
+        // Arrange
+        let window = Self.window(CGRect(x: 2400, y: 0, width: 1000, height: 1200))
+        let placement = Self.placement()
+
+        // Act
+        placement.place(window)
+
+        // Assert
+        #expect(window.frame == CGRect(x: 2560, y: 60, width: 1000, height: 889))
+    }
+
+    /// The placement gives no frame for a window that lies on the built-in display alone, even partly under its menu
+    /// bar: only another display's overlap moves it.
+    @Test func windowOnTheBuiltInDisplayAloneGetsNoFrame() {
+        // Arrange
+        let placement = Self.placement()
+
+        // Act
+        let frame = placement.frame(for: CGRect(x: 2700, y: 400, width: 800, height: 570))
+
+        // Assert
+        #expect(frame == nil)
+    }
+
+    /// A window the placement moves stops saving its frame before the move: its frame autosave name is cleared, so
+    /// AppKit saves neither the placed frame nor any later one over the frame the user left (`saveFrame(usingName:)`, which
+    /// frame autosave calls on every change, is never called).
+    @Test func windowThePlacementMovesSavesNoFrame() {
+        // Arrange
+        let window = SaveRecordingWindow(contentRect: CGRect(x: 880, y: 400, width: 800, height: 615), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let name = "FabricPlacementTest-\(UUID().uuidString)"
+        window.setFrameAutosaveName(name)
+        let placement = Self.placement()
+
+        // Act
+        let moved = placement.place(window)
+        window.setFrameOrigin(CGPoint(x: 2600, y: 100))
+
+        // Assert
+        #expect(moved)
+        #expect(window.saves.isEmpty)
+        #expect(window.frameAutosaveName.isEmpty)
+    }
+
+    /// A window the placement leaves where it is keeps its frame autosave name and saves its frame as always: the
+    /// recorder sees AppKit's save of each change.
+    @Test func windowThePlacementLeavesSavesItsFrameAsAlways() {
+        // Arrange
+        let window = SaveRecordingWindow(contentRect: CGRect(x: 2700, y: 100, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let name = "FabricPlacementTest-\(UUID().uuidString)"
+        window.setFrameAutosaveName(name)
+        let placement = Self.placement()
+
+        // Act
+        let moved = placement.place(window)
+        window.setFrameOrigin(CGPoint(x: 2800, y: 120))
+
+        // Assert
+        #expect(!moved)
+        #expect(window.frameAutosaveName == name)
+        #expect(window.saves == [name])
+    }
+
+    /// `placeCentred(_:)` (the account's forms and the verification window, the quit dialog, the open and save panels)
+    /// centres the window where AppKit centres it (here, as on the main display, the external one), then moves it to the
+    /// built-in display, still centred.
+    @Test func placeCentredCentresTheWindowThenPlacesIt() {
+        // Arrange
+        let window = CentringWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 615), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.centredFrame = CGRect(x: 880, y: 400, width: 800, height: 615)
+        let placement = Self.placement()
+
+        // Act
+        placement.placeCentred(window)
+
+        // Assert
+        #expect(window.centred == 1)
+        #expect(window.frame == CGRect(x: 2916, y: 197, width: 800, height: 615))
+    }
+
     /// `showWindow(_:)` (the on-screen half of `SurfacePresentation.orderFront`, and the account scope's windows) moves a
     /// window controller's window on the external display to the built-in one before it shows it: the frame the window
     /// has as it is asked to show already lies there.
@@ -311,5 +413,34 @@ final class ShowRecordingController: NSWindowController {
     /// Records the frame instead of showing the window.
     override func showWindow(_ sender: Any?) {
         shownAt.append(window?.frame ?? .null)
+    }
+}
+
+/// A window whose frame saves are recorded instead of written to the defaults: frame autosave calls
+/// `saveFrame(usingName:)` on every change of a window with an autosave name.
+final class SaveRecordingWindow: NSWindow {
+    /// The names a save was asked for, oldest first.
+    private(set) var saves: [String] = []
+
+    /// Records the save instead of writing it.
+    override func saveFrame(usingName name: NSWindow.FrameAutosaveName) {
+        saves.append(name)
+    }
+}
+
+/// A window that centres where a test says AppKit would centre it (AppKit's own `center()` reads the Mac's displays), and
+/// counts its centrings.
+final class CentringWindow: NSWindow {
+    /// Where `center()` puts the window; it stays where it is when nil.
+    var centredFrame: CGRect?
+    /// How many times it was centred.
+    private(set) var centred = 0
+
+    /// Moves the window to `centredFrame`.
+    override func center() {
+        centred += 1
+        if let centredFrame {
+            setFrame(centredFrame, display: false)
+        }
     }
 }

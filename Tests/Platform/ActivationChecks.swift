@@ -13,7 +13,7 @@ extension PlatformChecks {
         /// a window. Whether the UI actually came to the front is observed by `FabricTestDriver` in PN-M1 and
         /// PN-M2 (`NotificationResponseChecks`). The direct calls report the launched pid; the adapter reports only
         /// the outcome, so its launches are known by the sequence the launched process records.
-        @Test(arguments: ProbeBackend.allCases)
+        @Test(.registersABackgroundItem, .takesFocus, arguments: ProbeBackend.allCases)
         func activationReachesTheUIColdAndWarm(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)
@@ -57,7 +57,7 @@ extension PlatformChecks {
         /// PN-P4 (F-PN6 for the headless role): a distributed notification posted by another process reaches the
         /// launchd-spawned headless role in `.prohibited` at once, and so does a process signal the UI role posts
         /// through the backend (`postSignal`), which the headless role records when it arrives.
-        @Test(arguments: ProbeBackend.allCases)
+        @Test(.registersABackgroundItem, arguments: ProbeBackend.allCases)
         func headlessRoleReceivesProcessSignals(backend: ProbeBackend) async throws {
             // Arrange
             let bundle = try ScratchBundle.assemble(backend: backend)

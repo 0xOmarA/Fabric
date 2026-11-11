@@ -104,10 +104,7 @@ struct OperationLocalSteps {
             case .awaitRestore:
                 return try awaitRestore(payload, in: &txn)
             case .awaitUploads:
-                guard try BackupProgressRows.eligibleSessions(in: txn) > 0 else {
-                    return try flow.advance(payload, in: &txn)
-                }
-                return .next(.drain, payload.at(.waiting))
+                return try awaitUploads(payload, in: &txn)
             case .finish:
                 return try flow.end(payload, payload.facts.pendingEnd ?? .succeeded, in: &txn)
             }
@@ -156,6 +153,8 @@ struct OperationLocalSteps {
     /// The version a delete removes, when there is one. The replaced version goes once its key step landed, also when
     /// the user went on without the recovery key: that step then removed every copy of the backup key, the replaced
     /// version's included, so nothing in secret storage opens it any more and every key it held is in the new version.
+    /// The version `resetBackup` adopted goes only when its upload wait abandoned it (`abandon`, which records the end
+    /// the operation then reaches); on the way to a successful end the phase deletes nothing.
     private func deleteBackup(_ which: BackupDeletion, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -165,19 +164,32 @@ struct OperationLocalSteps {
             return .next(.backupWrite, payload.at(.backup(.deleting(created))))
         case (.previousVersion, _, let created, .some(.version(let previous))) where previous.version != created:
             return .next(.backupWrite, payload.at(.backup(.deleting(previous.version))))
+        case (.abandonedVersion, .some(.ours(let adopted)), _, _) where payload.facts.pendingEnd != nil:
+            return .next(.backupWrite, payload.at(.backup(.deleting(adopted))))
         default:
             return try OperationFlow(context: context).advance(payload, in: &txn)
         }
     }
 
     /// `resetBackup` step 1: a full restore of the old version made for this reset, unless the user consented to the
-    /// loss. A restore that finished earlier does not count: keys another device uploaded since then would be lost
+    /// loss. With backup turned off (`m.key_backup` `enabled: false`) the reset ends `backupDisabled` here, before it
+    /// restores or creates anything: nothing would upload this Mac's keys to a new version, so the reset could never
+    /// finish, and each attempt would leave the server another version. Backup turned off later, before the new version
+    /// holds every key, ends the upload wait, which deletes that version (`awaitUploads`). A restore that finished earlier does not count: keys another device uploaded since then would be lost
     /// (C73), so the restore starts afresh. When nothing can restore the old version (no held key opens it, or the
     /// store does not know it as the current version) there is nothing to wait for, and the keys-held check that
-    /// follows asks for consent.
+    /// follows asks for consent. A store that knows no room has none to restore: the restart seeds no row, and the
+    /// wait reads that version as finished (`BackupProgressRows.restoreProgress`). The wait also ends once the store
+    /// stops knowing the old version as current while its rooms are pending (another device replaced or deleted it):
+    /// the restore job never fetches them then, and the keys-held check that follows reads the server's version and
+    /// ends the reset `backupVersionChanged`, so the account-security lane is never held by a restore nothing runs.
     private func awaitRestore(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
+        if try Self.backupTurnedOff(in: txn) {
+            Log.backup.notice("backup reset ends before restoring or creating anything: backup is turned off")
+            return try OperationFlow(context: context).end(payload, .backupDisabled, in: &txn)
+        }
         guard case .resetBackup(.restoreFirst) = payload.kind, case .some(.version(let old)) = payload.facts.backup.before else {
             return try OperationFlow(context: context).advance(payload, in: &txn)
         }
@@ -188,6 +200,47 @@ struct OperationLocalSteps {
         Log.backup.info("backup reset restores the old version first")
         try context.backupJobs.startRestore(of: old.version, in: &txn)
         return .next(.drain, payload.at(.waiting))
+    }
+
+    /// `resetBackup` step 8: on to the key step once no stored session waits for upload to the version the reset adopted,
+    /// otherwise wait (`drain`, woken by every commit). The wait ends, and so does the reset, once nothing would upload
+    /// those sessions to it any more, so the account-security lane is never held by an upload nothing runs
+    /// (`UploadWaitDecision`). When the version is no longer current (another device replaced or deleted it, and a
+    /// version read recorded that, or the upload job paused after `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`), the
+    /// reset ends `backupVersionChanged` with nothing deleted or stored. When it is still current and nothing uploads to
+    /// it (backup turned off on another device, or a trust that allows no upload), the reset deletes it first: it holds
+    /// only part of the keys and its key is only on this Mac, so a device that signs in would restore from it and miss
+    /// the rest. The old version is then current again, its key still in `m.megolm_backup.v1`, and the reset ends
+    /// `backupDisabled` or `backupVersionChanged`. A change the store has not recorded is the key step's check to find,
+    /// which reads the version.
+    private func awaitUploads(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        guard case .some(.ours(let adopted)) = payload.facts.backup.winner else {
+            return .failed(.localFault)
+        }
+        switch UploadWaitDecision(try BackupProgressRows.uploadDrain(to: adopted, own: context.device, in: txn)) {
+        case .wait:
+            return .next(.drain, payload.at(.waiting))
+        case .storeTheKey:
+            return try flow.advance(payload, in: &txn)
+        case .end(let end):
+            Log.backup.notice("backup reset ends: the new version is no longer current, so nothing uploads to it")
+            return try flow.end(payload, end, in: &txn)
+        case .deleteTheNewVersion(then: let end):
+            Log.backup.notice("backup reset ends: nothing uploads to the new version (backup turned off, or it is not trusted); it is deleted")
+            guard let index = OperationFlow.phaseIndex(.deleteBackup(.abandonedVersion), in: payload.kind) else {
+                return .failed(.localFault)
+            }
+            return try flow.jump(to: index, payload.updatingFacts { $0.pendingEnd = end }, in: &txn)
+        }
+    }
+
+    /// Whether the user turned key backup off (`backup_state.preference` `disabled`, from `m.key_backup`), which pauses
+    /// every upload.
+    private static func backupTurnedOff(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try BackupStateStore.current(in: txn).preference == .disabled
     }
 
     /// Whether the held backup key derives `version`'s public key.
@@ -203,6 +256,9 @@ struct OperationLocalSteps {
     /// After the readiness wait: on once the rows show the condition, otherwise wait again; after the pause of
     /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again; the device signature is planned again once
     /// no upload of this device's keys is in flight (published, or none left to publish them, which the plan ends).
+    /// The restore of the old version is waited on while the restore job still fetches its rooms: once none is left,
+    /// or once the store no longer knows that version as current, the keys-held check follows. The upload to the new
+    /// version is waited on while the upload job still uploads to it (`awaitUploads`).
     private func drain(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -221,15 +277,17 @@ struct OperationLocalSteps {
             guard case .some(.version(let old)) = payload.facts.backup.before else {
                 return .failed(.localFault)
             }
-            guard try BackupProgressRows.restoreFinished(of: old.version, in: txn) == .finished else {
+            switch try BackupProgressRows.restoreProgress(of: old.version, in: txn) {
+            case .notStarted, .running:
                 return .next(.drain, payload)
+            case .versionNotCurrent:
+                Log.backup.notice("the backup version a reset restores first is no longer the stored version; its restore ends unfinished")
+            case .finished:
+                break
             }
             return try OperationFlow(context: context).advance(payload, in: &txn)
         case .awaitUploads:
-            guard try BackupProgressRows.eligibleSessions(in: txn) == 0 else {
-                return .next(.drain, payload)
-            }
-            return try OperationFlow(context: context).advance(payload, in: &txn)
+            return try awaitUploads(payload, in: &txn)
         case .check(.winnerKey):
             return .next(.plan, payload.entering(payload.position))
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
@@ -268,6 +326,38 @@ struct OperationLocalSteps {
             return .next(.backupWrite, payload)
         default:
             return .failed(.localFault)
+        }
+    }
+}
+
+/// What `resetBackup`'s upload wait (step 8) does with how far the upload to the version it adopted got.
+enum UploadWaitDecision: Sendable, Equatable {
+    /// Sessions still upload to the version: wait.
+    case wait
+    /// Every session is in the version: on to the key step.
+    case storeTheKey
+    /// The version is no longer current, so nothing uploads to it and nothing of it is to undo: end this way.
+    case end(IdentityOperationEnd)
+    /// The version is still current and nothing uploads to it: delete it, so the old version is current again, then end
+    /// this way.
+    case deleteTheNewVersion(then: IdentityOperationEnd)
+
+    /// The decision for `drain`. The backup turned off pauses uploads only while it stays off, and a trust that allows
+    /// no upload changes only with this device's keys or the account's identity: neither ends on its own, so either
+    /// would hold the account-security lane, and a version left current with part of the keys would be the one a new
+    /// device restores from.
+    init(_ drain: UploadDrain) {
+        switch drain {
+        case .waiting:
+            self = .wait
+        case .drained:
+            self = .storeTheKey
+        case .versionNotCurrent, .paused(.noVersion), .paused(.versionToReadAgain):
+            self = .end(.backupVersionChanged)
+        case .paused(.disabledByPreference):
+            self = .deleteTheNewVersion(then: .backupDisabled)
+        case .paused(.notTrusted):
+            self = .deleteTheNewVersion(then: .backupVersionChanged)
         }
     }
 }
