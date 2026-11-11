@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricStrings
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
