@@ -61,6 +61,11 @@ struct OperationRecording {
             let signer = "ed25519:\(master.publicKey.base64)"
             return .next(.backupRead, payload.at(.backup(.signingConfirm(version.version, signer: signer, attempts: attempts))))
         case (.backupWrite, .deleted, .backup(.deleting)):
+            if case .main(let step) = OperationFlow.phase(of: payload), step.phase == .deleteBackup(.abandonedVersion) {
+                // The store still knows the deleted version as current; the read records the server's version again.
+                try BackupVersionReads(creator: context.creator).request(in: &txn)
+                Log.backup.notice("the backup version the reset made was deleted; the server's version is read again")
+            }
             return try flow.advance(payload, in: &txn)
         default:
             return .failed(.localFault)

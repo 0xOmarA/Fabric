@@ -14,6 +14,13 @@ struct OperationPreparation {
     /// The kind's context.
     let context: IdentityOperationContext
 
+    /// The ID of the new key N an operation makes: the one `PreparedIdentityOperation` chose with N, which `start` put in
+    /// the payload as its target (so the pane holds N with its ID before anything is written), or a new one for a payload
+    /// started before the ID was chosen there.
+    private static func newKeyId(of payload: IdentityOperationPayload) -> SecretStorageKeyId {
+        payload.facts.target ?? SecretStorageKeyId.generate()
+    }
+
     /// The signed identity upload (bootstrap, reset) and, for a reset, the new key N's ID and description.
     func identity(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
@@ -31,7 +38,7 @@ struct OperationPreparation {
             else {
                 return .failed(.localFault)
             }
-            let id = SecretStorageKeyId.generate()
+            let id = Self.newKeyId(of: payload)
             next.facts.identity = identity
             next.facts.newKey = NewKeyFacts(id: id, description: description)
             next.facts.target = id
@@ -59,7 +66,7 @@ struct OperationPreparation {
             guard let description = try? SecretStorageCrypto.describe(key, derivation: choice.derivation) else {
                 return .failed(.localFault)
             }
-            let id = SecretStorageKeyId.generate()
+            let id = Self.newKeyId(of: payload)
             next.facts.newKey = NewKeyFacts(id: id, description: description)
             next.facts.target = id
         case .changeRecoveryKey(.currentDefault):
