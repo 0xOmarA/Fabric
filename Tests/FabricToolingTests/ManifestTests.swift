@@ -140,6 +140,46 @@ struct ManifestGraphTests {
         #expect(result.standardOutput.contains(#""name" : "FabricPlatformProbe""#))
     }
 
+    /// BB G7: no target has a SwiftPM resource but FabricUI's catalogue of DESIGN.md 2.8's custom symbols and
+    /// FabricTextLayout's fonts; every table Fabric reads is generated Swift.
+    @Test func onlyTheSymbolCatalogueAndTheFontsAreSwiftPMResources() async throws {
+        // Arrange
+        let manifest = try await EvaluatedManifest.checkedIn()
+
+        // Act
+        let resources = manifest.resources
+
+        // Assert
+        #expect(resources == ["FabricUI": ["process Design/Symbols.xcassets"], "FabricTextLayout": ["copy Resources/Fonts"]])
+    }
+
+    /// BB G6: every target of the manifest has one row in BB 1.1's target table, whose Owner cell starts with one of
+    /// the owners (PN, DC, EI, ES, AA) or, for a shared test-support target, says each owner keeps its own folder; the
+    /// table names no target the manifest lacks.
+    @Test func everyTargetHasOneOwnerInTheTargetTable() async throws {
+        // Arrange
+        let manifest = try await EvaluatedManifest.checkedIn()
+        let backbone = try String(contentsOf: Tooling.repositoryRoot.appending(path: "docs/architecture/00-backbone.md"), encoding: .utf8)
+        let lines = backbone.split(separator: "\n", omittingEmptySubsequences: false)
+        let section = lines.drop { !$0.hasPrefix("### 1.1 ") }.dropFirst().prefix { !$0.hasPrefix("### ") }
+
+        // Act
+        var owners: [String: [String]] = [:]
+        for line in section where line.hasPrefix("| ") {
+            let cells = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cells.count > 4, cells[2].hasPrefix("`"), cells[2].hasSuffix("`") else {
+                continue
+            }
+            let owner = cells[4].hasPrefix("each owner, own folder") ? "shared" : String(cells[4].prefix { $0.isLetter })
+            owners[String(cells[2].dropFirst().dropLast()), default: []].append(owner)
+        }
+
+        // Assert
+        let targets = manifest.regularTargets.union(manifest.executableTargets).union(manifest.binaryTargets)
+        #expect(Set(owners.keys) == targets, "\(Set(owners.keys).symmetricDifference(targets).sorted())")
+        #expect(owners.filter { $0.value.count != 1 || !["PN", "DC", "EI", "ES", "AA", "shared"].contains($0.value[0]) }.isEmpty, "\(owners)")
+    }
+
     /// BB-A20: a dispatch file that differs from the template by a single statement is caught by L15, so no
     /// extra role can slip into the executable.
     @Test func dispatchFileThatDiffersByOneStatementFailsLintFifteen() async throws {
