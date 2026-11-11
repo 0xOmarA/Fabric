@@ -163,6 +163,8 @@ enum CaseRunFailure: Error, Equatable {
     case noSynthesisRule(tool: String, member: String)
     /// The case names a world role the world cannot give (an event of a room that has none).
     case roleNotBuilt(String)
+    /// An event cursor was asked for with no client to take it through (`ToolArgument.eventCursorBeforeSetup`).
+    case cursorWithoutCaller
 }
 
 /// A case bound to the world (agent access 17.4): its arguments as the tool receives them and the rooms its room roles
@@ -180,12 +182,19 @@ extension MCPScenario {
     /// Binds `toolCase` for `tool`: each registered role to the world's identifier (a scratch room taken once per case,
     /// a world part built when a role first names it), each literal as given, each required member it does not
     /// register synthesised by its leaf's rule, and `wait_seconds: 0` for a tool that takes it, so a command answers at
-    /// once; then runs the case's setup over the bound rooms unless `runningSetup` is false.
-    func bind(_ toolCase: ToolCase, for tool: ListedTool, runningSetup: Bool = true) async throws -> BoundCase {
+    /// once; then runs the case's setup over the bound rooms unless `runningSetup` is false. `caller` is the client that
+    /// will make the call, which `.eventCursorBeforeSetup` takes its cursor through; without it that argument is left out.
+    func bind(_ toolCase: ToolCase, for tool: ListedTool, runningSetup: Bool = true, caller: MCPClientPeer? = nil) async throws -> BoundCase {
         var rooms: [WorldRoom: RoomId] = [:]
         var arguments = JSONObject()
         for name in toolCase.arguments.keys.sorted() {
             guard let argument = toolCase.arguments[name] else {
+                continue
+            }
+            if argument == .eventCursorBeforeSetup {
+                if let caller {
+                    arguments[JSONKey(name)] = .string(try await eventCursor(of: caller))
+                }
                 continue
             }
             arguments[JSONKey(name)] = try await value(of: argument, rooms: &rooms)
@@ -236,7 +245,18 @@ extension MCPScenario {
         case .file(let file):
             let url = try await parts.corpusFile(file)
             return ["path": .string(url.path(percentEncoded: false)), "name": .string(file.fileName)]
+        case .directorySearchTerm:
+            try await build(.publicRoom)
+            try await build(.directoryEntries)
+            return .string(rig.tenant.name(""))
+        case .eventCursorBeforeSetup:
+            throw CaseRunFailure.cursorWithoutCaller
         }
+    }
+
+    /// A cursor `client` takes now: a wait that answers at once (`timeout_seconds: 0`, from now), its `cursor`.
+    func eventCursor(of client: MCPClientPeer) async throws -> String {
+        try await client.callTool("wait_for_events", arguments: ["timeout_seconds": 0]).member("structured").decode(String.self, at: "cursor")
     }
 
     /// The room `role` is bound to in this case, taking it once.
@@ -246,7 +266,7 @@ extension MCPScenario {
         }
         let room: RoomId
         switch role {
-        case .plain: room = world.plainRoom
+        case .plain: room = plainRoleRoom
         case .scratch: room = try await takeScratchRoom()
         case .encrypted: room = try await worldPart { try await $0.room(.encryptedRoom) }
         }
@@ -290,11 +310,14 @@ extension MCPScenario {
         }
     }
 
-    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back.
+    /// The scenario's value of `value`, as a case's setup gives it and its probe reads it back: under AA-G17 the setup
+    /// marker followed by the value (`markSetupValues(with:)`).
     func value(of value: SetupValue) -> String {
-        switch value {
-        case .tenantName(let base): rig.tenant.name(base)
-        }
+        let plain =
+            switch value {
+            case .tenantName(let base): rig.tenant.name(base)
+            }
+        return setupValueMarker.map { "\($0) \(plain)" } ?? plain
     }
 
     /// The attachment events of `room` as nio's bob reads them whose bytes he downloads, decrypting an encrypted one,

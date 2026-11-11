@@ -142,7 +142,7 @@ struct VerificationSheetTests {
         #expect(waiting.pending == .accept)
         #expect(waiting.step == .incomingRequest)
         #expect(waitsWhilePending == 1)
-        #expect(model.state == VerificationSheetState(step: .finished(.timedOut), pending: nil, notice: nil))
+        #expect(model.state == VerificationSheetState(step: .finished(.timedOut), pending: nil, notice: nil, camera: .closed))
         #expect(gateway.actions == [.accept])
         #expect(time.sleeperCount == 0)
         #expect(model.runningTasks == 0)

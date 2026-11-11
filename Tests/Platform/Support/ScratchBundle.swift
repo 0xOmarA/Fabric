@@ -13,9 +13,8 @@ import Foundation
 /// notification click or login item can start a stale copy (`scripts/test.sh` sweeps what a teardown missed at the end
 /// of the run, and the copies earlier runs left at its start). Notification identifiers carry a tag unique to this
 /// assembly (`notification(_:)`), and `startBothRoles` removes every delivered notification first, so no check can find
-/// or click a notification an earlier run left. PN-M8 needs a notification permission that was never decided; macOS
-/// offers no way to forget one, so that check assembles the same probe once per machine under its own identifier
-/// (`ScratchIdentity.permission`).
+/// or click a notification an earlier run left. No check asks for the notification permission (product owner
+/// 2026-11-09): the owner's one-time setup command grants it, and the checks read it.
 struct ScratchBundle {
     /// The scratch bundle identifier of the standard bundle.
     static let identifier = "app.fabric.mac.platformtest"
@@ -238,27 +237,20 @@ struct ScratchBundle {
         return RunningRoles(interface: interface, agent: agent)
     }
 
-    /// Authorises notifications for the bundle without the owner: nothing when they already are; the UI role's
-    /// request answered "Allow" by `FabricTestDriver` while undecided; "Allow notifications" switched on in System
-    /// Settings (journaled, so `restoreAll` switches it off again) while denied.
-    ///
-    /// The "Allow" answer is one of the suite's two permanent changes (PN 4.2, `Tests/Platform/ManualChecks.md`): macOS
-    /// cannot forget a decided permission, so the first platform run on a Mac leaves `app.fabric.mac.platformtest`
-    /// authorised with its System Settings > Notifications entry, and every later run finds it authorised. It is kept
-    /// on purpose, because every check that posts needs it; PN-M8's identifier is the other permanent change.
+    /// Makes sure notifications are authorised for the bundle: nothing when they already are; "Allow notifications"
+    /// switched on in System Settings (journaled, so `restoreAll` switches it off again) while denied. No check asks for
+    /// the permission or raises its prompt (product owner 2026-11-09): while it is undecided the check fails with the
+    /// owner's one-time setup command, which alone asks (step 4 of `Tests/Platform/ManualChecks.md`). The grant is a permanent change of the Mac (PN 4.2): macOS cannot forget a
+    /// decided permission, so `app.fabric.mac.platformtest` keeps its System Settings > Notifications entry.
     func ensureNotificationsAuthorized() async throws(PlatformCheckError) {
         let current = try await perform("authorization", on: .app).value("authorization")
         switch current {
         case "authorized":
             return
         case "notDetermined":
-            let driver = try TestDriver.connect()
-            let token = send("requestAuthorization", to: .app)
-            _ = try driver.answerPermissionPrompt(appName: identity.displayName, answer: .allow, timeout: .seconds(20))
-            let decision = try await awaitResult(of: token, "requestAuthorization on app", timeout: .seconds(20))
-            guard decision.values["decision"] == "granted" else {
-                throw .processFailed("notifications were not authorised: \(decision.values)")
-            }
+            throw .processFailed(
+                "notifications are not granted to \(identity.bundleIdentifier), and no check asks for them: run the owner's one-time "
+                    + "step 4 in Tests/Platform/ManualChecks.md")
         default:
             _ = try TestDriver.connect().change(
                 .setNotificationSetting(app: appReference, setting: .allowNotifications(.on)))
@@ -323,10 +315,11 @@ struct ScratchBundle {
 
 /// Whether `startBothRoles` makes sure notifications are authorised.
 enum AuthorizationSetup {
-    /// Authorise them (through the driver if needed), as every check but PN-M8 needs.
+    /// Require them authorised (switching a denied permission on through the driver), as every check but PN-M8 needs;
+    /// an undecided one fails with the owner's one-time step, since no check asks for it.
     case ensureAuthorized
-    /// Leave the permission as it is, so PN-M8 can observe `.notDetermined`, and so the agent-access legs, which post
-    /// no notification, never depend on System Settings (AA 0.4).
+    /// Leave the permission as it is, so PN-M8 reads it as it stands, and so the agent-access legs, which post no
+    /// notification, never depend on System Settings (AA 0.4).
     case leaveUndecided
 }
 
@@ -342,18 +335,6 @@ struct ScratchIdentity: Equatable {
     /// PN's scratch identity, as `Packaging/Identity.plist` names it.
     static let standard = ScratchIdentity(
         bundleIdentifier: ScratchBundle.identifier, displayName: "Fabric Platform Test", bundleName: "FabricPlatformTest")
-
-    /// PN-M8's one fixed identifier, whose notification permission is `.notDetermined` until PN-M8 first runs on a
-    /// machine. PN-M8 runs only while its once-per-machine record (`PermissionCheckRecord`) is absent, so this is the
-    /// only identifier that can ever leave a permanent entry in System Settings > Notifications, and PN-M8 tries to
-    /// remove even that one through the driver.
-    ///
-    /// The identifier is `.permission2`: the first version of PN-M8 waited for the headless role's request as if it
-    /// had to answer, failed while it was still pending, and so left `.permission` decided (`denied`) on the owner's
-    /// Mac without recording an answer (PN F-PN20).
-    static let permission = ScratchIdentity(
-        bundleIdentifier: "\(ScratchBundle.identifier).permission2", displayName: "Fabric Platform Permission",
-        bundleName: "FabricPlatformPermission")
 
     /// The `Identity.plist` that `bundle.sh` reads: the checked-in file for the standard identity, otherwise a
     /// file with the checked-in signing identity and version whose only `Bundles` entry, `platform`, names this

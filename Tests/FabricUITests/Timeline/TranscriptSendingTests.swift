@@ -245,6 +245,32 @@ struct TranscriptSendingTests {
         #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) != nil)
     }
 
+    /// A file card's tile takes its file type's colour as Slack's does, never the system accent (which follows the
+    /// user's System Settings): a PDF Slack's red, an audio clip its blue, any other file the generic file blue; the
+    /// failure line's Try Again and Delete are Slack's link blue, not the accent either.
+    @Test func fileTilesTakeTheirTypesColourAndFixesTakeLinkBlue() throws {
+        // Arrange
+        let file = try Self.echo("file", phase: .uploading(done: 40, total: 100), media: .file)
+        let failed = try Self.echo("gave-up", phase: .failed(.noAnswer), pendingLook: .notYet)
+
+        // Act
+        let card = TimelineRowLines.drawing(
+            for: file, width: 900, height: TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600), context: Self.context(), reveal: .resting)
+        let tiles = card.marks.filter { $0.frame.size == CGSize(width: 40, height: 40) }.compactMap(Self.fill)
+        let view = Self.rowView(showing: failed, handler: SendingRowHandler())
+        let fixColours = [view.inlineFixButton, view.inlineDeleteButton].map { button in
+            button.flatMap { (try? AttributedString($0.attributedTitle, including: \.appKit))?.runs.first?.appKit.foregroundColor }
+        }
+
+        // Assert
+        #expect(TimelineRowLines.fileTile(named: "header-spec.pdf", audio: false) == .fileTilePDF)
+        #expect(TimelineRowLines.fileTile(named: "Notes.PDF", audio: false) == .fileTilePDF)
+        #expect(TimelineRowLines.fileTile(named: "notes.txt", audio: false) == .fileTileGeneric)
+        #expect(TimelineRowLines.fileTile(named: "voice-note.wav", audio: true) == .fileTileAudio)
+        #expect(tiles == [.fileTileGeneric])
+        #expect(fixColours == [FabricColor.color(.link), FabricColor.color(.link)])
+    }
+
     /// The gap row's four states: ready offers "Load missing messages" as a button; loading spins its spinner beside
     /// "Loading messages…" and offers nothing; offline says so without a button or spinner; failed offers to try again.
     @Test func gapRowShowsItsFourStates() throws {

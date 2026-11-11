@@ -68,7 +68,9 @@ struct WindowFocusOrderTests {
 
     /// While an input method has marked text in the composer, F6 and ⇧F6 are the input method's (the Japanese one
     /// converts to hiragana with F6), so focus stays in the composer and the composition stays as it is (3.29.8, C103);
-    /// once the composition is committed, F6 moves focus again.
+    /// once the composition is committed, F6 moves focus again. No input method runs in a test process, so the two keys
+    /// reach AppKit's key bindings, whose `noop:` no responder takes: AppKit's beep for each, which the beep guard
+    /// records instead of playing, as the Mac beeps when an input method leaves F6 alone.
     @Test func f6LeavesAComposingComposerAlone() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -79,8 +81,9 @@ struct WindowFocusOrderTests {
         composer.setMarkedText("にほんご", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
 
         // Act
-        let forward = try Self.press(.forward, times: 1, in: window, reading: open.window)
-        let backward = try Self.press(.backward, times: 1, in: window, reading: open.window)
+        let ((forward, backward), beeps) = try AppKitBeeps.expecting {
+            (try Self.press(.forward, times: 1, in: window, reading: open.window), try Self.press(.backward, times: 1, in: window, reading: open.window))
+        }
         let responder = window.firstResponder
         let marked = composer.hasMarkedText() ? composer.markedRange() : nil
         let text = composer.string
@@ -91,6 +94,7 @@ struct WindowFocusOrderTests {
         // Assert
         #expect(forward == [.composer])
         #expect(backward == [.composer])
+        #expect(beeps == Array(repeating: "AppKit beeped: a noop: command nobody handled at FabricAppRole.MainWindowController, the end of the responder chain", count: 2))
         #expect(responder === composer)
         #expect(marked == NSRange(location: 0, length: 4))
         #expect(text == "にほんご")

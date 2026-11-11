@@ -3,12 +3,11 @@ import Foundation
 /// The platform suite's state that belongs to the Mac rather than to a checkout, in
 /// `~/Library/Application Support/Fabric Test Driver/`.
 ///
-/// The settings `FabricTestDriver` changes (Focus, Login Items, notification settings) and the notification permission
-/// PN-M8 decides are machine-wide, so their records cannot live in a checkout's `build/` folder: every worktree and
-/// clone has its own, and `rm -rf build` or `git clean -xdf` deletes it. The driver keeps its settings journal here
-/// (`SettingsJournal.machineWide` in `Sources/FabricTestDriver`), `scripts/test.sh platform` takes the run lock here
-/// before it assembles the driver and holds it until the driver has quit, and PN-M8 writes its once-per-machine record
-/// here. `TestDriverChecks` asserts that the driver reports this journal, and `scripts/test.sh` refuses a driver that
+/// The settings `FabricTestDriver` changes (Focus, Login Items, notification settings) are machine-wide, so their
+/// records cannot live in a checkout's `build/` folder: every worktree and clone has its own, and `rm -rf build` or
+/// `git clean -xdf` deletes it. The driver keeps its settings journal here (`SettingsJournal.machineWide` in
+/// `Sources/FabricTestDriver`), `scripts/test.sh platform` takes the run lock here before it assembles the driver and
+/// holds it until the driver has quit, and PN-M8's first version left its once-per-machine record here. `TestDriverChecks` asserts that the driver reports this journal, and `scripts/test.sh` refuses a driver that
 /// reports another one.
 enum PlatformState {
     /// The folder.
@@ -20,9 +19,6 @@ enum PlatformState {
     /// The run lock `scripts/test.sh` takes: a symbolic link, created atomically, whose target is the pid of the runner
     /// that owns the platform run.
     static let runLock = folder.appending(path: "platform-run.lock")
-
-    /// PN-M8's record, kept for as long as `ScratchIdentity.permission`'s decision is (for good).
-    static let permissionRecord = folder.appending(path: "platform-facts-PN-M8.json")
 
     /// The environment value through which `scripts/test.sh` passes the pid it made `runLock` point to.
     static let lockHolderVariable = "FABRIC_PLATFORM_LOCK_HOLDER"

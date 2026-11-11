@@ -134,10 +134,10 @@ enum GlassItems {
         return [GlassVerdict(item: 5, state: state, outcome: held ? .passed : .failed, detail: detail)]
     }
 
-    /// Item 6, Reduce Transparency: the system's opaque glass on the toolbar, the header capsules and the composer:
-    /// inside each piece, clear of its rounded ends, its symbol and its text, the glass is one even colour (samples
-    /// within ΔE 3 of each other) that differs from the same points at rest.
-    static func opaqueForm(_ capture: GlassCapture, _ facts: ShellFacts, rest: GlassCapture, state: String) -> [GlassVerdict] {
+    /// Item 6 under the Mac's own Reduce Transparency, which is on now: the system's glass on the toolbar, the header
+    /// capsules and the composer is one even colour inside each piece (samples within ΔE 3 of each other). The checks
+    /// never switch the setting, so there is no capture without it to compare with.
+    static func uniformGlass(_ capture: GlassCapture, _ facts: ShellFacts, state: String) -> [GlassVerdict] {
         let regions = glassSamplePoints(capture, facts)
         guard regions.count == 4 else {
             return [GlassVerdict(item: 6, state: state, outcome: .failed, detail: "found \(regions.count) of 4 glass regions")]
@@ -145,13 +145,28 @@ enum GlassItems {
         var details: [String] = []
         var held = true
         for (name, points) in regions {
-            let now = points.map(capture.colour(at:)), before = points.map(rest.colour(at:))
+            let now = points.map(capture.colour(at:))
             let spread = now.flatMap { a in now.map { a.deltaE(to: $0) } }.max() ?? .infinity
-            let shift = zip(now, before).map { $0.deltaE(to: $1) }.max() ?? 0
-            held = held && spread <= 3 && shift >= 1
-            details.append("\(name) spread \(rounded(spread)), shift from rest \(rounded(shift))")
+            held = held && spread <= 3
+            details.append("\(name) spread \(rounded(spread))")
         }
         return [GlassVerdict(item: 6, state: state, outcome: held ? .passed : .failed, detail: details.joined(separator: "; "))]
+    }
+
+    /// Item 6 under the shell's own Reduce Transparency override (Fabric's display options, as the design harness
+    /// renders it): Fabric's drawing of the list pane, across its middle and clear of its rows, is one even colour
+    /// (samples within ΔE 3 of each other) that differs from the same points at the Mac's current settings.
+    static func ownOpaqueForm(_ capture: GlassCapture, _ facts: ShellFacts, rest: GlassCapture, state: String) -> [GlassVerdict] {
+        guard let pane = facts.frame("pane") else {
+            return [GlassVerdict(item: 6, state: state, outcome: .failed, detail: "the shell reported no list pane")]
+        }
+        let points = [0.2, 0.35, 0.5, 0.65, 0.8].map { CGPoint(x: pane.minX + pane.width * $0, y: pane.minY + pane.height * 0.8) }
+        let now = points.map(capture.colour(at:)), before = points.map(rest.colour(at:))
+        let spread = now.flatMap { a in now.map { a.deltaE(to: $0) } }.max() ?? .infinity
+        let shift = zip(now, before).map { $0.deltaE(to: $1) }.max() ?? 0
+        let held = spread <= 3 && shift >= 1
+        let detail = "list pane spread \(rounded(spread)), shift from the current settings \(rounded(shift))"
+        return [GlassVerdict(item: 6, state: state, outcome: held ? .passed : .failed, detail: detail)]
     }
 
     /// Item 6, Increase Contrast: the glass of the header capsules and the composer carries a border: along the top

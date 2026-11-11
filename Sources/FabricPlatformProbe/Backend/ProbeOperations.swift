@@ -39,9 +39,6 @@ protocol ProbeOperations {
     /// The notification permission by name: `authorization`.
     func authorization() async -> [String: String]
 
-    /// Requests notification permission, which may show the system prompt: `decision`.
-    func requestAuthorization() async -> [String: String]
-
     /// What this backend learns about `pid` (W0-12, backbone F24).
     func resolveApplication(pid: Int32) async -> [String: String]
 

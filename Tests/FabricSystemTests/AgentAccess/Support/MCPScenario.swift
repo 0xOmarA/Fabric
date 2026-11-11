@@ -40,6 +40,11 @@ final class MCPScenario: Sendable {
     private let approved = Mutex(0)
     /// How many of the world's scratch rooms cases took.
     private let scratchTaken = Mutex(0)
+    /// The room a case's plain-room role binds to instead of the world's plain room, set by a generic test that runs the
+    /// cases over another room (AA-G15's long-message room); `nil` for the plain room.
+    private let plainRoleStandIn = Mutex<RoomId?>(nil)
+    /// The marker text every setup value carries, set by AA-G17's oracle (`markSetupValues(with:)`); `nil` for none.
+    private let setupMarker = Mutex<String?>(nil)
     /// How the scenario started.
     let start: ScenarioStart
     /// The parts of the world built on demand, the nio peers and the device pool (`WorldParts`).
@@ -247,6 +252,33 @@ final class MCPScenario: Sendable {
             (try? event.decode(String.self, at: "type")) == "m.room.member" && (try? event.decode(String.self, at: "state_key")) == user.rawValue
         }
         return try member?.member("content").decode(String.self, at: "membership")
+    }
+
+    /// Binds every later case's plain-room role to `room` instead of the world's plain room (AA-G15 runs the cases over
+    /// the long-message room this way).
+    func bindPlainRole(to room: RoomId) {
+        plainRoleStandIn.withLock { $0 = room }
+    }
+
+    /// The room a case's plain-room role binds to: the world's plain room unless `bindPlainRole(to:)` moved it.
+    var plainRoleRoom: RoomId {
+        plainRoleStandIn.withLock { $0 } ?? world.plainRoom
+    }
+
+    /// Makes every later setup value carry `marker` (AA-G17, `UntrustedPosition.setupValue`): what a case's setup writes
+    /// and its tool reads back is then a marker the oracle looks for, with no change to the case.
+    func markSetupValues(with marker: String) {
+        setupMarker.withLock { $0 = marker }
+    }
+
+    /// The marker text setup values carry, `nil` unless AA-G17's oracle set one.
+    var setupValueMarker: String? {
+        setupMarker.withLock { $0 }
+    }
+
+    /// The app host while it runs (always under `.app`), `nil` while none does.
+    var runningApp: ProcessRigHost? {
+        app.withLock { $0 }
     }
 
     /// The agent host that serves the clients now.
