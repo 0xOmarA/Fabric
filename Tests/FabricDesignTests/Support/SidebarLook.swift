@@ -4,7 +4,7 @@ import FabricUI
 import Foundation
 
 /// What the list pane draws, read from a render's sidecar (DESIGN.md 3.4.3, 3.4.8, 3.20.2): the section headers'
-/// carets, names and fonts, which must be one treatment in light and dark (`sectionHeadersMatchAcrossAppearances`), and
+/// carets, names and fonts, which must be one treatment in light and dark (`SidebarLook.sectionHeaderProblems`), and
 /// the footer lines [C36] at the pane's foot, each with its glyph and its whole sentence, never cut and never a bare
 /// status line beside them. The text checks read the sidecar's text runs, never the pixels.
 @MainActor
@@ -42,7 +42,7 @@ enum SidebarLook {
         }
     }
 
-    /// `sectionHeadersMatchAcrossAppearances` (3.4.3, C33): the light and the dark render of one state draw the same
+    /// `SidebarLook.sectionHeaderProblems` (3.4.3, C33): the light and the dark render of one state draw the same
     /// headers in one treatment: every header's caret shows, and its caret, its name's font, size and start are the
     /// same in both. A light form that hides the caret at rest, moves the name or draws it Bold fails.
     static func sectionHeaderProblems(light: RenderSidecar, dark: RenderSidecar) -> [String] {

@@ -3590,7 +3590,7 @@ with a 2 pt cut-out. Five kinds:
 - API: `SidebarSectionHeaderView`, the row view of a header row of the list's table (never a group row, so nothing
   floats), drawing the caret (`SectionCaretView`) and the label.
 - Checks: 3.4's `sidebarRowGeometryMatchesSpec` (which covers section headers at the three sizes),
-  `sectionHeadersLookTheSameInLightAndDark`, the s4 renders' `sectionHeadersMatchAcrossAppearances`,
+  `sectionHeadersLookTheSameInLightAndDark`, the s4 renders' `SidebarLook.sectionHeaderProblems`,
   `collapsedSectionsKeepSelectedAndUnreadRows` and `sectionCollapseIsKeptPerScope`; `sectionHeadersHaveNoMenu`
   (no `menu` and no trailing control on any header, Favourites and tag sections included); gallery of expanded,
   collapsed, hovered, focused, drop target and refused headers.
@@ -8112,7 +8112,7 @@ Sections in this order, each shown only when it holds a row:
   the focus ring and changes nothing else. Only the colours differ between
   light and dark. No section carries a symbol. Checks:
   `sectionHeadersLookTheSameInLightAndDark`, and the s4 renders' sidecars
-  (`sectionHeadersMatchAcrossAppearances`).
+  (`SidebarLook.sectionHeaderProblems`).
   A click anywhere on the header collapses or expands the section; Left and
   Right do the same when it has focus. Up and Down put the keyboard cursor
   on a header, and VoiceOver is told the header took focus, so it reads the

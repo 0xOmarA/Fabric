@@ -33,7 +33,7 @@ struct SidebarRenders {
     /// capsule shows), in the Fabric Design space's scope (its name in the header), and in the DMs
     /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
     /// follow 3.4.3's order. Read from the sidecars: each state's light and dark renders draw the section headers in one
-    /// treatment (`sectionHeadersMatchAcrossAppearances`: the caret shown, the same caret, font and start), and no render
+    /// treatment (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render
     /// holds glass outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
