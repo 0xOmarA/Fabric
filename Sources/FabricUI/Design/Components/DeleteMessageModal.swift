@@ -198,8 +198,7 @@ package final class DeleteMessageCardView: NSView {
         closeButton.imagePosition = .imageOnly
         closeButton.target = self
         closeButton.action = #selector(cancel(_:))
-        closeButton.setAccessibilityLabel(L10n.deleteModalClose())
-        closeButton.cell?.setAccessibilityLabel(L10n.deleteModalClose())
+        closeButton.setVoiceOverLabel(L10n.deleteModalClose())
         closeButton.toolTip = L10n.deleteModalClose()
         avatar.show(.defaultAvatar(userID: preview.senderID))
         for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
@@ -395,8 +394,7 @@ package final class SlackModalButton: NSButton {
         isBordered = false
         focusRingType = .exterior
         setButtonType(.momentaryPushIn)
-        setAccessibilityLabel(title)
-        cell?.setAccessibilityLabel(title)
+        setVoiceOverLabel(title)
     }
 
     /// Views are built in code only.
