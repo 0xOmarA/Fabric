@@ -28,7 +28,7 @@ extension PlatformChecks {
         /// both roles of the scratch identifier; while it is not determined or denied it records "not granted" and is
         /// skipped, naming the owner's one-time setup command (step 4 of Tests/Platform/ManualChecks.md). Granted, both
         /// roles read `authorized` and the headless role posts.
-        @Test func headlessRoleSharesTheGrantedNotificationPermission() async throws {
+        @Test(.showsSystemNotificationUI, .registersABackgroundItem) func headlessRoleSharesTheGrantedNotificationPermission() async throws {
             // Arrange
             let bundle = try assembled.add(ScratchBundle.assemble())
             _ = try await bundle.startBothRoles(authorization: .leaveUndecided)
@@ -55,7 +55,7 @@ extension PlatformChecks {
         /// PN-M9 (PN-D11, permission loss and regain): "Allow notifications" switched off in System Settings is read as
         /// `denied` by both roles and a post from the headless role is recorded; switched on again, both read
         /// `authorized` and the headless role posts. The two roles always read the same status.
-        @Test func permissionLossAndRegainReachBothRolesAlike() async throws {
+        @Test(.opensSystemSettingsOrControlCenter, .showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func permissionLossAndRegainReachBothRolesAlike() async throws {
             // Arrange
             let facts = try FactRecord("PN-M9")
             let bundle = try assembled.add(ScratchBundle.assemble())

@@ -14,8 +14,11 @@ package import FabricCore
 /// window of one size has no resize edge: AppKit gives none of its edges a resize direction, so none shows a resize
 /// cursor. The call's media chooses the size until the user switches it with the title's size button. Each size's frame
 /// is saved as the user moves or resizes the window and when it closes, and the next window of that size opens there
-/// (`CallWindowPlacement`). Closing the panel only hides it: the session belongs to the registry, and ending the call is
-/// End's request (V4). The controller reports the close to its owner, which forgets the window of an ended call.
+/// (`CallWindowPlacement`); a panel the run's placement moved saves none, and while the run has a target (it asks for
+/// the built-in display beside another one) neither does a panel in its first place, so such a run never replaces the
+/// frame the user left (`WindowScreenPlacement`). Closing the panel only hides it: the session
+/// belongs to the registry, and ending the call is End's request (V4). The controller reports the close to its owner,
+/// which forgets the window of an ended call.
 package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// The room of the call.
     package let room: RoomId
@@ -35,17 +38,20 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 
     /// A panel for the call of `room` showing `callViewController`, opened and kept as `placement` says; `onClose`
     /// hears about the user closing it.
-    package init(
+    package convenience init(
         room: RoomId, callViewController: CallViewController, placement: CallWindowPlacement = CallWindowPlacement(),
         onClose: @escaping (RoomId) -> Void
     ) {
+        let panel = CallPanel(contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize), styleMask: CallPanel.style, backing: .buffered, defer: true)
+        self.init(room: room, callViewController: callViewController, placement: placement, panel: panel, onClose: onClose)
+    }
+
+    /// The controller of `panel` (a test's recorder of the frames it is given) for the call of `room`.
+    init(room: RoomId, callViewController: CallViewController, placement: CallWindowPlacement, panel: CallPanel, onClose: @escaping (RoomId) -> Void) {
         self.room = room
         self.callViewController = callViewController
         self.placement = placement
         self.onClose = onClose
-        let panel = CallPanel(
-            contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -81,7 +87,15 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 
     /// Sizes and places the panel for the controller's size: the saved frame of that size's windows, moved onto the
     /// display the run asks for when it was saved on another one (a run without the request saved it there), else its
-    /// first place on the main window's screen. The ended window keeps the frame the call ended in.
+    /// first place on the main window's screen. The ended window keeps the frame the call ended in. The panel takes its
+    /// frame once (`WindowScreenPlacement.place(_:at:)`): one on screen, as the call gains video or the user switches its
+    /// size, goes straight to the frame it ends at, never by way of a saved frame on another display. While the run has
+    /// a target (`WindowScreenPlacement.target`: it asks for the built-in display beside another one), a first place
+    /// counts as placed (`PlacedFrameKeeping`): it lies on a display the run chose (the main window's, which the placement
+    /// moved, or the built-in one), so the panel saves no frame. With no target (no request, or the built-in display
+    /// alone) the first place is the user's own display, and its frame is saved as the user leaves it. The first place
+    /// goes through the placement too, so a main window that still lies on another display (shown before the watch moved
+    /// it) never takes the call window there.
     private func fit() {
         let wanted = callViewController.windowSize
         guard let window, sizedFor != wanted else {
@@ -110,20 +124,21 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         callViewController.titleCentre = titlebar > 0 ? (titlebar / 2).rounded() : 16
         let content = framed == .video ? CallWindowLayout.videoSize : CallWindowLayout.audioSize
         let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: content)).size
-        if placement.frames.restore(window, as: framed) {
-            if framed == .audio, window.frame.size != size {
-                let restored = window.frame
-                window.setFrame(CGRect(x: restored.minX, y: restored.maxY - size.height, width: size.width, height: size.height), display: false)
-            }
-            placement.runScreen.place(window)
+        if let saved = placement.frames.frame(of: framed) {
+            let sized = framed == .audio && saved.size != size ? CGRect(x: saved.minX, y: saved.maxY - size.height, width: size.width, height: size.height) : saved
+            placement.runScreen.place(window, at: sized)
         } else {
-            window.setFrame(CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame), display: false)
+            if placement.runScreen.target != nil, let panel = window as? any PlacedFrameKeeping {
+                panel.wasPlaced = true
+            }
+            placement.runScreen.place(window, at: CallWindowPlacement.frame(size, for: framed, in: placement.visibleFrame))
         }
     }
 
-    /// Saves the frame of the layout the panel has.
+    /// Saves the frame of the layout the panel has, unless the run's placement moved the panel (`PlacedFrameKeeping`):
+    /// a frame on the display the run asks for is never saved over the one the user left.
     private func saveFrame() {
-        guard let window, let framedAs else {
+        guard let window, let framedAs, !((window as? any PlacedFrameKeeping)?.wasPlaced ?? false) else {
             return
         }
         placement.frames.save(window, as: framedAs)
@@ -192,8 +207,15 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
 
 /// The call window's panel: dark in both appearances (3.25.4). Whatever appearance it is given keeps its contrast and
 /// takes its dark form, so the window stays dark when the system's appearance is light, and Increase Contrast still
-/// reaches it.
-final class CallPanel: NSPanel {
+/// reaches it. Its controller saves its frames itself, so it notes when the run's placement moved it
+/// (`PlacedFrameKeeping`), and the controller saves none from then on.
+class CallPanel: NSPanel, PlacedFrameKeeping {
+    /// The panel's style: titled, closable, miniaturizable and resizable, its content under the title bar.
+    static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+
+    /// Whether the run's placement moved the panel (`WindowScreenPlacement`).
+    var wasPlaced = false
+
     /// The appearance, always a dark one.
     override var appearance: NSAppearance? {
         get { super.appearance }

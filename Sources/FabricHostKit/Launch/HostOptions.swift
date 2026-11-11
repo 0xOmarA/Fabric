@@ -17,7 +17,7 @@ internal import Foundation
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
-///            --runtime immediate|held --registrations current|next --ignore-yields true|false
+///            --runtime immediate|held --registrations current|next|fixtures --ignore-yields true|false
 ///            --machine-slept <milliseconds> --seeded-fault <name> --locale <identifier>
 /// ```
 ///
@@ -26,7 +26,8 @@ internal import Foundation
 /// clocks, each account's own homeserver, signals over the platform's channel, the shared delivered list, this Mac's
 /// boot session and a runtime that starts at once (`held` waits for a `start` line, so a test can inspect the root
 /// after the files opened and before any account is acquired) and this build's kinds and handlers (`next` stands in for
-/// the release after it, so a host of each is a newer and an older build on one root, BB-A30). `--locale` (`tr_TR`,
+/// the release after it, so a host of each is a newer and an older build on one root, BB-A30; `fixtures` registers the
+/// fixture kinds of `FabricAgentAccessFixtures` after this build's, agent access 7, CR-W12-113). `--locale` (`tr_TR`,
 /// `ar_EG`, `en_US_POSIX`) runs the host in that locale and language, as a Mac set to them runs the app (`HostLocale`,
 /// BB-A18); without it the host keeps the locale it was started with.
 ///
@@ -126,11 +127,12 @@ struct HostOptions: Sendable {
         return BuildStamp(bytes: bytes)
     }
 
-    /// The release of `current` or `next`.
-    private static func registrations(parsing text: String) throws(HostOptionError) -> RegistrationRelease {
+    /// The release of `current` or `next`, or this build's with the fixture kinds added (`fixtures`).
+    static func registrations(parsing text: String) throws(HostOptionError) -> RegistrationRelease {
         switch text {
         case "current": .current
         case "next": .next
+        case "fixtures": .adding(FixtureRegistrations.additions)
         default: throw .malformed("--registrations", text)
         }
     }
@@ -624,4 +626,24 @@ private struct OptionPairs {
     var values: [String: String]
     /// Flags given.
     var flags: Set<String>
+}
+
+/// What `--registrations` gives agent access in the host (agent access 7, 6.3; CR-W12-113): the kind table every part
+/// of the host reads operations with, the cancel route's values and the identities that take custom-scheme URLs, each
+/// production's plus the fixtures' under `fixtures`.
+extension RegistrationRelease {
+    /// Whether the fixture kinds are registered.
+    var registersFixtures: Bool {
+        self == .adding(FixtureRegistrations.additions)
+    }
+
+    /// The cancel route's values.
+    var accessCancels: CancelValues {
+        registersFixtures ? CancelValues.production.adding(FixtureRegistrations.cancels) : .production
+    }
+
+    /// The identities that open custom-scheme URL elicitations besides `InteractionQuirks`' own.
+    var accessURLIdentities: Set<String> {
+        registersFixtures ? FixtureRegistrations.urlIdentities : []
+    }
 }

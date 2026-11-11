@@ -28,7 +28,7 @@ struct SetupSlackPartsTests {
         // Act
         var looks: [(bordered: Bool, font: NSFont?, ink: Int)] = []
         for page in [methods, reset] {
-            let view = SetupPageView(page: page, appIcon: nil)
+            let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
             let window = SetupFlowHarness.window(showing: view)
             window.appearance = NSAppearance(named: .aqua)
             view.layoutSubtreeIfNeeded()
@@ -60,11 +60,11 @@ struct SetupSlackPartsTests {
         // Act
         var skips: [String: NSFont] = [:]
         for step in steps {
-            let view = SetupPageView(page: plan.page(step, recoveryKey: Self.recoveryKey), appIcon: nil)
+            let view = SetupPageView(page: plan.page(step, recoveryKey: Self.recoveryKey), appIcon: nil, options: .fixed(.standard))
             let button = try #require(view.leadingButton)
             skips[button.title] = SetupPagesTests.firstRun(of: button.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
         }
-        let back = try #require(SetupPageView(page: methods, appIcon: nil).leadingButton)
+        let back = try #require(SetupPageView(page: methods, appIcon: nil, options: .fixed(.standard)).leadingButton)
         let backFont = SetupPagesTests.firstRun(of: back.attributedTitle)?[AttributeScopes.AppKitAttributes.FontAttribute.self]
 
         // Assert
@@ -83,9 +83,9 @@ struct SetupSlackPartsTests {
     @Test func keepSafeStepUsesSlacksStepButtonsAndField() throws {
         // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
-        let view = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey), appIcon: nil)
+        let view = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
-        let signIn = SetupPageView(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: nil)
+        let signIn = SetupPageView(page: SetupPages.page(for: .askingServer(nil), context: SetupContext()), appIcon: nil, options: .fixed(.standard))
         let signInWindow = SetupFlowHarness.window(showing: signIn)
 
         // Act
@@ -116,8 +116,8 @@ struct SetupSlackPartsTests {
         // Arrange
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let typed = String(Self.recoveryKey.split(separator: " ").last ?? "")
-        let keepSafe = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: typed]), appIcon: nil)
-        let verify = SetupPageView(page: plan.page(.verify), appIcon: nil)
+        let keepSafe = SetupPageView(page: plan.page(.keepSafe, recoveryKey: Self.recoveryKey, values: [.lastGroup: typed]), appIcon: nil, options: .fixed(.standard))
+        let verify = SetupPageView(page: plan.page(.verify), appIcon: nil, options: .fixed(.standard))
         let keepSafeWindow = SetupFlowHarness.window(showing: keepSafe)
         let verifyWindow = SetupFlowHarness.window(showing: verify)
 
@@ -166,7 +166,7 @@ struct SetupSlackPartsTests {
         // Arrange
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
-        let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil)
+        let view = SetupPageView(page: SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed), appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         view.layoutSubtreeIfNeeded()
         let glyph = try #require(view.column.subviews.compactMap { $0 as? NSImageView }.first)
@@ -202,7 +202,7 @@ struct SetupSlackPartsTests {
         let server = "matrix.a-very-long-organisation-name.example.org"
         let page = SetupPages.createAccountPage(
             server: SetupServer(name: server), problem: nil, busy: false, context: SetupContext(serverName: server, values: [.server: server]))
-        let view = SetupPageView(page: page, appIcon: nil)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         let box = try #require(view.box(of: .userName))
 
@@ -233,11 +233,11 @@ struct SetupSlackPartsTests {
             interactiveSession: nil)
         let reset = SetupPageView(
             page: SetupResetPages.page(.choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: SetupPagesTests.named, mismatch: false),
-            appIcon: nil)
+            appIcon: nil, options: .fixed(.standard))
         var number = SetupPagesTests.named
         number.values[.account] = "07700 900123"
         number.region = PhoneRegion(code: "GB")
-        let methods = SetupPageView(page: SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), nil), context: number), appIcon: nil)
+        let methods = SetupPageView(page: SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), nil), context: number), appIcon: nil, options: .fixed(.standard))
         let resetWindow = SetupFlowHarness.window(showing: reset)
         let methodsWindow = SetupFlowHarness.window(showing: methods)
         let checkbox = try #require(reset.column.subviews.compactMap { $0 as? SetupCheckboxButton }.first)
