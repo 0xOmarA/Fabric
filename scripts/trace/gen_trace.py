@@ -97,6 +97,14 @@ Ninth pass (after the eighth review):
   PN-S18)", ES law 14; "`name` (class and thread censuses; also ES-S6 of 4.3)", C80) made it stand, and those rows
   listed PN-S18's and ES-S6's tests under an empty or unrelated Gap; and a delegating form ("`name` (C8's, above:
   ...)", C41) handed the row that row's tests.
+
+W15.3's records (the record reader below `build`):
+- Each area of W15.3 writes scripts/trace/w153/<area>.json for rows scripts/trace/w153-areas.json gives it. A claimed
+  row's Tests cell is the record's tests (or its n/a reason) and its Gap keeps the design's own missing parts and the
+  tests without a proof or with a stale one. A record that cannot be read, a row of another area or of none, an id the
+  table has no row for, and a test that names no test refuse the run.
+- survivors.py adds the per-package before and after table from scripts/trace/mutation-sample/w153-<Target>.json;
+  fill.py says how many rows the records claim and close.
 """
 import json, os, re, sys, collections
 
@@ -976,7 +984,7 @@ def by_ref(ref):
     raise SystemExit('missing ' + ref)
 
 
-RULE_FILE = re.compile(r'^Tests/FabricToolingTests/(?:AgentAccess/)?Lint\w*RuleTests\.swift$|^Tests/FabricToolingTests/Mutation/TraceTableRuleTests\.swift$')
+RULE_FILE = re.compile(r'^Tests/FabricToolingTests/(?:AgentAccess/)?Lint\w*RuleTests\.swift$|^Tests/FabricToolingTests/Mutation/Trace(?:Table|Record)\w*Tests\.swift$')
 
 
 def lint_rule_tests(n):
@@ -1616,6 +1624,248 @@ def build(rid):
     return build_cache[rid]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# W15.3's trace records. Each area of W15.3 writes one record, scripts/trace/w153/<area>.json, for the rows it closes,
+# and scripts/trace/w153-areas.json gives each area the rows it owns. A record's row lists the tests that fail when the
+# row breaks and a proof for each: the mutant it failed under ({file, line, operator, before, after}) or the defect it
+# caught (an entry of the record's `defects` with that test); or an `na` reason where the design itself withdraws or
+# defers the row. The row's Tests cell becomes the record's tests (or its n/a), and its Gap keeps only what the design
+# still says is missing (a test it names that no file declares, a report scenario no test records, a test it owes)
+# and the tests without a proof yet. A proof whose file no longer holds the mutated text is stale: the code it broke
+# has changed, so the test is proved again. Rows that take another row's tests by hand still take that row's own.
+# lint L43 checks the same records in the checked tree (scripts/lint/lib/Lint/Trace.pm's records).
+AREAS_PATH = 'scripts/trace/w153-areas.json'
+RECORDS_DIR = 'scripts/trace/w153'
+RECORD_KEYS = {'rows', 'equivalents', 'defects', 'note'}
+RECORD_ROW_KEYS = {'tests', 'proof', 'na', 'note'}
+PROOF_KEYS = {'test', 'mutant', 'defect', 'failed', 'note'}
+MUTANT_KEYS = {'file', 'line', 'operator', 'before', 'after'}
+EQUIVALENT_KEYS = MUTANT_KEYS | {'why', 'target'}
+DEFECT_KEYS = {'file', 'test', 'record'}
+OPERATOR_NAME = re.compile(r'^[a-z]+(?:-[a-z]+)*$')
+REF_INDEX = {t['ref']: t for t in TESTS if t['ref']}
+UNPROVEN_GAP = 'no proof yet in its record (%s) that %s %s when the row breaks'
+STALE_GAP = 'the proof of %s in its record (%s) no longer matches its file, which changed; prove %s again'
+
+
+def record_ref(ref, where):
+    """The test a record names, written as the table writes it (`Target/test`, or `Target/Suite/test` where the name
+    is not unique in its target), or a problem."""
+    if not isinstance(ref, str):
+        return None, '%s: a test is a string `Target/test`' % where
+    if ref in REF_INDEX:
+        return REF_INDEX[ref], None
+    parts = ref.split('/')
+    same = by_target_name.get((parts[0], parts[-1]), []) if len(parts) >= 2 else []
+    if len(same) == 1 and same[0]['ref']:
+        return None, '%s: write `%s` as `%s`' % (where, ref, same[0]['ref'])
+    if len(same) > 1:
+        return None, '%s: `%s` names %d tests; write it Target/Suite/test' % (where, ref, len(same))
+    return None, '%s: `%s` names no test of Tests/%s' % (where, ref, parts[0])
+
+
+def mutant_problems(m, where, kinds=MUTANT_KEYS):
+    """What makes a mutant ({file, line, operator, before, after}) unreadable."""
+    if not isinstance(m, dict):
+        return ['%s: the mutant is an object {file, line, operator, before, after}' % where]
+    problems = ['%s: unknown field `%s`' % (where, k) for k in sorted(set(m) - kinds)]
+    missing = sorted(MUTANT_KEYS - set(m))
+    if missing:
+        return problems + ['%s: the mutant lacks %s' % (where, ', '.join(missing))]
+    path = m['file']
+    if not isinstance(path, str) or not path or path.startswith('/') or '..' in path.split('/'):
+        problems.append('%s: the mutant\'s file is a path inside the repository' % where)
+    elif path.startswith('Tests/') and not path.startswith('Tests/Fixtures/'):
+        problems.append('%s: the mutant is of a test file (%s); a proof breaks the code the row guards' % (where, path))
+    if not isinstance(m['line'], int) or isinstance(m['line'], bool) or m['line'] < 1:
+        problems.append('%s: the mutant\'s line is a whole number of at least 1' % where)
+    if not isinstance(m['operator'], str) or not OPERATOR_NAME.match(m['operator']):
+        problems.append('%s: the mutant\'s operator is a lower-case name (negate-condition)' % where)
+    if not isinstance(m['before'], str) or not m['before'].strip() or not isinstance(m['after'], str):
+        problems.append('%s: the mutant\'s before is the text it changes and its after what it wrote (empty for a removal)' % where)
+    elif m['before'] == m['after']:
+        problems.append('%s: the mutant\'s after equals its before, so it changes nothing' % where)
+    return problems
+
+
+def mutant_text_pieces(m):
+    """The lines of a mutant's before text, each as the file must still hold it (reorder-awaits joins its two lines
+    with ` / `)."""
+    pieces = m['before'].split('\n')
+    if m['operator'] == 'reorder-awaits':
+        pieces = [p for piece in pieces for p in piece.split(' / ')]
+    return [p.strip() for p in pieces if p.strip()]
+
+
+def stale(m):
+    """Whether a mutant's file is gone or no longer holds the text it changed."""
+    text = read_text(m['file'])
+    return not text or not all(piece in text for piece in mutant_text_pieces(m))
+
+
+def load_areas():
+    path = os.path.join(ROOT, AREAS_PATH)
+    if not os.path.exists(path):
+        return {}, []
+    try:
+        data = json.load(open(path, encoding='utf-8'))
+    except ValueError as problem:
+        return {}, ['%s: not JSON (%s)' % (AREAS_PATH, problem)]
+    if not isinstance(data, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in data.values()):
+        return {}, ['%s: an object of area keys, each with the list of row ids it owns' % AREAS_PATH]
+    owner, problems = {}, []
+    for key, ids in data.items():
+        for rid in ids:
+            if rid in owner:
+                problems.append('%s: row %s belongs to both %s and %s' % (AREAS_PATH, rid, owner[rid], key))
+            owner.setdefault(rid, key)
+    return owner, problems
+
+
+def load_records(row_ids):
+    """The rows the records claim, by id: (area, rel, row entry, the record's defects), and the problems that refuse
+    the run."""
+    owner, problems = load_areas()
+    folder = os.path.join(ROOT, RECORDS_DIR)
+    names = sorted(n for n in os.listdir(folder) if n.endswith('.json')) if os.path.isdir(folder) else []
+    areas = set(owner.values())
+    claims = {}
+    for name in names:
+        key, rel = name[:-5], '%s/%s' % (RECORDS_DIR, name)
+        if key not in areas:
+            problems.append('%s: no area of %s is called %s' % (rel, AREAS_PATH, key))
+            continue
+        try:
+            record = json.load(open(os.path.join(folder, name), encoding='utf-8'))
+        except ValueError as problem:
+            problems.append('%s: not JSON (%s)' % (rel, problem))
+            continue
+        if not isinstance(record, dict):
+            problems.append('%s: a record is an object {rows, equivalents, defects}' % rel)
+            continue
+        problems += ['%s: unknown field `%s`' % (rel, k) for k in sorted(set(record) - RECORD_KEYS)]
+        rows = record.get('rows', {})
+        defects = record.get('defects', [])
+        equivalents = record.get('equivalents', [])
+        if not isinstance(rows, dict) or not isinstance(defects, list) or not isinstance(equivalents, list):
+            problems.append('%s: rows is an object by row id, equivalents and defects are lists' % rel)
+            continue
+        defect_tests = set()
+        for i, d in enumerate(defects):
+            where = '%s: defects[%d]' % (rel, i)
+            if not isinstance(d, dict) or set(d) != DEFECT_KEYS:
+                problems.append('%s: a defect is {file, test, record}' % where)
+                continue
+            if not all(isinstance(d[k], str) and d[k].strip() for k in DEFECT_KEYS):
+                problems.append('%s: file, test and record are text' % where)
+                continue
+            test, problem = record_ref(d['test'], where)
+            problems += [problem] if problem else []
+            defect_tests.add(d['test'])
+        for i, e in enumerate(equivalents):
+            where = '%s: equivalents[%d]' % (rel, i)
+            problems += mutant_problems(e, where, EQUIVALENT_KEYS)
+            if isinstance(e, dict) and not (isinstance(e.get('why'), str) and e['why'].strip()):
+                problems.append('%s: an equivalent says why no test can tell it from the original' % where)
+        for rid, entry in rows.items():
+            where = '%s: row %s' % (rel, rid)
+            if rid not in row_ids:
+                problems.append('%s: the table has no row %s' % (where, rid))
+                continue
+            if owner.get(rid) != key:
+                problems.append('%s: the row belongs to %s, not %s' % (where, owner.get(rid, 'no area'), key))
+                continue
+            if not isinstance(entry, dict):
+                problems.append('%s: a row is an object {tests, proof, na, note}' % where)
+                continue
+            problems += ['%s: unknown field `%s`' % (where, k) for k in sorted(set(entry) - RECORD_ROW_KEYS)]
+            tests, proofs, na = entry.get('tests', []), entry.get('proof', []), entry.get('na')
+            if not isinstance(tests, list) or not isinstance(proofs, list) or not (na is None or isinstance(na, str)):
+                problems.append('%s: tests and proof are lists, na a reason or null' % where)
+                continue
+            if na is not None and (not na.strip() or tests or proofs):
+                problems.append('%s: an n/a row gives its reason and lists no test or proof' % where)
+                continue
+            if na is not None and ('|' in na or '\n' in na):
+                problems.append('%s: the n/a reason is one line without `|`, as the table cell holds it' % where)
+                continue
+            if na is None and not tests:
+                problems.append('%s: the row lists no test and no n/a reason' % where)
+                continue
+            if len(set(map(str, tests))) != len(tests):
+                problems.append('%s: a test is listed twice' % where)
+            for ref in tests:
+                problems += [p for p in [record_ref(ref, where)[1]] if p]
+            for j, proof in enumerate(proofs):
+                at = '%s: proof[%d]' % (where, j)
+                if not isinstance(proof, dict):
+                    problems.append('%s: a proof is {test, mutant, failed} or {test, defect, failed}' % at)
+                    continue
+                problems += ['%s: unknown field `%s`' % (at, k) for k in sorted(set(proof) - PROOF_KEYS)]
+                if proof.get('test') not in tests:
+                    problems.append('%s: `%s` is not among the row\'s tests' % (at, proof.get('test')))
+                if proof.get('failed') is not True:
+                    problems.append('%s: a proof is a run in which the test failed ("failed": true)' % at)
+                if ('mutant' in proof) == ('defect' in proof):
+                    problems.append('%s: a proof gives the mutant the test failed under or the defect it caught' % at)
+                elif 'mutant' in proof:
+                    problems += mutant_problems(proof['mutant'], at)
+                elif not (isinstance(proof['defect'], str) and proof['defect'].strip()):
+                    problems.append('%s: the defect says what the test caught' % at)
+                elif proof.get('test') not in defect_tests:
+                    problems.append('%s: the record\'s defects have no entry for `%s`' % (at, proof.get('test')))
+            claims[rid] = (key, rel, entry)
+    return claims, problems
+
+
+def record_proofs(rel, entry):
+    """The tests of a claimed row without a proof, and those whose every proof is stale."""
+    unproven, stale_ones = [], []
+    for ref in entry.get('tests', []):
+        proofs = [p for p in entry.get('proof', []) if p.get('test') == ref]
+        if not proofs:
+            unproven.append(ref)
+        elif all('mutant' in p and stale(p['mutant']) for p in proofs):
+            stale_ones.append(ref)
+    return unproven, stale_ones
+
+
+def names(refs):
+    return ', '.join('`%s`' % r for r in refs)
+
+
+def record_cell(rid, found, na, extras):
+    """The Tests and Gap cells of a row a record claims."""
+    key, rel, entry = CLAIMS[rid]
+    kept = [e for e in extras if e.startswith('the design owes a ')]
+    if entry.get('na') is not None:
+        return 'n/a: ' + entry['na'].strip(), gap_text(found.missing, kept, found.unrecorded)
+    unproven, stale_ones = record_proofs(rel, entry)
+    if unproven:
+        kept.append(UNPROVEN_GAP % (rel, names(unproven), 'fails' if len(unproven) == 1 else 'fail'))
+    if stale_ones:
+        kept.append(STALE_GAP % (names(stale_ones), rel, 'it' if len(stale_ones) == 1 else 'them'))
+    return cell_of([REF_INDEX[r] for r in entry['tests']]), gap_text(found.missing, kept, found.unrecorded)
+
+
+ROW_IDS = set(REQ_BY_ID) | {'CAP-' + key for key, _, _ in CAPABILITIES}
+CLAIMS, RECORD_PROBLEMS = load_records(ROW_IDS)
+if RECORD_PROBLEMS:
+    raise SystemExit('gen_trace.py: the W15.3 records cannot be read:\n  ' + '\n  '.join(RECORD_PROBLEMS))
+# Per area: the rows its record claims, and those it closes (no Gap left).
+RECORD_STATS = collections.defaultdict(collections.Counter)
+
+
+def count_record(rid, gap):
+    key = CLAIMS[rid][0]
+    RECORD_STATS[key]['claimed'] += 1
+    RECORD_STATS[key]['closed'] += 0 if gap else 1
+    if 'no proof yet in its record' in gap:
+        GAPS['record without proof'] += 1
+    if 'no longer matches its file' in gap:
+        GAPS['stale proof'] += 1
+
+
 GAPS = collections.Counter()
 
 
@@ -1630,6 +1880,9 @@ def render(rid, title=None):
     else:
         cell = 'none'
     gap = gap_text(missing, extras, found.unrecorded)
+    if rid in CLAIMS:
+        cell, gap = record_cell(rid, found, na, extras)
+        count_record(rid, gap)
     if cell == 'none' and not gap:
         gap = 'W15.3: no test found'
     if cell == 'none':
@@ -1741,9 +1994,14 @@ for key, title, _ in CAPABILITIES:
     found = CAPABILITY_TESTS.get(key, [])
     cell = cell_of(found) if found else 'none'
     gap = CAPABILITY_GAP if not found else (CAPABILITY_PART_GAP % CAPABILITY_PARTS[key] if key in CAPABILITY_PARTS else '')
+    if 'CAP-' + key in CLAIMS:
+        # A capability's record lists its capability tests; what it still lacks is W15.3's, as for every claimed row.
+        cell, gap = record_cell('CAP-' + key, Found(), None, [])
+        count_record('CAP-' + key, gap)
     out.append(f'| CAP-{key} | {title} | {cell} | {gap} |')
 
-json.dump({'counts': counts, 'gaps': GAPS, 'designCited': DESIGN_CITED}, open(os.path.join(WORK, 'stats.json'), 'w'), indent=1)
+json.dump({'counts': counts, 'gaps': GAPS, 'designCited': DESIGN_CITED, 'records': RECORD_STATS},
+          open(os.path.join(WORK, 'stats.json'), 'w'), indent=1)
 open(OUT, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
 print(counts)
 print(GAPS)

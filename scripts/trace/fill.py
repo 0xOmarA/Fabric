@@ -60,6 +60,15 @@ lines.append('The W15.3 gaps by kind (a row can have more than one): '
              f"{g.get('owes a test', 0)} rows whose design says a test is still owed (a budget's count test, or the test a package it names owes)"
              + (f"; {g['only report tests']} budgets that only report tests reach" if g.get('only report tests') else '')
              + f"; {g.get('found by the setting', 0)} row whose tests were found by the setting it states.")
+records = stats.get('records', {})
+if records:
+    claimed = sum(c.get('claimed', 0) for c in records.values())
+    closed = sum(c.get('closed', 0) for c in records.values())
+    lines.append('')
+    lines.append(f"W15.3's records (scripts/trace/w153/) claim {claimed} rows and close {closed} of them ("
+                 + ', '.join(f"{key} {c.get('closed', 0)} of {c.get('claimed', 0)}" for key, c in sorted(records.items()))
+                 + f"); {g.get('record without proof', 0)} rows list a test without a proof yet and "
+                 f"{g.get('stale proof', 0)} a test whose proof no longer matches its file.")
 counts = '\n'.join(lines)
 design = stats.get('designCited', {})
 cited = '%d doc-comment citations of %d of DESIGN.md\'s component numbers' % (sum(design.values()), len(design))
