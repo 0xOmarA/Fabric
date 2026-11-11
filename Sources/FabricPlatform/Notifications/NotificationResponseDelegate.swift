@@ -42,7 +42,7 @@ package final class NotificationResponseDelegate: NSObject, UNUserNotificationCe
             Log.notifications.notice("a response to a notification that is not Fabric's was ignored")
             return nil
         }
-        _ = await respond(delivered)
+        return await respond(delivered)
     }
 
     /// Hands a decoded response to the role's router and returns what it did, once it has: what every response macOS
