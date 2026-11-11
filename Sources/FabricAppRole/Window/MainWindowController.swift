@@ -366,6 +366,9 @@ package final class MainWindowController: NSWindowController {
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
         }
+        window.keyViewRegions = { [weak self] in
+            self?.keyViewRegions() ?? []
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
