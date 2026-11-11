@@ -186,6 +186,26 @@ struct SettingsWindowCompositionTests {
         #expect(applied == .systemDefault)
     }
 
+    /// Settings › Calls lists the cameras and shows the capture permissions of the window's capture parts (the scene's
+    /// fixed Mac), never the Mac the test runs on, and reads the permissions without asking for either.
+    @Test func callsPaneReadsTheWindowsCapturePartsNeverTheMac() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+
+        // Act
+        open.window.openSettings(.calls)
+        let local = try #require(open.window.settings?.panes.local)
+        let facts = local.facts
+        let asked = open.scene.capture.access.asked
+        await open.close()
+
+        // Assert
+        #expect(facts.cameras == SceneCapture.cameras)
+        #expect(facts.camera == .allowed)
+        #expect(facts.microphone == .notAsked)
+        #expect(asked == ["read camera", "read microphone"])
+    }
+
     /// Agents shows the stored agent-access preference and keeps a change; Copy Setup puts the set-up with this bundle's
     /// helper on the pasteboard.
     @Test func agentsPaneReadsAndKeepsAgentAccessAndCopiesTheSetup() async throws {

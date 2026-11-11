@@ -23,7 +23,9 @@ internal import WebRTC
 /// audio devices the configuration names: WebRTC's default module over the Mac's speakers and microphone in the app, the
 /// `SilentAudioDevice` everywhere else, whose `SilentAudioPump` ticks on `time` while a session's media is connected. An
 /// engine whose configuration names the Mac's devices in a process that is not the shipping app (`SystemDeviceGate`)
-/// refuses every call before it asks for access or creates a factory, so no test can make a sound or open a device.
+/// refuses every call with `outsideTheBundledApp` before it asks for access or creates a factory, so no test can make a
+/// sound or open a device. A test engine's screen picker is silent (`SilentContentSharingPicker`), so no test shows the
+/// system's picker.
 /// Each session's media is described by `MediaSession`; `end(_:)` releases all of it on every path. The SDP and
 /// candidates the session machine hands over stay wrapped in `SignallingPayload` until `EngineSignalling`, the one
 /// file that reveals them.
@@ -57,16 +59,21 @@ package final class WebRTCCallEngine {
     package let sharing: ScreenSharingActivity
 
     /// An engine with `configuration`, timing samples and synthetic frames on `time`, reading capture access from
-    /// `access`, keeping the system's picker active through `sharing`.
+    /// `access`, keeping the screen picker active through `sharing`.
+    ///
+    /// Without `access` and `sharing` they follow the configuration: an engine for the Mac's devices (`.app`) reads
+    /// AVFoundation's capture access and drives the system's `SCContentSharingPicker`, both behind `SystemDeviceGate`; a
+    /// test engine (`.automated`, `.suiteBundle`) asks nothing (`NoCaptureAccess`) and its picker is
+    /// `SilentContentSharingPicker`, which never shows a window: a pick on it answers `unavailable` at once.
     package init(
-        configuration: CallMediaConfiguration, time: TimeSource, access: any CaptureAccessProvider = SystemCaptureAccess(),
-        sharing: ScreenSharingActivity = ScreenSharingActivity()
+        configuration: CallMediaConfiguration, time: TimeSource, access: (any CaptureAccessProvider)? = nil, sharing: ScreenSharingActivity? = nil
     ) {
         self.configuration = configuration
         self.time = time
-        self.sharing = sharing
-        authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access)
-        devices = configuration.opensSystemDevices ? SystemDeviceGate.standing(of: .main) : .allowed
+        let system = configuration.opensSystemDevices
+        self.sharing = sharing ?? ScreenSharingActivity(picker: system ? SystemContentSharingPicker() : SilentContentSharingPicker())
+        authorizer = CaptureAuthorizer(policy: configuration.captureAccess, access: access ?? (system ? SystemCaptureAccess() : NoCaptureAccess()))
+        devices = system ? SystemDeviceGate.standing(of: .main) : .allowed
     }
 
     /// Creates the factory ahead of a call, when a ring arrives, so answering does not pay for it; an engine refused the
@@ -83,12 +90,12 @@ package final class WebRTCCallEngine {
     /// track joins the one stream the requested plan describes (`CapturePlan.stream`), whose ID the session machine
     /// writes into `sdp_stream_metadata`.
     ///
-    /// An engine refused the Mac's devices (`SystemDeviceGate.refused`) fails every plan with
-    /// `deviceUnavailable(.microphone)` before anything is asked or created.
+    /// An engine refused the Mac's devices (`SystemDeviceGate.refused`) fails every plan with `outsideTheBundledApp`
+    /// before anything is asked or created, never with a device's own failure.
     package func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         guard devices == .allowed else {
             Self.logRefusal()
-            throw .deviceUnavailable(.microphone)
+            throw .outsideTheBundledApp
         }
         let plan = try await authorizer.resolve(request.capture)
         let stream = request.capture.stream.id.rawValue
@@ -425,7 +432,7 @@ package final class WebRTCCallEngine {
 
     /// Logs an engine refused the Mac's devices.
     private static func logRefusal() {
-        Log.voip.fault("a call engine configured for the Mac's devices was refused them: this process is not the shipping app")
+        Log.voip.fault("a call engine configured for the Mac's devices was refused them: \(SystemDeviceGate.refusal, privacy: .public)")
     }
 
     /// The delivery closure of a session: re-enqueues each event on the main queue for the engine to apply.

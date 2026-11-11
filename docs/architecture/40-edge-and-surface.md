@@ -2926,15 +2926,23 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Device gate (`SystemDeviceGate`): an engine whose configuration names the
   Mac's devices (`.system` audio or `requestWhenNeeded`) opens them only in
   the shipping app, an application bundle without `FabricTestSuite`; in a
-  test process or a suite bundle `prepare` fails with
-  `deviceUnavailable(.microphone)` before the authoriser asks anything or a
-  factory exists, and `prewarm` creates none. The same gate stands in front
-  of the app's other outputs: outside the shipping app `SystemAlertSounds`
-  records the alert sound it refused instead of beeping, and a media
-  viewer shown on screen (`AVMediaViewers`, whose owners must name a
-  presentation) keeps its player paused and counts the refusal; a suite
-  bundle's notification presenter posts every notification without sound
-  (`NotificationSounds`, read from the bundle). Lint L41 keeps test code off
+  test process, a suite bundle or an unbundled `swift run Fabric`, `prepare`
+  fails with `outsideTheBundledApp` (logged "devices are available only in
+  the bundled app", never a microphone fault) before the authoriser asks
+  anything or a factory exists, and `prewarm` creates none. A test engine
+  asks nothing (`NoCaptureAccess`) and its screen picker is
+  `SilentContentSharingPicker`, which never shows a window. The same gate
+  stands in front of the app's other outputs: outside the shipping app
+  `SystemAlertSounds` records the alert sound it refused instead of beeping,
+  the capture prompt answers `denied` without asking, the system's screen
+  picker never presents, the verification camera (`SystemQRCodeCameras`)
+  refuses before it reads access, and a media viewer shown on screen
+  (`AVMediaViewers`, whose owners must name a presentation) keeps its player
+  paused and counts the refusal; a suite bundle's notification presenter
+  posts every notification without sound and never asks for the permission
+  (`NotificationSounds`, read from the bundle). The windows read cameras,
+  capture permissions and the verification camera from
+  `InterfaceParts.capture`, the Mac's only in the shipping app. Lint L41 keeps test code off
   the shipping app's configuration, on-screen media viewers and every sound
   and capture API. Its one approved exception (docs/TESTING.md section 2
   "Devices") is the opt-in `GlassScreenCheck` capture of the glass probe
@@ -6495,6 +6503,7 @@ from the specification (weaker oracle).
 | Download resume with `Range` | tuwunel has no `Range` support (E11) | The fault proxy's `serve_ranges` from its own buffer |
 | TURN relay | No TURN server among the counterparts | tuwunel issues real TURN credentials; tests assert fetch, TTL refresh, validation and the engine's ICE server configuration; relayed media is not tested |
 | Microphone and camera capture | No test may open a real device, make a sound or trigger a TCC prompt (E5) | The silent audio device's tone stands in for the microphone in the suite bundle's calls, and aiortc verifies received audio energy; the real devices are the shipping app's only |
+| The bundle's audio output | No test may make a sound (E5; product owner 2026-11-09) | `Fabric --self-test media` (ES-S8) renders the bundled ring sound offline through `AVAudioEngine`'s manual rendering, which no audio device backs, and checks the render's loudest sample; the bundle's real path to the Mac's speakers (the output device and the system mixer) is not exercised by any automated check |
 | `ASWebAuthenticationSession` (ES-S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
 | SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
@@ -6511,7 +6520,7 @@ from the specification (weaker oracle).
 | ES-S2 | `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection (proves rpath and signing of `Contents/Frameworks/WebRTC.framework`) |
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `AppGuiReportTests` runs the `app.*` scenarios of ES-B1 to ES-B6, ES-B11, ES-B13 and ES-B14 on the bench bundle and writes their figures into the release report beside 1.10's targets. It is a report suite (`.reportRun`, CR-W13-26): a test fails only on its scenario's functional check (the cold launch shows the first 60 rooms, every scenario returns its samples, the media scroll reaches both ends and holds media interest for at most five screens of rows), never on a number; the gating counts are 1.10's "Protected by" tests in the normal suites. `scripts/test.sh report --opt-in` runs it, the owner at the Mac: the report dispatch (1.13.6, CR-W13-153) sets `FABRIC_REPORT`, `FABRIC_REPORT_DIR` and `FABRIC_OPT_IN_SUITE=gui` and hands the figures to `scripts/bench.sh --report --include` |
-| ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
+| ES-S5 | `calls-mic`: a voice call from the suite bundle to the aiortc peer, its microphone the silent audio device's tone (no device opens, nothing plays and nothing asks for access, E5), connects and delivers audio energy to aiortc (`AppRoleGuiTests/voiceCallFromTheBundleConnectsToTheAiortcPeer`); the Mac's real microphone is the shipping app's only |
 | ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
 | ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs, every frame rendered and the render's loudest sample above zero (a silent render, from a player that never played or a file never scheduled, fails it); the voice call of ES-S5 connects and the peer hears Fabric's audio |

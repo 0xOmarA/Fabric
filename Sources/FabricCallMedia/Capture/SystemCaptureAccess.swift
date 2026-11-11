@@ -1,13 +1,31 @@
 internal import AVFoundation
+internal import FabricCore
+internal import os
 
 /// The system's capture facts for the camera and the microphone, from `AVCaptureDevice` (ES 1.6.6).
 ///
 /// Reading a status never prompts; only `requestAccess(for:)` does, and the authoriser calls it only under
-/// `CaptureAccessPolicy.requestWhenNeeded`, so the automated policy never reaches this type's prompt. Screens have
-/// no entry: screen-recording access is neither preflighted nor requested (CR-W14-17 (1)).
+/// `CaptureAccessPolicy.requestWhenNeeded`, so the automated policy never reaches this type's prompt. The prompt stands
+/// behind the process's device gate (`SystemDeviceGate`, E5): outside the shipping app (a test process, a suite bundle,
+/// an unbundled `swift run Fabric`) it answers `denied` without asking and logs the refusal, so no test can raise the
+/// camera's or the microphone's permission prompt. Screens have no entry: screen-recording access is neither preflighted
+/// nor requested (CR-W14-17 (1)).
 package struct SystemCaptureAccess: CaptureAccessProvider {
-    /// The system's facts.
-    package init() {}
+    /// Whether this process may ask the user for access, read once from the process's main bundle.
+    package let devices: SystemDeviceGate
+    /// Shows the system's prompt for a media type and returns whether access was granted.
+    private let prompt: @Sendable (AVMediaType) async -> Bool
+
+    /// The system's facts, with AVFoundation's prompt in the shipping app.
+    package init() {
+        self.init { type in await AVCaptureDevice.requestAccess(for: type) }
+    }
+
+    /// Facts whose prompt goes to `prompt` once the gate allows it; a test hands a recording prompt to watch the gate.
+    init(prompt: @escaping @Sendable (AVMediaType) async -> Bool) {
+        devices = SystemDeviceGate.standing(of: .main)
+        self.prompt = prompt
+    }
 
     /// Whether a default microphone or camera exists.
     package func presence(of device: CaptureDevice) -> DevicePresence {
@@ -19,9 +37,13 @@ package struct SystemCaptureAccess: CaptureAccessProvider {
         Self.authorization(AVCaptureDevice.authorizationStatus(for: Self.mediaType(device)))
     }
 
-    /// Shows the system prompt.
+    /// Shows the system prompt in the shipping app; anywhere else answers `denied` without asking.
     package func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
-        await AVCaptureDevice.requestAccess(for: Self.mediaType(device)) ? .granted : .denied
+        guard devices == .allowed else {
+            Log.voip.fault("a capture access prompt was refused: \(SystemDeviceGate.refusal, privacy: .public)")
+            return .denied
+        }
+        return await prompt(Self.mediaType(device)) ? .granted : .denied
     }
 
     /// The AVFoundation media type of a device.
@@ -40,5 +62,28 @@ package struct SystemCaptureAccess: CaptureAccessProvider {
         case .denied, .restricted: .denied
         @unknown default: .denied
         }
+    }
+}
+
+/// Capture facts that name no device and ask nothing: no camera or microphone is present, none is authorised, and a
+/// request is denied without a prompt. A test engine's and a suite bundle's access, whose policies never ask anyway; the
+/// stand-in a composition gets when it gives no facts of its own, so no default reads the Mac.
+package struct NoCaptureAccess: CaptureAccessProvider {
+    /// Facts of a Mac without capture devices.
+    package init() {}
+
+    /// No device of any kind.
+    package func presence(of device: CaptureDevice) -> DevicePresence {
+        .absent
+    }
+
+    /// Never authorised.
+    package func authorization(for device: CaptureDevice) -> CaptureAuthorization {
+        .denied
+    }
+
+    /// Denied without asking.
+    package func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
+        .denied
     }
 }
