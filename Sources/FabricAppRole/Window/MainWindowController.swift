@@ -266,7 +266,7 @@ package final class MainWindowController: NSWindowController {
         self.parts = parts
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
-        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks)
+        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
@@ -483,7 +483,8 @@ package final class MainWindowController: NSWindowController {
         ]
     }
 
-    /// Puts the window on screen (unless the composition keeps windows off screen) and starts tracking its attention.
+    /// Puts the window on screen (unless the composition keeps windows off screen), placed first on the display the run
+    /// asks for (`InterfaceParts.screen`), and starts tracking its attention.
     package func present() {
         guard let window else {
             return
@@ -494,7 +495,7 @@ package final class MainWindowController: NSWindowController {
         input.start()
         switch parts.presentation {
         case .onScreen:
-            WindowScreenPlacement.process.place(window)
+            parts.screen.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
@@ -723,7 +724,10 @@ package final class MainWindowController: NSWindowController {
         session?.firstFrameReadiness ?? .shown(rooms: 0)
     }
 
-    /// Presents the Export Logs sheet (Help › Export Logs…, Report a Problem, Settings › Advanced).
+    /// Presents the Export Logs sheet (Help › Export Logs…, Report a Problem, Settings › Advanced) on the main window,
+    /// which is brought forward first, placed on the display the run asks for (`bringForward()`). Both Help items stay
+    /// enabled after Close Window, and a sheet begun on a window that is not on screen runs as a window of its own,
+    /// which AppKit shows on the main display: on the window brought forward, it shows where the window shows.
     package func presentExportLogs() {
         guard exportSheet == nil else {
             return
@@ -737,6 +741,7 @@ package final class MainWindowController: NSWindowController {
             _ = sheet.view
             return
         }
+        bringForward()
         window.beginSheet(NSWindow(contentViewController: sheet))
     }
 
@@ -799,6 +804,15 @@ extension MainWindowController: DestinationNavigating {
         case .chat(let account, let user):
             openChat(with: user, of: account)
         }
+    }
+
+    /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
+    /// for), unless it is a Settings pane, which `navigate(to:)` shows in the Settings window, itself placed first.
+    package func bringForward(toShow destination: Destination) {
+        if case .settings = destination {
+            return
+        }
+        bringForward()
     }
 
     /// Whether `account` is among the accounts signed in on this Mac as the window last heard them.
@@ -873,12 +887,10 @@ extension MainWindowController: DestinationNavigating {
         showStoreUnavailable(AppCopy.storeUnavailable, of: row)
     }
 
-    /// Brings the window forward as it was.
+    /// Brings the window forward as it was, placed first on the display the run asks for (`bringForward()`).
     package func showLastState() {
         parts.recording.record(.navigated(.lastState))
-        if case .onScreen = parts.presentation {
-            showWindow(nil)
-        }
+        bringForward()
     }
 
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An

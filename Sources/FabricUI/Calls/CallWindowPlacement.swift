@@ -7,7 +7,8 @@ package import AppKit
 /// visible frame, so nothing of the window, its control row or End lies under the Dock or the menu bar. Each layout's
 /// frame is saved when the user moves or resizes the window and when it closes, and the next window of that layout
 /// opens where the last one was left; when the run asks for the built-in display (`WindowScreenPlacement`) and that
-/// frame lies on another display, the window opens moved onto the built-in one, before it ever shows.
+/// frame lies on another display, the window opens moved onto the built-in one, before it ever shows, and saves no
+/// frame from then on, so the frame the user left is still there for the next run.
 ///
 /// ```swift
 /// let placement = CallWindowPlacement(frames: DefaultsCallWindowFrames(), screen: { mainWindow.screen?.visibleFrame })
@@ -55,10 +56,12 @@ package struct CallWindowPlacement {
     }
 }
 
-/// Where the frames of the call windows are kept, one per layout (3.25.4: "its frame is saved").
+/// Where the frames of the call windows are kept, one per layout (3.25.4: "its frame is saved"). A saved frame is read,
+/// never applied: the call window gives itself the frame it ends at in one step (`WindowScreenPlacement.place(_:at:)`),
+/// so a window on screen never shows at a saved frame on another display first.
 package protocol CallWindowFrames: AnyObject {
-    /// Gives `window` the frame saved for windows of `layout`; false when none is saved.
-    func restore(_ window: NSWindow, as layout: CallLayout) -> Bool
+    /// The frame saved for windows of `layout`, nil when none is saved.
+    func frame(of layout: CallLayout) -> CGRect?
     /// Saves `window`'s frame for windows of `layout`.
     func save(_ window: NSWindow, as layout: CallLayout)
 }
@@ -70,9 +73,12 @@ package final class DefaultsCallWindowFrames: CallWindowFrames {
     /// Frames under the app's names.
     package init() {}
 
-    /// Restores the frame saved under the layout's name.
-    package func restore(_ window: NSWindow, as layout: CallLayout) -> Bool {
-        window.setFrameUsingName(Self.name(of: layout))
+    /// The frame saved under the layout's name, as AppKit restores it (onto a screen that still exists), read through
+    /// a panel of the call window's style that is never shown, so no window on screen takes it.
+    package func frame(of layout: CallLayout) -> CGRect? {
+        let reader = NSPanel(contentRect: CGRect(origin: .zero, size: CallWindowLayout.videoSize), styleMask: CallPanel.style, backing: .buffered, defer: true)
+        reader.isReleasedWhenClosed = false
+        return reader.setFrameUsingName(Self.name(of: layout)) ? reader.frame : nil
     }
 
     /// Saves the frame under the layout's name.
@@ -97,13 +103,9 @@ package final class MemoryCallWindowFrames: CallWindowFrames {
     /// Nothing saved.
     package init() {}
 
-    /// Gives `window` the saved frame of `layout`.
-    package func restore(_ window: NSWindow, as layout: CallLayout) -> Bool {
-        guard let frame = frames[layout] else {
-            return false
-        }
-        window.setFrame(frame, display: false)
-        return true
+    /// The saved frame of `layout`.
+    package func frame(of layout: CallLayout) -> CGRect? {
+        frames[layout]
     }
 
     /// Keeps `window`'s frame for `layout`.

@@ -10,7 +10,7 @@ internal import Foundation
 ///
 /// ```swift
 /// configuration.environment = ["FABRIC_DATA_ROOT": root].merging(WindowScreenRequest.forwarded()) { _, forwarded in forwarded }
-/// try Processes.tool("/usr/bin/open", ["-n"] + WindowScreenRequest.openArguments() + [app.path()])
+/// try Processes.tool("/usr/bin/open", ["-g", "-n"] + WindowScreenRequest.openArguments() + [app.path()])
 /// ```
 nonisolated package enum WindowScreenRequest {
     /// The environment variable.
@@ -21,6 +21,27 @@ nonisolated package enum WindowScreenRequest {
     /// Whether `environment` asks for the built-in display (the value compared without regard to case).
     package static func asksForBuiltin(_ environment: [String: String]) -> Bool {
         environment[variable]?.lowercased() == builtin
+    }
+
+    /// Whether a window the run cannot place before it shows must not be opened: `environment` asks for the built-in
+    /// display and `displays` (one entry per attached display, true for the Mac's built-in one) has a display that is not
+    /// the built-in one, beside it or alone (the lid closed). Another app opens its windows where it chooses (System
+    /// Settings' panes, Control Center, notification banners), the main display, and nothing of the run can move them
+    /// before they show, so a run skips whatever would open one then: the platform suite's checks that drive System
+    /// Settings or Control Center, post notifications or may raise a Keychain dialog. With the built-in display alone, no
+    /// display or no request, nothing is ruled out here; what would take the person's focus (the driver's System
+    /// Settings and Control Center sessions, AA-P7's terminal windows) is ruled out whenever the run asks
+    /// (`allowsActivation`).
+    package static func forbidsUnplacedWindows(_ environment: [String: String], displays: [Bool]) -> Bool {
+        asksForBuiltin(environment) && displays.contains(false)
+    }
+
+    /// Whether a process of the run may activate itself or an app it opens: never while `environment` asks for the
+    /// built-in display, whatever displays are attached, because activating takes the person's keyboard focus and puts
+    /// the app's menus in the menu bar, which no placement can keep off the display they are using. A check whose
+    /// subject is activation is skipped then instead (the platform suite's `.takesFocus`).
+    package static func allowsActivation(_ environment: [String: String]) -> Bool {
+        !asksForBuiltin(environment)
     }
 
     /// The request of `environment` as variables for a child process: the variable and its value when it is set,
