@@ -30,6 +30,8 @@ NO_BUILD = {'G1-layering', 'G3-closure', 'G4-test-support', 'G8-dispatch', 'G7-r
 MUTANTS = [
     # Lint rules: each rule's bad fixture and its own rule tests.
     ('L14-webkit', 'scripts/lint/rules/L14.pm', "(WebKit|WKWebView)", "(WebKitNeverNamed)", 'narrow-pattern', [FIXTURES]),
+    ('L14-token', 'scripts/lint/rules/L14.pm', "my $TOKEN = Lint::pattern('access_token=');", "my $TOKEN = Lint::pattern('access_token=never');",
+     'narrow-pattern', [FIXTURES]),
     ('L2-unsafe', 'scripts/lint/rules/L2.pm', "my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)');",
      "my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafeNeverNamed([^A-Za-z0-9_]|$)');", 'narrow-pattern', [FIXTURES]),
     ('L4-print', 'scripts/lint/rules/L4.pm', "(print|debugPrint|NSLog|os_log)\\(", "(debugPrint|os_log)\\(", 'narrow-pattern',
@@ -93,6 +95,9 @@ MUTANTS = [
     ('log-auto-private', 'Sources/FabricCore/Observability/Log.swift',
      "        case .automatic: Value.self is any Numeric.Type || Value.self == Bool.self ? .none : .redacted\n",
      "        case .automatic: .none\n", 'return-early-or-default', [('unit', 'LogTapTests')]),
+    ('shape-mask', 'Sources/FabricCore/Observability/Log.swift',
+     '                    hidden.append(HiddenLogValue(text: segment.text, mask: segment.mask, tail: ""))\n',
+     '                    hidden.append(HiddenLogValue(text: segment.text, mask: .redacted, tail: ""))\n', 'swap-value', [('unit', 'LogTapTests')]),
     ('log-category', 'Sources/FabricCore/Observability/Log.swift',
      "                let record = LogRecord(level: level, category: category, text: rendered.fullText, origin: LogOrigin.current)\n",
      "                let record = LogRecord(level: level, category: .launch, text: rendered.fullText, origin: LogOrigin.current)\n",
