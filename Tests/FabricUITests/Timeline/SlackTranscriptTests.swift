@@ -401,6 +401,80 @@ struct SlackTranscriptTests {
         #expect(pill.cell?.accessibilityLabel() == L10n.actionsAddReaction())
     }
 
+    /// In a right-to-left language each row mirrors as a whole (DESIGN.md 3.0, C40, `rightToLeftMirrorsTheRow`): every
+    /// part takes the place the left-to-right row gives it measured from the right edge, so the 36 pt avatar ends 20 pt
+    /// from the right edge, the name ends at the 64 pt text column with the time to its left, the text column ends 64 pt
+    /// from the right edge, and the reaction pills start at its right end, the first pill rightmost.
+    @Test func rightToLeftMirrorsTheRow() throws {
+        // Arrange
+        let item = try #require(TranscriptRuns.placed([try TranscriptRowTests.message("$rtl", from: TranscriptRowTests.alice, at: 0, reactions: [
+            ReactionItem(key: "👍", count: 1, own: .none), ReactionItem(key: "🎉", count: 2, own: .none),
+        ])]).first)
+        let handler = QuietRowHandler()
+        func row(_ direction: NSUserInterfaceLayoutDirection) -> TimelineRowView {
+            let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 86))
+            row.userInterfaceLayoutDirection = direction
+            row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 22, image: nil, context: TranscriptRowTests.context(), handler: handler))
+            row.layoutSubtreeIfNeeded()
+            return row
+        }
+        func mirrored(_ rect: CGRect) -> CGRect {
+            CGRect(x: Self.width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        }
+        func parts(of row: TimelineRowView) -> (avatar: CGRect?, text: CGRect, lines: [CGRect], pills: [CGRect]) {
+            let avatar = row.subviews.compactMap { $0 as? AvatarView }.first { !$0.isHidden }?.frame
+            let strip = row.subviews.compactMap { $0 as? ReactionPillsView }.first
+            let pills = strip.map { strip in strip.subviews.filter { !$0.isHidden }.map { $0.convert($0.bounds, to: row) } } ?? []
+            return (avatar, row.textView.frame, row.drawnLines.map(\.frame), pills)
+        }
+
+        // Act
+        let plain = parts(of: row(.leftToRight))
+        let mirror = parts(of: row(.rightToLeft))
+
+        // Assert
+        let avatar = try #require(mirror.avatar)
+        #expect(avatar == NSRect(x: Self.width - 20 - 36, y: 8, width: 36, height: 36))
+        #expect(mirror.avatar == plain.avatar.map(mirrored))
+        #expect(mirror.text == mirrored(plain.text) && mirror.text.maxX == Self.width - 64, "\(mirror.text)")
+        #expect(mirror.lines == plain.lines.map(mirrored), "\(mirror.lines)")
+        let name = try #require(mirror.lines.first)
+        #expect(name.maxX == Self.width - 64 && mirror.lines.dropFirst().allSatisfy { $0.maxX < name.minX }, "\(mirror.lines)")
+        #expect(mirror.pills.count >= 2 && mirror.pills == plain.pills.map(mirrored), "\(mirror.pills) against \(plain.pills)")
+        #expect(mirror.pills.map(\.maxX).max() == Self.width - 64, "\(mirror.pills)")
+    }
+
+    /// In a right-to-left language the date divider's pill and the New line mirror with the row (C45, C46): the day
+    /// stands 15 pt from the pill's right edge with the chevron to its left, the pill still centred on the card, and
+    /// "New" sits at the left end with its rule running from it to the right edge.
+    @Test func dividersMirrorForRightToLeft() throws {
+        // Arrange
+        let divider = TimelineItem(id: .readMarker, content: .daySeparator(DaySeparatorItem(day: try DayStamp(year: 2026, month: 10, day: 27), text: "Tuesday")))
+        let marker = TimelineItem(id: .readMarker, content: .readMarker)
+        let day = TimelineRowLines.drawing(for: divider, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight, context: TranscriptRowTests.context(), reveal: .resting)
+        let new = TimelineRowLines.drawing(for: marker, width: Self.width, height: TimelineRowMetrics.readMarkerHeight, context: TranscriptRowTests.context(), reveal: .resting)
+        let dayView = RowTextView(frame: NSRect(x: 0, y: 0, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight))
+        let newView = RowTextView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 1))
+        dayView.userInterfaceLayoutDirection = .rightToLeft
+        newView.userInterfaceLayoutDirection = .rightToLeft
+
+        // Act
+        dayView.show(day.lines, marks: day.marks)
+        newView.show(new.lines, marks: new.marks)
+        let pill = try #require(dayView.shownMarks.first { if case .raised = $0.shape { true } else { false } })
+        let chevron = try #require(dayView.shownMarks.last)
+        let label = try #require(dayView.shownLines.first)
+        let rule = try #require(newView.shownMarks.first)
+        let word = try #require(newView.shownLines.first)
+
+        // Assert
+        #expect(abs(pill.frame.midX - Self.width / 2) <= 0.5, "\(pill.frame)")
+        #expect(label.frame.maxX == pill.frame.maxX - 15, "\(label.frame) \(pill.frame)")
+        #expect(chevron.frame.minX == pill.frame.minX + 10 && chevron.frame.maxX < label.frame.minX, "\(chevron.frame)")
+        #expect(word.frame.minX == TimelineRowMetrics.trailingInset, "\(word.frame)")
+        #expect(rule.frame.minX == word.frame.maxX + 6 && rule.frame.maxX == Self.width, "\(rule.frame)")
+    }
+
     /// A header of `event` from Alice, at 9:00 AM.
     static func header(_ event: String) throws -> EventHeader {
         EventHeader(
