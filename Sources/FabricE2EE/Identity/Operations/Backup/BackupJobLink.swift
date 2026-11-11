@@ -75,7 +75,7 @@ package enum BackupProgressRows {
     /// How far the full restore of `version` got. The restore job restores only the version `backup_state` knows as
     /// current, so once the store records another version or none (another device replaced or deleted `version`, and a
     /// version read recorded that: the read every relaunch makes, or the one the upload job asks for after
-    /// `M_WRONG_ROOM_KEYS_VERSION`), its rows never move again, pending or not, and the answer is `versionNotCurrent`
+    /// `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`), its rows never move again, pending or not, and the answer is `versionNotCurrent`
     /// whatever they show. A wait that read pending rows of such a version would never end (`resetBackup` restoring
     /// first would hold the account-security lane for good).
     ///
@@ -103,8 +103,9 @@ package enum BackupProgressRows {
     /// records another version or none (another device replaced or deleted `version`, and a version read recorded that),
     /// the answer is `versionNotCurrent`; while sessions wait and the job is paused (the user turned backup off, the
     /// version must be read again after `M_WRONG_ROOM_KEYS_VERSION`, or its trust does not allow uploads), it is
-    /// `paused` with the reason. Either way the job changes no row of those sessions, so a wait that read them as waiting
-    /// would never end (`resetBackup` would hold the account-security lane for good). A stored trust the job is about to
+    /// `paused` with the reason (after `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`, the version must be read again).
+    /// Either way the job changes no row of those sessions, so a wait that read them as waiting would never end
+    /// (`resetBackup` would hold the account-security lane for good). A stored trust the job is about to
     /// rewrite still reads as `waiting`: the rewrite is a commit, after which the next read decides.
     package static func uploadDrain<Source: TrustSource & ~Copyable>(to version: BackupVersionID, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> UploadDrain
@@ -210,8 +211,9 @@ package enum UploadWaitEnd: Sendable, Equatable {
     case drained
     /// The store no longer knows the version as its current one: `resetBackup` ends `backupVersionChanged`.
     case versionNotCurrent
-    /// The upload job stopped with sessions waiting: `resetBackup` ends `backupDisabled` when the user turned backup
-    /// off, `backupVersionChanged` otherwise.
+    /// The upload job stopped with sessions waiting: `resetBackup` deletes the version when it is still current (backup
+    /// turned off, or a trust that allows no upload) and ends `backupDisabled` when the user turned backup off,
+    /// `backupVersionChanged` otherwise.
     case paused(BackupUploadPause)
     /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
     /// them again in its own transaction and waits again while sessions are uploaded.

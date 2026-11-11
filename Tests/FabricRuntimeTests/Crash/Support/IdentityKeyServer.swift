@@ -23,10 +23,13 @@ import Synchronization
 ///   device of the user when it verifies over the device keys' canonical bytes; a device it holds no keys for, or a
 ///   signature that does not verify, is a `failures` entry and nothing is merged.
 /// - Global account data is stored per type; a type never written is `404 M_NOT_FOUND`.
-/// - `room_keys/version`: one current version at most; `POST` makes the next version, `PUT /{v}` replaces its
-///   `auth_data` (the body's `version` must name it), `DELETE /{v}` removes it, and the current one and an unknown one
-///   are `404 M_NOT_FOUND` when absent. Another device of alice can replace the current version
-///   (`replaceBackupAsOtherDevice()`).
+/// - `room_keys/version`: the versions not deleted, the newest current, as Synapse keeps them; `POST` makes the next
+///   version, `PUT /{v}` replaces the `auth_data` of an existing one (the body's `version` must name it), `DELETE /{v}`
+///   removes it, so the newest left is current again, and the current one and an unknown one are `404 M_NOT_FOUND`
+///   when absent. Another device of alice can replace the current version (`replaceBackupAsOtherDevice()`) or delete it
+///   (`deleteBackupAsOtherDevice()`).
+/// - `PUT /room_keys/keys?version=v` counts the sessions it carries into the current version `v`; a version that does
+///   not exist is `404 M_NOT_FOUND` and one that is not current `403 M_WRONG_ROOM_KEYS_VERSION`, as the spec answers.
 ///
 /// Any other request is answered `404 M_UNRECOGNIZED` and recorded (`unserved`), so a test fails on the request it did
 /// not expect instead of parking. Calls of a dead crash world never reach the routes (`MemoryHomeserver`).
@@ -66,9 +69,26 @@ final class IdentityKeyServer: Sendable {
         return model.state.withLock { state in
             state.versionCount += 1
             let version = String(state.versionCount)
-            state.backup = KeyServerBackup(version: version, authData: ["public_key": .string(publicKey)])
+            state.versions.append(KeyServerBackup(version: version, authData: ["public_key": .string(publicKey)]))
             return version
         }
+    }
+
+    /// Alice's other device deletes the current backup version, as another client's Turn Off Key Storage or Delete Backup
+    /// does; the newest version left, if any, is current again. Returns the deleted version's text.
+    @discardableResult
+    func deleteBackupAsOtherDevice() throws -> String {
+        try model.state.withLock { state throws(IdentityKeyServerError) in
+            guard let current = state.versions.popLast() else {
+                throw .noBackup
+            }
+            return current.version
+        }
+    }
+
+    /// The versions not deleted, oldest first.
+    var backupVersions: [String] {
+        model.state.withLock { state in state.versions.map(\.version) }
     }
 
     /// The other device's reset, once it ran.
@@ -131,6 +151,9 @@ final class IdentityKeyServer: Sendable {
             },
             route("keyServer.deleteVersion", RequestPattern(.delete, pathPrefix: client + "room_keys/version/")) { state, request in
                 state.deleteVersion(lastSegment(of: request))
+            },
+            route("keyServer.putRoomKeys", RequestPattern(.put, client + "room_keys/keys")) { state, request in
+                state.putRoomKeys(version: request.query.first { $0.name == "version" }?.value, body(of: request))
             },
         ] + fallback
     }
@@ -228,8 +251,10 @@ private struct IdentityKeyModel {
     var sessionCount = 0
     /// Global account data by type.
     var accountData: [String: JSONValue] = [:]
-    /// The current backup version.
-    var backup: KeyServerBackup?
+    /// The versions not deleted, oldest first; the last is current.
+    var versions: [KeyServerBackup] = []
+    /// The sessions uploaded into each version.
+    var keyCounts: [String: Int] = [:]
     /// The number of versions created, for their IDs.
     var versionCount = 0
     /// The other device's reset.
@@ -245,7 +270,7 @@ private struct IdentityKeyModel {
 
     /// The account now.
     var snapshot: KeyServerSnapshot {
-        KeyServerSnapshot(user: user, crossSigning: crossSigning, accountData: accountData, backup: backup)
+        KeyServerSnapshot(user: user, crossSigning: crossSigning, accountData: accountData, backup: versions.last)
     }
 
     /// `POST /keys/upload`.
@@ -373,12 +398,13 @@ private struct IdentityKeyModel {
 
     /// `GET /room_keys/version`.
     func currentVersion() -> ServerResponse {
-        guard let backup else {
+        guard let backup = versions.last else {
             return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No backup found.")
         }
+        let count = keyCounts[backup.version, default: 0]
         return .ok([
-            "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": backup.authData, "count": .int(0), "etag": "0",
-            "version": .string(backup.version),
+            "algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": backup.authData, "count": .int(count),
+            "etag": .string(String(count)), "version": .string(backup.version),
         ])
     }
 
@@ -386,29 +412,46 @@ private struct IdentityKeyModel {
     mutating func createVersion(_ body: JSONValue) -> ServerResponse {
         versionCount += 1
         let version = String(versionCount)
-        backup = KeyServerBackup(version: version, authData: body.field("auth_data") ?? .object(JSONObject()))
+        versions.append(KeyServerBackup(version: version, authData: body.field("auth_data") ?? .object(JSONObject())))
         return .ok(["version": .string(version)])
     }
 
     /// `PUT /room_keys/version/{version}`.
     mutating func updateVersion(_ version: String, _ body: JSONValue) -> ServerResponse {
-        guard let backup, backup.version == version else {
+        guard let index = versions.firstIndex(where: { $0.version == version }) else {
             return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Tried to update nonexistent backup.")
         }
         guard body.field("version")?.textValue == version, let authData = body.field("auth_data") else {
             return .matrixError(status: 400, errcode: "M_INVALID_PARAM", message: "The version in the body does not match.")
         }
-        self.backup = KeyServerBackup(version: version, authData: authData)
+        versions[index] = KeyServerBackup(version: version, authData: authData)
         return .ok(.object(JSONObject()))
     }
 
     /// `DELETE /room_keys/version/{version}`.
     mutating func deleteVersion(_ version: String) -> ServerResponse {
-        guard backup?.version == version else {
-            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No backup found.")
+        guard let index = versions.firstIndex(where: { $0.version == version }) else {
+            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Unknown backup version")
         }
-        backup = nil
+        versions.remove(at: index)
         return .ok(.object(JSONObject()))
+    }
+
+    /// `PUT /room_keys/keys?version=v`.
+    mutating func putRoomKeys(version: String?, _ body: JSONValue) -> ServerResponse {
+        guard let version, versions.contains(where: { $0.version == version }) else {
+            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Unknown backup version")
+        }
+        guard let current = versions.last, current.version == version else {
+            return .json(
+                status: 403,
+                ["errcode": "M_WRONG_ROOM_KEYS_VERSION", "error": "Wrong backup version.", "current_version": .string(versions.last?.version ?? "")])
+        }
+        let rooms = body.field("rooms")?.objectMembers ?? []
+        let sessions = rooms.reduce(0) { $0 + ($1.value.field("sessions")?.objectMembers?.count ?? 0) }
+        keyCounts[version, default: 0] += sessions
+        let count = keyCounts[version, default: 0]
+        return .ok(["count": .int(count), "etag": .string(String(count))])
     }
 
     /// The other device's `full_reset` in merge mode: a new identity published, a new secret-storage key described, the
@@ -506,8 +549,10 @@ private struct OtherSeed {
     let key: Ed25519PrivateKey
 }
 
-/// Why the other device's reset could not be made.
-private enum IdentityKeyServerError: Error {
+/// Why the other device's change could not be made.
+enum IdentityKeyServerError: Error {
     /// No master key was generated.
     case noMaster
+    /// The server holds no backup version to delete.
+    case noBackup
 }

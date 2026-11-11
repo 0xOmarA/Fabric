@@ -16,7 +16,8 @@ import Testing
 /// One device of alice with production's identity operations over a template-cloned account store, on production's
 /// intent engine and a manual clock nobody moves, sending to an `IdentityKeyServer`: the key upload, own device-list
 /// query and backup version read kinds, `e2ee.identityOperation` over DC's shared-document editor, and FabricRuntime's
-/// backup-version recorder. No backup job runs: a restore's rows stay as the operations and the test leave them.
+/// backup-version recorder. No backup job runs by itself: a restore's rows stay as the operations and the test leave
+/// them, and production's upload job runs only when a test drains it (`drainUploads()`).
 /// Every request is answered by the server's routes on arrival, so `runUntilQuiescent()` brings each incarnation to its
 /// end without moving a clock; a run that would need one fails on its round limit instead.
 struct IdentityResetUnit {
@@ -32,6 +33,8 @@ struct IdentityResetUnit {
     let time: ManualTimeSource
     /// The server.
     let server: IdentityKeyServer
+    /// The unit's sender to the server.
+    let sender: any RequestSender
 
     /// The most incarnations, prompts and resumptions one operation may take.
     private static let roundLimit = 8
@@ -54,7 +57,7 @@ struct IdentityResetUnit {
             backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource),
             creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
-        let unit = IdentityResetUnit(bound: bound, feed: feed, kinds: kinds, own: own, time: time, server: server)
+        let unit = IdentityResetUnit(bound: bound, feed: feed, kinds: kinds, own: own, time: time, server: server, sender: sender)
         try await unit.createDevice()
         return unit
     }
@@ -138,6 +141,38 @@ struct IdentityResetUnit {
     /// upload to whichever version the store knows as current.
     func plantSessions(_ count: Int64) async throws {
         try await write { txn throws(StoreFailure) in try BackupUnitStore.plant(sessions: count, uploadedTo: nil, in: &txn) }
+    }
+
+    /// The store holds `count` Megolm sessions of one room that bob shared, real ones the upload job can encrypt, never
+    /// uploaded: each waits for upload to whichever version the store knows as current.
+    func storeSessions(_ count: Int) async throws {
+        let states = try (0..<count).map { _ in Megolm.inbound(fromOutbound: try Megolm.newOutbound()) }
+        let curve = try Curve25519PrivateKey.generate().publicKey
+        let claimed = try Ed25519PrivateKey.generate().publicKey
+        let room = try BackupUnitStore.room()
+        let bob = try UserId("@bob:fabric.test")
+        try await write { txn throws(StoreFailure) in
+            let sender = InboundSender(curve: curve, user: try txn.intern(bob), claimedEd25519: claimed)
+            let nid = try txn.intern(room)
+            for state in states {
+                _ = try InboundMegolmStore.insert(
+                    NewInboundSession(
+                        state: state, room: nid, sender: sender,
+                        provenance: StoredProvenance(kind: .imported, payload: ProvenancePayload(bytes: [1])), sharedHistory: .shared),
+                    in: &txn)
+            }
+        }
+    }
+
+    /// Runs production's upload job (`e2ee.backupUpload`, app role) through one drain until it is drained or waits out a
+    /// backoff after a failed chunk; no clock moves, so a backoff ends the drain.
+    @discardableResult
+    func drainUploads() async throws -> DrainReport {
+        var jobs = DeferredJobRegistry()
+        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: IntentCreator(kinds: kinds)))
+        let drain = JobDrain(
+            writer: bound.writer, readers: try bound.fixture.readers(), jobs: jobs, role: .app, time: time.timeSource, jitter: .none)
+        return try await drain.drainAvailable()
     }
 
     /// Records the first `count` planted sessions as uploaded to the store's current version, as the upload job records a
