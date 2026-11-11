@@ -55,9 +55,9 @@ package final class ShellWindow: NSWindow {
             return
         }
         let items = toolbar?.items.compactMap(\.view) ?? []
-        let stops = KeyViewLoop.stops(toolbar: items, regions: keyViewRegions(), rest: content)
-        KeyViewLoop.link(stops, replacing: linkedStops.compactMap(\.view))
-        linkedStops = stops.map(WeakKeyView.init)
+        let chain = KeyViewLoop.chain(toolbar: items, regions: keyViewRegions(), rest: content)
+        KeyViewLoop.link(chain, replacing: linkedStops.compactMap(\.view))
+        linkedStops = chain.stops.map(WeakKeyView.init)
     }
 
     /// Lays the window out, then links the key-view loop over the views as they are now placed, so the chain follows

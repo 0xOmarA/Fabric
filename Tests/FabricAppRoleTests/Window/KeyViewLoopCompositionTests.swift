@@ -222,6 +222,10 @@ enum KeyViewLoopCheck {
         guard !root.isHidden else {
             return []
         }
+        // A scroll view and its clip view are AppKit's way into the document they show, not stops of their own.
+        if root is NSScrollView || root is NSClipView {
+            return root.subviews.flatMap(controls(under:))
+        }
         if let control = root as? NSControl {
             if let field = control as? NSTextField, !field.isEditable, !field.isSelectable {
                 return []

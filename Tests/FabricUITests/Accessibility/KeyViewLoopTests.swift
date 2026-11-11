@@ -187,6 +187,36 @@ struct KeyViewLoopTests {
         #expect(second[0] === c && second[1] == nil && second[2] === a)
     }
 
+    /// A table in a scroll view is the stop, not the scroll view or its clip view; the link into it goes to its scroll
+    /// view, which AppKit links on to the clip view and the table, and the table's own link goes on to the next stop, so
+    /// the chain walks through the scroll view as AppKit's own loop does and stays closed.
+    @Test func aScrollViewsDocumentIsEnteredThroughItsScrollView() throws {
+        // Arrange
+        let (window, content) = Self.window()
+        let above = Self.button("above", CGRect(x: 10, y: 10, width: 60, height: 24), in: content)
+        let scroll = NSScrollView(frame: CGRect(x: 0, y: 50, width: 300, height: 200))
+        let table = NSTableView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("column")))
+        scroll.documentView = table
+        content.addSubview(scroll)
+        let below = Self.button("below", CGRect(x: 10, y: 300, width: 60, height: 24), in: content)
+
+        // Act
+        let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: content)
+        KeyViewLoop.link(chain, replacing: [])
+        var walked: [NSView] = [above]
+        while let next = KeyViewLoop.next(after: try #require(walked.last)), next !== above, walked.count < 10 {
+            walked.append(next)
+        }
+        window.close()
+
+        // Assert
+        #expect(chain.stops.map(ObjectIdentifier.init) == [above, table, below].map { ObjectIdentifier($0) })
+        #expect(KeyViewLoop.next(after: above) === scroll)
+        #expect(KeyViewLoop.next(after: table) === below)
+        #expect(walked.contains { $0 === table } && walked.last === below, "\(walked.map { type(of: $0) })")
+    }
+
     /// The shell window links its loop when it lays out, over the regions its controller names and then the rest of
     /// its content view, and recalculates it itself rather than through AppKit's own order.
     @Test func shellWindowLinksItsLoopWhenItLaysOut() {

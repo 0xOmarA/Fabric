@@ -27,8 +27,8 @@ struct AnnouncementsCompositionTests {
     /// nothing else is said.
     @Test func announcementsStayWithinTheirCaps() async throws {
         // Arrange
-        let time = ManualTimeSource()
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: Self.spaceName, spaceChildren: [0], time: time)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, space: Self.spaceName, spaceChildren: [0])
+        let time = open.scene.time
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let composer = try #require(window.pane.composer?.textView)

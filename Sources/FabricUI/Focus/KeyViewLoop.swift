@@ -25,24 +25,38 @@ package enum KeyViewLoop {
     /// that no part claimed, each part's in reading order. `rest` is also where reading order is measured, and its
     /// layout direction decides which edge a row starts from.
     package static func stops(toolbar: [NSView], regions: [[NSView]], rest: NSView) -> [NSView] {
+        chain(toolbar: toolbar, regions: regions, rest: rest).stops
+    }
+
+    /// The loop's stops, as `stops(toolbar:regions:rest:)` orders them, with the scroll view each one's link enters
+    /// through when it is a scroll view's document.
+    package static func chain(toolbar: [NSView], regions: [[NSView]], rest: NSView) -> KeyViewChain {
         let rightToLeft = rest.userInterfaceLayoutDirection == .rightToLeft
         let parts = toolbar.map { [$0] } + regions + [[rest]]
         let roots = Set(parts.joined().map(ObjectIdentifier.init))
-        var taken: Set<ObjectIdentifier> = []
+        var walk = StopWalk(roots: roots)
         var stops: [NSView] = []
         for part in parts.joined() where part === rest || part.isDescendant(of: rest) || toolbar.contains(where: { $0 === part }) {
             var found: [NSView] = []
-            collect(part, isRoot: true, roots: roots, into: &found)
-            let fresh = found.filter { taken.insert(ObjectIdentifier($0)).inserted }
-            stops += readingOrder(fresh, rightToLeft: rightToLeft)
+            walk.collect(part, isRoot: true, into: &found)
+            stops += readingOrder(found, rightToLeft: rightToLeft)
         }
-        return stops
+        return KeyViewChain(stops: stops, entries: walk.entries)
     }
 
     /// Links `stops` into one closed loop, each stop's next key view the one after it and the last's the first, and
     /// clears the next key view of every view of `previous` that is no longer a stop, so no view the window stopped
     /// drawing still leads into the loop.
     package static func link(_ stops: [NSView], replacing previous: [NSView]) {
+        link(KeyViewChain(stops: stops, entries: [:]), replacing: previous)
+    }
+
+    /// Links `chain` as `link(_:replacing:)` links its stops, except that the link into a scroll view's document (a
+    /// table, a text view) goes to its scroll view: AppKit links a scroll view to its clip view and the clip view to the
+    /// document itself, so the loop enters the document as AppKit's own loop does, ⇧Tab leaves it the same way, and the
+    /// scroll view's own links stay as AppKit keeps them.
+    package static func link(_ chain: KeyViewChain, replacing previous: [NSView]) {
+        let stops = chain.stops
         let current = Set(stops.map(ObjectIdentifier.init))
         for view in previous where !current.contains(ObjectIdentifier(view)) {
             KeyViewLinkIsland.link(view, to: nil)
@@ -50,8 +64,11 @@ package enum KeyViewLoop {
         guard let first = stops.first else {
             return
         }
-        for (view, next) in zip(stops, stops.dropFirst() + [first]) where KeyViewLinkIsland.next(of: view) !== next {
-            KeyViewLinkIsland.link(view, to: next)
+        for (view, next) in zip(stops, stops.dropFirst() + [first]) {
+            let entry = chain.entries[ObjectIdentifier(next)] ?? next
+            if KeyViewLinkIsland.next(of: view) !== entry {
+                KeyViewLinkIsland.link(view, to: entry)
+            }
         }
     }
 
@@ -61,8 +78,12 @@ package enum KeyViewLoop {
         KeyViewLinkIsland.next(of: view)
     }
 
-    /// Whether `view` is a stop of the loop.
+    /// Whether `view` is a stop of the loop. A scroll view and its clip view are not: AppKit links them to the document
+    /// they show, which is the stop.
     package static func isStop(_ view: NSView) -> Bool {
+        if view is NSScrollView || view is NSClipView {
+            return false
+        }
         if let field = view as? NSTextField {
             return field.isEditable || field.isSelectable
         }
@@ -73,23 +94,6 @@ package enum KeyViewLoop {
             return text.isEditable || text.isSelectable
         }
         return view.acceptsFirstResponder
-    }
-
-    /// Adds the stops under `view` (itself first when it is one) to `found`, depth first in subview order: never under
-    /// a hidden view, a control, or another part's root.
-    private static func collect(_ view: NSView, isRoot: Bool, roots: Set<ObjectIdentifier>, into found: inout [NSView]) {
-        guard !view.isHidden, isRoot || !roots.contains(ObjectIdentifier(view)) else {
-            return
-        }
-        if isStop(view) {
-            found.append(view)
-        }
-        guard !(view is NSControl) else {
-            return
-        }
-        for subview in view.subviews {
-            collect(subview, isRoot: false, roots: roots, into: &found)
-        }
     }
 
     /// `views` in reading order: grouped into rows from the top of the window, a view joining the row before it when
@@ -116,9 +120,11 @@ package enum KeyViewLoop {
         }
     }
 
-    /// The rectangle `view` is placed by, in its window's coordinates (or its root view's, outside a window).
+    /// The rectangle `view` is placed by, in its window's coordinates (or its root view's, outside a window): the part of
+    /// its bounds its ancestors show. A view that does not clip to its bounds reports a visible rectangle beyond them, so
+    /// the bounds cut it.
     private static func rect(of view: NSView) -> CGRect {
-        let visible = view.visibleRect
+        let visible = view.visibleRect.intersection(view.bounds)
         let local = visible.isEmpty ? view.bounds : visible
         return view.convert(local, to: nil)
     }
@@ -142,5 +148,45 @@ private struct PlacedStop {
     func sharesARow(with other: PlacedStop) -> Bool {
         let spans = (rect.minY...rect.maxY, other.rect.minY...other.rect.maxY)
         return spans.0.contains(other.rect.midY) && spans.1.contains(rect.midY)
+    }
+}
+
+/// The stops of a key-view loop in order, with the scroll view a stop's incoming link goes to when the stop is a scroll
+/// view's document.
+package struct KeyViewChain {
+    /// The stops, in the loop's order.
+    package let stops: [NSView]
+    /// The enclosing scroll view of each stop that is one's document, by the stop.
+    let entries: [ObjectIdentifier: NSView]
+}
+
+/// One collection of a loop's stops: the part roots it does not enter, the stops taken so far, and the scroll views it
+/// passed with the documents they show.
+private struct StopWalk {
+    /// The parts' roots, each collected on its own.
+    let roots: Set<ObjectIdentifier>
+    /// The stops some part already took.
+    var taken: Set<ObjectIdentifier> = []
+    /// Each scroll view passed, by its document view.
+    var entries: [ObjectIdentifier: NSView] = [:]
+
+    /// Adds the stops under `view` (itself first when it is one) that no part took yet to `found`, depth first in
+    /// subview order: never under a hidden view, a control, or another part's root.
+    mutating func collect(_ view: NSView, isRoot: Bool, into found: inout [NSView]) {
+        guard !view.isHidden, isRoot || !roots.contains(ObjectIdentifier(view)) else {
+            return
+        }
+        if let scroll = view as? NSScrollView, let document = scroll.documentView {
+            entries[ObjectIdentifier(document)] = scroll
+        }
+        if KeyViewLoop.isStop(view), taken.insert(ObjectIdentifier(view)).inserted {
+            found.append(view)
+        }
+        guard !(view is NSControl) else {
+            return
+        }
+        for subview in view.subviews {
+            collect(subview, isRoot: false, into: &found)
+        }
     }
 }
