@@ -41,9 +41,10 @@ struct SearchPublicRoomsToolTests {
     }
 }
 
-/// What the generic tests need to call `search_public_rooms` (agent access 17.4): every argument is optional, and the
-/// default oracle (no state-changing request) is what a directory read must show.
+/// What the generic tests need to call `search_public_rooms` (agent access 17.4): a search the scenario's own public rooms
+/// match (the world's public room and directory entries, and AA-G17's marker room), so the answer is never another
+/// tenant's directory or empty; the default oracle (no state-changing request) is what a directory read must show.
 extension SearchPublicRoomsToolTests: ToolCaseProvider {
-    /// The all-synthesised case.
-    static let toolCase = ToolCase("search_public_rooms")
+    /// The scenario's public rooms.
+    static let toolCase = ToolCase("search_public_rooms", arguments: ["query": .directorySearchTerm])
 }
