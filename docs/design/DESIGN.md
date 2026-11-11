@@ -3885,7 +3885,8 @@ Title row, leading to trailing, vertically centred on y 22:
 A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
 
 - Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`), its list scrolling under
-  it with the `.automatic` edge, because the lines are text outside glass. Lines stack upward; the lowest line's
+  it with the `.automatic` edge, because the lines are text outside glass; the list's bottom inset is the lines'
+  height, so its last row scrolls clear of them (3.4.8). Lines stack upward; the lowest line's
   bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
   text from x 42 in 12.5 pt `listText`, one line where it fits; a sentence the pane is too narrow for wraps onto a
@@ -8543,7 +8544,8 @@ It sits in its host, a clear view as large as the capsule whose identifier
 names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
 place on the list pane where glass may sit; the window tells the list the
 footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
-above the top line. VoiceOver: "Unread mentions below, button". Checks:
+above the top line and the list takes that height as its bottom inset, its
+last row scrolling clear of the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
 in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt`
 (its host, its place above the footer); `GlassAudit` over the s4 renders.

@@ -855,7 +855,8 @@ struct SidebarListControllerTests {
 
     /// The "Unread mentions" capsule shows "↓" while the row with a mention lies below the visible rows, in its host on
     /// the list pane, which names the `list-capsule-host` region (DESIGN.md 5.5, so `GlassAudit` finds glass in a host),
-    /// centred 8 pt above the pane's foot, and 8 pt above the window's footer lines when they show (3.4.8); clicking it
+    /// centred 8 pt above the pane's foot, and 8 pt above the window's footer lines when they show, the list then inset
+    /// by their height at its foot so its last row scrolls clear of them (3.4.8, C36); clicking it
     /// scrolls that row into view and the capsule and its host go.
     @Test func mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt() async throws {
         // Arrange
@@ -880,6 +881,7 @@ struct SidebarListControllerTests {
         let restingY = list.mentionsCapsuleHost.frame.minY
         list.footerHeight = 36
         let aboveFooterY = list.mentionsCapsuleHost.frame.minY
+        let footInset = list.listInsets.bottom
         let capsuleFrame = list.mentionsCapsule.frame
 
         // Act
@@ -896,6 +898,7 @@ struct SidebarListControllerTests {
         #expect(list.mentionsCapsuleHost.identifier?.rawValue == "fabric.design.list-capsule-host")
         #expect(capsuleFrame == list.mentionsCapsuleHost.bounds)
         #expect(restingY == 8 && aboveFooterY == 36 + 8)
+        #expect(footInset == 36)
         #expect(NSLocationInRange(mentionRow, visible))
         #expect(after == (true, false))
     }

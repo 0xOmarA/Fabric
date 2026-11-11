@@ -45,14 +45,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let mentionsCapsule = UnreadMentionsCapsule()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
-    /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the capsule floats 8 pt above
-    /// the top line (3.4.8). The window sets it as the footer's height changes.
+    /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list scrolls under them
+    /// with as much inset at its foot, so its last row can scroll clear of them, and the capsule floats 8 pt above the
+    /// top line (3.4.8). The window sets it as the footer's height changes.
     package var footerHeight: CGFloat = 0 {
         didSet {
             if footerHeight != oldValue, isViewLoaded {
+                scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: footerHeight, right: 0)
                 updateMentionsCapsule()
             }
         }
+    }
+    /// The list's scroll insets (tests read them back).
+    package var listInsets: NSEdgeInsets {
+        scrollView.contentInsets
     }
     /// Whether the capsule is in the view tree (only while it shows).
     private var capsulePlacement = CapsulePlacement.detached
@@ -141,6 +147,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
+        // The list's only inset is the window's footer lines at its foot (`footerHeight`), never the window's own.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: footerHeight, right: 0)
         scrollView.documentView = table
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.backgroundColor = .clear
