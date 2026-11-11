@@ -132,8 +132,9 @@ struct NotificationCapabilityTests {
         }
     }
 
-    /// Notifications are off for Fabric (denied, or never asked): Bob's message posts no notification at all, and the
-    /// Dock tile still badges the room with activity.
+    /// Notifications are off for Fabric (denied, or never asked and the user answers the prompt of the first activation
+    /// with Don't Allow): Bob's message posts no notification at all, and the Dock tile still badges the room with
+    /// activity. A permission that was denied is not asked for again; one never asked is asked for once.
     @Test(arguments: [PresenterAuthorization.denied, .notDetermined])
     func withoutPermissionNothingIsPostedAndTheDockStillBadges(_ permission: PresenterAuthorization) async throws {
         try await CapabilityScenario.run { scenario in
@@ -143,6 +144,8 @@ struct NotificationCapabilityTests {
             let room = try await bob.createRoom(named: "Plans", members: [alice])
             let app = try await scenario.launchApp()
             try app.mac.notifications.setAuthorization(permission)
+            let presenter = try #require(app.system.presenter as? RecordingPresenter)
+            presenter.answerRequests(with: .deny)
             _ = try await app.signIn(alice)
             try await app.settle("the app at rest") { true }
 
@@ -154,7 +157,10 @@ struct NotificationCapabilityTests {
             // Assert
             #expect(atTuwunel.notifications == 1)
             #expect(try app.deliveredNotifications().isEmpty)
-            #expect(try app.mac.notifications.state().adds.isEmpty)
+            let center = try app.mac.notifications.state()
+            #expect(center.adds.isEmpty)
+            #expect(center.authorization == .denied)
+            #expect(center.requests == (permission == .notDetermined ? 1 : 0))
             #expect(app.dockBadge() == "1")
         }
     }
