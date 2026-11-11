@@ -13,8 +13,9 @@ import Synchronization
 import Testing
 
 /// One device of alice with production's identity operations over a template-cloned account store, on production's
-/// intent engine and a manual clock nobody moves, sending to an `IdentityKeyServer`: the key upload and own device-list
-/// query kinds, `e2ee.identityOperation` over DC's shared-document editor, and FabricRuntime's backup-version recorder.
+/// intent engine and a manual clock nobody moves, sending to an `IdentityKeyServer`: the key upload, own device-list
+/// query and backup version read kinds, `e2ee.identityOperation` over DC's shared-document editor, and FabricRuntime's
+/// backup-version recorder. No backup job runs: a restore's rows stay as the operations and the test leave them.
 /// Every request is answered by the server's routes on arrival, so `runUntilQuiescent()` brings each incarnation to its
 /// end without moving a clock; a run that would need one fails on its round limit instead.
 struct IdentityResetUnit {
@@ -45,6 +46,7 @@ struct IdentityResetUnit {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: OpenCustody()))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
+        try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
         let context = IdentityOperationContext(
             device: own, sender: sender,
             editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender), device: own.device),
@@ -98,6 +100,24 @@ struct IdentityResetUnit {
         let id = try await start(try PreparedIdentityOperation.resetBackup(consent, defaultKey: unlocked))
         let outcome = try await drive(id)
         return SettledOperation(outcome: outcome, status: try await status(id))
+    }
+
+    /// Starts a reset of the key backup with `consent`, the new key written under the default key `recoveryKey` unlocks,
+    /// without running it. The account data is mirrored into the store first, as sync would.
+    func startResetBackup(_ consent: BackupResetConsent, _ recoveryKey: RecoveryKeyText) async throws -> IntentID {
+        let unlocked = try await unlock(recoveryKey)
+        return try await start(try PreparedIdentityOperation.resetBackup(consent, defaultKey: unlocked))
+    }
+
+    /// The store learns of `room`, as sync would record a joined room: a restore started from now on has a row for it.
+    func learnRoom(_ room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in _ = try txn.intern(room) }
+    }
+
+    /// Asks for a read of the server's current backup version, as every relaunch does; an engine runs it.
+    func requestBackupVersionRead() async throws {
+        let creator = IntentCreator(kinds: kinds)
+        try await write { txn throws(StoreFailure) in try BackupVersionReads(creator: creator).request(in: &txn) }
     }
 
     /// The default key `recoveryKey` unlocks, read from secret storage's account data once it is mirrored into the store.
@@ -218,7 +238,7 @@ struct IdentityResetUnit {
     }
 
     /// Production's intent engine over the store, on the unit's manual clock.
-    private func engine() throws -> IntentEngine {
+    func engine() throws -> IntentEngine {
         IntentEngine(
             writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds,
             conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)

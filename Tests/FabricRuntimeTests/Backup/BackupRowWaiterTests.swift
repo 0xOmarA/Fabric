@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricE2EE
 import FabricRuntime
@@ -12,8 +13,55 @@ import Testing
 /// without one it ends at its bound on the continuous clock, so the operation reads the server's copy again either way.
 /// Commits that leave the document as it was (other account data, the same content stored again) are weighed and the
 /// pause keeps going: a pause each of them cut short would spend the 15 reads in a few seconds of ordinary sync.
+/// The wait on a version's full restore (`resetBackup` restoring first) ends once the store stops knowing that version
+/// as current, which nothing would ever fetch the pending rooms of.
 @Suite(.scratchDirectory)
 struct BackupRowWaiterTests {
+    /// The store knows a room, version 1 is its current version and the room is pending in version 1's restore, so the
+    /// wait on that restore runs; a version read then records version 2. The restore job restores only the current
+    /// version, so the wait ends `versionNotCurrent` with the room still pending, before the clock moved.
+    @Test
+    func restoreWaitEndsNamingTheVersionNoLongerCurrentOnceAnotherIsRecorded() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let time = ManualTimeSource()
+        let waiter = BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource)
+        let old = try BackupVersion("1")
+        let oldID = try BackupVersionID("1")
+        let first = try KnownBackupVersion(version: old, rawAuthData: Array(#"{"public_key":"b2xkIHZlcnNpb24ga2V5"}"#.utf8))
+        let second = try KnownBackupVersion(version: try BackupVersion("2"), rawAuthData: Array(#"{"public_key":"bmV3IHZlcnNpb24ga2V5"}"#.utf8))
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            _ = try txn.intern(try BackupUnitStore.room())
+            try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
+            try RestoreProgressStore.seed(old, in: &txn)
+        }
+        let record = RestoreWaitRecord()
+        let wait = time.activity.root("test.restoreWait") {
+            record.end(await waiter.awaitRestore(of: oldID))
+        }
+        await time.settle()
+        let whilePending = record.ended
+
+        // Act
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            try BackupStateStore.recordRead(.known(second), trust: .untrusted, in: &txn)
+        }
+        await time.settle()
+        let afterTheRead = record.ended
+        wait.cancel()
+        await wait.value
+
+        // Assert
+        let rows = try await CryptoStore.read(try bound.fixture.readers()) { snapshot throws(StoreFailure) in
+            try RestoreProgressStore.summary(old, in: snapshot)
+        }
+        #expect(whilePending == nil)
+        #expect(afterTheRead == .versionNotCurrent)
+        #expect(rows == RestoreSummary(pending: 1, done: 0, failed: 0, imported: 0, rejected: 0))
+        #expect(time.continuous.now.offset == .zero)
+    }
+
     /// The clock never moves; sync stores a changed `m.megolm_backup.v1` while the pause runs: the pause ends.
     @Test
     func syncedBackupKeyChangeEndsThePauseBeforeItsBound() async throws {
@@ -175,6 +223,22 @@ struct BackupRowWaiterTests {
         #expect(events == [.looked(.unchanged), .looked(.changed), .ended])
         #expect(time.continuous.now.offset == .zero)
         #expect(sleepersAfterTheChange == 0)
+    }
+}
+
+/// How a restore wait under test ended, once it did.
+final class RestoreWaitRecord: Sendable {
+    /// The end, once the wait returned.
+    private let stored = Mutex<RestoreWaitEnd?>(nil)
+
+    /// Records how the wait ended.
+    func end(_ end: RestoreWaitEnd) {
+        stored.withLock { $0 = end }
+    }
+
+    /// The end so far, `nil` while the wait runs.
+    var ended: RestoreWaitEnd? {
+        stored.withLock { $0 }
     }
 }
 

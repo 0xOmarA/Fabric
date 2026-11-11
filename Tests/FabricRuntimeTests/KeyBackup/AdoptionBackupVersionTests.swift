@@ -202,8 +202,8 @@ struct UnusedSecretEditing: SecretStorageEditing {
 
 /// Backup progress the unlock decision never waits on.
 struct UnusedBackupProgress: BackupProgressWaiting {
-    /// Returns at once.
-    func awaitRestore(of version: BackupVersionID) async {}
+    /// Returns at once, waiting on nothing: the step reads the rows itself.
+    func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd { .interrupted }
     /// Returns at once.
     func awaitUploadDrained() async {}
     /// Returns at once.

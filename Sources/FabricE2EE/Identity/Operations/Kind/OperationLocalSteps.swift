@@ -175,7 +175,10 @@ struct OperationLocalSteps {
     /// (C73), so the restore starts afresh. When nothing can restore the old version (no held key opens it, or the
     /// store does not know it as the current version) there is nothing to wait for, and the keys-held check that
     /// follows asks for consent. A store that knows no room has none to restore: the restart seeds no row, and the
-    /// wait reads that version as finished (`BackupProgressRows.restoreFinished`).
+    /// wait reads that version as finished (`BackupProgressRows.restoreProgress`). The wait also ends once the store
+    /// stops knowing the old version as current while its rooms are pending (another device replaced or deleted it):
+    /// the restore job never fetches them then, and the keys-held check that follows reads the server's version and
+    /// ends the reset `backupVersionChanged`, so the account-security lane is never held by a restore nothing runs.
     private func awaitRestore(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -204,6 +207,8 @@ struct OperationLocalSteps {
     /// After the readiness wait: on once the rows show the condition, otherwise wait again; after the pause of
     /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again; the device signature is planned again once
     /// no upload of this device's keys is in flight (published, or none left to publish them, which the plan ends).
+    /// The restore of the old version is waited on while the restore job still fetches its rooms: once none is left,
+    /// or once the store no longer knows that version as current, the keys-held check follows.
     private func drain(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -222,8 +227,13 @@ struct OperationLocalSteps {
             guard case .some(.version(let old)) = payload.facts.backup.before else {
                 return .failed(.localFault)
             }
-            guard try BackupProgressRows.restoreFinished(of: old.version, in: txn) == .finished else {
+            switch try BackupProgressRows.restoreProgress(of: old.version, in: txn).waitEnd {
+            case .none:
                 return .next(.drain, payload)
+            case .some(.versionNotCurrent):
+                Log.backup.notice("the backup version a reset restores first is no longer the stored version; its restore ends unfinished")
+            case .some(.finished), .some(.interrupted):
+                break
             }
             return try OperationFlow(context: context).advance(payload, in: &txn)
         case .awaitUploads:

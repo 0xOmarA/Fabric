@@ -25,7 +25,8 @@ import Synchronization
 /// - Global account data is stored per type; a type never written is `404 M_NOT_FOUND`.
 /// - `room_keys/version`: one current version at most; `POST` makes the next version, `PUT /{v}` replaces its
 ///   `auth_data` (the body's `version` must name it), `DELETE /{v}` removes it, and the current one and an unknown one
-///   are `404 M_NOT_FOUND` when absent.
+///   are `404 M_NOT_FOUND` when absent. Another device of alice can replace the current version
+///   (`replaceBackupAsOtherDevice()`).
 ///
 /// Any other request is answered `404 M_UNRECOGNIZED` and recorded (`unserved`), so a test fails on the request it did
 /// not expect instead of parking. Calls of a dead crash world never reach the routes (`MemoryHomeserver`).
@@ -56,6 +57,18 @@ final class IdentityKeyServer: Sendable {
     /// Makes the other device reset the identity before the first own-keys query after Fabric's next default-key write.
     func armOtherDeviceReset() {
         model.state.withLock { $0.otherReset = .armed }
+    }
+
+    /// Alice's other device creates a backup version of its own, with a key only it holds, which replaces the current one
+    /// as another client's reset of the backup does; returns the new version's text.
+    func replaceBackupAsOtherDevice() throws -> String {
+        let publicKey = try Curve25519PrivateKey.generate().publicKey.base64
+        return model.state.withLock { state in
+            state.versionCount += 1
+            let version = String(state.versionCount)
+            state.backup = KeyServerBackup(version: version, authData: ["public_key": .string(publicKey)])
+            return version
+        }
     }
 
     /// The other device's reset, once it ran.

@@ -43,14 +43,16 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
 /// the operation's steps, which write nothing and are simply repeated by whichever owner resumes (backbone 4.4).
 ///
 /// ```swift
-/// await progress.awaitRestore(of: old)                        // every restore_progress row of the version is done or failed
+/// let end = await progress.awaitRestore(of: old)              // .finished, .versionNotCurrent or .interrupted
 /// await progress.awaitUploadDrained()                         // no stored session is waiting for upload
 /// await progress.awaitSyncedBackupKeyChange(within: .seconds(2))   // sync stored another m.megolm_backup.v1, or 2 s passed
 /// await progress.awaitDeviceKeyUpload()                       // the device keys are published, or no upload is left
 /// ```
 package protocol BackupProgressWaiting: Sendable {
-    /// Returns once the full restore of `version` has no room left to fetch.
-    func awaitRestore(of version: BackupVersionID) async
+    /// Returns once the full restore of `version` has no room left to fetch, or once the store no longer knows
+    /// `version` as its current one (the restore job then never fetches its rooms again), naming which; a wait that
+    /// ends without either (a failed read, cancellation) says so, and the step it guards reads the rows again.
+    func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd
     /// Returns once no stored Megolm session is waiting for upload to the current version.
     func awaitUploadDrained() async
     /// Returns once sync stored an `m.megolm_backup.v1` other than the copy the store held when the wait began, or
@@ -66,16 +68,26 @@ package protocol BackupProgressWaiting: Sendable {
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.
 package enum BackupProgressRows {
-    /// Whether the full restore of `version` has no room left to fetch: it has rows and none of them is still pending
-    /// (`restore_progress.state` 1 pending, 2 done, 3 failed; EI 1.5). A restore starts with a pending row for every
-    /// room the store knows, so a version without rows has not started while the store knows a room, and has finished
-    /// when it knows none: the restart of a store without rooms seeds no row, and the restore job, finding no room to
-    /// seed, fetches nothing. A wait that read it as not started would never end (`resetBackup` restoring first on an
-    /// account with no rooms yet). A room the store learns of before the wait reads makes the job seed the version, and
-    /// the wait then goes on until that room is fetched.
-    package static func restoreFinished<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
+    /// How far the full restore of `version` got. The restore job restores only the version `backup_state` knows as
+    /// current, so once the store records another version or none (another device replaced or deleted `version`, and a
+    /// version read recorded that: the read every relaunch makes, or the one the upload job asks for after
+    /// `M_WRONG_ROOM_KEYS_VERSION`), its rows never move again, pending or not, and the answer is `versionNotCurrent`
+    /// whatever they show. A wait that read pending rows of such a version would never end (`resetBackup` restoring
+    /// first would hold the account-security lane for good).
+    ///
+    /// For the current version: finished when it has rows and none of them is still pending (`restore_progress.state`
+    /// 1 pending, 2 done, 3 failed; EI 1.5). A restore starts with a pending row for every room the store knows, so a
+    /// version without rows has not started while the store knows a room, and has finished when it knows none: the
+    /// restart of a store without rooms seeds no row, and the restore job, finding no room to seed, fetches nothing. A
+    /// wait that read it as not started would never end (`resetBackup` restoring first on an account with no rooms
+    /// yet). A room the store learns of before the wait reads makes the job seed the version, and the wait then goes on
+    /// until that room is fetched.
+    package static func restoreProgress<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> RestoreProgress
     {
+        guard try isCurrent(version, in: source) else {
+            return .versionNotCurrent
+        }
         guard let counts = try source.query(RestoreCounts.ofVersion, version.rawValue).first, counts.total > 0 else {
             return try RestoreProgressStore.hasRoomsToSeed(in: source) ? .notStarted : .finished
         }
@@ -114,6 +126,30 @@ package enum RestoreProgress: Sendable, Equatable {
     case running(pendingRooms: Int64)
     /// Every room is done or failed, or the store knows no room, so nothing is left to fetch.
     case finished
+    /// The store no longer knows the version as its current one, so the restore job never fetches its rooms again.
+    case versionNotCurrent
+
+    /// How a wait on the restore ends here, or `nil` while the restore job still has rooms of the version to fetch.
+    package var waitEnd: RestoreWaitEnd? {
+        switch self {
+        case .notStarted, .running: nil
+        case .finished: .finished
+        case .versionNotCurrent: .versionNotCurrent
+        }
+    }
+}
+
+/// How a wait on a version's full restore ended (`BackupProgressWaiting.awaitRestore(of:)`).
+package enum RestoreWaitEnd: Sendable, Equatable {
+    /// No room of the version is left to fetch.
+    case finished
+    /// The store no longer knows the version as its current one: nothing will fetch its rooms again, and the
+    /// operation that waited goes on to the check that reads the server's version (`resetBackup` then ends
+    /// `backupVersionChanged`).
+    case versionNotCurrent
+    /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
+    /// them again in its own transaction and waits again while the restore runs.
+    case interrupted
 }
 
 /// The total and pending rooms of one version's restore.

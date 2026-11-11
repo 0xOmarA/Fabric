@@ -46,17 +46,19 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         self.looks = looks
     }
 
-    /// Returns once the full restore of `version` finished.
-    package func awaitRestore(of version: BackupVersionID) async {
+    /// Returns once the full restore of `version` finished, or once the store no longer knows `version` as its current
+    /// one: a version read that recorded another version or none is a commit like any chunk, so it wakes the wait, and
+    /// the restore job never fetches the rooms of that version again.
+    package func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd {
         await wait { snapshot throws(StoreFailure) in
-            try BackupProgressRows.restoreFinished(of: version, in: snapshot) == .finished
-        }
+            try BackupProgressRows.restoreProgress(of: version, in: snapshot).waitEnd
+        } ?? .interrupted
     }
 
     /// Returns once no session waits for upload.
     package func awaitUploadDrained() async {
         await wait { snapshot throws(StoreFailure) in
-            try BackupProgressRows.eligibleSessions(in: snapshot) == 0
+            try BackupProgressRows.eligibleSessions(in: snapshot) == 0 ? () : nil
         }
     }
 
@@ -66,8 +68,8 @@ package struct BackupRowWaiter: BackupProgressWaiting {
     package func awaitDeviceKeyUpload() async {
         await wait { snapshot throws(StoreFailure) in
             switch try DeviceKeysUpload.standing(in: snapshot) {
-            case .published, .stalled, .noAccount: true
-            case .inFlight: false
+            case .published, .stalled, .noAccount: ()
+            case .inFlight: nil
             }
         }
     }
@@ -114,24 +116,29 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         }
     }
 
-    /// Waits until `condition` holds on a fresh snapshot, re-checking after every commit.
-    private func wait(_ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool) async {
+    /// Waits until `condition` answers a value on a fresh snapshot, re-checking after every commit, and returns it;
+    /// `nil` when a read failed, the feed ended or the task was cancelled first.
+    @discardableResult
+    private func wait<End: Sendable>(_ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> End?) async
+        -> End?
+    {
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while !Task.isCancelled {
             do {
-                if try await readers.read(condition).value {
-                    return
+                if let end = try await readers.read(condition).value {
+                    return end
                 }
             } catch {
                 Log.backup.error("the rows an identity operation waits on could not be read: \(String(describing: error), privacy: .public)")
-                return
+                return nil
             }
             _ = subscription.drain()
             guard await wakeups.next() != nil else {
-                return
+                return nil
             }
         }
+        return nil
     }
 }
 
