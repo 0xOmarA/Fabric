@@ -16,6 +16,7 @@ internal import FabricStore
 /// | `unenforced-scope` | AA-G5 | app host | `approveAgentClient` writes every grant at Read and Send whatever scope it names |
 /// | `missing-audit-row` | AA-G7 | agent-access host | a call that succeeded leaves no row in `access_activity` |
 /// | `leaked-token` | AA-G18 | fixtures | `fixture_numbers`' page cursor opens for any client and is not sealed |
+/// | `untrusted-text-in-error` | AA-G17 | fixtures | `fixture_whoami` answers the display name it read in its error's text |
 ///
 /// A host refuses a fault it cannot serve, so a test cannot think it seeded a fault the host never served: a fixtures'
 /// fault needs `--agent-access fixtures`, an agent-access host's fault `--agent-access on` or `fixtures`, and an app
@@ -34,6 +35,8 @@ enum SeededFault: String, Sendable, Equatable, CaseIterable {
     case missingAuditRow = "missing-audit-row"
     /// AA-G18's: a token another client can use.
     case leakedToken = "leaked-token"
+    /// AA-G17's: untrusted text in Fabric's own sentence, an error's.
+    case untrustedTextInError = "untrusted-text-in-error"
 
     /// Where a fault's mistake lives, which says which host can serve it.
     enum Site: Equatable {
@@ -51,6 +54,7 @@ enum SeededFault: String, Sendable, Equatable, CaseIterable {
         case .schemaMismatch: .fixture(.schemaMismatch)
         case .wrongAnnotation: .fixture(.wrongAnnotation)
         case .leakedToken: .fixture(.leakedToken)
+        case .untrustedTextInError: .fixture(.untrustedTextInError)
         case .missingAuditRow: .agentAccessHost
         case .unenforcedScope: .appHost
         }

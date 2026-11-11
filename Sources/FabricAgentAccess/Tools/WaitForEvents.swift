@@ -144,6 +144,20 @@ enum WaitableKind: String, SchemaEnumValue {
     case membershipChanged = "membership_changed"
     /// `messages_missing`.
     case messagesMissing = "messages_missing"
+
+    /// The kind this case names, whose payload its events carry.
+    var registration: AnyEventKind {
+        switch self {
+        case .message: AnyEventKind(MessageEvent.self)
+        case .mention: AnyEventKind(MentionEvent.self)
+        case .invite: AnyEventKind(InviteEvent.self)
+        case .newDirectChat: AnyEventKind(NewDirectChatEvent.self)
+        case .conversationRenamed: AnyEventKind(ConversationRenamedEvent.self)
+        case .displayNameChanged: AnyEventKind(DisplayNameChangedEvent.self)
+        case .membershipChanged: AnyEventKind(MembershipChangedEvent.self)
+        case .messagesMissing: AnyEventKind(MessagesMissingEvent.self)
+        }
+    }
 }
 
 /// Why a wait answered.
@@ -162,12 +176,61 @@ struct WaitEvent: SchemaValue, Hashable {
     /// The event's JSON.
     let value: JSONValue
 
-    /// An object tagged by `kind`.
+    /// An object of one kind (`oneOf`, one alternative per waitable kind, told apart by `kind`'s constant): the common
+    /// fields `AccessEvent.jsonValue` writes, then the kind's payload members, each with its own schema, so a client sees
+    /// which members are untrusted text (4.9) and validates every event it is given.
     static var schema: JSONSchema {
         JSONSchema([
             "type": "object",
-            "description": "One event: kind, account, conversation, sender, at, event_id, revision and the kind's own fields.",
+            "description": "One event: its kind, then the fields every event has and the kind's own fields.",
+            "oneOf": .array(WaitableKind.allCases.map { alternative(of: $0.registration) }),
         ])
+    }
+
+    /// The schema of one kind's events: the common fields and the payload's members; where a payload member has a
+    /// common field's name, the common field is what the event carries (`AccessEvent.jsonValue` keeps it).
+    static func alternative(of kind: AnyEventKind) -> JSONValue {
+        var properties = commonFields(kind: kind.name)
+        var required: [JSONValue] = ["kind", "account", "revision"]
+        guard case .object(let payload) = kind.payloadSchema else {
+            return ["type": "object", "properties": .object(properties), "required": .array(required), "additionalProperties": false]
+        }
+        if case .object(let members)? = payload["properties"] {
+            for member in members.members where properties[member.key] == nil {
+                properties[member.key] = member.value
+            }
+        }
+        if case .array(let names)? = payload["required"] {
+            required += names.filter { !required.contains($0) }
+        }
+        return ["type": "object", "properties": .object(properties), "required": .array(required), "additionalProperties": false]
+    }
+
+    /// The fields every event of `kind` has, in `AccessEvent.jsonValue`'s order: `kind` (this kind's name), `account`,
+    /// `revision`, and when the arrival has them `conversation`, `sender`, `at` and `event_id`.
+    private static func commonFields(kind: EventKindName) -> JSONObject {
+        [
+            "kind": ["type": "string", "const": .string(kind.rawValue), "description": "The kind of event."],
+            "account": identifier(UserId.self, doc: "The account it happened on."),
+            "revision": [
+                "type": "string", "enum": ["placed", "decrypted"],
+                "description": "placed, or decrypted when a message that could not be read before comes back readable.",
+            ],
+            "conversation": reference(identifier(RoomId.self, doc: "The conversation's room ID."), doc: "The conversation it happened in."),
+            "sender": reference(identifier(UserId.self, doc: "The sender's user ID."), doc: "Who sent it."),
+            "at": ["type": "integer", "description": "When it arrived, in milliseconds since 1970 on the account's server."],
+            "event_id": identifier(EventId.self, doc: "The event's ID."),
+        ]
+    }
+
+    /// An identifier's schema with `doc` before its labelled-identifier sentence, as a field of that type lists it.
+    private static func identifier<Identifier: EdgeIdentifier>(_ type: Identifier.Type, doc: String) -> JSONValue {
+        Identifier.schema.adding(["description": .string("\(doc) \(labelledIdentifierDescription)")]).value
+    }
+
+    /// An object `{id}` holding `id`.
+    private static func reference(_ id: JSONValue, doc: String) -> JSONValue {
+        ["type": "object", "properties": ["id": id], "required": ["id"], "additionalProperties": false, "description": .string(doc)]
     }
 
     /// Decodes any object (the kit reads outputs back).

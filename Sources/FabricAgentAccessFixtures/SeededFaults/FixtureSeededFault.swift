@@ -12,6 +12,8 @@ package enum FixtureSeededFault: Sendable, Hashable, CaseIterable {
     case wrongAnnotation
     /// AA-G18's: `fixture_numbers`' page cursor is plain text bound to no client (`LeakedTokenNumbers`).
     case leakedToken
+    /// AA-G17's: `fixture_whoami` answers the display name it read in its error's text (`FixtureWhoamiNamingInError`).
+    case untrustedTextInError
 }
 
 extension FixtureCatalog {
@@ -22,6 +24,7 @@ extension FixtureCatalog {
             case .schemaMismatch: .tool(MismatchedDevicePreference.self)
             case .wrongAnnotation: .tool(MisannotatedFixtureStep.self)
             case .leakedToken: .tool(LeakedTokenNumbers.self)
+            case .untrustedTextInError: .tool(FixtureWhoamiNamingInError.self)
             }
         guard case .tool(let replacing) = variant else {
             return entries

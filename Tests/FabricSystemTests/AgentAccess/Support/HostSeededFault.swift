@@ -26,6 +26,8 @@ enum HostSeededFault: String, Sendable, CaseIterable {
     case missingAuditRow = "missing-audit-row"
     /// AA-G18's: `fixture_numbers`' page cursor opens for any client.
     case leakedToken = "leaked-token"
+    /// AA-G17's: `fixture_whoami` answers the display name it read in its error's text.
+    case untrustedTextInError = "untrusted-text-in-error"
 
     /// The fault the hosts of the scenarios this task starts run with, `nil` for none; a scenario's own
     /// `ServedCatalog.withFixturesSeeding` takes its place.
@@ -34,7 +36,7 @@ enum HostSeededFault: String, Sendable, CaseIterable {
     /// The role of the host whose code carries the fault.
     var host: HostRoleArgument {
         switch self {
-        case .schemaMismatch, .wrongAnnotation, .missingAuditRow, .leakedToken: .agent
+        case .schemaMismatch, .wrongAnnotation, .missingAuditRow, .leakedToken, .untrustedTextInError: .agent
         case .unenforcedScope: .app
         }
     }
