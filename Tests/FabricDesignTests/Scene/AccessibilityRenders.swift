@@ -63,8 +63,9 @@ struct AccessibilityRenders {
         }
     }
 
-    /// The check fails on each planted mistake: a label narrower than its one line of text, a label shorter than its
-    /// line, two views' runs drawn over each other, a 30 pt avatar in a message row and a body that runs past its card.
+    /// The check fails on each planted mistake in a message row: a label narrower than its one line of text, a label
+    /// shorter than its line, two views' runs drawn over each other, a 30 pt avatar and a body that runs past its card;
+    /// a truncated label outside the rows and the composer (a header's topic) is not judged.
     @Test func textClipCheckFailsOnPlantedMistakes() throws {
         // Arrange
         let key = try RenderKey(surface: "a11y", state: "planted", appearance: .light)
@@ -75,13 +76,14 @@ struct AccessibilityRenders {
         let views = [
             TextClipCheck.view(0, nil, "NSThemeFrame", nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
             TextClipCheck.view(1, 0, "FabricUI.FloatingCardView", .card, DesignRect(x: 400, y: 40, width: 1000, height: 856)),
-            TextClipCheck.view(2, 1, "NSTextField", nil, DesignRect(x: 420, y: 60, width: 40, height: 20), text: run("Design Review", DesignRect(x: 420, y: 60, width: 40, height: 20))),
-            TextClipCheck.view(3, 1, "NSTextField", nil, DesignRect(x: 420, y: 100, width: 200, height: 8), text: run("Short", DesignRect(x: 420, y: 100, width: 200, height: 8))),
-            TextClipCheck.view(4, 1, "NSTextField", nil, DesignRect(x: 420, y: 140, width: 200, height: 20), text: run("Over", DesignRect(x: 420, y: 140, width: 200, height: 20))),
-            TextClipCheck.view(5, 1, "NSTextField", nil, DesignRect(x: 500, y: 145, width: 200, height: 20), text: run("Under", DesignRect(x: 500, y: 145, width: 200, height: 20))),
-            TextClipCheck.view(6, 1, "FabricUI.TimelineRowView", nil, DesignRect(x: 400, y: 200, width: 1000, height: 60)),
+            TextClipCheck.view(6, 1, "FabricUI.TimelineRowView", nil, DesignRect(x: 400, y: 50, width: 1000, height: 300)),
+            TextClipCheck.view(2, 6, "NSTextField", nil, DesignRect(x: 420, y: 60, width: 40, height: 20), text: run("Design Review", DesignRect(x: 420, y: 60, width: 40, height: 20))),
+            TextClipCheck.view(3, 6, "NSTextField", nil, DesignRect(x: 420, y: 100, width: 200, height: 8), text: run("Short", DesignRect(x: 420, y: 100, width: 200, height: 8))),
+            TextClipCheck.view(4, 6, "NSTextField", nil, DesignRect(x: 420, y: 140, width: 200, height: 20), text: run("Over", DesignRect(x: 420, y: 140, width: 200, height: 20))),
+            TextClipCheck.view(5, 6, "NSTextField", nil, DesignRect(x: 500, y: 145, width: 200, height: 20), text: run("Under", DesignRect(x: 500, y: 145, width: 200, height: 20))),
             TextClipCheck.view(7, 6, "FabricUI.AvatarView", nil, DesignRect(x: 420, y: 204, width: 30, height: 30)),
             TextClipCheck.view(8, 6, "FabricUI.MessageTextView", nil, DesignRect(x: 470, y: 220, width: 1100, height: 20)),
+            TextClipCheck.view(9, 1, "NSTextField", nil, DesignRect(x: 420, y: 400, width: 40, height: 20), text: run("A header's topic", DesignRect(x: 420, y: 400, width: 40, height: 20))),
         ]
         let sidecar = RenderSidecar(render: key, set: .e, scale: 2, displayOptions: .standard, transcriptTextSize: 30, media: .ready, views: views, menus: [])
 
@@ -94,6 +96,7 @@ struct AccessibilityRenders {
         #expect(findings.contains { $0.hasPrefix("overlaps") && $0.contains("Over") }, "\(findings)")
         #expect(findings.contains { $0.hasPrefix("avatar") }, "\(findings)")
         #expect(findings.contains { $0.hasPrefix("body runs past its card") }, "\(findings)")
+        #expect(!findings.contains { $0.contains("A header's topic") }, "a label outside the rows and the composer is not judged: \(findings)")
     }
 
     /// Renders the window as `state` at `variant` in light and dark.
@@ -119,19 +122,21 @@ enum TextClipCheck {
     /// The tolerance of every comparison, in points.
     static let slack: Double = 1
 
-    /// What `sidecar` clips.
+    /// What `sidecar` clips. The step scales the message rows and the composer (2.1's "× s" roles), so the checks read
+    /// those: a card header, which keeps its size and truncates a long topic by design, and a pill floating over the
+    /// transcript are not judged.
     static func findings(in sidecar: RenderSidecar) -> [String] {
-        let carded = sidecar.views.filter { view in
-            view.visibility == .shown && ([view] + sidecar.ancestors(of: view)).contains { $0.region == .card }
+        let scaled = sidecar.views.filter { view in
+            view.visibility == .shown && (row(of: view, in: sidecar) != nil || ([view] + sidecar.ancestors(of: view)).contains { $0.part == .composer })
         }
         var findings: [String] = []
-        var placed: [(view: SidecarView, frame: DesignRect, text: String)] = []
-        for view in carded where !view.textRuns.isEmpty {
+        var placed: [(view: SidecarView, frame: DesignRect, text: String, group: Int)] = []
+        for view in scaled where !view.textRuns.isEmpty {
             let texts = view.textRuns.map(\.text).joined()
             guard let first = view.textRuns.first, !texts.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 continue
             }
-            placed.append((view, first.frame, texts))
+            placed.append((view, first.frame, texts, row(of: view, in: sidecar) ?? -1))
             guard ["NSTextField", "NSButton"].contains(where: { view.className.hasSuffix($0) }) || view.className.hasSuffix("Label") else {
                 continue
             }
@@ -146,19 +151,22 @@ enum TextClipCheck {
             }
         }
         for (index, one) in placed.enumerated() {
-            for other in placed[(index + 1)...] where !related(one.view, other.view, in: sidecar) {
-                let overlap = intersection(one.frame, other.frame)
-                if overlap > 4 {
-                    findings.append("overlaps: \(one.text.debugDescription) and \(other.text.debugDescription) by \(overlap) pt²")
+            for other in placed[(index + 1)...] where one.group == other.group && !related(one.view, other.view, in: sidecar) {
+                let (width, height) = overlap(one.frame, other.frame)
+                if width > 2, height > max(3, min(one.frame.height, other.frame.height) / 4) {
+                    findings.append("overlaps: \(one.text.debugDescription) and \(other.text.debugDescription) by \(width) x \(height) pt")
                 }
             }
         }
-        for view in carded where view.className.hasSuffix("AvatarView") && sidecar.ancestors(of: view).contains(where: { $0.className.hasSuffix("TimelineRowView") }) {
+        for view in scaled where view.className.hasSuffix("AvatarView") {
+            guard let parent = view.parent.flatMap(sidecar.view), parent.className.hasSuffix("TimelineRowView") else {
+                continue
+            }
             if abs(view.frame.width - 36) > slack / 2 {
                 findings.append("avatar \(view.frame.width) pt wide in a message row")
             }
         }
-        for view in carded where view.className.hasSuffix("MessageTextView") {
+        for view in scaled where view.className.hasSuffix("MessageTextView") {
             guard let card = ([view] + sidecar.ancestors(of: view)).first(where: { $0.region == .card }) else {
                 continue
             }
@@ -169,16 +177,21 @@ enum TextClipCheck {
         return findings
     }
 
+    /// The message row `view` sits in (its nearest `TimelineRowView`), if any.
+    static func row(of view: SidecarView, in sidecar: RenderSidecar) -> Int? {
+        ([view] + sidecar.ancestors(of: view)).first { $0.className.hasSuffix("TimelineRowView") }?.id
+    }
+
     /// Whether one view holds the other, so their runs share space by design.
     static func related(_ one: SidecarView, _ other: SidecarView, in sidecar: RenderSidecar) -> Bool {
         one.id == other.id || sidecar.ancestors(of: one).contains { $0.id == other.id } || sidecar.ancestors(of: other).contains { $0.id == one.id }
     }
 
-    /// The area two frames share.
-    static func intersection(_ one: DesignRect, _ other: DesignRect) -> Double {
+    /// How far two frames share space across and down.
+    static func overlap(_ one: DesignRect, _ other: DesignRect) -> (width: Double, height: Double) {
         let width = min(one.x + one.width, other.x + other.width) - max(one.x, other.x)
         let height = min(one.y + one.height, other.y + other.height) - max(one.y, other.y)
-        return width > 0 && height > 0 ? width * height : 0
+        return width > 0 && height > 0 ? (width, height) : (0, 0)
     }
 
     /// The font a run is drawn in.

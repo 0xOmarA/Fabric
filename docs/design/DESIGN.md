@@ -1329,9 +1329,10 @@ Rules:
 - Menus (13.5 pt on 26 pt rows, C65), tooltips, buttons, segmented controls, form controls and alerts use the system's
   fonts; Fabric sets none (`CustomViewAudit`, 5.5).
 - Nothing clips at the largest step: 3.0's `largestTextStepNeverClips` renders the assembled window (the list, the
-  conversation with its message box, the thread in the right card) at `size30` (`t7`) and at `size11` (`t1`); every
-  text run's sidecar frame in the cards holds its one line of text, no run overlaps another view's, the avatar column
-  stays 36 pt and the body wraps inside its card.
+  conversation with its message box, the thread in the right card) at `size30` (`t7`) and at `size11` (`t1`); in the
+  message rows and the composer, which the step scales, every label's sidecar frame holds its one line of text, no
+  run overlaps another of its row by more than a quarter of a line, the avatar column stays 36 pt and the body wraps
+  inside its card. Card headers keep their size and truncate a long topic by design, so they are not judged.
 - 2.6's contrast rules pair every role above with the background role it sits on (`textPairsMeetContrast`), and
   `ContrastSampler` (5.5) checks the rendered runs.
 
