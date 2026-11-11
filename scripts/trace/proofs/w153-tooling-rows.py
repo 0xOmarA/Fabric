@@ -53,6 +53,16 @@ MUTANTS = [
      'negate-condition', [FIXTURES, ('unit', 'ManifestGraphTests')]),
     ('L1-import', 'scripts/lint/rules/L1.pm', '                if (index($allowed, " $module ") < 0) {\n', '                if (0) {\n',
      'negate-condition', [FIXTURES]),
+    # The design rules of BB 0.1: derived values recomputed in the input's transaction, uncertainty as a type, one
+    # classification per failure, CPU-heavy functions off the main actor.
+    ('store-projection', 'Sources/FabricStore/Transactions/WriteTransaction.swift', "                    try apply(run)\n", "",
+     'delete-statement', [('unit', 'ProjectionAuditTests')]),
+    ('net-429', 'Sources/FabricNet/Classification/FailureClassifier.swift', "        if status == 429 || body.isRateLimit {\n",
+     "        if false {\n", 'negate-condition', [('unit', 'rateLimitPausesOnlyTheLimitedOperation|ClassifierTests')]),
+    ('L3-optional', 'scripts/lint/rules/L3.pm', "(BB 5.5)') } if returns_optional($signature);", "(BB 5.5)') } if 0;",
+     'negate-condition', [FIXTURES]),
+    ('L7-heavy', 'scripts/lint/rules/L7.pm', "my $HEAVY = qr/parse|decode|decrypt|layout|measure|index/;", "my $HEAVY = qr/neverNamed/;",
+     'narrow-pattern', [FIXTURES]),
     # The manifest's graph preconditions and resources (G1, G3, G4, G7, G8; BB-A20) and BB 1.1's owners (G6).
     ('G1-layering', 'Package.swift', '        precondition(byName[dep]!.level < node.level, "layering violation: \\(node.name) -> \\(dep)")  // G1\n',
      '        precondition(true, "layering violation: \\(node.name) -> \\(dep)")  // G1\n', 'return-early-or-default',
