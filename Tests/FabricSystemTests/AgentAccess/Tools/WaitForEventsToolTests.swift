@@ -55,8 +55,15 @@ struct WaitForEventsToolTests {
 }
 
 /// What the generic tests need to call `wait_for_events` (agent access 17.4): a wait that answers at once, so no case
-/// holds a call open for the default 50 seconds.
+/// holds a call open for the default 50 seconds, after a cursor the caller took before bob's message, so the wait
+/// returns that message as an event (AA-G17 reads its preview); a body that binds without its caller waits from now.
 extension WaitForEventsToolTests: ToolCaseProvider {
-    /// A wait from now that answers at once.
-    static let toolCase = ToolCase("wait_for_events", arguments: ["timeout_seconds": .literal(0)])
+    /// Bob's message in the plain room, the setup's text, waited for after a cursor taken before it, answered at once.
+    static let toolCase = ToolCase(
+        "wait_for_events", arguments: ["after": .eventCursorBeforeSetup, "timeout_seconds": .literal(0)],
+        setup: { kit, _ in
+            try await kit.atServer {
+                _ = try await kit.rig.post(kit.value(of: .tenantName("Wait case")), to: kit.world.plainRoom, as: kit.world.bob, transaction: "wait-case")
+            }
+        })
 }

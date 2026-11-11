@@ -66,13 +66,6 @@ struct PlatformCallOperations: ProbeOperations {
         }
     }
 
-    /// `requestAuthorization(options: [.alert, .sound, .badge])`.
-    func requestAuthorization() async -> [String: String] {
-        await withCheckedContinuation { continuation in
-            NotificationProbe.requestAuthorization { continuation.resume(returning: $0) }
-        }
-    }
-
     /// `NSRunningApplication(processIdentifier:)`: `resolution`, and the bundle identifier, executable and policy of a
     /// resolved pid.
     func resolveApplication(pid: Int32) async -> [String: String] {

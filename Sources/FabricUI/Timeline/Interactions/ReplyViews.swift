@@ -63,19 +63,21 @@ package final class ReplyContextView: NSView {
         return result
     }
 
-    /// The symbol and the words, centred on the name row.
+    /// The symbol and the words, centred on the name row, from the leading edge (the right one in a right-to-left
+    /// language).
     override package func draw(_ dirtyRect: NSRect) {
         guard let words else {
             return
         }
+        let mirror = LayoutMirror(self)
         let text = Self.attributed(words)
         let size = text.size()
         if let image = FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, 11)) {
             let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
             let symbolSize = tinted.size
-            tinted.draw(in: CGRect(x: 0, y: (bounds.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height))
+            tinted.draw(in: mirror(CGRect(x: 0, y: (bounds.height - symbolSize.height) / 2, width: symbolSize.width, height: symbolSize.height)))
         }
-        text.draw(at: CGPoint(x: Self.symbolSide + 4, y: (bounds.height - size.height) / 2))
+        text.draw(at: CGPoint(x: mirror.x(Self.symbolSide + 4, width: size.width), y: (bounds.height - size.height) / 2))
     }
 
     /// A click opens the original.
@@ -129,23 +131,25 @@ package final class ReplyQuoteView: NSView {
         needsDisplay = true
     }
 
-    /// The bar, the symbol and the line.
+    /// The bar, the symbol and the line, from the leading edge (the right one in a right-to-left language).
     override package func draw(_ dirtyRect: NSRect) {
         guard let words else {
             return
         }
+        let mirror = LayoutMirror(self)
         let bar = MetricToken.quoteBar.numbers[0]
         FabricColor.color(.quoteBar).setFill()
-        NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: bar, height: bounds.height), xRadius: bar / 2, yRadius: bar / 2).fill()
+        NSBezierPath(roundedRect: mirror(CGRect(x: 0, y: 0, width: bar, height: bounds.height)), xRadius: bar / 2, yRadius: bar / 2).fill()
         var x = bar + FabricMetric[.quoteBarGap]
         let colour = FabricColor.color(.metaText)
         if let symbol = words.symbol, let image = FabricSymbol.image(SymbolUse(symbol, 11)) {
             let tinted = InteractionInk.tinted(image, colour)
-            tinted.draw(in: CGRect(x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height))
+            tinted.draw(in: mirror(CGRect(x: x, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height)))
             x += tinted.size.width + 4
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.alignment = mirror.rightToLeft ? .right : .natural
         var font = FabricFont.font(.replyQuote)
         if words.style == .state {
             font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
@@ -153,7 +157,7 @@ package final class ReplyQuoteView: NSView {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour, .paragraphStyle: paragraph]
         let height = (words.line as NSString).size(withAttributes: attributes).height
         (words.line as NSString).draw(
-            with: CGRect(x: x, y: (bounds.height - height) / 2, width: max(bounds.width - x, 0), height: height),
+            with: mirror(CGRect(x: x, y: (bounds.height - height) / 2, width: max(bounds.width - x, 0), height: height)),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
     }
 
@@ -242,13 +246,14 @@ package final class RepliesBarView: NSView {
         needsDisplay = true
     }
 
-    /// Places the avatars.
+    /// Places the avatars from the leading edge (the right one in a right-to-left language).
     override package func layout() {
         super.layout()
+        let mirror = LayoutMirror(self)
         let side = RowInteractionsLayout.replierSide
         var x: CGFloat = 3
         for avatar in avatars {
-            avatar.frame = CGRect(x: x, y: (bounds.height - side) / 2, width: side, height: side)
+            avatar.frame = mirror(CGRect(x: x, y: (bounds.height - side) / 2, width: side, height: side))
             x += side + FabricMetric[.repliersGap]
         }
     }
@@ -262,19 +267,21 @@ package final class RepliesBarView: NSView {
         return 3 + CGFloat(avatars.count) * side + CGFloat(avatars.count - 1) * FabricMetric[.repliersGap] + FabricMetric[.repliesGap]
     }
 
-    /// The hover fill, the count, the last reply and, hovered, "View thread ›"; or the thread card's divider.
+    /// The hover fill, the count, the last reply and, hovered, "View thread ›"; or the thread card's divider. Each is
+    /// placed from the leading edge, the right one in a right-to-left language, where the chevron points left.
     override package func draw(_ dirtyRect: NSRect) {
+        let mirror = LayoutMirror(self)
         if style == .divider {
             let words = NSAttributedString(
                 string: countText, attributes: [.font: FabricFont.font(.threadDivider), .foregroundColor: FabricColor.color(.metaText)])
             let size = words.size()
-            words.draw(at: CGPoint(x: 3, y: (bounds.height - size.height) / 2))
+            words.draw(at: CGPoint(x: mirror.x(3, width: size.width), y: (bounds.height - size.height) / 2))
             FabricColor.color(.hairline).setFill()
-            CGRect(x: 3 + size.width + 10, y: floor(bounds.height / 2), width: max(bounds.width - size.width - 13, 0), height: 1).fill()
+            mirror(CGRect(x: 3 + size.width + 10, y: floor(bounds.height / 2), width: max(bounds.width - size.width - 13, 0), height: 1)).fill()
             return
         }
         if hovered {
-            let fill = CGRect(x: 0, y: 0, width: min(bounds.width, Self.hoverLimit), height: bounds.height).insetBy(dx: 0.5, dy: 0.5)
+            let fill = mirror(CGRect(x: 0, y: 0, width: min(bounds.width, Self.hoverLimit), height: bounds.height)).insetBy(dx: 0.5, dy: 0.5)
             let shape = NSBezierPath(roundedRect: fill, xRadius: 6, yRadius: 6)
             FabricColor.color(.cardBackground).setFill()
             shape.fill()
@@ -285,22 +292,23 @@ package final class RepliesBarView: NSView {
         let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
         let countSize = count.size()
         let x = countStart
-        count.draw(at: CGPoint(x: x, y: (bounds.height - countSize.height) / 2))
+        count.draw(at: CGPoint(x: mirror.x(x, width: countSize.width), y: (bounds.height - countSize.height) / 2))
         let last = NSAttributedString(string: lastReplyText, attributes: [.font: FabricFont.font(.lastReply), .foregroundColor: FabricColor.color(.metaText)])
         let lastSize = last.size()
-        last.draw(at: CGPoint(x: x + countSize.width + FabricMetric[.repliesGap], y: (bounds.height - lastSize.height) / 2))
+        last.draw(at: CGPoint(x: mirror.x(x + countSize.width + FabricMetric[.repliesGap], width: lastSize.width), y: (bounds.height - lastSize.height) / 2))
         if hovered {
             let view = NSAttributedString(
                 string: L10n.actionsViewThread(), attributes: [.font: FabricFont.font(.viewThread), .foregroundColor: FabricColor.color(.metaText)])
             let viewSize = view.size()
             let end = min(bounds.width, Self.hoverLimit) - 10
             var chevronWidth: CGFloat = 0
-            if let image = FabricSymbol.image(SymbolUse(.chevronRight, 10)) {
+            if let image = FabricSymbol.image(SymbolUse(mirror.rightToLeft ? .chevronLeft : .chevronRight, 10)) {
                 let tinted = InteractionInk.tinted(image, FabricColor.color(.metaText))
                 chevronWidth = tinted.size.width + 4
-                tinted.draw(in: CGRect(x: end - tinted.size.width, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height))
+                tinted.draw(
+                    in: mirror(CGRect(x: end - tinted.size.width, y: (bounds.height - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height)))
             }
-            view.draw(at: CGPoint(x: end - chevronWidth - viewSize.width, y: (bounds.height - viewSize.height) / 2))
+            view.draw(at: CGPoint(x: mirror.x(end - chevronWidth - viewSize.width, width: viewSize.width), y: (bounds.height - viewSize.height) / 2))
         }
     }
 
