@@ -186,6 +186,7 @@ package final class AppComposition {
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
+        window.launchFrameDrawn()
         dock?.start()
         await queue.windowReady(
             ActivationServices(

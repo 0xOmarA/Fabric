@@ -530,7 +530,7 @@ exclusions of 1.4, is a defect for the rubric.
 | People without a photo (`profile.yaml`: no `avatar_url`) | A rounded-square monogram on one of eight hues picked from the Matrix ID [D23], [D35]. | Slack's default avatars are its own art, which Fabric may not ship. The Matrix ID is stable across servers and name changes. |
 | Polls (DC 8.10, DC 12.x; `m.poll`) | A bordered card: the question, option rows with a radio and a share bar, the voters' facepile, "12 votes", End Poll for the creator; undisclosed polls show no bars until they end [C44 Poll]. | Slack's polls are third-party apps (1.4) [Inv]. |
 | Stickers, image packs and custom emotes (`stickers.md`, `image_packs.md`) | Stickers unframed up to 160 pt; the emoji picker's frame with one tab per pack; custom emotes in the picker and in ":" autocomplete; no GIFs, skin tones or Add Emoji [C50 Reaction picker], [C57 Add menu]. | Matrix image packs take the place of Slack's workspace emoji. |
-| Recent emoji (`recent_emoji.md`) | The hover bar's three one-click reactions and the picker's Frequently Used come from `m.recent_emoji` [C51 Hover bar], [C50 Reaction picker]. | Slack keeps its own recents and lets people choose the one-click set (1.4). |
+| Recent emoji (`recent_emoji.md`) | The hover bar's three one-click reactions and the picker's Frequently Used come from `m.recent_emoji`, then Slack's one-click defaults ✅ 👀 🙌 the account has not used [C51 Hover bar], [C50 Reaction picker]. | Slack keeps its own recents and lets people choose the one-click set (1.4). |
 | Location, spoilers, maths (DC 12.x `m.location`; `instant_messaging.md`; owner decision 16, answers 9 and 19) | Location as an unfurl-style card with Open in Maps; spoilers as an opaque rounded fill a click reveals; maths typeset, display maths in the code-block box, the LaTeX source in the tooltip [C41 Message text], [C42 Media and cards]. | Slack has none of these [Inv]. |
 | Edits with history (`event_replacements.md`) | "(edited)" after the last word; a click expands earlier versions as indented grey rows with "Hide edits" [C61 Edit in place]. | Slack shows "(edited)" but keeps no history [Inv]. |
 | Redactions (`redaction.yaml`) | Every removal leaves Slack's tombstone: a 36 pt grey `trash` tile and "This message was deleted.", with no name and no time [C46 System row] (`states/076`, `messages/020`). | Slack's tombstone, word for word; who removed it and why stay in View Source. |
@@ -956,7 +956,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
 | D19 | Every name row shows its time (12 pt `metaText`, tabular figures). Continuation rows show theirs in the 10.5 pt gutter on hover and keyboard focus; View > Show Times shows every gutter time. The full date and time are in the time's tooltip and the accessibility label. | Slack always shows times, and ES 1.8.9 shows times. | Revised 2026-10-28 (was: hidden by default). [CP2] |
-| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 6 pt corners and a 1 pt hairline edge at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji`, Add Reaction, Reply in Thread, Forward, Reply and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
+| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 6 pt corners and a 1 pt hairline edge at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji` (Slack's ✅ 👀 🙌 while there are fewer), Add Reaction, Reply in Thread, Forward, Reply and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
 | D21 | Retired: no Fabric-drawn tapback glyphs. A reaction shows as the emoji or pack image itself in a 24 pt pill [C49 Reaction pills]. | Slack's reactions are emoji. | Retired 2026-10-28. |
 | D22 | Display names are never coloured per person. Two people with the same name are told apart by the server part of the user ID as a grey suffix. | Colour cannot carry identity for colour-blind users; Slack's names are ink too. | Stands. |
 | D23 | People without a photo get Slack's default avatar, a person figure on a rounded square [D35]. An unnamed group gets a count tile in compact rows and its header, and a two-avatar stack in standard rows. A room without a photo shows `number` or `lock` in compact rows and a monogram on one of eight hues from its room ID elsewhere; a space without one gets the same monogram. | Slack's glyph rows; Matrix rooms may have avatars. | Revised 2026-11-08 by the product owner (Slack's default avatar replaces owner decision 21's person monograms); revised 2026-10-28 (owner decision 21; replaces owner decision 6; was: grey monograms and member composites). |
@@ -2590,7 +2590,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Composer | sending (3.11, [C55]) | one rounded rectangle, fixed 14 pt radius, 44 pt at one row and growing per [C55]; plain symbols and the fill rows of [C56] inside; Send inside the shape | `NSGlassEffectContainerView(spacing: 10)` holding an `NSGlassEffectView` (`cornerRadius = 14`, `effectIsInteractive = true`) whose `contentView` holds the text view and the plain buttons, and Send as a sibling `NSButton` (`bezelStyle = .glass`, `borderShape = .capsule`) over the shape's trailing end, so the container merges the two into one surface; growth animates the glass view's frame inside its container (2.10), since AppKit has no glass morph (API §2.2) | Send: `tintProminence = .primary`, `bezelColor` = `primaryGreen`, only while there is something to send, `.none` otherwise | REC §5.2, §10 |
 | Edit in place | editing a message, `m.replace` ([C61]) | the composer's recipe on the edited row, while editing only: the field's glass with its formatting row, and Cancel and Save where [C61] places them, in one container | as the composer | Save, `primaryGreen` | GLASS §3, `message-actions/033` |
 | Join bar and the other replacement bars: invite, preview, knock, held room, upgraded room, guest, no permission, trust pause | [C60], 3.15 | the composer's shape, size and slot; push buttons and at most one caption inside | the composer's container holding buttons instead of a field | the bar's one forward action as [C60] names it (Join, Accept, Rejoin, Send Request, Go to New Room), `primaryGreen`; none on a bar without one | REC §11.7 |
-| Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the card's floating-controls view, borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
+| Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the bar's own view, which floats over the rows and names the card's floating-controls host (`fabric.design.floating-controls`), borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
 | Jump pills [C62]: "↑ 27 new messages", "↓ 3 new messages" or "↓ Jump to latest", "@ 2" | the New line above, the live end below, unseen highlights (3.8) | 28 pt capsules, 8 pt apart, centred 8 pt under the header's edge; one container, `spacing = 0` | `NSGlassEffectView` capsules, each with a transparent full-size button (W14.1's `NewMessagesCapsule` pattern) | none | REC §5.2, `messages/008` |
 | Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 26 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
@@ -4400,7 +4400,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   is 3.8's); `nameRowTimeIsAlwaysShown`;
   `continuationTimeShowsOnHoverAndWithShowTimes`;
   `duplicateDisplayNamesShowTheServerPart`; `rowTintPrecedence` (all four
-  tints pairwise); `ownMessagesNeverTakeTheMentionTint`;
+  tints pairwise); `openThreadRootDrawsItsBarAtTheLeadingEdge` (the open
+  root's 3 pt `threadRootBar`, a view of the row as the jump flash's bar
+  is, light and dark, mirrored right to left, hidden while the jump bar
+  flashes) and the thread card render's sidecar check of that bar; `ownMessagesNeverTakeTheMentionTint`;
   `hoverNeverChangesRowHeight`; `pendingRowDimsAfterTwoSeconds`;
   `encryptedRowsCarryNoMarker`; `bridgeSessionMessageShowsRedAuthenticityGlyph`,
   `authenticityGlyphPopoverNamesTheCase`,
@@ -5379,7 +5382,12 @@ of the message's More actions menu [C65].
   generated emoji table for an emoji, the pack's shortcode for a pack image
   ("Party Popper  :tada:").
 - Frequently Used shows up to 16 of the most recent `m.recent_emoji` entries
-  Fabric can draw as one emoji (`recent_emoji.md`): a value that is exactly
+  Fabric can draw as one emoji, then Slack's one-click defaults ✅ 👀 🙌 that
+  are not among them (`RecentReactions`, the window's one list, which the
+  shown account's `AccountRecentEmoji` follower reads once the launch's
+  first frame is drawn, so it never delays the launch (ES 1.9), and refills
+  on each account-data commit; the picker gets it from Room › React, the Add Reaction pill and the
+  hover bar's Add Reaction alike) (`recent_emoji.md`): a value that is exactly
   one emoji listed in `emoji-test.txt` for the system's Unicode version (an
   Emoji_Presentation character such as 😀, a base followed by U+FE0F such as
   ❤️, a keycap such as 1️⃣, a flag, or a modifier or ZWJ sequence). An entry
@@ -5391,11 +5399,16 @@ of the message's More actions menu [C65].
   `emoji` when deciding what to display"): shortcode text, an `mxc://` URI,
   an empty or multi-emoji string, a component alone (a skin-tone modifier, a
   regional indicator), and a character `emoji-test.txt` does not list on its
-  own ("1", "#", "*"). The write path keeps every entry as written (DC
-  13.3). With no entry to draw, the section is absent. A guest records no
-  recents (DC 9.10). No server fact gates the recents: they are the
-  account's own account data. The hover bar's three emoji [C51] are the
-  first three of this list, after the left-out rule of [C49].
+  own ("1", "#", "*"), or a text-presentation sequence (U+FE0E). A single
+  code point Unicode lists with an emoji presentation sequence shows as the
+  key an annotation carries, U+FE0F after it (`ReactionKey.outgoing`). The
+  write path keeps every entry as written (DC 13.3). With no entry to draw
+  (a new account, a guest, which records no recents, DC 9.10) the section
+  holds the three defaults, as Slack's does for a new account. No server
+  fact gates the recents: they are the account's own account data. The
+  hover bar's three emoji [C51] are the first three of this list, after the
+  left-out rule of [C49], matched as the relations index groups keys ("❤"
+  and "❤️" are one).
 - Caption: while a key of this message is left out [C49], one line in 12 pt
   `metaText` under the search field: "You can't remove your reactions in
   this conversation." (or the guest sentence). It is not a control;
@@ -5418,8 +5431,12 @@ of the message's More actions menu [C65].
 - Reaction mode exists only where adding is allowed [C49].
 - Reduce Transparency: the system draws the popover opaque.
 - Checks: `recentRowFollowsRecentEmojiAccountData`;
-  `recentRowSkipsUnrecognisedEmoji`; `pickerWithoutRecentsHasNoFrequentlyUsed`
-  (replaces `paletteWithoutRecentsHoldsAddEmojiAlone`);
+  `recentRowSkipsUnrecognisedEmoji` and `pickerWithoutRecentsOffersSlacksDefaults`
+  (`recentReactionsAreTheAccountsEmojiThenSlacksDefaults`; the last
+  replaces `pickerWithoutRecentsHasNoFrequentlyUsed`); the send-states
+  render opens the picker from the hover bar's Add Reaction through the
+  app and checks its Frequently Used is the stored recents then the
+  defaults, starting with the bar's three;
   `pickerGridComesFromEmojiTest`; `pickerSearchMatchesShortNamesAndShortcodes`;
   `emojiButtonInsertsFromPicker` (3.11.7);
   `characterViewerChoiceReactsFromThePicker`; `pickerReturnsFocusToTheMessage`;
@@ -5436,12 +5453,16 @@ of the message's More actions menu [C65].
 
 - One 40 pt `NSGlassEffectView` bar (regular, interactive, `cornerRadius
   = 6` with a 1 pt `hairline` edge, Slack's rectangle of `message-actions/001`,
-  #DDDDDD light and #3A3D42 dark, with 32 pt cells, never a capsule) in the
-  card's floating `NSGlassEffectContainerView` (the one that
-  holds the jump pills and the sticky date pill). Cells are 32 pt borderless
+  #DDDDDD light and #3A3D42 dark, with 32 pt cells, never a capsule) whose
+  own view floats over the card's rows, outside its document view, and names
+  the card's `floating-controls` glass host (`TimelineHoverBar.identifier`,
+  `fabric.design.floating-controls fabric.part.hover-bar`), so GlassAudit
+  finds its one glass shape in a host and never in the card's content.
+  Cells are 32 pt borderless
   `NSButton`s with 15 pt symbols in `labelColor`, their hover and pressed fills rounded squares 2 pt inside the cell
-  with 6 pt corners: the three most recent
-  emoji [C50], a 16 pt vibrant separator, then Slack's cells in Slack's places, Add Reaction
+  with 6 pt corners: the first three of the picker's Frequently Used [C50]
+  (the account's most recent emoji, Slack's ✅ 👀 🙌 while it has fewer),
+  an emoji the account gave drawn pressed, a 16 pt vibrant separator, then Slack's cells in Slack's places, Add Reaction
   (`fabric.face.smiling.badge.plus`), Reply in Thread (`text.bubble`) and Forward (`arrowshape.turn.up.right`),
   then Reply (`arrowshape.turn.up.left`), Matrix's rich reply in the place of Slack's Save (which Fabric does not
   have), then More with no separator before it: Slack's upright ⋮ (`ellipsis` turned a
@@ -5503,7 +5524,12 @@ of the message's More actions menu [C65].
   `hoverBarActionsAreRowCustomActions`;
   `hoverBarNeverOverlapsComposerOrPills`; `hoverBarAppearsOnKeyboardSelection`;
   `hoverBarTooltipsCarryKeyEquivalents`; `GlassAudit` (one glass shape,
-  plain cells, no glass on glass);
+  plain cells, no glass on glass, in the `floating-controls` host);
+  `hoverBarShowsTheWindowsRecentReactionsFirst`,
+  `hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys`, and the
+  actions render's sidecar check (the bar over Design Review shows the first
+  three of row 11's stored `m.recent_emoji`, the separator's room, the five
+  actions, and its glass in the host);
   `replyInThreadAbsentOnRelatedEventsAndInsideThreads` (kept from 3.9);
   `hoverBarMatchesTheMenu` and `failedRowHasNoHoverBarAndOffersItsFixes`
   (3.8).
@@ -7141,7 +7167,10 @@ Additions of CR-W14-22:
   15; the message's bordered preview (20 pt avatar, name in Lato Bold 15,
   time in 12 pt `metaText`, the words); then Cancel, outlined, and Delete in
   `destructiveButton` (#E01E5A) with white Lato Bold 15, 36 pt tall, 12 pt
-  apart at the trailing edge. Return deletes, as Slack's focused Delete does;
+  apart at the trailing edge; each button's own font and attributed title
+  are that Lato run, so nothing of the modal is left in the system font
+  (`deleteModalButtonsAreTitledInLatoBold`, and the send-states render's
+  sidecar check: `fontsAreLatoOrMonaco` finds nothing in the modal). Return deletes, as Slack's focused Delete does;
   Escape, ✕, Cancel and a click on the scrim cancel. The modal holds the
   keyboard as a sheet does: Delete has it first, Tab and Shift-Tab move it
   round ✕, Cancel and Delete and never to the window behind, Return and Space

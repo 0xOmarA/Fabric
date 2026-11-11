@@ -953,6 +953,9 @@ package struct TimelineEnvironment {
     /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
     /// avatar.
     package let people: TimelinePeoplePhotos?
+    /// The reactions the hover bar offers first (C51): the shown account's recent emoji, then Slack's one-click
+    /// defaults; the window shares one with its picker, so the bar's emoji are the first of the picker's Frequently Used.
+    package let reactions: RecentReactions
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
@@ -963,11 +966,13 @@ package struct TimelineEnvironment {
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
+        reactions: RecentReactions = RecentReactions(),
         options: DisplayOptionsSource = .shared
     ) {
         self.census = census
         self.today = today
         self.people = people
+        self.reactions = reactions
         self.options = options
         self.scheduler = scheduler
         self.textLayout = textLayout
