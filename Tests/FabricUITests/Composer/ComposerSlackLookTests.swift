@@ -121,6 +121,49 @@ struct ComposerSlackLookTests {
         #expect(abs(hint.minY + font.ascender - (glass.maxY + 16.5)) <= 0.5)
     }
 
+    /// In a right-to-left language the box mirrors (DESIGN.md 3.0, 3.11): every part inside it takes the place the
+    /// left-to-right box gives it measured from the box's right edge, so + is at the right end of the tool row and Send at
+    /// the left, the formatting bar runs from the right with Bold rightmost, and under the box the typing line starts at
+    /// the right and the new-line hint sits at the left, its words aligned to its left edge.
+    @Test func boxMirrorsForRightToLeft() throws {
+        // Arrange
+        let plainFixture = ComposerControllerFixture()
+        let fixture = ComposerControllerFixture()
+        let plain = ComposerSurfaceTests.surface(plainFixture)
+        let surface = ComposerSurfaceTests.surface(fixture)
+        func give(_ view: NSView) {
+            view.userInterfaceLayoutDirection = .rightToLeft
+            view.needsLayout = true
+            view.subviews.forEach(give)
+        }
+        give(surface)
+        for (box, controller) in [(plain, plainFixture), (surface, fixture)] {
+            controller.controller.textView.insertText("hello", replacementRange: NSRange(location: 0, length: 0))
+            ComposerSurfaceTests.lay(box)
+        }
+        let glassWidth = surface.glassContainer.frame.width
+        func mirrored(_ rect: CGRect, in width: CGFloat) -> CGRect {
+            CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+        }
+        func tools(_ box: ComposerSurfaceView) -> [CGRect] {
+            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.mentionButton, box.commandsButton, box.toolRule, box.sendButton]
+            return parts.map(\.frame)
+        }
+
+        // Act
+        let shownTools = tools(surface)
+        let shownCells = surface.formattingRow.cells.map(\.frame)
+        let hint = surface.returnHint.frame
+
+        // Assert
+        #expect(shownTools == tools(plain).map { mirrored($0, in: glassWidth) }, "\(shownTools)")
+        #expect(surface.plusButton.frame.minX > surface.sendButton.frame.maxX)
+        #expect(shownCells == plain.formattingRow.cells.map { mirrored($0.frame, in: surface.formattingRow.bounds.width) }, "\(shownCells)")
+        #expect(shownCells[0].minX > shownCells[1].maxX)
+        #expect(!surface.returnHint.isHidden && hint == mirrored(plain.returnHint.frame, in: surface.strip.bounds.width), "\(hint)")
+        #expect(surface.returnHint.alignment == .left && plain.returnHint.alignment == .right)
+    }
+
     /// A colour's 24-bit sRGB value.
     static func hex(_ colour: NSColor) -> Int {
         let srgb = colour.usingColorSpace(.sRGB) ?? colour
