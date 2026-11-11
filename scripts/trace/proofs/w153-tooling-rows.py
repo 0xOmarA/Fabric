@@ -39,8 +39,8 @@ MUTANTS = [
     ('L16-tmp', 'scripts/lint/rules/L16.pm', "my $PATH = '(^|[^A-Za-z0-9_.~-])((/private)?(/var)?/tmp|(/private)?/var/folders)([^A-Za-z0-9_.-]|$)';",
      "my $PATH = '(^|[^A-Za-z0-9_.~-])((/private)?/var/folders)([^A-Za-z0-9_.-]|$)';", 'narrow-pattern',
      [FIXTURES, ('unit', 'LintTemporaryFolderTests')]),
-    ('L20-footprint', 'scripts/lint/rules/L20.pm', "((?:[A-Za-z0-9_]*Footprint[A-Za-z0-9_]*)|phys_footprint|", "(phys_footprint|",
-     'narrow-pattern', [FIXTURES, ('unit', 'LintMeasurementRuleTests')]),
+    ('L20-footprint', 'scripts/lint/rules/L20.pm', "            while ($code->[$index] =~ /$FOOTPRINT/g) {\n",
+     "            while (0 && $code->[$index] =~ /$FOOTPRINT/g) {\n", 'negate-condition', [FIXTURES, ('unit', 'LintMeasurementRuleTests')]),
     ('L17-sleep', 'scripts/lint/lib/Lint/RealTime.pm', "    ['task-sleep', qr/\\bTask\\s*\\.\\s*sleep\\b/a, undef, 'Task.sleep'],\n", "",
      'delete-statement', [FIXTURES, ('unit', 'LintTimeRuleTests')]),
     ('L19-eventually', 'scripts/lint/rules/L19.pm', "my $HELPER = qr/(?<![A-Za-z0-9_])(eventually|eventuallyFinds|withinDeadline)\\s*[({<]/a;",
@@ -55,8 +55,8 @@ MUTANTS = [
      'negate-condition', [FIXTURES]),
     # The design rules of BB 0.1: derived values recomputed in the input's transaction, uncertainty as a type, one
     # classification per failure, CPU-heavy functions off the main actor.
-    ('store-projection', 'Sources/FabricStore/Transactions/WriteTransaction.swift', "                    try apply(run)\n", "",
-     'delete-statement', [('unit', 'ProjectionAuditTests')]),
+    ('store-projection', 'Sources/FabricStore/Transactions/WriteTransaction.swift', "                for run in runs {\n",
+     "                for run in runs.prefix(0) {\n", 'skip-loop', [('unit', 'ProjectionAuditTests')]),
     ('net-429', 'Sources/FabricNet/Classification/FailureClassifier.swift', "        if status == 429 || body.isRateLimit {\n",
      "        if false {\n", 'negate-condition', [('unit', 'rateLimitPausesOnlyTheLimitedOperation|ClassifierTests')]),
     ('L3-optional', 'scripts/lint/rules/L3.pm', "(BB 5.5)') } if returns_optional($signature);", "(BB 5.5)') } if 0;",
@@ -195,11 +195,24 @@ def tests(selections, log):
             command = ['/bin/bash', 'scripts/test.sh', suite, '--scratch-path', SCRATCH, '--', '--filter', pattern]
         passed = run(command, log) == 0 and passed
     text = open(log, encoding='utf-8', errors='replace').read()[start:]
-    failed = sorted(set(re.findall(r'✘ Test (\w+)\(', text)))
+    failed = failed_tests(text)
     return failed, passed
 
 
+def failed_tests(text):
+    """The tests a run's output says failed: Swift Testing's `Test name(...) recorded an issue` and `... failed after`."""
+    return sorted(set(re.findall(r'Test (\w+)\([^)]*\)(?: with [^\n]*?)? (?:recorded an issue|failed after)', text)))
+
+
 results = json.load(open(OUT)) if os.path.exists(OUT) else {}
+if ONLY == {'--reparse'}:
+    for ident, result in results.items():
+        log = os.path.join(LOGS, ident + '.log')
+        if os.path.exists(log) and 'mutant' in result:
+            result['failed'] = failed_tests(open(log, encoding='utf-8', errors='replace').read())
+            print('%s: %s' % (ident, ', '.join(result['failed']) or ('NOT VIABLE' if not result['built'] else 'SURVIVED')))
+    json.dump(results, open(OUT, 'w'), indent=1)
+    sys.exit(0)
 chosen = [m for m in MUTANTS if not ONLY or m[0] in ONLY]
 selections = sorted({s for m in chosen for s in m[5]})
 base_log = os.path.join(LOGS, 'unmutated.log')
