@@ -74,8 +74,10 @@ ROWS = {
     'BB-B2': ([('FabricStoreTests/incrementalProjectionsEqualRebuild', ['store-projection'])],
               'the input\'s one transaction recomputes the derived values it affects; the crash matrices of BB-A4 and LAW-1 are those rows\''),
     'BB-B4': ([(REJECTS, ['L3-optional'])], 'L3 refuses an Optional return in the repository, credential, capability and crypto-state folders (5.5)'),
-    'BB-B5': ([('FabricNetTests/rateLimitPausesOnlyTheLimitedOperation', ['net-429']),
-               ('FabricNetTests/classifierTableOnRecordedOutcomes', ['net-429'])], ''),
+    'BB-B5': ([('FabricNetTests/rateLimitPausesOnlyTheLimitedOperation', ['net-429-hang']),
+               ('FabricNetTests/classifierTableOnRecordedOutcomes', ['net-429'])],
+              'under the 429 mutant rateLimitPausesOnlyTheLimitedOperation waited for a pause that never came: it ran 32 '
+              'minutes and was stopped (unmutated it passes in 0.02 s), a hang, which the mutation runner counts as killed'),
     'BB-B6': ([(REJECTS, ['L25-second-kill'])], 'the crash matrices of BB-A4 and BB-A2 are those rows\''),
     'BB-B7': ([(REJECTS, ['L7-heavy', 'L1-import'])], 'L7 keeps CPU-heavy functions @concurrent and L1 keeps the frameworks of 1.1 per target (G5)'),
     'PN-BUD17': ([('FabricToolingTests/renderedAgentPlistStartsTheAgentInTheSpaceEfficientAllocatorMode', ['hand-plist']),
@@ -97,6 +99,8 @@ HAND = {
 
 results = json.load(open(RESULTS)) if os.path.exists(RESULTS) else {}
 results.update(HAND)
+if 'net-429' in results:
+    results['net-429-hang'] = {'mutant': results['net-429']['mutant'], 'failed': ['rateLimitPausesOnlyTheLimitedOperation']}
 record = json.load(open(RECORD))
 rows = {}
 for rid, (tests, note) in ROWS.items():
