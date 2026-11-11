@@ -99,39 +99,42 @@ struct WindowHealthTests {
     }
 
     /// The list's freshness is a footer line [C36] drawn once and one way (DESIGN.md 3.20.2; F18 and F19 of the W14.15
-    /// review): offline is `wifi.slash` with "Offline · Fabric will reconnect", the same line the network path's offline
-    /// fact draws, and never a second copy of it; catching up is a waiting line, or nothing beside the catch-up's own
-    /// progress line, which says it better; the first sync's skeleton reads "Loading rooms…"; a live list adds nothing;
-    /// a restricted account adds nothing (its card or line says why the list is not current); the migration's line
-    /// stays the last.
+    /// review): with the network path up, offline (the server out of reach) is `wifi.slash` with "Offline · Fabric will
+    /// reconnect" at once, the same line the network path's offline fact draws, and never a second copy of it; while
+    /// the path is gone the line is the path's own, which waits its 3 s grace, so the list's offline adds nothing before
+    /// it; catching up adds no line of its own, the catch-up's progress line says it once it lasts; the first sync's
+    /// skeleton reads "Loading rooms…"; a live list adds nothing; a restricted account adds nothing (its card or line
+    /// says why the list is not current); the migration's line stays the last.
     @Test func listFreshnessIsAFooterLineDrawnOnce() throws {
         // Arrange
         let updating = StreamFreshness.catchingUp(since: try CommitSeq(3))
         let quiet = HealthTiers.none
         let networkOffline = HealthTiers(card: nil, lines: [.offline], catchingUp: nil)
         let preparing = HealthTiers(card: nil, lines: [], catchingUp: .serverPreparing)
-        let draw = { (tiers: HealthTiers, restriction: RestrictionFact, migration: MigrationProgress, freshness: StreamFreshness) in
+        let draw = { (tiers: HealthTiers, restriction: RestrictionFact, migration: MigrationProgress, freshness: StreamFreshness, pathOffline: Bool) in
             WindowHealth.drawn(
                 tiers: tiers, restriction: restriction, notices: [], dismissedNotices: [], migration: migration, wording: Self.wording,
-                freshness: freshness
+                freshness: freshness, pathOffline: pathOffline
             ).lines
         }
 
         // Act
-        let live = draw(quiet, .unrestricted, .none, .live)
-        let offline = draw(quiet, .unrestricted, .none, .offline)
-        let bothOffline = draw(networkOffline, .unrestricted, .none, .offline)
-        let catchingUp = draw(quiet, .unrestricted, .none, updating)
-        let withProgress = draw(preparing, .unrestricted, .none, updating)
-        let loading = draw(quiet, .unrestricted, .none, .neverLoaded)
-        let migrating = draw(quiet, .unrestricted, .running(processed: 3, total: 6), .offline)
-        let suspended = draw(quiet, .restricted(.suspended, reason: nil), .none, .offline)
+        let live = draw(quiet, .unrestricted, .none, .live, false)
+        let unreachable = draw(quiet, .unrestricted, .none, .offline, false)
+        let bothOffline = draw(networkOffline, .unrestricted, .none, .offline, true)
+        let inTheGrace = draw(quiet, .unrestricted, .none, .offline, true)
+        let catchingUp = draw(quiet, .unrestricted, .none, updating, false)
+        let withProgress = draw(preparing, .unrestricted, .none, updating, false)
+        let loading = draw(quiet, .unrestricted, .none, .neverLoaded, false)
+        let migrating = draw(quiet, .unrestricted, .running(processed: 3, total: 6), .offline, false)
+        let suspended = draw(quiet, .restricted(.suspended, reason: nil), .none, .offline, false)
 
         // Assert
         #expect(live.isEmpty)
-        #expect(offline == [HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")])
-        #expect(bothOffline == offline)
-        #expect(catchingUp == [HealthLine(glyph: .waiting, text: L10n.listCatchingUp())])
+        #expect(unreachable == [HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")])
+        #expect(bothOffline == unreachable)
+        #expect(inTheGrace.isEmpty)
+        #expect(catchingUp.isEmpty)
         #expect(withProgress == [HealthLine(glyph: .waiting, text: "Your server is preparing your messages…")])
         #expect(loading == [HealthLine(glyph: .waiting, text: L10n.roomListLoading())])
         #expect(migrating.map(\.text) == ["Offline · Fabric will reconnect", "Updating your messages… 50%"])

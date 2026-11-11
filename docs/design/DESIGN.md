@@ -14389,10 +14389,12 @@ row, the progress bar, the icon-only form and the timing are [C36] Health line's
 decides which lines exist and in what order:
 
 - Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; the list's freshness from the freshness
-  board, as `RoomListText.freshnessLine` words it: offline as the offline line below, catching up as a waiting
-  "Updating…" line, the first sync's skeleton as "Loading rooms…"; the list pane draws no status line of its own, so
-  each fact is drawn once and one way, and the freshness line is left out where a line already says it (the network
-  path's offline line, the catch-up's progress) and while the account is restricted (its card or line says why);
+  board, as `RoomListText.freshnessLine` words it: offline as the offline line below, the first sync's skeleton as
+  "Loading rooms…"; the list pane draws no status line of its own, so each fact is drawn once and one way. Catching
+  up has no line of its own: the catch-up's progress line says it once it lasts. The list's offline is drawn at once
+  while the network path is up (the server out of reach, which the board counts after the failures, ES 1.3.7); while
+  the path is gone the offline line is the path's own, after its 3 s; it is never drawn twice, and not while the
+  account is restricted (its card or line says why) (`listFreshnessIsAFooterLineDrawnOnce`);
   "Loading conversations…" during the first sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
   fill equal to the reported fraction; "Can't reach example.org · Fabric will keep trying" when the account's server
   does not answer while the network is up (MAP §21), in place of the offline line; "Offline · Fabric will reconnect" 3

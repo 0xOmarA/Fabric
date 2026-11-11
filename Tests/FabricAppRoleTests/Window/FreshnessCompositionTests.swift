@@ -5,7 +5,6 @@ import FabricPresentation
 import FabricRuntime
 import FabricSQLite
 import FabricStore
-import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
@@ -29,7 +28,8 @@ struct FreshnessCompositionTests {
     /// offline for no path when the Mac loses it, still so when the path returns until the coordinator hears the
     /// reconnect's answer (2 s later, the coordinator's network epoch), `live` again, server trouble beside `live` once three syncs in a
     /// row are answered 503 (an answer is never offline, ES 1.3.7), and `live` once a sync is applied again; the room
-    /// list's model and status line show the board's freshness.
+    /// list's model shows the board's freshness, and the window's footer draws no offline line of the list's while the
+    /// path is gone, leaving it to the path's own line after its 3 s grace (C36, 3.20.2).
     @Test func accountGoesFromLoadingToLiveNoPathReconnectingAndServerTroubleAndBack() async throws {
         // Arrange
         let events = ScriptedSystemEvents()
@@ -52,8 +52,10 @@ struct FreshnessCompositionTests {
         let applied = board.standing(of: key)
         let liveStatus = Self.footerStatus(of: composition)
         events.goOffline()
-        await scene.settle { model.freshness == .offline && Self.footerStatus(of: composition) == HealthLine.offline.text }
+        let health = try #require(composition.window?.session?.health)
+        await scene.settle { model.freshness == .offline && health.isOffline && Self.footerStatus(of: composition) == nil }
         let pathLost = board.standing(of: key)
+        let pathLostStatus = Self.footerStatus(of: composition)
         events.goOnline()
         let restWithThePathBack = await scene.rest()
         let pathRegained = board.standing(of: key)
@@ -79,6 +81,7 @@ struct FreshnessCompositionTests {
         #expect(applied == .answering(.live))
         #expect(liveStatus == nil)
         #expect(pathLost == .noPath)
+        #expect(pathLostStatus == nil)
         #expect(restWithThePathBack == .resting)
         #expect(pathRegained == .noPath)
         #expect(reconnected == .answering(.live))
@@ -364,8 +367,7 @@ struct FreshnessCompositionTests {
     /// The sentence of the window footer's line [C36] that states the list's freshness (DESIGN.md 3.20.2: the list pane
     /// has no status line of its own), if one shows.
     static func footerStatus(of composition: AppComposition) -> String? {
-        let freshness: [StreamFreshness] = [.offline, .neverLoaded]
-        let said = freshness.compactMap(RoomListText.freshnessLine) + [HealthLine(glyph: .waiting, text: L10n.listCatchingUp())]
+        let said = [StreamFreshness.offline, .neverLoaded].compactMap(RoomListText.freshnessLine)
         return composition.window?.windowHealth.footer.lines.first { said.contains($0) }?.text
     }
 

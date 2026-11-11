@@ -128,12 +128,12 @@ nonisolated package enum RoomListText {
     }
 
     /// The account's freshness as the list pane's footer line [C36] (DESIGN.md 3.20.2), one way wherever it is drawn:
-    /// offline as the offline line (`wifi.slash`, "Offline · Fabric will reconnect"), catching up and the first sync's
-    /// skeleton as waiting lines with the spinner; nil while live.
+    /// offline as the offline line (`wifi.slash`, "Offline · Fabric will reconnect"), the first sync's skeleton as a
+    /// waiting line with the spinner; nil while live and while catching up, which is the catch-up's own progress line
+    /// once it lasts (`HealthLine.catchingUp`), never a second line for the same fact.
     package static func freshnessLine(_ freshness: StreamFreshness) -> HealthLine? {
         switch freshness {
-        case .live: nil
-        case .catchingUp: HealthLine(glyph: .waiting, text: L10n.listCatchingUp())
+        case .live, .catchingUp: nil
         case .offline: HealthLine.offline
         case .neverLoaded: HealthLine(glyph: .waiting, text: L10n.roomListLoading())
         }

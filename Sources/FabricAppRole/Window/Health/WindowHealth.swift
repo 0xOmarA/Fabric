@@ -13,10 +13,10 @@ package import FabricUI
 ///
 /// The card is the highest of 3.20.4's ranking: the health cards in severity order, the suspension, the resource limit,
 /// then the active server notices (a pinned usage-limit notice stands for a resource limit, in its place). Every other
-/// card becomes a tier-2 line on top of the footer; the list's freshness (offline, catching up, the first sync's
-/// skeleton: `RoomListText.freshnessLine`), the catch-up's and the migration's progress are tier-1 lines at its foot, so
-/// the list pane draws no status line of its own and each fact is drawn once, one way. A locked account shows no card:
-/// the window's locked state instead.
+/// card becomes a tier-2 line on top of the footer; the list's freshness (offline, the first sync's skeleton:
+/// `RoomListText.freshnessLine`), the catch-up's and the migration's progress are tier-1 lines at its foot, so the list
+/// pane draws no status line of its own and each fact is drawn once, one way. A locked account shows no card: the
+/// window's locked state instead.
 ///
 /// ```swift
 /// window.windowHealth.show(session)
@@ -122,7 +122,7 @@ package final class WindowHealth {
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),
-            freshness: session.listModel.freshness)
+            freshness: session.listModel.freshness, pathOffline: session.health.isOffline)
         card.show(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines)
@@ -143,11 +143,13 @@ package final class WindowHealth {
 
     /// The card, the lines and the notifications banner of the facts (3.20.4's ranking and merge): a notifications
     /// permission problem is the banner along the window's foot, never a footer line; the list's `freshness` is a tier-1
-    /// line unless a line already says it (the network path's offline line, the catch-up's progress) or the account is
-    /// restricted, whose card or line says why it is not current.
+    /// line unless a line already says it or the account is restricted, whose card or line says why it is not current.
+    /// While the network path is gone (`pathOffline`) the offline line is the path's own, which waits its 3 s (C36), so
+    /// the list's offline never shows it early; with the path up the list's offline is the server out of reach, drawn at
+    /// once, since the freshness board counted the failures first (ES 1.3.7).
     package static func drawn(
         tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
-        wording: HealthWording, freshness: StreamFreshness = .live
+        wording: HealthWording, freshness: StreamFreshness = .live, pathOffline: Bool = false
     ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
         let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
             guard case .delivery(let problem) = fact, let content = NotificationsBannerContent.of(problem) else {
@@ -158,7 +160,7 @@ package final class WindowHealth {
         let unrestricted = if case .unrestricted = restriction { true } else { false }
         let drawn = drawnCardAndLines(
             tiers: tiers, restriction: restriction, notices: notices, dismissedNotices: dismissedNotices, migration: migration, wording: wording,
-            except: banner?.fact, freshness: unrestricted ? freshness : .live)
+            except: banner?.fact, freshness: unrestricted && !(pathOffline && freshness == .offline) ? freshness : .live)
         return (drawn.card, drawn.lines, banner)
     }
 
@@ -210,13 +212,7 @@ package final class WindowHealth {
         others: [HealthBanner], tiers: HealthTiers, migration: MigrationProgress, wording: HealthWording, reason: ServerMessage?, freshness: StreamFreshness
     ) -> [HealthLine] {
         var lines = others.map { HealthLine.of($0, wording: wording, reason: reason) }
-        let said: Bool
-        switch freshness {
-        case .catchingUp: said = tiers.catchingUp != nil
-        case .offline: said = lines.contains(HealthLine.offline)
-        case .live, .neverLoaded: said = false
-        }
-        if !said, let line = RoomListText.freshnessLine(freshness) {
+        if let line = RoomListText.freshnessLine(freshness), !lines.contains(line) {
             lines.append(line)
         }
         if let progress = tiers.catchingUp {

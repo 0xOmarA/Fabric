@@ -155,8 +155,8 @@ enum SidebarLook {
     }
 
     /// Row 19's catch-up at the pane's foot (3.20.2, C36; F19 of the W14.15 review): one waiting line with the spinner
-    /// (the catch-up's progress, which also says the list is updating), its sentence whole on as many lines as it needs,
-    /// with no status line of the pane's own under it.
+    /// (the catch-up's progress, the one line that says the list is catching up), its sentence whole on as many lines
+    /// as it needs, with no status line of the pane's own under it.
     static func catchUpProblems(in sidecar: RenderSidecar) -> [String] {
         var problems: [String] = []
         let lines = footerLines(in: sidecar)
