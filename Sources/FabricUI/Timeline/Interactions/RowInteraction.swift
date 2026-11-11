@@ -30,6 +30,12 @@ extension TimelineRowHandling {
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
     /// The last section of `item`'s More actions menu; a handler that reads no store adds nothing.
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
+    /// A secondary click on `row`; a handler that shows no card leaves the system's menu.
+    package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
+    /// Whether `row` keeps its hover look; a handler that shows no menu card never holds it.
+    package func holdsHover(of row: TimelineRowView) -> Bool { false }
+    /// Whether another row's menu card covers `row`; a handler that shows no menu card never covers one.
+    package func menuCovers(_ row: TimelineRowView) -> Bool { false }
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision
@@ -63,13 +69,9 @@ nonisolated package enum HoverBarCells {
                 disabled.insert(.addReaction)
             }
         }
+        // Slack's cells keep Slack's places (`message-actions/001`): Reply in Thread, then Forward; Matrix's Reply takes
+        // the place of Slack's Save, which Fabric does not have, before More.
         let sending = sendPermission(context)
-        if actions.contains(.reply), sending != .denied {
-            cells.append(.reply)
-            if sending == .unknown || !sent {
-                disabled.insert(.reply)
-            }
-        }
         if actions.contains(.replyInThread), context.thread == .main, sending != .denied {
             cells.append(.replyInThread)
             if sending == .unknown || !sent {
@@ -81,6 +83,12 @@ nonisolated package enum HoverBarCells {
             cells.append(.forward)
             if !sent {
                 disabled.insert(.forward)
+            }
+        }
+        if actions.contains(.reply), sending != .denied {
+            cells.append(.reply)
+            if sending == .unknown || !sent {
+                disabled.insert(.reply)
             }
         }
         cells.append(.more)

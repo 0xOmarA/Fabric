@@ -16,6 +16,11 @@ internal import FabricUI
 package final class ThreadListViewController: NSViewController, FrameClient {
     /// The row height.
     package static let rowHeight: CGFloat = 44
+    /// The font of the rows and the empty line: Lato at the body's 15 pt, never the system font.
+    @MainActor
+    static var textFont: NSFont {
+        FabricFont.font(size: 15, weight: .regular, design: .standard)
+    }
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -58,10 +63,17 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel(AppCopy.threadsLabel)
+        // The list lies on the card (`cardBackground` drawn by the card behind it), as Slack's Threads pane does: no
+        // scroll-view or table fill of the system's, which in dark mode is a different grey from the card and its header.
+        table.style = .plain
+        table.backgroundColor = .clear
         scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        scrollView.backgroundColor = .clear
         scrollView.documentView = table
         status.alignment = .center
-        status.textColor = LegacyStyle.color(.secondaryLabel)
+        status.font = Self.textFont
+        status.textColor = FabricColor.color(.metaText)
         let container = NSView()
         container.addSubview(scrollView)
         container.addSubview(status)
@@ -153,6 +165,8 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return nil
         }
         let label = NSTextField(wrappingLabelWithString: text(of: displayed[row]))
+        label.font = Self.textFont
+        label.textColor = FabricColor.color(.bodyText)
         label.maximumNumberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
         return label

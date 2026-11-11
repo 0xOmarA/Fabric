@@ -38,7 +38,9 @@ struct SendStatesRenders {
     /// Noor's menu ends with "Delivered" and "Seen by 4", whose list names the four readers newest first, and another
     /// person's ends with "Seen by" alone; every render and composite is written in light and dark. The corpus's own
     /// failed send is deleted first, so the conversation shows only this run's three; the menus are opened from the hover
-    /// bar's row after the thread card closes.
+    /// bar's row after the thread card closes, the hover bar's ⋮ opening each as Slack's card drawn in the window (C65).
+    /// Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's message
+    /// (C68) are rendered as the app shows them, each drawn in the window.
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
@@ -105,7 +107,13 @@ struct SendStatesRenders {
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(true)
                 }
                 try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
-                let menu = try #require(ActionsRenders.row(of: event, in: window.timeline)?.messageMenu())
+                await scene.operate("scene.openMessageMenu") {
+                    if let more = window.timeline.hoverBar.cellButtons.last {
+                        window.timeline.hoverCellChosen(.more, anchor: more)
+                    }
+                }
+                let card = try #require(MenuCard.showing(in: scene.window))
+                let menu = card.view.cardMenu
                 try await scene.settle("the Seen by row's readers") {
                     menu.items.contains { $0.title.hasPrefix(L10n.actionsMenuSeenBy(count: 0).dropLast()) || $0.title == L10n.actionsMenuNotSeenYet() }
                 }
@@ -114,19 +122,51 @@ struct SendStatesRenders {
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
                     let output = try await scene.render(RenderRequest(key: key, menus: [menu]), into: folder)
                     outputs.append(output)
-                    try Self.compose(menu, over: output, hoverBar: window.timeline.hoverBar, appearance: appearance)
                 }
                 menus.append(MenuRun(menu: menu))
-                await scene.operate("scene.unhover") {
+                await scene.operate("scene.closeMessageMenu") {
+                    card.close(.cancelled)
                     ActionsRenders.row(of: event, in: window.timeline)?.setHovering(false)
                 }
+            }
+            await scene.operate("scene.hover") {
+                ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(true)
+            }
+            try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
+            await scene.operate("scene.openEmojiPicker") {
+                if let add = window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == L10n.actionsAddReaction() }) {
+                    EmojiPicker.show(from: add, frequentlyUsed: ["👍", "🎉", "👀", "✅", "🙌", "😂"]) { _ in }
+                }
+            }
+            let picker = try #require(EmojiPicker.showing(in: scene.window))
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance)), into: folder))
+            }
+            await scene.operate("scene.closeEmojiPicker") {
+                picker.close(choosing: nil)
+                ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(false)
+            }
+            let shownWindow = try #require(scene.window)
+            await scene.operate("scene.openDeleteModal") {
+                DeleteMessageModal.show(
+                    MessagePreview(sender: CorpusPerson.noor.displayName, senderID: CorpusPerson.noor.userID, time: "10:00 AM", text: Self.sentText), in: shownWindow
+                ) { _ in }
+            }
+            let modal = try #require(DeleteMessageModal.showing(in: scene.window))
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "delete-modal", appearance: appearance)), into: folder))
+            }
+            await scene.operate("scene.closeDeleteModal") {
+                modal.close(confirmed: false)
             }
             _ = try DesignAudits.write(outputs, surface: "s8-send-states", context: .other, into: folder)
             return SendStatesRun(outputs: outputs, lines: lines, menus: menus)
         }
 
         // Assert
-        #expect(run.value.outputs.count == 4 * RenderSet.a.appearances.count)
+        #expect(run.value.outputs.count == 6 * RenderSet.a.appearances.count)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }

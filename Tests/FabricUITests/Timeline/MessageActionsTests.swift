@@ -44,9 +44,10 @@ struct MessageActionsTests {
             thread: thread)
     }
 
-    /// In the conversation a message offers Add Reaction, Reply, Reply in Thread, Forward and More (D20), the first three
-    /// disabled while the room's rules are not read; in the thread card Reply in Thread is absent; a removed message, a related event's
-    /// Reply in Thread and the New line have no such cells.
+    /// In the conversation a message offers Slack's cells in Slack's places, Add Reaction, Reply in Thread and Forward,
+    /// then Reply in the place of Slack's Save and More (`message-actions/001`); the cells that need the room's rules are
+    /// disabled while they are not read, Forward is not; in the thread card Reply in Thread is absent; a removed message,
+    /// a related event's Reply in Thread and the New line have no such cells.
     @Test func hoverBarOffersExactlyTheRowsActionsAndOmitsTheRest() throws {
         // Arrange
         let plain = Self.row(try Self.header())
@@ -62,7 +63,7 @@ struct MessageActionsTests {
         let markerCells = HoverBarCells.cells(for: marker, context: Self.context())
 
         // Assert
-        #expect(main.cells == [.addReaction, .reply, .replyInThread, .forward, .more])
+        #expect(main.cells == [.addReaction, .replyInThread, .forward, .reply, .more])
         #expect(main.disabled == [.addReaction, .reply, .replyInThread])
         #expect(!inCard.cells.contains(.replyInThread))
         #expect(inCard.cells.contains(.reply))
@@ -91,8 +92,8 @@ struct MessageActionsTests {
     }
 
     /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups;
-    /// More follows the actions with none, as Slack's ⋮ does (`message-actions/004`, `006`). The bar is Slack's 40 pt
-    /// bar with 10 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
+    /// More follows the actions with none, as Slack's ⋮ does (`message-actions/001`, `006`). The bar is Slack's 40 pt
+    /// rectangle with 6 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
     @Test func hoverBarShowsThreeRecentEmojiThenTheActions() throws {
         // Arrange
         let plain = Self.row(try Self.header())
@@ -105,11 +106,11 @@ struct MessageActionsTests {
         let more = try #require(bar.cellButtons.last?.image)
 
         // Assert
-        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .reply, .replyInThread, .forward, .more])
+        #expect(shown.cells == [.emoji("🎉"), .emoji("👀"), .emoji("✅"), .addReaction, .replyInThread, .forward, .reply, .more])
         #expect(separators == [3])
         let expectedWidth: CGFloat = 8 + 8 * 32 + 9
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
-        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 10)
+        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 6)
         #expect(more.size.height > more.size.width)
     }
 
@@ -136,6 +137,30 @@ struct MessageActionsTests {
         #expect(!menu.contains(.forward))
         #expect(!spoken.contains(.forward))
         #expect(TimelineRowAction.available(for: plain, in: reachable).contains(.forward))
+    }
+
+    /// The bar's 1 pt `hairline` edge (Slack's #DDDDDD bar border, `message-actions/001`) is drawn by the glass's own
+    /// content, as the cells are, so it lies over the glass: the content's top row holds the edge and the row 2 pt below
+    /// it, above the cells, holds nothing.
+    @Test func hoverBarEdgeIsTheGlassContentsHairline() throws {
+        // Arrange
+        let bar = TimelineHoverBar()
+        bar.appearance = NSAppearance(named: .aqua)
+        bar.show([.addReaction, .replyInThread, .more], disabled: [])
+        bar.frame = NSRect(x: 0, y: 0, width: bar.width, height: TimelineHoverBar.height)
+        bar.layoutSubtreeIfNeeded()
+        let content = try #require(bar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView)
+
+        // Act
+        let rep = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let scale = rep.pixelsHigh / Int(TimelineHoverBar.height)
+        let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.alphaComponent ?? 0
+        let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.alphaComponent ?? 0
+
+        // Assert
+        #expect(edge > 0.1, "\(edge)")
+        #expect(inside == 0, "\(inside)")
     }
 
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
@@ -177,7 +202,9 @@ struct MessageActionsTests {
         #expect(unknownButtons == [false, false, true])
     }
 
-    /// The message menu's groups follow Slack's order (C65), destructive last, and every item has its symbol.
+    /// The message menu's groups follow Slack's order (C65, `message-actions/015`): Edit message first, Copy link before
+    /// Copy message, Pin, and "Delete message…" alone at the bottom, destructive (red on the card); its words are Slack's
+    /// sentence case and its keys Slack's single keys, as the card shows them; every item has its symbol.
     @Test func messageMenuOrderAndSymbols() throws {
         // Arrange
         let actions: [TimelineRowAction] = [.delete, .unpin, .copyLink, .viewSource, .forward, .copy, .edit, .replyInThread, .reply, .react]
@@ -185,15 +212,20 @@ struct MessageActionsTests {
         // Act
         let groups = MessageMenu.groups(of: actions)
         let menu = try #require(MessageMenu.menu(of: actions, target: NSObject(), selector: #selector(NSObject.copy)) { $0 })
+        let items = menu.items.filter { !$0.isSeparatorItem }
 
         // Assert
-        #expect(groups.map { $0.map(\.action) } == [[.react], [.reply, .replyInThread], [.edit], [.copy, .copyLink, .forward], [.unpin], [.viewSource], [.delete]])
-        #expect(groups.flatMap { $0.map(\.title) }.contains("Forward…"))
-        #expect(groups.flatMap { $0.map(\.title) }.contains("Unpin from Conversation"))
+        #expect(groups.map { $0.map(\.action) } == [[.edit], [.react, .replyInThread, .reply, .forward], [.copyLink, .copy], [.unpin], [.viewSource], [.delete]])
+        #expect(
+            items.map { MenuCardLayout.words(of: $0).title } == [
+                "Edit message", "Add reaction…", "Reply in thread", "Reply", "Forward message…", "Copy link", "Copy message", "Unpin from conversation",
+                "View source", "Delete message…",
+            ])
+        #expect(items.map { MenuCardLayout.hint(of: $0) } == ["E", "R", "T", nil, nil, "L", "⌘C", "P", nil, "delete"])
         #expect(groups.last?.last?.destructive == true)
-        #expect(menu.items.filter(\.isSeparatorItem).count == 6)
-        #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil })
-        #expect(menu.items.first?.keyEquivalent == "t")
+        #expect(items.last?.identifier == MenuCard.destructive && items.dropLast().allSatisfy { $0.identifier != MenuCard.destructive })
+        #expect(menu.items.filter(\.isSeparatorItem).count == 5)
+        #expect(items.allSatisfy { $0.image != nil })
     }
 
     /// One reply reads "1 reply"; more read the count; a count the server knows more of reads "12+ replies".
