@@ -18,7 +18,7 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob cross-signs his laptop and adds a phone he has not signed: Alice's message reaches the laptop, and the phone
     /// gets tuwunel's copy it cannot decrypt with Fabric's `m.unverified` withheld notice for the room; once Bob signs
     /// the phone, Alice's next message reaches it too.
-    @Test func encryptedRoomNewDeviceGetsKeysOnlyOnceItsOwnerSignsIt() async throws {
+    @Test func verificationOfANewDeviceInAnEncryptedRoomGivesItKeysOnlyOnceItsOwnerSignsIt() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
@@ -63,7 +63,7 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob resets his identity after Alice's app pinned it: Alice's next message is held, its row naming Bob, and
     /// tuwunel holds nothing new from her; Send Anyway on the row accepts Bob's new identity, the message goes out, and
     /// Bob's nio decrypts it.
-    @Test func encryptedRoomHeldMessageAfterAnIdentityChangeSendsOnSendAnyway() async throws {
+    @Test func sendInAnEncryptedRoomAfterAnIdentityChangeIsHeldUntilSendAnyway() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")

@@ -33,9 +33,17 @@ survives every rebuild:
    to quit and reopen the app, choose Later. The driver's status read confirms
    both grants, and a run stops with the exact step when one is missing or the
    screen is locked.
+4. For the notification checks: no check or script asks for the scratch
+   identifier's notification permission or raises its prompt (product owner
+   2026-11-09); the checks read it, and while it is undecided PN-M8 is skipped
+   as not granted and the checks that post stop with this step. Assemble the
+   platform bundle with `scripts/bundle.sh --suite platform --output
+   build/platform-setup`, run `open -n
+   build/platform-setup/FabricPlatformTest.app --args
+   --platform-probe=request-notifications` and choose Allow in the prompt,
+   then delete `build/platform-setup`.
 
-Nothing else needs the owner: the scratch identifier's notification permission
-is answered by the driver, and every setting the driver changes (Do Not Disturb
+Nothing else needs the owner: every setting the driver changes (Do Not Disturb
 included) is read and journaled before it is pressed, and restored after each
 check (every check runs inside `SettingsGuard`, which also refuses to start a
 check while an earlier change cannot be restored) and at the start and end of
@@ -64,7 +72,9 @@ checkout, so the platform suite keeps its state in
   run, instead of undoing the first run's settings mid-check or replacing its
   driver. A lock whose runner is gone is taken over. Platform checks started
   outside the runner that holds the lock do not start.
-- `platform-facts-PN-M8.json`: PN-M8's once-per-machine record (below).
+- `platform-facts-PN-M8.json`: the record PN-M8's first versions left (below);
+  the runner's summary still merges it when a run has no PN-M8 facts of its
+  own.
 
 ## The two permanent changes
 
@@ -73,27 +83,18 @@ interface macOS offers, so two decisions outlive every run; everything else is
 restored.
 
 1. The scratch identifier `app.fabric.mac.platformtest` ("Fabric Platform
-   Test"): the first platform run on a Mac finds its permission undecided, and
-   the driver answers the UI role's prompt with Allow, because every check that
-   posts needs it. Its System Settings > Notifications entry stays from then
-   on, authorised, and every later run finds it so (a run that finds it denied
-   switches "Allow notifications" on through the journal, so it is switched off
-   again afterwards).
-2. PN-M8 (the headless role's request while the permission is undecided) uses
-   one fixed scratch identifier of its own,
-   `app.fabric.mac.platformtest.permission2` ("Fabric Platform Permission"),
-   and runs only while
-   `~/Library/Application Support/Fabric Test Driver/platform-facts-PN-M8.json`
-   does not exist or names another identifier: it writes that record just
-   before its first permission request and is skipped by every later run, from
-   any worktree or clone, whose summary includes the record. PN-M8 finally asks
-   the driver to remove that identifier's entry, recording whether macOS
-   offered a way (it offers none). Deleting the record re-enables PN-M8, which
-   then fails unless that entry is gone (its permission must be undecided
-   again).
+   Test"): the owner's step 4 above grants its permission once. Its System
+   Settings > Notifications entry stays from then on, authorised, and every
+   later run finds it so (a run that finds it denied switches "Allow
+   notifications" on through the journal, so it is switched off again
+   afterwards). PN-M8 reads the same permission from both roles.
+2. PN-M8's earlier versions asked for the permission of an identifier of their
+   own, `app.fabric.mac.platformtest.permission2` ("Fabric Platform
+   Permission"), once per machine, and left its entry and the record above.
+   PN-M8 no longer asks (product owner 2026-11-09).
 
-So at most two entries, one per scratch identifier, are added to System
-Settings > Notifications from now on. PN-M8's first version, on
+No check adds an entry to System Settings > Notifications any more. PN-M8's
+first version, on
 `app.fabric.mac.platformtest.permission`, left a third one on the first Mac,
 decided `denied`: it waited for the headless role's request as if it had to
 complete and stopped while the prompt was still unanswered.
