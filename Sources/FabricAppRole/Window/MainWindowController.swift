@@ -304,7 +304,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), options: parts.displayOptions, reactions: reactions))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -322,7 +322,7 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    options: parts.displayOptions, reactions: reactions))
+                    reactions: reactions, options: parts.displayOptions))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
