@@ -51,12 +51,12 @@ struct LogTapTests {
         let levels = LogLevel.allCases
 
         // Act
-        let types = levels.map(\.osType)
+        let types = levels.map(\.osType.rawValue)
 
         // Assert
         #expect(levels == [.debug, .info, .notice, .error, .fault])
         #expect(levels == levels.sorted())
-        #expect(types == [.debug, .info, .default, .error, .fault])
+        #expect(types == [OSLogType.debug, .info, .default, .error, .fault].map(\.rawValue))
     }
 
     /// A message evaluates none of its values when it is built, so a level nobody reads costs no string, and each value
