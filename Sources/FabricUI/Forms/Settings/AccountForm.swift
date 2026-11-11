@@ -958,7 +958,7 @@ private struct ProfilePhoto: NSViewRepresentable {
     func makeNSView(context: Context) -> ProfilePhotoButton {
         let button = ProfilePhotoButton()
         let model = model
-        button.onChoose = { [weak button] in model.choosePhoto(on: button?.window) }
+        button.onChoose = { [weak button] in model.choosePhoto(on: button.flatMap { FormKit.window(of: $0) }) }
         button.onRemove = { model.perform(.removePhoto) }
         return button
     }
