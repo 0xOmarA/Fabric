@@ -421,6 +421,7 @@ struct EditLifetimeCompositionTests {
             recording: parts.recording, time: parts.time, clock: parts.clock, locale: parts.locale, webSessions: parts.webSessions,
             prompts: parts.prompts, preferences: parts.preferences, calls: parts.calls, systemSettings: parts.systemSettings,
             timeZone: parts.timeZone, conversations: parts.conversations, appActivity: parts.appActivity, poster: parts.poster,
-            agentHelperPath: parts.agentHelperPath, echoClock: parts.echoClock, displayOptions: parts.displayOptions)
+            agentHelperPath: parts.agentHelperPath, echoClock: parts.echoClock, displayOptions: parts.displayOptions, sounds: parts.sounds,
+            capture: parts.capture)
     }
 }

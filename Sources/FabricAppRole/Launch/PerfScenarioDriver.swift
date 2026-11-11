@@ -338,9 +338,11 @@ package final class PerfScenarioDriver {
     }
 
     /// ES-B11: the CPU time the process used in each phase of idling with the room list and one room shown: the window
-    /// frontmost and static, occluded by another window, and minimised. On screen the phases bring the app to the front,
-    /// float a window over it and send it to the Dock, which takes the focus: only with the owner at the Mac
-    /// (`IdleFront`), otherwise the scenario refuses before it opens anything.
+    /// frontmost and static, occluded by another window, and minimised. On screen the phases float a window over the app
+    /// and send it to the Dock: only with the owner at the Mac (`IdleFront`), otherwise the scenario refuses before it
+    /// opens anything. Even then the app activates itself for the first phase only when the run does not ask for the
+    /// built-in display (`WindowScreenPlacement.isRequested`): a run that does never takes the focus of someone at the
+    /// Mac, and the window is frontmost among Fabric's own; `activated` says which the phases measured.
     private func idle(showing room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
         let front = IdleFront(presentation: presentation, attendance: attendance)
         guard front != .refused else {
@@ -353,8 +355,11 @@ package final class PerfScenarioDriver {
             return ["error": "the window is gone"]
         }
         let onScreen = front == .broughtForward
-        if onScreen {
+        let activates = Self.activatesForIdle(onScreen: onScreen, runAsksForBuiltin: window.parts.screen.isRequested)
+        if activates {
             NSApplication.shared.activate()
+        }
+        if onScreen {
             main.makeKeyAndOrderFront(nil)
         }
         await pause(pacing.settle)
@@ -378,7 +383,13 @@ package final class PerfScenarioDriver {
         if onScreen {
             main.deminiaturize(nil)
         }
-        return ["frontmost": frontmost.json, "occluded": occluded.json, "minimised": minimised.json]
+        return ["frontmost": frontmost.json, "occluded": occluded.json, "minimised": minimised.json, "activated": .bool(activates)]
+    }
+
+    /// Whether the idle scenario activates the app for its frontmost phase: only on screen, and only when the run does
+    /// not ask for the built-in display (a run of the machine queue, beside someone at the Mac, never takes their focus).
+    package static func activatesForIdle(onScreen: Bool, runAsksForBuiltin: Bool) -> Bool {
+        onScreen && !runAsksForBuiltin
     }
 
     /// ES-B13: the physical footprint once the room list and one room are shown and the app has been idle for 5 s.
@@ -554,7 +565,8 @@ package final class PerfScenarioDriver {
 nonisolated package enum IdleFront: Sendable, Equatable {
     /// The window is offscreen: the phases run without activating anything.
     case offscreen
-    /// On screen with the owner at the Mac: the app comes to the front for the frontmost phase.
+    /// On screen with the owner at the Mac: the window comes to the front for the frontmost phase, and the app activates
+    /// as `PerfScenarioDriver.activatesForIdle` says.
     case broughtForward
     /// On screen with nobody said to be there: the scenario does not run.
     case refused

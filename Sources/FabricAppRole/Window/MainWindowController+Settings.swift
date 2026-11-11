@@ -43,7 +43,7 @@ extension MainWindowController {
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
-        parts.presentation.orderFront(controller, as: .settings)
+        parts.presentation.orderFront(controller, as: .settings, screen: parts.screen)
     }
 
     /// Account Information's Sign Out… (Remove Guest Account… for a guest): asks on the Settings window first, then
@@ -195,7 +195,7 @@ extension MainWindowController {
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
-            cameras: SystemCameras(), captureAccess: SystemCaptureAccess(), systemSettings: parts.systemSettings, prompts: parts.prompts,
+            cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
@@ -295,7 +295,7 @@ extension MainWindowController {
             self.statistics.authenticationSheets += 1
             // The stage is a sheet on the window that asked (DESIGN.md 3.22.10): Settings while it is open.
             let server = session.surface.account.userId.server.rawValue
-            let controller = FormHosting.authenticationStage(stages, server: server)
+            let controller = FormHosting.authenticationStage(stages, server: server, options: self.parts.displayOptions)
             self.present(.authentication(stages), in: session.ui, controller: controller, on: self.operationWindow)
         }
         session.settings.dismissStage = { [weak self] stages in

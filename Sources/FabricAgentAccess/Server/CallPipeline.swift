@@ -77,6 +77,9 @@ enum CallPipeline {
             if let retried = try await stepRetry(Tool.self, invocation, tokens: tokens, digest: digest, grant: grant, wait: wait) {
                 return retried
             }
+            if let joined = try await confirmedRetry(Tool.self, call, invocation, digest: digest, grant: grant, wait: wait) {
+                return joined
+            }
             // Step 11: the files, before anything begins; a file step not yet allowed answers with its report.
             let intake = try await takeFiles(Tool.self, call, invocation, grant: grant, wait: wait)
             let files: StagedFiles
@@ -179,6 +182,31 @@ enum CallPipeline {
         }
         let followed = try await gateway.followStep(row, wait: wait)
         return .complete(try await stepReport(Tool.self, followed, invocation, grant: grant))
+    }
+
+    /// A retry of a confirmed call (4.7, 7.4): a call that carries a confirmation (its token or a confirmation's
+    /// `requestState`) and a `client_request_id` whose operation exists is answered with that operation's report, never
+    /// planned again, so a retry that replays the used token joins the first operation; the same id with other
+    /// arguments is `request_id_conflict`. `nil` for any other call.
+    private static func confirmedRetry<Tool: CommandTool>(
+        _ tool: Tool.Type, _ call: PreparedCall<Tool.Input, CommandArguments>, _ invocation: ToolInvocation, digest: ArgumentDigest,
+        grant: AccessGrant, wait: Duration
+    ) async throws(ToolError) -> CallOutcome? {
+        guard call.framework.confirmation != nil || invocation.requestState != nil, let request = call.framework.clientRequestID else {
+            return nil
+        }
+        let commandCall = CommandCall(
+            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name,
+            classes: Set([Tool.actionClass]).union(Tool.alsoActsIn), rate: Tool.rate, digest: digest, identity: .request(request),
+            followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
+        guard let joined = try await invocation.services.gateway.existing(commandCall) else {
+            return nil
+        }
+        let record = try await invocation.services.gateway.follow(joined)
+        let report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
+            try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
+        }
+        return .complete(try encode(Tool.Output.shape.encode(report)))
     }
 
     /// Step 11 for a command tool's `FileInput` fields (7.7).
@@ -388,7 +416,7 @@ enum CallPipeline {
                 call: QuerySubmissionCall(client: invocation.client.key, grant: grant, tool: Tool.name, digest: digest))
         }
         let raisedCommands: RaisedCommands? =
-            if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass) } else { nil }
+            if let submitter, let raise = raises.first { RaisedCommands(submitter: submitter, actionClass: raise.actionClass, audit: invocation.audit) } else { nil }
         let context = QueryContext(
             client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
@@ -396,7 +424,8 @@ enum CallPipeline {
             events: EventReads(
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),
-            keys: invocation.services.gateway.keys, offers: invocation.services.offers)
+            keys: invocation.services.gateway.keys, offers: invocation.services.offers,
+            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion))
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 

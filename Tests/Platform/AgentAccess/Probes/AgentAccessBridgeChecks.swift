@@ -10,7 +10,7 @@ extension PlatformChecks {
     @Suite struct AgentAccessBridgeChecks {
         /// Two hundred round trips each answered with their own id, the upload and the read answered whole, and the
         /// bridge gone with status 0 after stdin's end.
-        @Test func bridgeRelaysEveryRequestAndExitsOnStdinEnd() async throws {
+        @Test(.registersABackgroundItem) func bridgeRelaysEveryRequestAndExitsOnStdinEnd() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
@@ -46,7 +46,7 @@ extension PlatformChecks {
         }
 
         /// `SIGINT` and `SIGTERM` each end a connected bridge.
-        @Test func bridgeExitsOnASignal() async throws {
+        @Test(.registersABackgroundItem) func bridgeExitsOnASignal() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }
@@ -79,7 +79,7 @@ extension PlatformChecks {
         /// (`SignalWait`); the test then ends the launcher with `SIGKILL`, observes that exit, and awaits the bridge's
         /// own exit as a kernel event (`ProcessExit`), so the check passes when that wait ends. A bridge that ignores
         /// its parent's exit never ends, which is the hang the runner's watchdog names.
-        @Test func bridgeExitsOnceItsParentHasExited() async throws {
+        @Test(.registersABackgroundItem) func bridgeExitsOnceItsParentHasExited() async throws {
             // Arrange
             let bundle = try await AgentAccessProbes.listening().bundle
             defer { bundle.tearDown() }

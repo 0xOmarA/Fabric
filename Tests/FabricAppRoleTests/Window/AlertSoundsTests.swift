@@ -1,5 +1,7 @@
 @testable import FabricAppRole
 import FabricCallMedia
+import FabricTestTime
+import FabricUI
 import Testing
 
 /// The shipping app's alert sounds sit behind the process's device gate (ES 1.6.6, E5): in this test process, which is
@@ -38,6 +40,28 @@ struct AlertSoundsTests {
         // Assert
         #expect(sounds?.devices == .refused)
         #expect(sounds?.refused == [])
+    }
+
+    /// The production composition passes its parts explicitly (`InterfaceParts` has no default for them, so a
+    /// composition that leaves one out does not compile): the shipping app's devices give the real alert sounds and the
+    /// Mac's capture parts, both behind the gate, and a suite bundle's the silent ones. Built here, nothing plays or opens.
+    @Test func productionCompositionTakesTheRealSoundsAndCaptureParts() {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+
+        // Act
+        let shipping = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .system)
+        let suite = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent)
+
+        // Assert
+        #expect((shipping.sounds as? SystemAlertSounds)?.devices == .refused)
+        #expect(shipping.capture.cameras is SystemCameras)
+        #expect(shipping.capture.access is SystemCaptureAccess)
+        #expect((shipping.capture.qrCameras as? SystemQRCodeCameras)?.devices == .refused)
+        #expect(suite.sounds is SilentAlertSounds)
+        #expect(suite.capture.cameras is NoCameras)
+        #expect(suite.capture.access is NoCaptureAccess)
+        #expect(suite.capture.qrCameras is AbsentQRCodeCameras)
     }
 }
 

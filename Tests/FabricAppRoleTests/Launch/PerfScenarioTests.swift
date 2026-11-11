@@ -118,6 +118,20 @@ struct PerfScenarioTests {
         // Assert
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "cpuNanoseconds")) } == [0, 0, 0])
         #expect(try phases.map { UInt64(try $0.decode(String.self, at: "wallNanoseconds")) } == [300_000_000, 300_000_000, 300_000_000])
+        #expect(try result.decode(Bool.self, at: "activated") == false)
+    }
+
+    /// The idle scenario activates the app for its frontmost phase only on screen and only when the run does not ask
+    /// for the built-in display: a run of the machine queue never takes the focus of someone at the Mac.
+    @Test func idleActivatesTheAppOnlyOnScreenAndOnlyWithoutTheBuiltInRequest() {
+        // Arrange
+        let cases = [(true, false), (true, true), (false, false), (false, true)]
+
+        // Act
+        let answers = cases.map { PerfScenarioDriver.activatesForIdle(onScreen: $0.0, runAsksForBuiltin: $0.1) }
+
+        // Assert
+        #expect(answers == [true, false, false, false])
     }
 
     /// ES-B11 on screen brings the app to the front, floats a window over it and sends it to the Dock: only with the

@@ -186,7 +186,7 @@ extension MainWindowController {
         results.quickLook = { [weak self] media, index in
             self?.openQuickLook(media, at: index, account: key)
         }
-        let presenter = SearchCardPresenter(split: split, results: results, options: .shared)
+        let presenter = SearchCardPresenter(split: split, results: results, options: parts.displayOptions)
         let search = WindowSearch(model: model, availability: availability, results: results, presenter: presenter, describer: describer) { [weak self] text in
             self?.searchField.show(text: text)
             self?.openSearch(text, scope: .everywhere)

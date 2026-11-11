@@ -163,7 +163,9 @@ package final class ActivationQueue: ActivationHandler {
     }
 
     /// Opens a queued activation: a target from the store, a `matrix:` link in the account the window shows. A link
-    /// that arrives with no account shown, or names nothing the window opens, is logged and counted.
+    /// that arrives with no account shown, or names nothing the window opens, is logged and counted. The window a
+    /// destination shows in is brought forward before the navigation (`DestinationNavigating.bringForward(toShow:)`),
+    /// so whatever the navigation asks or says on it begins on a window that is on screen.
     private func carryOut(_ activation: QueuedActivation, with services: ActivationServices) async {
         switch activation {
         case .target(let target):
@@ -179,20 +181,24 @@ package final class ActivationQueue: ActivationHandler {
                 statistics.refusedURLs += 1
                 return
             }
+            services.navigator.bringForward(toShow: destination)
             services.navigator.navigate(to: destination)
             statistics.opened += 1
             services.activator.activateForDestination()
         }
     }
 
-    /// Resolves `target` from the store, navigates, and brings the app forward.
+    /// Resolves `target` from the store, brings forward the window its destination shows in, navigates, and brings the
+    /// app forward.
     private func carryOut(_ target: ActivationTarget, with services: ActivationServices) async {
         switch target {
         case .lastState:
             services.navigator.showLastState()
         case .url(let url):
             switch await services.resolver.destination(of: url) {
-            case .destination(let destination): services.navigator.navigate(to: destination)
+            case .destination(let destination):
+                services.navigator.bringForward(toShow: destination)
+                services.navigator.navigate(to: destination)
             case .lastState: services.navigator.showLastState()
             }
         }
@@ -231,6 +237,11 @@ package protocol DestinationNavigating: AnyObject {
     var shownAccount: AccountKey? { get }
     /// Shows `destination` from the store (no network, N17).
     func navigate(to destination: Destination)
+    /// Brings forward the window `destination` shows in, opening it when it is closed, placed first on the display the
+    /// run asks for, before `navigate(to:)` shows it: a navigation of a closed window would show nothing, and a sheet it
+    /// begins on a window that is not on screen (an account that is not signed in) would run as a window of its own on
+    /// the main display.
+    func bringForward(toShow destination: Destination)
     /// Brings the window forward as it was (a click whose destination this build cannot open).
     func showLastState()
 }

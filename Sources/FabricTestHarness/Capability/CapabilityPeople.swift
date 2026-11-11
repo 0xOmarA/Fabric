@@ -106,9 +106,9 @@ extension CapabilityServer {
         }
     }
 
-    /// The access tokens the requests through the listener carried so far, in the order they first appeared: the
-    /// tokens the composition signed in with.
-    package func tokensSeen() async throws(HarnessFailure) -> [String] {
+    /// The access tokens the requests through `listener` (an app's, `openListener()`) carried so far, in the order they
+    /// first appeared: the tokens that app's composition signed in with.
+    package func tokensSeen(through listener: FaultProxy) async throws(HarnessFailure) -> [String] {
         var tokens: [String] = []
         for entry in try await listener.log() {
             if let token = entry.accessToken, !tokens.contains(token) {

@@ -89,9 +89,8 @@ extension OperationFailure {
     private init(terminal reason: TerminalReason) {
         switch reason {
         case .rejected(let code):
-            self.init(
-                code: OperationCode("server_refused"), retryable: false, message: FabricSentence("The server refused this (\(code.rawValue))."),
-                errcode: FabricSentence(code.rawValue))
+            let refusal = RefusalCode(code)
+            self.init(code: OperationCode("server_refused"), retryable: false, message: FabricSentence(refusal.sentence), errcode: refusal.labelled)
         case .notPermittedByServer:
             self.init(
                 code: OperationCode("not_supported"), retryable: false, message: FabricSentence("The account's server does not allow this."),

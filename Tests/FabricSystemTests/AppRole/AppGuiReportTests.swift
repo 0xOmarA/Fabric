@@ -16,12 +16,12 @@ import Testing
 /// beside their BB 9.1 targets and never fail a run; the counted tests of the ui suite gate the work behind them. A
 /// test still fails on what the scenario must do (the first page shows 60 rooms, the media scroll reaches both ends and
 /// holds media interest within five screens). Only `scripts/test.sh report` with `gui --opt-in` runs it, the owner at
-/// the Mac (the windows come on screen and the sealing items go into the login keychain). The app's window goes on the
-/// built-in display when the run asks for it (`FABRIC_WINDOW_SCREEN`). `app.idleCPU` brings the app forward for its
+/// the Mac (the windows come on screen and the sealing items go into the login keychain). It is skipped while the run
+/// asks for the built-in display (`.skippedUnderTheScreenRequest`). `app.idleCPU` brings the app forward for its
 /// frontmost phase, floats a window over it and sends it to the Dock, so it runs only when the owner marks by hand that
 /// they are at the Mac (`OwnerAtTheMac`, never in a queue job) and its launch says so (`--perf-owner-present`); without
 /// that the bundle refuses the scenario on screen.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct AppGuiReportTests {
     /// ES-B1 `app.coldLaunch` over a root seeded with 2,000 rooms: five launches, each timed from the launcher's
     /// `CLOCK_UPTIME_RAW` reading to the first frame (targets p50 250 ms, p95 350 ms), with the first page of rooms shown.
@@ -322,12 +322,6 @@ struct BenchRun {
         }
     }
 
-    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the app, whose main window then
-    /// goes on the Mac's built-in display.
-    static var windowScreen: [String: String] {
-        ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"].map { ["FABRIC_WINDOW_SCREEN": $0] } ?? [:]
-    }
-
     /// Launches `bundle` on `root`, a data root with no account, with scenario `name` and the test Keychain namespace
     /// `keychainRun`, waits for its result and for the app to quit, and returns the result (ES-B18, whose app signs in
     /// itself).
@@ -337,7 +331,7 @@ struct BenchRun {
         let report = try AppReport.make(named: name)
         let app = try await AppBundleRig.open(
             bundle, root: root, keychainRun: keychainRun, report: report.file,
-            arguments: ["--perf-scenario", name, "--perf-root", root.path(percentEncoded: false)], environment: windowScreen)
+            arguments: ["--perf-scenario", name, "--perf-root", root.path(percentEncoded: false)])
         defer { app.forceTerminate() }
         let line = try await pollResult("the scenario writes its result", timeout: .seconds(900), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root
@@ -356,7 +350,7 @@ struct BenchRun {
         let report = try AppReport.make(named: name)
         let app = try await AppBundleRig.open(
             bundle, root: seeded.root, keychainRun: seeded.keychainRun, report: report.file,
-            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)] + arguments, environment: Self.windowScreen)
+            arguments: ["--perf-scenario", name, "--perf-root", seeded.root.path(percentEncoded: false)] + arguments)
         defer { app.forceTerminate() }
         let line = try await Self.pollResult("the scenario writes its result", timeout: .seconds(600), interval: .milliseconds(50)) {
             try? JSONDocument.parse(Array(try Data(contentsOf: result))).root

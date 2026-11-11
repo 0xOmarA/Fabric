@@ -126,6 +126,51 @@ return {
                 }
             }
         }
+        # W15.3's records: each is readable, claims only rows of the table its area owns and no other record claims,
+        # names tests that exist and run, and the table shows what it says (the generator was run after it changed).
+        my %row_ids = (%required, map { $_->{id} =~ $Lint::Trace::OWN_ROWS ? ($_->{id} => 1) : () } @$rows);
+        my $resolve = sub {
+            my ($ref) = @_;
+            my @parts = split m{/}, $ref;
+            return "`$ref` is not a test reference (Target/test or Target/Suite/test)"
+                if @parts < 2 || grep { $_ !~ /^[A-Za-z_][A-Za-z0-9_]*$/ } @parts;
+            my ($target, $name, @suite) = ($parts[0], $parts[-1], @parts[1 .. $#parts - 1]);
+            my @candidates = @{ $tests{$target}{$name} || [] };
+            if (@suite) {
+                my $want = join('/', @suite);
+                @candidates = grep { my $types = join('/', @{ $_->{types} }); $types eq $want || $types =~ m{/\Q$want\E$} } @candidates;
+            }
+            return "`$ref` names no test of Tests/$target" unless @candidates;
+            return "`$ref` names " . scalar(@candidates) . ' tests; write it Target/Suite/test' if @candidates > 1;
+            return "`$ref` is disabled, so it never runs" if Lint::Trace::gate($target, $candidates[0]{file}, $candidates[0], $traits{$target} || {}) eq 'disabled';
+            return undef;
+        };
+        my ($claims, $problems) = Lint::Trace::records($root, \%row_ids, $resolve);
+        $add->($_->{path}, $_->{line}, $_->{message}) for @$problems;
+        my %table = map { ($_->{id} => $_) } grep { Lint::Trace::row_id_ok($_->{id}) } @$rows;
+        for my $id (sort keys %$claims) {
+            my ($claim, $row) = ($claims->{$id}, $table{$id});
+            next unless $row;
+            my $cell = Lint::Trace::tests_cell($row->{tests});
+            my $stale = "row $id: its Tests cell is not what its record $claim->{rel} lists; regenerate docs/TRACE.md (scripts/trace/gen_trace.py)";
+            if (defined $claim->{na}) {
+                (my $want = $claim->{na}) =~ s/^\s+|\s+$//g;
+                $add->($Lint::Trace::TRACE, $row->{line}, $stale) unless $cell->{kind} eq 'na' && $cell->{reason} eq $want;
+                next;
+            }
+            my @shown = $cell->{kind} eq 'refs' ? map { $_->{ref} } @{ $cell->{refs} } : ();
+            if (join("\n", @shown) ne join("\n", grep { !ref } @{ $claim->{entry}{tests} })) {
+                $add->($Lint::Trace::TRACE, $row->{line}, $stale);
+                next;
+            }
+            my @owed = ((@{ $claim->{unproven} } ? Lint::Trace::unproven_gap($claim->{rel}, @{ $claim->{unproven} }) : ()),
+                        (@{ $claim->{stale} } ? Lint::Trace::stale_gap($claim->{rel}, @{ $claim->{stale} }) : ()));
+            my $shows = grep { index($row->{gap}, $_) >= 0 } @owed;
+            my $extra = $row->{gap} =~ /no proof yet in its record|no longer matches its file/ && !@owed;
+            $add->($Lint::Trace::TRACE, $row->{line}, "row $id: its Gap does not name the tests that its record $claim->{rel} has no proof "
+                . 'of, or a stale one; regenerate docs/TRACE.md (scripts/trace/gen_trace.py)') if $shows != @owed || $extra;
+        }
+
         # A grouped cell (PN 2.3's `MP1 to MP9, MP11`) puts several ids on one line; they print in id order.
         for my $requirement (sort { $a->{path} cmp $b->{path} || $a->{line} <=> $b->{line} || $a->{id} cmp $b->{id} } values %required) {
             next if $row_of{ $requirement->{id} };

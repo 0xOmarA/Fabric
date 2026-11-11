@@ -4,13 +4,17 @@ package import Foundation
 internal import Synchronization
 
 /// The server side of a capability test (PLAN W15.2; docs/TESTING.md section 2 "Servers"): a tenant of the test
-/// process's shared tuwunel, the one proxy listener every request of the composed app goes through, the `Timeline`
-/// that settles the composition together with that listener, and the nio counterparts that stand for the other people.
+/// process's shared tuwunel, a proxy listener for each composed app (every request of that app goes through its own),
+/// the `Timeline` that settles the compositions together with their listeners, and the nio counterparts that stand for
+/// the other people.
 ///
-/// The listener runs on its virtual clock with virtual long polls (`LongPollMode.virtual`), so no server timer fires on
-/// real time and a `/sync` with no news stays parked until the test moves the time line. A counterpart talks to tuwunel
-/// straight, never through the listener: what it writes reaches the composition at the next settle, which notes the
-/// write at the listener first so every parked long poll asks tuwunel again (`Timeline.settle()`).
+/// Each listener runs on its virtual clock with virtual long polls (`LongPollMode.virtual`), so no server timer fires on
+/// real time and a `/sync` with no news stays parked until the test moves the time line. Each app joins the timeline
+/// through its own listener (`join(_:through:)`), so the timeline compares each app's exchanges with the requests of its
+/// listener alone; two apps through one listener would each be compared with the requests of both and never settle, so
+/// a second join through a listener is refused. A counterpart talks to tuwunel straight, never through a listener: what
+/// it writes reaches the compositions at the next settle, which notes the write at every listener first so every parked
+/// long poll asks tuwunel again (`Timeline.settle()`).
 ///
 /// A capability test reads an effect where a user of another client sees it: at a counterpart (its own sync,
 /// `CapabilityCounterpart.messages(in:)`) and at tuwunel (`history(of:as:)`, the room's events as the server serves
@@ -20,36 +24,78 @@ internal import Synchronization
 /// let server = try await CapabilityServer.open(test: "sendReachesNio()", file: #fileID)
 /// let bob = try await server.counterpart(prefix: "bob")
 /// let alice = try await server.registerUser(prefix: "alice")
+/// let listener = try await server.openListener()     // the homeserver one app signs in to
 /// let history = try await server.history(of: room, as: bob.account)
 /// try await server.close()
 /// ```
 package final class CapabilityServer: Sendable {
     /// The test's share of the shared server.
     package let tenant: TestTenant
-    /// The proxy listener the composition's requests go through; its URL is the homeserver the app signs in to.
-    package let listener: FaultProxy
-    /// The time line that settles the in-process compositions with the listener and moves their clocks together.
+    /// The time line that settles the in-process compositions with their listeners and moves their clocks together.
     package let timeline: Timeline
     /// The counterparts started, stopped when the server closes.
     private let counterparts = Mutex<[NioPeer]>([])
+    /// The listeners opened, in order, with how each closed once it did.
+    private let listeners = Mutex<[OpenedListener]>([])
 
-    /// A tenant of the standard configuration's shared server named after `test` in `file`, with its listener.
+    /// A tenant of the standard configuration's shared server named after `test` in `file`.
     package static func open(test: String, file: String) async throws(HarnessFailure) -> CapabilityServer {
-        let tenant = try await ServerFarm.shared.tenant(.standard, test: test, file: file)
-        let listener = try await tenant.proxy(clock: .virtual)
-        return CapabilityServer(tenant: tenant, listener: listener)
+        CapabilityServer(tenant: try await ServerFarm.shared.tenant(.standard, test: test, file: file))
     }
 
     /// The server's parts.
-    private init(tenant: TestTenant, listener: FaultProxy) {
+    private init(tenant: TestTenant) {
         self.tenant = tenant
-        self.listener = listener
         timeline = Timeline()
     }
 
-    /// The address the composition signs in to: the listener's.
-    package var homeserver: URL {
-        listener.url
+    /// A new proxy listener of the tenant on a virtual clock with virtual long polls: the homeserver one composed app
+    /// signs in to, whose requests all go through it. `close()` closes it unless `close(_:)` did first.
+    package func openListener() async throws(HarnessFailure) -> FaultProxy {
+        let listener = try await tenant.proxy(clock: .virtual)
+        listeners.withLock { $0.append(OpenedListener(proxy: listener)) }
+        return listener
+    }
+
+    /// Joins `host`, a composition in this process, to the timeline through `listener`, which must be one of this
+    /// server's and joined by no other running host: the timeline compares a host's exchanges with its listener's
+    /// requests, so a shared listener would never let either settle. A listener whose host has ended (the app quit) may
+    /// be joined again, by the agent that goes on using the homeserver the app signed in to.
+    package func join(_ host: any TimelineHost, through listener: FaultProxy) async throws(CapabilityServerFailure) {
+        try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> Void in
+            guard let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) else {
+                throw .notThisServers(listener.url)
+            }
+            if let joined = opened[index].host, !joined.hasEnded {
+                throw .listenerShared(listener.url, joined: joined.name, joining: host.name)
+            }
+            opened[index].host = host
+        }
+        _ = await timeline.join(host, through: listener)
+    }
+
+    /// Closes `listener` (one `openListener()` opened) now: every request it still handles, held, black-holed or parked,
+    /// is cancelled and its connection closed. How many requests it refused for carrying another tenant's token is read
+    /// first, and `close()` reports it. A listener already closed is left as it is.
+    package func close(_ listener: FaultProxy) async {
+        let open = listeners.withLock { opened in
+            opened.contains { $0.proxy.url == listener.url && $0.closed == nil }
+        }
+        guard open else {
+            return
+        }
+        let closed: ListenerClose
+        do throws(HarnessFailure) {
+            closed = .read(try await listener.counters().foreignToken)
+        } catch {
+            closed = .unreadable(error)
+        }
+        await listener.stop()
+        listeners.withLock { opened in
+            if let index = opened.firstIndex(where: { $0.proxy.url == listener.url && $0.closed == nil }) {
+                opened[index].closed = closed
+            }
+        }
     }
 
     /// Registers a user of the tenant (`TestTenant.registerUser(prefix:)`): the account a composition signs in as.
@@ -75,12 +121,25 @@ package final class CapabilityServer: Sendable {
         _ = try await tenant.request(RawAdminRequest(method: .post, path: path, body: [:]), as: account).requiring(status: 200..<300, path: path)
     }
 
-    /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`.
-    package func history(of room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [CapabilityEvent] {
+    /// The most `/messages` pages `history(of:as:)` reads by default: 5,000 events, far more than a capability test's
+    /// room holds.
+    package static let historyPageLimit = 50
+
+    /// Every event of `room` the server serves `reader` (a member), oldest first, paged to the start with `/messages`, at
+    /// most `pageLimit` pages of 100. A read that would ask for a page past the limit fails with
+    /// `HarnessFailure.pagedPast` naming the room and the token it would have asked from, so paging that never reaches
+    /// the start (a token that does not move, a server that keeps answering with events) fails the test at once instead
+    /// of running until the run's time limit.
+    package func history(of room: RoomId, as reader: TestAccount, pageLimit: Int = historyPageLimit) async throws(HarnessFailure) -> [CapabilityEvent] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
         var collected: [CapabilityEvent] = []
         var from: String?
+        var pages = 0
         repeat {
+            if pages == pageLimit {
+                throw .pagedPast(what: "the history of \(room.rawValue)", pages: pages, token: from ?? "")
+            }
+            pages += 1
             var query = ["dir": "b", "limit": "100"]
             if let from {
                 query["from"] = from
@@ -94,13 +153,14 @@ package final class CapabilityServer: Sendable {
             for event in page.0 {
                 collected.append(try CapabilityEvent(json: event))
             }
-            from = page.1
+            from = page.0.isEmpty ? nil : page.1
         } while from != nil
         return collected.reversed()
     }
 
-    /// Stops every counterpart and the listener; fails with `CapabilityServerFailure.foreignTokens` when the listener
-    /// refused a request carrying another tenant's token, which only a leak between tests makes happen.
+    /// Stops every counterpart and closes every listener still open; fails with `CapabilityServerFailure.foreignTokens`
+    /// when the listeners together refused requests carrying another tenant's token, which only a leak between tests
+    /// makes happen, and with `.listener` when a listener could not be read.
     package func close() async throws(CapabilityServerFailure) {
         let peers = counterparts.withLock { peers in
             defer { peers = [] }
@@ -109,14 +169,16 @@ package final class CapabilityServer: Sendable {
         for peer in peers {
             await peer.stop()
         }
-        let foreign: Int
-        do throws(HarnessFailure) {
-            foreign = try await listener.counters().foreignToken
-        } catch {
-            await listener.stop()
-            throw .listener(error)
+        for listener in listeners.withLock({ $0.map(\.proxy) }) {
+            await close(listener)
         }
-        await listener.stop()
+        var foreign = 0
+        for closed in listeners.withLock({ $0.compactMap(\.closed) }) {
+            switch closed {
+            case .read(let count): foreign += count
+            case .unreadable(let failure): throw .listener(failure)
+            }
+        }
         guard foreign == 0 else {
             throw .foreignTokens(foreign)
         }
@@ -176,9 +238,11 @@ package struct CapabilityCounterpart: Sendable {
         try await nio.sendText(body, to: room)
     }
 
-    /// Syncs once without waiting (`timeout` 1 ms at tuwunel) and returns every message nio has received in `room` so
-    /// far, oldest first, as nio decoded it: after the composition's send was acknowledged by the server, the message
-    /// is in this list or the capability failed.
+    /// Syncs once without waiting and returns every message nio has received in `room` so far, oldest first, as nio
+    /// decoded it: after the composition's send was acknowledged by the server, the message is in this list or the
+    /// capability failed. The sync asks with `timeout` 0 (`NioPeer.syncOnce()`'s default), which tuwunel answers at once
+    /// only because the standard configuration sets `client_sync_timeout_min = 0`: its default minimum would hold the
+    /// request for seconds of real time.
     package func messages(in room: RoomId) async throws(HarnessFailure) -> [CapabilityEvent] {
         try await nio.syncOnce()
         var messages: [CapabilityEvent] = []
@@ -228,10 +292,32 @@ package struct CapabilityEvent: Sendable, Equatable {
     }
 }
 
-/// Why a capability server's close failed.
-package enum CapabilityServerFailure: Error, Sendable {
-    /// The listener refused this many requests that carried another tenant's access token.
+/// Why a capability server refused a join or failed to close.
+package enum CapabilityServerFailure: Error, Sendable, Equatable {
+    /// The listeners refused this many requests that carried another tenant's access token.
     case foreignTokens(Int)
-    /// The listener could not be read.
+    /// A listener could not be read.
     case listener(HarnessFailure)
+    /// A host joined through a listener this server did not open.
+    case notThisServers(URL)
+    /// A host joined through a listener another host already joined through: the hosts named.
+    case listenerShared(URL, joined: String, joining: String)
+}
+
+/// A listener the server opened, the host that joined through it, and how it closed.
+private struct OpenedListener: Sendable {
+    /// The listener.
+    let proxy: FaultProxy
+    /// The host that joined the timeline through it last.
+    var host: (any TimelineHost)?
+    /// How it closed, once it did.
+    var closed: ListenerClose?
+}
+
+/// How a listener closed: the requests it refused for another tenant's token, or why that could not be read.
+private enum ListenerClose: Sendable {
+    /// It refused this many.
+    case read(Int)
+    /// Its counters could not be read.
+    case unreadable(HarnessFailure)
 }

@@ -322,6 +322,30 @@ struct MutationRunnerTests {
         #expect(other.standardOutput != first.standardOutput)
     }
 
+    /// A file named beside its target is sampled whatever the target's draw picks, and the draw stays the one the
+    /// target gives without the name, so a rerun of a sample with a survivor's file named repeats that sample.
+    @Test func namedFileIsSampledBesideTheDrawOfItsTarget() async throws {
+        // Arrange
+        let root = try MutationRoot.make([
+            "Sources/Calc/Calc.swift": MutationFixture.calc, "Sources/Calc/Rate.swift": MutationFixture.rate,
+        ])
+        let draw = ["--list", "--target", "Calc", "--files-per-target", "1", "--seed", "1"]
+        let alone = try await root.mutate(draw)
+        let drawn = alone.standardOutput.split(separator: "\n").map(String.init)
+        let other = drawn.first?.hasPrefix("Sources/Calc/Calc.swift:") == true ? "Sources/Calc/Rate.swift" : "Sources/Calc/Calc.swift"
+
+        // Act
+        let named = try await root.mutate(draw + [other])
+
+        // Assert
+        let listed = named.standardOutput.split(separator: "\n").map(String.init)
+        #expect(drawn.count == 1)
+        #expect(listed.count == 2)
+        #expect(listed.contains(drawn.first ?? "none"))
+        #expect(listed.contains { $0.hasPrefix(other + ":") })
+        #expect(named.status == 0)
+    }
+
     /// After a run over two files every file holds its original bytes and the journal is empty, although each
     /// mutant was in place while its tests ran (the test command copies what it saw).
     @Test func mutationRunnerRestoresEveryFileItChanged() async throws {

@@ -20,8 +20,9 @@ import Testing
 /// record holds the owner's writer through a sync.
 ///
 /// The test still fails when the scenario returns no echo or the load never completed a pass (the figure would then be an
-/// unloaded one). Only `scripts/test.sh report --opt-in` runs it (`gui`, the bench bundle), the owner at the Mac.
-@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .reportRun)
+/// unloaded one). Only `scripts/test.sh report --opt-in` runs it (`gui`, the bench bundle), the owner at the Mac; it is
+/// skipped while the run asks for the built-in display (`.skippedUnderTheScreenRequest`), as every `gui` suite is.
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct EchoUnderDiskLoadReportTests {
     /// Thirty sends in a room of 50 messages, each from Return to the refresh that shows its echo, while three writers
     /// rewrite 256 MiB files in 4 MiB blocks on the scratch volume (target p95 16 ms, as without the load).

@@ -122,7 +122,7 @@ enum HostAgentAccessServer {
         }
         let kinds: RegisteredKinds
         do {
-            kinds = try AgentAccessKinds.table()
+            kinds = try environment.options.registrations.accessKindTable()
         } catch {
             throw .kinds(error)
         }
@@ -132,7 +132,8 @@ enum HostAgentAccessServer {
             notices: PresenterAgentAccessNotices(presenter: environment.runtime.presenter, renderer: environment.runtime.renderer) { account in
                 await AccountPrivacy.level(of: account, in: access)
             }, demand: HostDemandSink(demand: demand), signals: environment.signals, clock: environment.time.source,
-            activity: environment.runtime.activity, build: environment.options.build, kinds: kinds, rates: rates, listPageSize: listPageSize)
+            activity: environment.runtime.activity, build: environment.options.build, kinds: kinds, rates: rates, listPageSize: listPageSize,
+            cancels: environment.options.registrations.accessCancels, urlIdentities: environment.options.registrations.accessURLIdentities)
     }
 }
 

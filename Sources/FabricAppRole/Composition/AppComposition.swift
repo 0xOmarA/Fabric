@@ -360,7 +360,9 @@ package final class AppComposition {
     /// Shows the sign-in in place of an account (no account is signed in on this Mac, or Add Account…).
     private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
         awaitingAccounts = nil
-        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { [weak self] account in
+        let surface = SignInSurface(
+            process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale, options: parts.displayOptions
+        ) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface
@@ -608,7 +610,7 @@ package final class AppComposition {
             AccountCapabilities(
                 access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
-            surface: surface, media: parts.calls.media(), display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
+            surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))

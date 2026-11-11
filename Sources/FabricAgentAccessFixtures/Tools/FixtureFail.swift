@@ -45,7 +45,7 @@ enum FixtureFail: QueryTool {
 
     /// Throws the case's error.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
-        throw input.failure.error(account: try context.account().grant.user)
+        throw input.failure.error(account: OwnIdentifier(account: try context.account().grant))
     }
 }
 
@@ -132,8 +132,9 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
     /// The fixture's own registered domain failure, `fixture_refused`.
     case fixtureRefused = "fixture_refused"
 
-    /// The error of this case, its values fixed and made up, the domain failure's sentence naming `user`.
-    func error(account user: UserId) -> ToolError {
+    /// The error of this case, its values fixed and made up, the domain failure's sentence naming `account`, the user's
+    /// own account the call acts under (an account whose user ID fails the strict grammar fills no slot, 4.9).
+    func error(account: OwnIdentifier?) -> ToolError {
         switch self {
         case .invalidArgument: .invalidArgument(.missing(JSONPointer.root))
         case .accountRequired: .accountRequired([])
@@ -174,7 +175,7 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
         case .resultTooLarge: .resultTooLarge
         case .fabricRestarted: .fabricRestarted
         case .internalFault: .internalFault(FaultReference.logged("fixture_fail was asked for an internal fault"))
-        case .fixtureRefused: .domain(FixtureFailure.refused, filling: FailureValues(account: AccountRef(user), number: 3))
+        case .fixtureRefused: .domain(FixtureFailure.refused, filling: FailureValues(account: account, number: 3))
         }
     }
 

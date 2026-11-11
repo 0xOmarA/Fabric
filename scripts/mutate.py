@@ -530,9 +530,11 @@ def read_lines(root, rel):
     return data, data.decode('utf-8').split('\n')
 
 
-def plan(root, files, per_file, files_per_target, seed, operators, all_targets):
+def plan(root, files, per_file, files_per_target, seed, operators, all_targets, named=frozenset()):
     """The sampled mutants: per target, up to `files_per_target` files with sites (all named files when files were
-    named), and up to `per_file` mutants per file, the operators taken in turn in a seeded order."""
+    named), and up to `per_file` mutants per file, the operators taken in turn in a seeded order. A file named on its
+    own (`named`) is sampled also when a target or folder of it is: the draw over the target's files stays what it is
+    without the name, and the named file joins the files it picks."""
     by_target = {}
     for rel in files:
         by_target.setdefault(target_of(rel), []).append(rel)
@@ -548,7 +550,9 @@ def plan(root, files, per_file, files_per_target, seed, operators, all_targets):
                 candidates.append((rel, found))
         if all_targets:
             rng = random.Random('%s:%s' % (seed, target))
-            candidates = sorted(rng.sample(candidates, min(files_per_target, len(candidates))), key=lambda c: c[0])
+            chosen = rng.sample(candidates, min(files_per_target, len(candidates)))
+            chosen += [c for c in candidates if c[0] in named and c not in chosen]
+            candidates = sorted(chosen, key=lambda c: c[0])
         for rel, found in candidates:
             rng = random.Random('%s:%s' % (seed, rel))
             groups = {}
@@ -934,12 +938,17 @@ def main(argv):
     if options.scratch_path and not inside(options.scratch_path if os.path.isabs(options.scratch_path) else os.path.join(root, options.scratch_path), root):
         raise UsageError('the build folder %s is outside the repository %s' % (options.scratch_path, root))
 
-    inputs = list(options.paths)
+    # Folders first, then the files named on their own: a target's draw is over its files in the folder's order,
+    # whether or not one of them is also named.
+    is_folder = lambda p: os.path.isdir(p if os.path.isabs(p) else os.path.join(root, p))
+    inputs = [p for p in options.paths if is_folder(p)]
     inputs += [os.path.join('Sources', t) for t in options.target]
     if options.all_targets:
         inputs += [os.path.join('Sources', t) for t in sorted(os.listdir(os.path.join(root, 'Sources')))
                    if os.path.isdir(os.path.join(root, 'Sources', t))]
-    files = resolve_inputs(root, inputs)
+    named_paths = [p for p in options.paths if not is_folder(p)]
+    files = resolve_inputs(root, inputs + named_paths)
+    named = set(resolve_inputs(root, named_paths))
     if not files and not options.restore:
         raise UsageError('name Sources files or folders, --target or --all-targets')
 
@@ -963,7 +972,7 @@ def main(argv):
             raise JournalError('the journal holds %s, which a stopped run left with a mutant in it; --list changes '
                                'nothing, so run --restore first' % ', '.join(sorted(pending)))
         for mutant in plan(root, files, options.per_file, options.files_per_target, options.seed,
-                           options.operator_list, sampled(root, options)):
+                           options.operator_list, sampled(root, options), named):
             print(describe(mutant))
         return 0
 
@@ -972,7 +981,7 @@ def main(argv):
         return 0
 
     mutants = plan(root, files, options.per_file, options.files_per_target, options.seed, options.operator_list,
-                   sampled(root, options))
+                   sampled(root, options), named)
     say('%d mutants in %d files of %d targets (seed %s)' % (len(mutants), len({m['file'] for m in mutants}),
                                                             len({m['target'] for m in mutants}), options.seed))
     results = []

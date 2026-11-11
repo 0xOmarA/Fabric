@@ -187,7 +187,7 @@ struct SetupPagesTests {
             for: .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso, identityProviders: many)])), nil), context: Self.named)
 
         // Act
-        let controller = SetupWindowController(page: page, appIcon: nil)
+        let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
         let window = try #require(controller.window)
         let view = controller.pageView
         view.layoutSubtreeIfNeeded()
@@ -200,7 +200,7 @@ struct SetupPagesTests {
         let lastProvider = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame).max { $0.minY < $1.minY })
         let account = try #require(view.box(of: .account)).boxFrame
         let title = try #require(view.column.subviews.first { ($0 as? SetupLabel)?.stringValue == page.title })
-        let tallController = SetupWindowController(page: tall, appIcon: nil)
+        let tallController = SetupWindowController(page: tall, appIcon: nil, options: .fixed(.standard))
         tallController.pageView.layoutSubtreeIfNeeded()
 
         // Assert
@@ -231,7 +231,7 @@ struct SetupPagesTests {
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
-        let view = SetupPageView(page: refused, appIcon: nil)
+        let view = SetupPageView(page: refused, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
         let account = try #require(view.field(.account))
@@ -280,7 +280,7 @@ struct SetupPagesTests {
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
-        let view = SetupPageView(page: refused, appIcon: nil)
+        let view = SetupPageView(page: refused, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
 
@@ -309,7 +309,7 @@ struct SetupPagesTests {
     @Test func userNameSuffixFollowsWhatWasTyped() throws {
         // Arrange
         let page = SetupPages.createAccountPage(server: SetupServer(name: "example.org"), problem: nil, busy: false, context: Self.named)
-        let view = SetupPageView(page: page, appIcon: nil)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         let box = try #require(view.box(of: .userName))
         let field = box.field
@@ -345,7 +345,7 @@ struct SetupPagesTests {
         context.values[.account] = "07700 900123"
         context.region = PhoneRegion(code: "GB")
         let page = SetupPages.page(for: .choosing(Self.everyMethod(), nil), context: context)
-        let view = SetupPageView(page: page, appIcon: nil)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         window.appearance = NSAppearance(named: .aqua)
 
@@ -377,7 +377,7 @@ struct SetupPagesTests {
             interactiveSession: nil)
         let page = SetupResetPages.page(
             .choosingPassword(session, nil), media: .email, server: SetupServer(name: "example.org"), context: Self.named, mismatch: false)
-        let view = SetupPageView(page: page, appIcon: nil)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
         let window = SetupFlowHarness.window(showing: view)
         var actions: [SetupAction] = []
         view.onAction = { actions.append($0) }
@@ -410,7 +410,7 @@ struct SetupPagesTests {
         // Act
         for step in plan.steps {
             let page = plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB")
-            let view = SetupPageView(page: page, appIcon: nil)
+            let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
             let window = SetupFlowHarness.window(showing: view)
             view.layoutSubtreeIfNeeded()
             let labels = view.column.subviews.compactMap { $0 as? SetupLabel }
@@ -528,7 +528,7 @@ struct SetupPagesTests {
         context.values[.password] = "x"
         context.region = PhoneRegion(code: "GB")
         let page = SetupPages.page(for: .choosing(options, nil), context: context)
-        let controller = SetupWindowController(page: page, appIcon: nil)
+        let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
         controller.pageView.apply(context.values)
         let window = try #require(controller.window)
         controller.pageView.layoutSubtreeIfNeeded()
@@ -586,7 +586,7 @@ struct SetupPagesTests {
         // Act
         for width in [CGFloat(560), 760] {
             for (name, page) in pages {
-                let view = SetupPageView(page: page, appIcon: nil)
+                let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
                 view.frame = NSRect(x: 0, y: 0, width: width, height: 720)
                 view.layoutSubtreeIfNeeded()
                 widths[width] = view.rowWidth
@@ -676,7 +676,7 @@ struct SetupPagesTests {
 
         // Act
         for page in pages {
-            let controller = SetupWindowController(page: page, appIcon: nil)
+            let controller = SetupWindowController(page: page, appIcon: nil, options: .fixed(.standard))
             controller.pageView.layoutSubtreeIfNeeded()
             let report = AccessibilityAudit.audit(controller.pageView)
             unlabelled += report.findings.compactMap { finding in

@@ -85,7 +85,7 @@ struct FilesCapabilityTests {
             // Assert
             let shown = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(url.split(separator: "/").last.map(String.init))
-            let downloads = try await scenario.server.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
+            let downloads = try await app.listener.finishedLog { $0.method == "GET" && $0.path.contains("/media/download/") && $0.path.hasSuffix(media) }
             #expect(shown == [ShownMedia(event: sent, sender: bob.user, kind: .file, name: "report.txt", url: url)])
             #expect(downloads.map(\.status) == [200])
             #expect(downloads.allSatisfy { $0.accessToken != nil })

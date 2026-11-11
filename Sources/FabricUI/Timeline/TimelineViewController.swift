@@ -976,17 +976,22 @@ package struct TimelineEnvironment {
     /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
     /// avatar.
     package let people: TimelinePeoplePhotos?
+    /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
+    /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
+    package let options: DisplayOptionsSource
 
     /// An environment from its parts.
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
-        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil
+        census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
+        options: DisplayOptionsSource = .shared
     ) {
         self.census = census
         self.today = today
         self.people = people
+        self.options = options
         self.scheduler = scheduler
         self.textLayout = textLayout
         self.publisher = publisher
