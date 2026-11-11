@@ -204,8 +204,8 @@ struct UnusedSecretEditing: SecretStorageEditing {
 struct UnusedBackupProgress: BackupProgressWaiting {
     /// Returns at once, waiting on nothing: the step reads the rows itself.
     func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd { .interrupted }
-    /// Returns at once.
-    func awaitUploadDrained() async {}
+    /// Returns at once, waiting on nothing: the step reads the rows itself.
+    func awaitUploadDrain(to version: BackupVersionID, own: OwnDevice) async -> UploadWaitEnd { .interrupted }
     /// Returns at once.
     func awaitSyncedBackupKeyChange(within bound: Duration) async {}
     /// Returns at once.

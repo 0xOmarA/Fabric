@@ -44,7 +44,7 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
 ///
 /// ```swift
 /// let end = await progress.awaitRestore(of: old)              // .finished, .versionNotCurrent or .interrupted
-/// await progress.awaitUploadDrained()                         // no stored session is waiting for upload
+/// let drain = await progress.awaitUploadDrain(to: new, own: device)   // .drained, .versionNotCurrent, .paused(_) or .interrupted
 /// await progress.awaitSyncedBackupKeyChange(within: .seconds(2))   // sync stored another m.megolm_backup.v1, or 2 s passed
 /// await progress.awaitDeviceKeyUpload()                       // the device keys are published, or no upload is left
 /// ```
@@ -53,8 +53,12 @@ package protocol BackupProgressWaiting: Sendable {
     /// `version` as its current one (the restore job then never fetches its rooms again), naming which; a wait that
     /// ends without either (a failed read, cancellation) says so, and the step it guards reads the rows again.
     func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd
-    /// Returns once no stored Megolm session is waiting for upload to the current version.
-    func awaitUploadDrained() async
+    /// Returns once no stored Megolm session is waiting for upload to `version`, once the store no longer knows `version`
+    /// as its current one, or once `e2ee.backupUpload` stopped uploading with sessions still waiting (the user turned
+    /// backup off, or the version's trust does not allow uploads: `BackupUploadStanding` for `own`), naming which; nothing
+    /// uploads those sessions to `version` then. A wait that ends without either (a failed read, cancellation) says so,
+    /// and the step it guards reads the rows again.
+    func awaitUploadDrain(to version: BackupVersionID, own: OwnDevice) async -> UploadWaitEnd
     /// Returns once sync stored an `m.megolm_backup.v1` other than the copy the store held when the wait began, or
     /// once `bound` passed: the pause between two reads of the document while a concurrent winner's key is awaited
     /// (EI 1.27 "Creating a version"). The bound keeps the reads going when sync is not running.
@@ -92,6 +96,32 @@ package enum BackupProgressRows {
             return try RestoreProgressStore.hasRoomsToSeed(in: source) ? .notStarted : .finished
         }
         return counts.pending == 0 ? .finished : .running(pendingRooms: counts.pending)
+    }
+
+    /// How far the upload of the stored sessions to `version` got (`resetBackup` step 8, EI 1.27). The upload job uploads
+    /// only to the version `backup_state` knows as current, and only while `BackupUploadStanding` lets it: once the store
+    /// records another version or none (another device replaced or deleted `version`, and a version read recorded that),
+    /// the answer is `versionNotCurrent`; while sessions wait and the job is paused (the user turned backup off, the
+    /// version must be read again after `M_WRONG_ROOM_KEYS_VERSION`, or its trust does not allow uploads), it is
+    /// `paused` with the reason. Either way the job changes no row of those sessions, so a wait that read them as waiting
+    /// would never end (`resetBackup` would hold the account-security lane for good). A stored trust the job is about to
+    /// rewrite still reads as `waiting`: the rewrite is a commit, after which the next read decides.
+    package static func uploadDrain<Source: TrustSource & ~Copyable>(to version: BackupVersionID, own: OwnDevice, in source: borrowing Source)
+        throws(StoreFailure) -> UploadDrain
+    {
+        guard try isCurrent(version, in: source) else {
+            return .versionNotCurrent
+        }
+        let waiting = try eligibleSessions(in: source)
+        guard waiting > 0 else {
+            return .drained
+        }
+        switch try BackupUploadStanding.of(try BackupStateStore.current(in: source), own: own, in: source) {
+        case .uploading, .trustToRefresh:
+            return .waiting(sessions: waiting)
+        case .paused(let pause):
+            return .paused(pause)
+        }
     }
 
     /// How many stored sessions wait for upload: `backed_up_gen IS NULL OR backed_up_gen < generation` (EI 1.27
@@ -149,6 +179,42 @@ package enum RestoreWaitEnd: Sendable, Equatable {
     case versionNotCurrent
     /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
     /// them again in its own transaction and waits again while the restore runs.
+    case interrupted
+}
+
+/// How far the upload of the stored sessions to one version got (`BackupProgressRows.uploadDrain(to:own:in:)`).
+package enum UploadDrain: Sendable, Equatable {
+    /// Sessions still wait, and the upload job uploads them to the version.
+    case waiting(sessions: Int64)
+    /// No session waits for upload to the version.
+    case drained
+    /// The store no longer knows the version as its current one, so nothing uploads to it any more.
+    case versionNotCurrent
+    /// Sessions wait, and the upload job uploads nothing, for this reason.
+    case paused(BackupUploadPause)
+
+    /// How a wait on the drain ends here, or `nil` while the upload job still uploads to the version.
+    package var waitEnd: UploadWaitEnd? {
+        switch self {
+        case .waiting: nil
+        case .drained: .drained
+        case .versionNotCurrent: .versionNotCurrent
+        case .paused(let pause): .paused(pause)
+        }
+    }
+}
+
+/// How a wait on the upload to a version ended (`BackupProgressWaiting.awaitUploadDrain(to:own:)`).
+package enum UploadWaitEnd: Sendable, Equatable {
+    /// No session waits for upload to the version.
+    case drained
+    /// The store no longer knows the version as its current one: `resetBackup` ends `backupVersionChanged`.
+    case versionNotCurrent
+    /// The upload job stopped with sessions waiting: `resetBackup` ends `backupDisabled` when the user turned backup
+    /// off, `backupVersionChanged` otherwise.
+    case paused(BackupUploadPause)
+    /// The rows could not be read (the store is being retired) or the wait was cancelled; the step it guards reads
+    /// them again in its own transaction and waits again while sessions are uploaded.
     case interrupted
 }
 

@@ -3,6 +3,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
+import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -118,6 +119,43 @@ struct IdentityResetUnit {
     func requestBackupVersionRead() async throws {
         let creator = IntentCreator(kinds: kinds)
         try await write { txn throws(StoreFailure) in try BackupVersionReads(creator: creator).request(in: &txn) }
+    }
+
+    /// Fabric turns key backup off (`disableBackup`, Turn Off Key Backup): `m.key_backup` is `{enabled: false}` and the
+    /// store's preference `disabled`.
+    func disableBackup() async throws {
+        try await expectSuccess(of: PreparedIdentityOperation.disableBackup(), "disableBackup")
+    }
+
+    /// Sync applies an `m.key_backup` another device of alice wrote, `enabled` as given, as the account-data step does: the
+    /// preference is recorded and a version read asked for, which an engine runs.
+    func applyKeyBackupPreference(enabled: Bool) async throws {
+        let preferences = BackupPreferences(creator: IntentCreator(kinds: kinds))
+        try await write { txn throws(StoreFailure) in try preferences.apply(KeyBackupContent(enabled: enabled), in: &txn) }
+    }
+
+    /// The store holds `count` Megolm sessions of one room (`BackupUnitStore.plant`), never uploaded: each waits for
+    /// upload to whichever version the store knows as current.
+    func plantSessions(_ count: Int64) async throws {
+        try await write { txn throws(StoreFailure) in try BackupUnitStore.plant(sessions: count, uploadedTo: nil, in: &txn) }
+    }
+
+    /// Records the first `count` planted sessions as uploaded to the store's current version, as the upload job records a
+    /// chunk the server took: none of them waits for upload any more.
+    func recordPlantedSessionsUploaded(_ count: Int64) async throws {
+        let sessions = try (1...count).map { try MegolmSessionId("planted-\($0)") }
+        let planted = try RowVersion(1)
+        try await write { txn throws(StoreFailure) in
+            let generation = try BackupStateStore.current(in: txn).generation
+            for session in sessions {
+                try BackupEligibility.markUploaded(session, rowVersion: planted, generation: generation, in: &txn)
+            }
+        }
+    }
+
+    /// How many stored sessions wait for upload to the store's current version.
+    func sessionsWaitingForUpload() async throws -> Int64 {
+        try await read { snapshot throws(StoreFailure) in try BackupProgressRows.eligibleSessions(in: snapshot) }
     }
 
     /// The default key `recoveryKey` unlocks, read from secret storage's account data once it is mirrored into the store.

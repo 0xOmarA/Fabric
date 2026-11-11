@@ -55,11 +55,13 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         } ?? .interrupted
     }
 
-    /// Returns once no session waits for upload.
-    package func awaitUploadDrained() async {
+    /// Returns once no session waits for upload to `version`, once the store no longer knows `version` as its current
+    /// one, or once the upload job stopped uploading with sessions waiting. A version read, the preference sync records
+    /// and a rewritten trust are commits like any chunk, so each wakes the wait; a paused job commits nothing more.
+    package func awaitUploadDrain(to version: BackupVersionID, own: OwnDevice) async -> UploadWaitEnd {
         await wait { snapshot throws(StoreFailure) in
-            try BackupProgressRows.eligibleSessions(in: snapshot) == 0 ? () : nil
-        }
+            try BackupProgressRows.uploadDrain(to: version, own: own, in: snapshot).waitEnd
+        } ?? .interrupted
     }
 
     /// Returns once this device's keys are published, no live `e2ee.uploadKeys` intent is left to publish them, or the

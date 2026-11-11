@@ -19,7 +19,7 @@ internal import os
 ///
 /// Uploads go only to a version whose trust allows them (`BackupTrustEvaluation`), and only while the user has
 /// not disabled backup. A stored trust that the inputs no longer support is rewritten by a chunk of its own
-/// first. `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust
+/// first. That decision is `BackupUploadStanding`, which the identity operations' wait on the drain reads too. `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust
 /// `notApplicable`, which pauses uploads) and requests the read; Fabric never creates a version in response
 /// (C73). Logs carry counts only.
 ///
@@ -54,15 +54,16 @@ package struct BackupUploadJob: DeferredJob {
     /// The next chunk: a trust to rewrite, or the next sessions to upload.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupUploadPlan> {
         let state = try BackupStateStore.current(in: snapshot)
-        guard let version = state.known, state.preference != .disabled, state.trust != .notApplicable else {
+        let version: KnownBackupVersion
+        let publicKey: Curve25519PublicKey
+        switch try BackupUploadStanding.of(state, own: device, in: snapshot) {
+        case .paused:
             return .drained
-        }
-        let trust = try BackupTrustEvaluation.evaluate(version, own: device, in: snapshot)
-        guard trust.code == state.trust else {
-            return .chunk(.refreshTrust(trust.code))
-        }
-        guard trust.code.allowsUpload, let publicKey = try? Curve25519PublicKey(base64: version.authData.publicKey) else {
-            return .drained
+        case .trustToRefresh(let trust):
+            return .chunk(.refreshTrust(trust))
+        case .uploading(let known, let key):
+            version = known
+            publicKey = key
         }
         var items: [BackupUploadItem] = []
         for eligible in try BackupEligibility.next(limit: limits.sessionsPerChunk, generation: state.generation, in: snapshot) {
