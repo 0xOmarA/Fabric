@@ -36,15 +36,6 @@ enum AdapterNames {
         }
     }
 
-    /// The name of a permission request's answer.
-    static func decision(_ outcome: AuthorizationRequestOutcome) -> String {
-        switch outcome {
-        case .granted: "granted"
-        case .notGranted: "notGranted"
-        case .failed: "failed"
-        }
-    }
-
     /// The name of a pid's classification.
     static func classification(_ process: ProbedProcess) -> String {
         switch process {

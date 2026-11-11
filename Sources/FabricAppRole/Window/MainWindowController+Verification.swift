@@ -45,7 +45,7 @@ extension MainWindowController {
         if case .shown(let shown, _, _) = verificationSheet, shown === model {
             return
         }
-        let controller = FormHosting.verification(model) { [weak self, weak session, weak model] in
+        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { [weak self, weak session, weak model] in
             guard let model else {
                 return
             }

@@ -63,9 +63,9 @@ package enum FormHosting {
         NSHostingController(rootView: SecuritySettingsView(overview: overview, actions: actions, chooser: chooser))
     }
 
-    /// The verification sheet.
-    package static func verification(_ model: VerificationSheetModel, close: @escaping () -> Void) -> NSViewController {
-        NSHostingController(rootView: VerificationSheetView(model: model, close: close))
+    /// The verification sheet, scanning with `cameras`' camera.
+    package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
+        NSHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close))
     }
 
     /// Settings → Accounts → Sessions.
