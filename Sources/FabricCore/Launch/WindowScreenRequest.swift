@@ -7,7 +7,8 @@ internal import Foundation
 /// through `LaunchForwarding`, which adds the signpost switch.
 /// A process launchd starts (an agent registered through `SMAppService`) gets no environment from the run at all; for
 /// those the run leaves the request in a file the process finds from its bundle location (`fileName`, the platform
-/// suite's results folder), and the process adds it to the environment it forwards (`adoption(of:in:)`).
+/// suite's results folder), and the process adds it to the environment it forwards (`adoption(of:in:)`, and with the
+/// signpost switch `LaunchForwarding.adopting(_:into:)`).
 ///
 /// ```swift
 /// configuration.environment = ["FABRIC_DATA_ROOT": root].merging(LaunchForwarding.variables()) { _, forwarded in forwarded }

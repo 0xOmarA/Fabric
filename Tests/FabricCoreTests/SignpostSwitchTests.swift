@@ -77,4 +77,49 @@ struct SignpostSwitchTests {
         #expect(forwardedOff == ["FABRIC_SIGNPOSTS": "off"])
         #expect(forwardedBare.isEmpty)
     }
+
+    /// A process started without the run's environment (the platform probe's agent) adopts the switch it took on from
+    /// the run's files before its first signposter, and reads `off` although its own environment has no switch.
+    @Test func adoptedEnvironmentBeforeTheFirstReadDecidesTheSwitch() {
+        // Arrange
+        let reading = SignpostSwitchReading { ["HOME": "/Users/someone"] }
+
+        // Act
+        let adopted = reading.adopt(["FABRIC_SIGNPOSTS": "off", "HOME": "/Users/someone"])
+        let setting = reading.settle()
+
+        // Assert
+        #expect(adopted)
+        #expect(setting == .off)
+    }
+
+    /// Without an adoption the reading falls back to the process environment.
+    @Test func withoutAnAdoptionTheFallbackDecidesTheSwitch() {
+        // Arrange
+        let quiet = SignpostSwitchReading { ["FABRIC_SIGNPOSTS": "off"] }
+        let bare = SignpostSwitchReading { [:] }
+
+        // Act
+        let settings = [quiet.settle(), bare.settle()]
+
+        // Assert
+        #expect(settings == [.off, .on])
+    }
+
+    /// Once read, the switch never changes: a late adoption is refused and the signposters already made keep agreeing
+    /// with every later read.
+    @Test func adoptionAfterTheFirstReadIsRefusedAndChangesNothing() {
+        // Arrange
+        let reading = SignpostSwitchReading { [:] }
+        let first = reading.settle()
+
+        // Act
+        let adopted = reading.adopt(["FABRIC_SIGNPOSTS": "off"])
+        let later = reading.settle()
+
+        // Assert
+        #expect(first == .on)
+        #expect(!adopted)
+        #expect(later == .on)
+    }
 }

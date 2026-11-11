@@ -72,15 +72,16 @@ struct ScratchBundle {
     }
 
     /// Writes `backend` to the results folder, where every role reads it at launch (the probe's `ProbeBackend.read`),
-    /// and the run's window-screen request beside it when it is set (`WindowScreenRequest.fileName`): launchd starts
-    /// the headless role from the job `SMAppService` registered, with none of the run's environment, so the probe
-    /// reads the request from the file and passes it on to the UI roles the headless role launches (`ProbeWindowScreen`).
+    /// and each of the run's settings that is set beside it (`LaunchForwarding.storedSettings`: the window-screen
+    /// request and the signpost switch): launchd starts the headless role from the job `SMAppService` registered, with
+    /// none of the run's environment, so the probe takes them on from the files, for itself and for the UI roles the
+    /// headless role launches (`ProbeWindowScreen`).
     private func nameBackend() throws(PlatformCheckError) {
         do {
             try FileManager.default.createDirectory(at: results, withIntermediateDirectories: true)
             try Data(backend.rawValue.utf8).write(to: results.appending(path: ProbeBackend.fileName), options: .atomic)
-            if let request = WindowScreenRequest.forwarded()[WindowScreenRequest.variable] {
-                try Data(request.utf8).write(to: results.appending(path: WindowScreenRequest.fileName), options: .atomic)
+            for (fileName, value) in LaunchForwarding.storedSettings() {
+                try Data(value.utf8).write(to: results.appending(path: fileName), options: .atomic)
             }
         } catch {
             throw .fileFailed("cannot name the probe backend: \(error)")
@@ -107,7 +108,8 @@ struct ScratchBundle {
         try Repository.plistString("FabricBuildID", in: app.appending(path: "Contents/Info.plist"))
     }
 
-    /// Starts a UI-role instance through LaunchServices (`open -n`), passing on the run's window-screen request.
+    /// Starts a UI-role instance through LaunchServices (`open -n`), passing on the run's window-screen request and
+    /// signpost switch.
     func openInterface() throws(PlatformCheckError) {
         try Processes.tool("/usr/bin/open", ["-n"] + LaunchForwarding.openArguments() + [app.path()])
     }
