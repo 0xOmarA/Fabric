@@ -125,8 +125,7 @@ struct SetupWindowRenders {
         var logs: [MotionSetting: (log: MotionLog, again: MotionStep, passwordShakes: Bool)] = [:]
         for motion in [MotionSetting.standard, .reduced] {
             let window = FixtureWindows.make(size: Self.size)
-            let page = SetupPageView(page: before, appIcon: nil)
-            page.motion = motion
+            let page = SetupPageView(page: before, appIcon: nil, options: .fixed(DisplayOptions(motion: motion)))
             window.contentView = page
             page.layoutSubtreeIfNeeded()
             let step = MotionRecorder.record(step: "wrong password", kind: .moving, expected: ["position"], under: page) {
@@ -174,7 +173,7 @@ struct SetupWindowRenders {
         for (state, page) in pages {
             for appearance in RenderSet.a.appearances {
                 let icon = SetupRenderPages.appIcon(dark: appearance == .dark)
-                let controller = SetupWindowController(page: page, appIcon: icon)
+                let controller = SetupWindowController(page: page, appIcon: icon, options: .fixed(.standard))
                 controller.pageView.apply(values[state] ?? [:])
                 let window = try #require(controller.window)
                 let key = try RenderKey(surface: surface, state: state, appearance: appearance, size: size)
@@ -472,9 +471,9 @@ enum SetupSheetRenders {
                     legacy: .flows(LoginFlows(flows: [LoginFlow(type: .password)])))))
         var outputs: [SheetRender] = []
         let reauth = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-        outputs += try render(SetupReauthenticationController(model: reauth), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
+        outputs += try render(SetupReauthenticationController(model: reauth, options: .fixed(.standard)), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
         let refused = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-        let refusedSheet = SetupReauthenticationController(model: refused)
+        let refusedSheet = SetupReauthenticationController(model: refused, options: .fixed(.standard))
         refusedSheet.pageView.onEdit(.password, "correct horse")
         refusedSheet.perform(.signInWithPassword)
         await refused.settled()
@@ -486,7 +485,7 @@ enum SetupSheetRenders {
         }
         activity.root("design.uiaSheet", operation: asking)
         await activity.quiescent()
-        outputs += try render(SetupStageController(model: stages, server: "example.org", region: nil) { _ in }, state: "uia-sheet-password", title: SetupCopy.confirmPasswordTitle, into: folder)
+        outputs += try render(SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }, state: "uia-sheet-password", title: SetupCopy.confirmPasswordTitle, into: folder)
         stages.cancel()
         await activity.quiescent()
         return outputs

@@ -24,6 +24,7 @@ struct AccessRecordingTests {
             NoArguments.self
             NameLength.self
             GatedRoomRead.self
+            ProbeReader.self
         }
     }
 
@@ -293,6 +294,30 @@ struct AccessRecordingTests {
         #expect(rows.map(\.outcome) == [.refused(code: "scope_insufficient"), .counted, .succeeded])
         #expect(rows[2].facts.account == AccessWorld.aliceKey)
         #expect(rows[2].facts.operation == submitted)
+        await world.finish()
+    }
+
+    /// A read that acted through its raised scope changed something (11): it gets its own row with the operation it
+    /// submitted, while the same tool called without acting, raised or not, is only counted; a raised submission the
+    /// gateway refuses is a failure, which is listed too.
+    @Test func readThatActedThroughItsRaisedScopeIsListedWithItsOperation() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("probe_reader", #"{"mark":false,"submit":"nothing"}"#), for: AccessWorld.peer())
+        _ = await server.callTool(try AccessWorld.call("probe_reader", #"{"mark":true,"submit":"nothing"}"#), for: AccessWorld.peer())
+        _ = await server.callTool(try AccessWorld.call("probe_reader", #"{"mark":true,"submit":"raised_converse"}"#), for: AccessWorld.peer())
+        _ = await server.callTool(try AccessWorld.call("probe_reader", #"{"mark":true,"submit":"raised_membership"}"#), for: AccessWorld.peer())
+        let rows = world.calls.recorded
+        let submitted = try #require(world.alice.submitted.first?.id)
+
+        // Assert
+        #expect(rows.map(\.counting) == [.counted, .counted, .listed, .listed])
+        #expect(rows.map(\.outcome) == [.counted, .counted, .succeeded, .failed(code: "internal_fault")])
+        #expect(rows[2].facts.operation == submitted)
+        #expect(rows[3].facts.operation == nil)
         await world.finish()
     }
 }

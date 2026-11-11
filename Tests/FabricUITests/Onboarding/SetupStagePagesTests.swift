@@ -88,7 +88,7 @@ struct SetupStagePagesTests {
         let model = RegistrationModel(
             backend: ScriptedSignInBackend(ScriptedSignInBackend.Script()), accounts: ScriptedAccountCompletion(.success(SetupFlowControllerTests.account)),
             hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
-        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil) {}
+        let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)
         window.appearance = NSAppearance(named: .aqua)
         let answer = Self.ask(stages, Self.token, in: activity)
@@ -124,7 +124,7 @@ struct SetupStagePagesTests {
         let activity = Activity.tracked()
         let stages = UIAStageModel()
         var opened: [URL] = []
-        let controller = SetupStageController(model: stages, server: "example.org", region: nil) { opened.append($0) }
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { opened.append($0) }
         let window = SetupFlowHarness.window(showing: controller.view)
         let request = UIAStageRequest(session: nil, step: .acceptTerms(try AuthFixtures.termsPolicies()), previousAttempt: .none)
         let answer = Self.ask(stages, request, in: activity)
@@ -159,7 +159,7 @@ struct SetupStagePagesTests {
         // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel()
-        let controller = SetupStageController(model: stages, server: "example.org", region: nil) { _ in }
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
         await activity.quiescent()
@@ -193,7 +193,7 @@ struct SetupStagePagesTests {
         // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel()
-        let controller = SetupStageController(model: stages, server: "example.org", region: PhoneRegion(code: "US")) { _ in }
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: PhoneRegion(code: "US")) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
         await activity.quiescent()
@@ -220,7 +220,7 @@ struct SetupStagePagesTests {
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let options = SignInOptions(try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]))
         let model = ReauthenticationModel(backend: backend, options: options)
-        let controller = SetupReauthenticationController(model: model) {}
+        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)
 
         // Act
@@ -261,7 +261,7 @@ struct SetupStagePagesTests {
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .signIn(.wrongCredentials) }
         let model = ReauthenticationModel(backend: backend, options: SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)])))
         var closes = 0
-        let controller = SetupReauthenticationController(model: model) { closes += 1 }
+        let controller = SetupReauthenticationController(model: model, options: .fixed(.standard)) { closes += 1 }
         let window = SetupFlowHarness.window(showing: controller.view)
         let none = SignInOptions(AuthFixtures.legacyProfile([]))
         let bare = SetupReauthPages.page(.choosing(nil), options: none, server: Self.server, context: SetupContext(serverName: "example.org"), attempt: nil, closes: true)
@@ -288,7 +288,7 @@ struct SetupStagePagesTests {
         // Arrange
         let activity = Activity.tracked()
         let stages = UIAStageModel()
-        let controller = SetupStageController(model: stages, server: "example.org", region: nil) { _ in }
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
         await activity.quiescent()
@@ -323,7 +323,7 @@ struct SetupStagePagesTests {
 
         // Act
         let drawn = pages.map { name, page -> (String, SetupPrimaryButton.Activity?, SRGBValue?, Int, Int) in
-            let view = SetupPageView(page: page, appIcon: nil)
+            let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
             view.appearance = NSAppearance(named: .aqua)
             view.layoutSubtreeIfNeeded()
             let primary = view.trailingButton

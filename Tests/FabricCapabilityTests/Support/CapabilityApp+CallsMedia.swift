@@ -126,12 +126,13 @@ extension CapabilityApp {
         try await settle("the attachment chips") { composer.attachments.count == files.count }
     }
 
-    /// Presses Return in the shown room's composer: its chips and text are sent.
+    /// Presses Return in the shown room's composer through its text view (`pressReturn(in:)`): its chips and text are
+    /// sent.
     func pressReturn() async throws {
         guard let composer = try window.pane.composer else {
             throw CapabilityFailure.noComposer
         }
-        await act { composer.send() }
+        await pressReturn(in: composer)
     }
 
     /// The media rows the shown room's timeline draws, in order.

@@ -21,10 +21,11 @@ extension CapabilityServer {
             let userSigning = try root["user_signing_keys"]?[key].map { view throws(JSONDecodingError) in try CrossSigningKeyObject(json: view) }
             let deviceObject = root["device_keys"]?[key]?[JSONKey(device.rawValue)]
             let signatures = try deviceObject?["signatures"]?[key]?.members().map(\.key.rawValue).sorted()
+            let deviceKey = try deviceObject?["keys"]?.decodeIfPresent(String.self, at: JSONKey("ed25519:\(device.rawValue)"))
             let devices = try root["device_keys"]?[key]?.members().map(\.key.rawValue).sorted() ?? []
             return PublishedKeys(
                 master: master, selfSigning: selfSigning, userSigning: userSigning, deviceListed: deviceObject != nil,
-                deviceSignatures: signatures ?? [], devices: devices)
+                deviceSignatures: signatures ?? [], deviceKey: deviceKey, devices: devices)
         }
     }
 
@@ -76,6 +77,9 @@ struct CrossSigningKeyObject: Sendable, Equatable {
     let usage: [String]
     /// The key IDs of the signatures it carries by its own user.
     let signatures: [String]
+    /// The key IDs of the signatures it carries, by signing user: another user's appear only to that user (their
+    /// user-signing key's signature of this key, spec "Cross-signing").
+    let signers: [String: [String]]
 
     /// The key of a `/keys/query` cross-signing object.
     init(json: JSONView) throws(JSONDecodingError) {
@@ -83,6 +87,11 @@ struct CrossSigningKeyObject: Sendable, Equatable {
         key = try json.member("keys").members().first.map { member throws(JSONDecodingError) in try member.value.decode(String.self) } ?? ""
         usage = try json.decode([String].self, at: "usage")
         signatures = try json["signatures"]?[user]?.members().map(\.key.rawValue).sorted() ?? []
+        var signers: [String: [String]] = [:]
+        for signer in try json["signatures"]?.members() ?? [] {
+            signers[signer.key.rawValue] = try signer.value.members().map(\.key.rawValue).sorted()
+        }
+        self.signers = signers
     }
 }
 
@@ -99,6 +108,8 @@ struct PublishedKeys: Sendable, Equatable {
     /// The key IDs of the signatures the device's keys carry by its own user (its own device key and any cross-signing
     /// key).
     let deviceSignatures: [String]
+    /// The device's Ed25519 key, unpadded Base64, when it is listed.
+    let deviceKey: String?
     /// The IDs of every device of the user the server lists.
     let devices: [String]
 
@@ -196,7 +207,18 @@ struct SecretStorageChecker: Sendable {
 
     /// The checker's verdict with `key` (unpadded Base64) as the only secret-storage key the user holds.
     func check(key: String) async throws -> CheckerVerdict {
-        let result = try await peer.send("check", ["keys": .array([.string(key)])])
+        try await check(["keys": .array([.string(key)])])
+    }
+
+    /// The checker's verdict with the key `passphrase` derives (by the default key's description, spec "Deriving keys
+    /// from passphrases") as the only secret-storage key the user holds.
+    func check(passphrase: String) async throws -> CheckerVerdict {
+        try await check(["passphrases": .array([.string(passphrase)])])
+    }
+
+    /// The checker's verdict with the keys `arguments` name.
+    private func check(_ arguments: JSONValue) async throws -> CheckerVerdict {
+        let result = try await peer.send("check", arguments)
         return try SecurityDecoding.decoded("the checker's verdict") { () throws(JSONDecodingError) in
             var matching: [String: Bool] = [:]
             for secret in try result.member("secrets").members() {
