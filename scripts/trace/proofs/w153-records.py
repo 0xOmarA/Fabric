@@ -8,9 +8,13 @@ puts every file back byte for byte after each:
   writes it (R12) are accepted;
 - L1 to L10, lint L43 (Trace.pm and L43.pm): the same record problems are accepted (L1 to L6), a stale proof counts
   (L7), and a table that shows other tests (L8), another n/a (L9) or a Gap without the unproved tests (L10) is clean;
-- S1 to S4, survivors.py: a documented equivalent counts as a survivor (S1), an earlier run of a mutant is kept over a
-  later one (S2), a target without an after report shows zero counts (S3), and a before survivor the after sample
-  killed is not marked (S4).
+- S1 to S5, survivors.py: a documented equivalent counts as a survivor (S1), an earlier run of a mutant is kept over a
+  later one (S2), a target without an after report shows zero counts (S3), a before survivor the after sample
+  killed is not marked (S4), nor one whose line edits moved (S5).
+
+Run on the tree of commit 2e4034254 (job 1111-104020-1e5e of the machine queue): unmutated, every test passed; each of
+the 27 mutants failed each expectation it guards, and every file was put back. (BB-A5's row, which a defect proves,
+is the same with or without its record, so R2 is no mutant of it.)
 
 Run from the repository root through the machine queue after `swift build --build-tests` (each mutant runs
 `swift test --skip-build`; the generator, L43 and survivors.py are scripts, so a mutant needs no build). The second
@@ -31,7 +35,7 @@ RULE = 'scripts/lint/rules/L43.pm'
 SURV = 'scripts/trace/survivors.py'
 FILTER = 'TraceRecordGeneratorTests|TraceRecordRuleTests|SurvivorTableTests'
 MARKERS = ('Expectation failed: ', 'Caught error: ')
-APPLIED = ['rows["BB-A1"]', 'rows["BB-A2"]', 'rows["BB-A3"]', 'rows["BB-A5"]']
+APPLIED = ['rows["BB-A1"]', 'rows["BB-A2"]', 'rows["BB-A3"]']
 REFUSAL = ['refusal?.description']
 RECORD = ['result.standardOutput']
 mutants = [
@@ -67,6 +71,8 @@ mutants = [
     ('S1', SURV, "    if r['outcome'] == 'survived' and key_of(r) in equivalents:\n", "    if False:\n", ['Array(table)']),
     ('S2', SURV, "        rows[key_of(r)] = r\n", "        rows.setdefault(key_of(r), r)\n", ['Array(table)']),
     ('S3', SURV, "    if not later:\n", "    if False:\n", ['Array(table)']),
+    ('S5', SURV, "if k[0] == r['file'] and k[2:] == key_of(r)[2:]), None)", "if False), None)",
+     ['lines.contains("- `Sources/FabricAlpha/A.swift:3` negate-condition: `a`']),
     ('S4', SURV, "                lines[i] += ' Killed in the after sample (W15.3).'\n", "                pass\n",
      ['lines.contains("- `Sources/FabricAlpha/A.swift:3`']),
 ]

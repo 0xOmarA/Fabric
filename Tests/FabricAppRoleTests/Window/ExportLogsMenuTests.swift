@@ -24,7 +24,7 @@ struct ExportLogsMenuTests {
         let enabled = window.router.validateMenuItem(item)
         window.router.perform(.exportLogs, sender: item)
         let sheet = try #require(window.exportSheet)
-        sheet.model.begin(chooser: scene.parts.chooser)
+        sheet.model.begin(chooser: scene.parts.chooser, on: nil)
         await scene.settled { await sheet.model.settled() }
         let written = try String(contentsOf: scene.exportFile, encoding: .utf8)
         sheet.closeSheet(nil)

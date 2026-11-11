@@ -19,9 +19,12 @@ internal import os
 ///
 /// Uploads go only to a version whose trust allows them (`BackupTrustEvaluation`), and only while the user has
 /// not disabled backup. A stored trust that the inputs no longer support is rewritten by a chunk of its own
-/// first. `M_WRONG_ROOM_KEYS_VERSION` records that the version must be read again (stored trust
-/// `notApplicable`, which pauses uploads) and requests the read; Fabric never creates a version in response
-/// (C73). Logs carry counts only.
+/// first. That decision is `BackupUploadStanding`, which the identity operations' wait on the drain reads too.
+/// `M_WRONG_ROOM_KEYS_VERSION` (another version is current) and `M_NOT_FOUND` (the version was deleted, as another
+/// client's reset or Turn Off Key Storage does) record that the version must be read again (stored trust
+/// `notApplicable`, which pauses uploads) and request the read; Fabric never creates a version in response (C73). A
+/// `M_NOT_FOUND` retried as a failure would never succeed, and nothing else would ask for the read, so the store would
+/// keep the deleted version as current until the next relaunch. Logs carry counts only.
 ///
 /// ```swift
 /// try jobs.register(BackupUploadJob(device: own, sender: coordinator, creator: creator))
@@ -54,15 +57,16 @@ package struct BackupUploadJob: DeferredJob {
     /// The next chunk: a trust to rewrite, or the next sessions to upload.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BackupUploadPlan> {
         let state = try BackupStateStore.current(in: snapshot)
-        guard let version = state.known, state.preference != .disabled, state.trust != .notApplicable else {
+        let version: KnownBackupVersion
+        let publicKey: Curve25519PublicKey
+        switch try BackupUploadStanding.of(state, own: device, in: snapshot) {
+        case .paused:
             return .drained
-        }
-        let trust = try BackupTrustEvaluation.evaluate(version, own: device, in: snapshot)
-        guard trust.code == state.trust else {
-            return .chunk(.refreshTrust(trust.code))
-        }
-        guard trust.code.allowsUpload, let publicKey = try? Curve25519PublicKey(base64: version.authData.publicKey) else {
-            return .drained
+        case .trustToRefresh(let trust):
+            return .chunk(.refreshTrust(trust))
+        case .uploading(let known, let key):
+            version = known
+            publicKey = key
         }
         var items: [BackupUploadItem] = []
         for eligible in try BackupEligibility.next(limit: limits.sessionsPerChunk, generation: state.generation, in: snapshot) {
@@ -95,10 +99,11 @@ package struct BackupUploadJob: DeferredJob {
                     PutRoomKeys(version: version, request: request), scope: device.scope,
                     options: SendOptions(priority: .maintenance, trace: TraceID.random()))
             } catch {
-                if case .rejected(.wrongRoomKeysVersion, _) = error {
-                    return .wrongVersion(batch.version)
+                switch error {
+                case .rejected(.wrongRoomKeysVersion, _): return .notCurrent(batch.version, .wrongVersion)
+                case .rejected(.notFound, _): return .notCurrent(batch.version, .deleted)
+                default: throw .classified(error.failureClass ?? .outcomeUnknown)
                 }
-                throw .classified(error.failureClass ?? .outcomeUnknown)
             }
             return .uploaded(
                 BackupUploadReceipt(
@@ -115,10 +120,17 @@ package struct BackupUploadJob: DeferredJob {
             try BackupStateStore.setTrust(trust, in: &txn)
             Log.backup.info("backup trust re-evaluated: \(String(describing: trust), privacy: .public)")
             return .progressed(processed: 0)
-        case .wrongVersion(let version):
+        case .notCurrent(let version, let answer):
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
-            Log.backup.notice("backup upload to \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; uploads pause until the version is read")
+            switch answer {
+            case .wrongVersion:
+                Log.backup.notice(
+                    "backup upload to \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; uploads pause until the version is read")
+            case .deleted:
+                Log.backup.notice(
+                    "backup upload to \(version.rawValue, privacy: .public) answered M_NOT_FOUND (the version was deleted); uploads pause until the version is read")
+            }
             return .progressed(processed: 0)
         case .uploaded(let receipt):
             let interval = Signposts.begin(.backupChunk)
@@ -209,8 +221,16 @@ package enum BackupUploadOutput: Sendable {
     case trust(BackupTrustCode)
     /// The server accepted these sessions.
     case uploaded(BackupUploadReceipt)
-    /// The server's current version is not this one.
-    case wrongVersion(BackupVersion)
+    /// The server's current version is not this one, as the answer said.
+    case notCurrent(BackupVersion, UploadVersionRefusal)
+}
+
+/// How the server said an upload's version is not its current one.
+package enum UploadVersionRefusal: Sendable {
+    /// `M_WRONG_ROOM_KEYS_VERSION`: another version is current.
+    case wrongVersion
+    /// `404 M_NOT_FOUND`: the version no longer exists (deleted by another device).
+    case deleted
 }
 
 /// The sessions a `PUT` stored.

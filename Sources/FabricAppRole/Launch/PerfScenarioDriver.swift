@@ -214,7 +214,10 @@ package final class PerfScenarioDriver {
     }
 
     /// ES-B11: the CPU time the process used in each phase of idling with the room list and one room shown: the window
-    /// frontmost and static, occluded by another window, and minimised.
+    /// frontmost and static, occluded by another window, and minimised. The app activates itself for the first phase
+    /// only when the run does not ask for the built-in display (`WindowScreenPlacement.isRequested`): a run that does is
+    /// one of the machine queue, while someone works at the Mac, so it never takes their focus, and the window is
+    /// frontmost among Fabric's own; `activated` says which the phases measured.
     private func idle(showing room: RoomId?, session: AccountSession) async -> [String: JSONValue] {
         if let room {
             _ = await open(room, in: session)
@@ -223,8 +226,11 @@ package final class PerfScenarioDriver {
             return ["error": "the window is gone"]
         }
         let onScreen = presentation == .onScreen
-        if onScreen {
+        let activates = Self.activatesForIdle(onScreen: onScreen, runAsksForBuiltin: window.parts.screen.isRequested)
+        if activates {
             NSApplication.shared.activate()
+        }
+        if onScreen {
             main.makeKeyAndOrderFront(nil)
         }
         await pause(pacing.settle)
@@ -248,7 +254,13 @@ package final class PerfScenarioDriver {
         if onScreen {
             main.deminiaturize(nil)
         }
-        return ["frontmost": frontmost.json, "occluded": occluded.json, "minimised": minimised.json]
+        return ["frontmost": frontmost.json, "occluded": occluded.json, "minimised": minimised.json, "activated": .bool(activates)]
+    }
+
+    /// Whether the idle scenario activates the app for its frontmost phase: only on screen, and only when the run does
+    /// not ask for the built-in display (a run of the machine queue, beside someone at the Mac, never takes their focus).
+    package static func activatesForIdle(onScreen: Bool, runAsksForBuiltin: Bool) -> Bool {
+        onScreen && !runAsksForBuiltin
     }
 
     /// ES-B13: the physical footprint once the room list and one room are shown and the app has been idle for 5 s.

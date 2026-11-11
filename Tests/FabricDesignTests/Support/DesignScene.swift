@@ -728,7 +728,7 @@ final class DesignScene {
                 return
             }
             let locale = Locale(identifier: "en_US_POSIX")
-            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale) { _ in })
+            addedSignIns.append(SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: locale, options: window.parts.displayOptions) { _ in })
         }
         guard addedSignIns.count > before, let surface = addedSignIns.last else {
             throw DesignSceneFailure.noWindow

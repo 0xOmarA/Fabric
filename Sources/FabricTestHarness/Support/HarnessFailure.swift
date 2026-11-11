@@ -49,6 +49,9 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// The test scratch facility could not provide the folder of this process, where the run folder lives when
     /// no runner named one.
     case scratchUnavailable(ScratchFailure)
+    /// A paged read reached the most pages it may read and would have asked for another: `what` names the read (the
+    /// room whose history it was), `pages` how many it read, `token` the one the next page would have started from.
+    case pagedPast(what: String, pages: Int, token: String)
 }
 
 /// The error object of a JSON-lines answer from a peer or the proxy.

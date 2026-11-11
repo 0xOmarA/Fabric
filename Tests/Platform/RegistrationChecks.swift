@@ -27,7 +27,7 @@ extension PlatformChecks {
         /// answer cannot hide a command that never arrived. Without an answer the agent must have ended and the job
         /// must read `notRegistered`: an `unregister()` that neither answers nor does anything fails the check. The
         /// branch is recorded.
-        @Test func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
+        @Test(.registersABackgroundItem) func headlessRoleOwnUnregisterRemovesTheJobOrLeavesItIdle() async throws {
             // Arrange
             let facts = try FactRecord("W0-9")
             let roles = try await bundle.startBothRoles()
@@ -63,7 +63,7 @@ extension PlatformChecks {
         /// W0-12 (backbone F24): whether `NSRunningApplication(processIdentifier:)` resolves the launchd-spawned
         /// headless role with this bundle's executable and policy `.prohibited`; the UI role is resolved with
         /// policy `.regular` in either branch (PN 0.3). The branch is recorded.
-        @Test func runningApplicationResolvesTheHeadlessPid() async throws {
+        @Test(.registersABackgroundItem) func runningApplicationResolvesTheHeadlessPid() async throws {
             // Arrange
             let facts = try FactRecord("W0-12")
             let roles = try await bundle.startBothRoles()

@@ -148,7 +148,8 @@ enum DisplaySettingsUI {
                     }
                 }
                 guard let item, item.perform("AXPress") == .success else {
-                    KeyboardEvents.pressEscape()
+                    popUp.descendants(maxDepth: 4, limit: 100, within: deadline).filter { $0.role == "AXMenu" }
+                        .forEach { _ = $0.perform("AXCancel") }
                     return .failed(reason: "the sidebar icon size menu has no item \(size.rawValue)")
                 }
             }

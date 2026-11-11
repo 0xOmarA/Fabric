@@ -30,7 +30,7 @@ extension PlatformChecks {
         /// PN-M1 (W0-1, W0-3 warm): with both roles running, a click, a Reply and "Mark as Read" on a notification
         /// posted by each role. Records which process received each response, whether the UI role was frontmost
         /// afterwards, and the most Dock tiles and app-switcher entries of the bundle while any activator ran.
-        @Test func responsesWithBothRolesRunningReachARole() async throws {
+        @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func responsesWithBothRolesRunningReachARole() async throws {
             // Arrange
             let facts = try FactRecord("PN-M1")
             let roles = try await bundle.startBothRoles()
@@ -61,7 +61,7 @@ extension PlatformChecks {
         /// PN-M2 (W0-2, W0-3 cold): with only the headless role running, a click on its notification. Records whether
         /// the headless role received it (and relayed a fresh UI-role launch) or macOS launched the UI role itself, and
         /// whether that UI role came to the front.
-        @Test func clickWithOnlyTheHeadlessRoleRunningStartsTheInterface() async throws {
+        @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func clickWithOnlyTheHeadlessRoleRunningStartsTheInterface() async throws {
             // Arrange
             let facts = try FactRecord("PN-M2")
             let roles = try await bundle.startBothRoles()
@@ -105,7 +105,7 @@ extension PlatformChecks {
 
         /// PN-M4: a Reply typed through the notification's own field is recorded as a text reply both with the UI role
         /// running (as in PN-M1) and with only the headless role running.
-        @Test func replyIsRecordedInEitherRouting() async throws {
+        @Test(.showsSystemNotificationUI, .registersABackgroundItem, .takesFocus) func replyIsRecordedInEitherRouting() async throws {
             // Arrange
             let facts = try FactRecord("PN-M4")
             let roles = try await bundle.startBothRoles()
