@@ -17,11 +17,14 @@ def j1(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch()
     steps.sign_in(t, app, server, alice)
-    steps.open_room(t, app, alice, bob, f"Log room {secrets.token_hex(2)}")
-    bob.send_text(t.room, f"log check {secrets.token_hex(3)}")
-    agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    room = bob.create_room(f"Log room {secrets.token_hex(2)}", invite=[alice.user_id])
+    alice.join(room)
+    bob.send_text(room, f"log check {secrets.token_hex(3)}")
+    t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     app.quit()
-    t.wait("the agent to hold the account store", lambda: set(t.store_writers()) == {agent}, 30)
+    agent = t.wait("the agent launchd runs to hold the account store",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
     pids = {app.pid: "app", agent: "agent"}
     entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
     own = [e for e in entries if str(e.get("senderImagePath", "")).endswith("/Contents/MacOS/Fabric")

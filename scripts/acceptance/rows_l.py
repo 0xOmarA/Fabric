@@ -54,14 +54,16 @@ def l3(t: Row) -> None:
     finally:
         sampler.stop()
     owners: List[int] = []
-    for _, writers in sampler.samples:
+    apps = {app.pid: "app", second.pid: "relaunched app"}
+    agents = sampler.agents | {first_agent, second_agent}
+    for at, writers in sampler.samples:
         if len(writers) > 1:
-            raise Fail(f"two processes held the account store for writing at once: {writers}")
+            named = ", ".join(f"{pid} ({apps.get(pid, 'agent' if pid in agents else 'unknown')})" for pid in writers)
+            raise Fail(f"two processes held the account store open for writing at once, {at - sampler.samples[0][0]:.1f} s "
+                       f"into the handovers: {named}")
         for pid in writers:
             if not owners or owners[-1] != pid:
                 owners.append(pid)
-    apps = {app.pid: "app", second.pid: "relaunched app"}
-    agents = sampler.agents | {first_agent, second_agent}
     strangers = [pid for pid in owners if pid not in apps and pid not in agents]
     if strangers:
         raise Fail(f"processes that are neither the app nor the agent job held the store: {strangers}")

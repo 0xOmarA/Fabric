@@ -565,8 +565,9 @@ class Row:
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
-        """The account stores of the row's data root."""
-        return sorted(self.root.glob("accounts/*/*.sqlite"))
+        """The account stores of the row's data root (`store.sqlite`; the inbox beside it is where a process that does
+        not own the account hands its commands to the owner, so both have it open)."""
+        return sorted(self.root.glob("accounts/*/store.sqlite"))
 
     def store_writers(self) -> Dict[int, str]:
         """The processes that hold an account store of the row open for writing, as the kernel lists them (lsof),
