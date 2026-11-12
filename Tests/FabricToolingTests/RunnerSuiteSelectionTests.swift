@@ -105,7 +105,7 @@ struct RunnerSuiteSelectionTests {
         #expect(candidates.filter(selection.selects) == candidates)
     }
 
-    /// The `long` suite is gone (docs/TESTING.md: no test runs alone or for hours), so asking for it is refused like
+    /// The `long` suite is gone, so asking for it is refused like
     /// any other unknown suite instead of building and running nothing.
     @Test func longSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange
@@ -186,7 +186,7 @@ struct RunnerSuiteSelectionTests {
         ])
     }
 
-    /// `bench` is gone with the wall-clock Budget suites it ran (docs/PLAN.md: no `bench` suite; FabricBench runs in
+    /// `bench` is gone with the wall-clock Budget suites it ran (no `bench` suite; FabricBench runs in
     /// `report`), so asking for it is refused like any other unknown suite instead of building or running anything.
     @Test func benchSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange

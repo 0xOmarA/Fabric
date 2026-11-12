@@ -12,11 +12,10 @@ import Foundation
 /// `FABRIC_REPORT`, `FABRIC_REPORT_DIR`, `FABRIC_OPT_IN_SUITE` and the host executable's variable that are set, sorted
 /// and tab-separated. The Python
 /// stand-in answers every module check (`-c`) at once and hands anything else to the system's Python, so the real
-/// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
-/// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
+/// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it. `swift test` writes the event stream it is asked for: the file
 /// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; a serial call (`--no-parallel`)
-/// writes `FAKE_SWIFT_SERIAL_EVENTS` instead when it is set, so the two passes of an admission run each get a stream of
-/// their own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for a serial call with `FAKE_SWIFT_SERIAL_STATUS`
+/// writes `FAKE_SWIFT_SERIAL_EVENTS` instead when it is set, so serial and parallel calls each get a stream of their
+/// own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for a serial call with `FAKE_SWIFT_SERIAL_STATUS`
 /// when set; each `swift test` call also records, in
 /// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
 /// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
@@ -44,8 +43,7 @@ import Foundation
 /// LaunchServices' layout and `-u` removes from (none with `FAKE_LS_KEEPS_REGISTRATIONS` set), so the runner never
 /// touches the real database. `HOME` is a scratch folder, so the machine-wide state the runner keeps under Application
 /// Support never touches the real one. The throwaway repository is a git repository of its own (the real `.gitignore`,
-/// everything else committed on `develop`), since the runner names the code under test by its tree hash and records
-/// the outcomes in the throwaway repository's `.tools/test-history/history.sqlite` (`history`).
+/// everything else committed on `develop`).
 ///
 /// The unit suite runs as one `swift test` call (`FABRIC_UNIT_BUNDLE_WIDTH` is 1), the shape every runner test but the
 /// unit bundle tests reads. Those set a width above 1 and `FAKE_SWIFT_BIN_PATH`, the folder `swift build --show-bin-path`
@@ -133,8 +131,6 @@ struct RunnerStandIns {
     let launchServicesDatabase: URL
     /// The `HOME` of the runner.
     let home: URL
-    /// The throwaway repository's `scripts/test-verdicts.txt`.
-    let verdicts: URL
     /// Environment that puts the stand-ins in front of the real tools.
     let environment: [String: String]
 
@@ -169,11 +165,6 @@ struct RunnerStandIns {
         runner.deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// The throwaway repository's outcome history, which the runner writes and `scripts/test.sh report` reads.
-    var history: URL {
-        repositoryRoot.appending(path: ".tools/test-history/history.sqlite")
-    }
-
     /// Runs git in the throwaway repository, or in `directory` (another worktree of it), and returns its output;
     /// a git failure throws, naming the call. Git reads no user or system configuration (``Tooling/gitIsolation``).
     @discardableResult
@@ -184,12 +175,6 @@ struct RunnerStandIns {
             throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
         }
         return result
-    }
-
-    /// Lists `id` in the throwaway repository's verdict file as a deleted test whose replacement is pending.
-    func listInVerdicts(_ id: String) throws {
-        let existing = try String(contentsOf: verdicts, encoding: .utf8)
-        try (existing + "\(id) | wall-clock-wait | e15803ce | pending E-REPORT\n").write(to: verdicts, atomically: true, encoding: .utf8)
     }
 
     /// Builds the throwaway repository.
@@ -206,8 +191,6 @@ struct RunnerStandIns {
         for name in ["lib/swift-flags.sh", "lib/platform-driver.sh"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
-        let verdicts = scripts.appending(path: "test-verdicts.txt")
-        try "# Deleted test IDs of the throwaway repository.\n".write(to: verdicts, atomically: true, encoding: .utf8)
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
@@ -424,7 +407,7 @@ struct RunnerStandIns {
             bundleLog: bundleLog, driverLog: driverLog, hangLog: hangLog,
             lsregisterLog: lsregisterLog, sleepLog: sleepLog, lsofLog: lsofLog, hdiutilLog: hdiutilLog, mounts: mounts,
             driverState: driverState, driverOverrides: driverOverrides,
-            launchServicesDatabase: launchServicesDatabase, home: home, verdicts: verdicts,
+            launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(),
                 "LINT_LOG": lintLog.path(),

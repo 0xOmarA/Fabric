@@ -372,3 +372,35 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
 
 The product owner's other calls of 2026-10-28 (D39 and D44 to D54) and the rulings that settled the drafts of
 revision 3 are in DESIGN.md 1.7 and Appendix C. The owner questions still open are DESIGN.md Appendix B.
+
+## Approved real devices in tests
+
+Tests never make a sound, read a microphone or camera, capture a screen or raise a permission prompt (requirements,
+"Test rules"). The product owner approved one exception on 2026-11-09, on DESIGN.md 4.4's grants of 2026-10-28:
+`GlassScreenCheck` (`Tests/Platform/Glass/`, DESIGN.md 2.9.11) captures the glass probe shell's window with
+ScreenCaptureKit through `FabricTestDriver` (`WindowCapture`), because translucency, seams, real tints and the
+system's glass forms exist only on screen. It runs only in `scripts/test.sh platform --opt-in`. The driver captures
+only a window of the scratch bundle `app.fabric.mac.platformtest`, never the screen or another application, and
+refuses before it lists anything without the Screen Recording grant. The driver's two one-time requests start only
+from the owner's setup commands (`open "build/Fabric Test Driver.app" --args --request-accessibility` and
+`--request-screen-recording`), which no script or test passes (`PermissionRequestOptionTests`).
+
+Each exception is an allowlist entry of lint L41 (`scripts/allow/L41.txt`) tagged `approved:` that names the decision
+(`product owner YYYY-MM-DD`), lies in opt-in code (`Tests/Platform/`, `Tests/XCUI/`, `Sources/FabricTestDriver/`) and
+is listed below by its key with the same decision; lint L41 checks all three. A new one needs the product owner's
+decision and a line here.
+
+- `Sources/FabricTestDriver/Capture/ScreenRecordingCheck.swift:requestListing`: product owner 2026-11-09, the owner's
+  one-time Screen Recording request.
+- `Sources/FabricTestDriver/Accessibility/AccessibilityTrustCheck.swift:requestListing`: product owner 2026-11-09, the
+  owner's one-time Accessibility request (`AXIsProcessTrustedWithOptions` asked to prompt).
+- `Sources/FabricTestDriver/Launch/DriverProcess.swift:run`: product owner 2026-11-09, the driver's launch that starts
+  those two requests from the owner's setup commands.
+- `Sources/FabricTestDriver/Capture/WindowCapture.swift:capture`: product owner 2026-11-09, GlassScreenCheck's capture
+  over ScreenCaptureKit (`ScreenCaptureKitSystem`).
+- `Sources/FabricTestDriver/Capture/WindowCapture.swift:listWindows`: product owner 2026-11-09, the listing that finds
+  the probe shell's window, only with the grant.
+- `Sources/FabricTestDriver/Capture/WindowCapture.swift:capturable`: product owner 2026-11-09, the capture of the
+  probe shell's window alone.
+- `Sources/FabricTestDriver/Commands/CommandExecutor.swift:perform`: product owner 2026-11-09, the driver's `capture`
+  command, which only GlassScreenCheck sends.

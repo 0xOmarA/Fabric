@@ -2,10 +2,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The runner's no-progress watchdog (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): a `swift test`
+/// The runner's no-progress watchdog: a `swift test`
 /// whose tests stop ending is stopped, SIGTERM first and SIGKILL for what is left after the grace, and the report
 /// names every unfinished test with the waits the harness journal still held for it, as hang work items; the run
-/// fails, the history gets hang items and no verdict, and nothing retries.
+/// fails, and nothing retries.
 ///
 /// The stand-in `swift` of ``RunnerStandIns`` never exits (`FAKE_SWIFT_HANGS`): it writes per-bundle streams as
 /// SwiftPM's test processes do and a pending-wait journal, then fires its watchdog with `SIGUSR1`, the alarm, and
@@ -31,8 +31,8 @@ struct RunnerHangGuardTests {
 
     /// A `swift test` that never exits and ignores SIGTERM is killed with SIGKILL; each in-flight test is an
     /// unfinished hang item listing exactly the waits still pending for it (an ended wait and a line the kill cut
-    /// short are not), a wait outside any test is listed with the call, the bundle that ended keeps its outcome, the
-    /// run fails, and the history holds hang items and no verdict.
+    /// short are not), a wait outside any test is listed with the call, the bundle that ended keeps its outcome, and
+    /// the run fails.
     @Test func swiftThatNeverExitsIsKilledAndItsInFlightTestsAreHangItemsWithTheirPendingWaits() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
@@ -44,8 +44,6 @@ struct RunnerHangGuardTests {
         let items = try JSONDecoder().decode(
             [HangWorkItem].self, from: Data(contentsOf: repository.repositoryRoot.appending(path: "build/test-work-items.json")))
         let report = try HangReport.latest(in: repository)
-        let flaky = try await Tooling.run(repository.runner, arguments: ["report", "flaky", "--json"], environment: repository.environment)
-        let hangs = try await Tooling.run(repository.runner, arguments: ["report", "hang", "--json"], environment: repository.environment)
         let standIn = try #require(try repository.lines(of: repository.hangLog).first)
         let alive = try await Tooling.run(URL(filePath: "/bin/ps"), arguments: ["-p", standIn])
 
@@ -63,9 +61,6 @@ struct RunnerHangGuardTests {
         #expect(report.hang?.stoppedWith == "SIGKILL")
         #expect(report.hang?.intervalSeconds == 86400)
         #expect(report.hang?.unattributedWaits.map(\.awaits) == ["harness template build"])
-        #expect(flaky.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) == "[]")
-        #expect(try JSONDecoder().decode([HangEntry].self, from: Data(hangs.standardOutput.utf8)).map(\.testID).sorted()
-            == (Self.inFlight + Self.neverStarted).sorted())
         #expect(alive.status == 1)
     }
 

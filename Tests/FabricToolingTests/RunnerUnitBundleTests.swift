@@ -143,35 +143,6 @@ struct RunnerUnitBundleTests {
         #expect(try repository.lines(of: repository.helperLog).isEmpty)
     }
 
-    /// A per-bundle unit run records its outcomes under the `unit` variant of the history, as a serial `cost unit` run
-    /// does: a test that passed in its bundle's call and failed in the cost run on the same tree is FLAKY.
-    @Test func aFlipBetweenABundleRunAndACostRunOfUnitIsFlaky() async throws {
-        // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        try repository.classify("RecorderBetaTests", as: "unit")
-        let bin = try UnitBundles.make(in: repository, named: ["RecorderBetaTests"])
-        let passing = repository.scratch.appending(path: "passing.jsonl")
-        let failing = repository.scratch.appending(path: "failing.jsonl")
-        let beta = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        try beta.write(to: passing)
-        try beta.recordingFailure(of: "RecorderBetaTests.SharedNameTests/same()").write(to: failing)
-        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2).merging([
-            "FAKE_HELPER_EVENTS_RecorderBetaTests": passing.path(percentEncoded: false),
-            "FAKE_SWIFT_EVENTS": failing.path(percentEncoded: false), "FAKE_SWIFT_TEST_STATUS": "1",
-        ]) { _, new in new }
-
-        // Act
-        let bundled = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
-        let cost = try await Tooling.run(repository.runner, arguments: ["cost", "unit"], environment: environment)
-
-        // Assert
-        #expect(bundled.status == 0, "\(bundled.standardError)")
-        #expect(try repository.lines(of: repository.helperLog).count == 1)
-        #expect(cost.status == 1)
-        #expect(cost.standardError.contains("FLAKY RecorderBetaTests.SharedNameTests/same() (unit: passed 1 and failed 1 times)"))
-    }
-
     /// The runner's take and give-back lines, replayed in the order it wrote them, show every bundle in a numbered place
     /// within the width: at width 2 the first two bundles' stand-in helpers meet on a FIFO (each one's opening waits
     /// for the other), so the run ends only because both ran together. Checked: every place taken is a number in
@@ -441,14 +412,14 @@ struct HelperSpelling: Sendable, CustomTestStringConvertible {
 enum MissingTargets: Sendable, CustomTestStringConvertible {
     /// A unit target of the manifest has no bundle in the build folder.
     case bundleMissing
-    /// The repository has no Package.swift, so scripts/affected.py cannot read its test targets.
+    /// The repository has no Package.swift, so scripts/test-targets.py cannot read its test targets.
     case manifestMissing
 
     /// What the runner says with the build folder `bin`.
     func message(bin: String) -> String {
         switch self {
         case .bundleMissing: "test.sh: unit test targets without a bundle in \(bin): RecorderBetaTests\n"
-        case .manifestMissing: "test.sh: cannot read the package's test targets (scripts/affected.py --test-targets)\n"
+        case .manifestMissing: "test.sh: cannot read the package's test targets (scripts/test-targets.py)\n"
         }
     }
 
@@ -690,8 +661,8 @@ enum UnitBundles {
     static let others = ["FabricIntegrationTests", "FabricAppRoleTests", "FabricPlatformChecks"]
 
     /// Makes a build folder holding an empty `<name>.xctest` bundle for each of `names` and returns its path, and gives
-    /// the throwaway repository scripts/affected.py and a Package.swift whose test targets are `targets` (default:
-    /// `names`), through the cached dump scripts/affected.py reads for it.
+    /// the throwaway repository scripts/test-targets.py and a Package.swift whose test targets are `targets` (default:
+    /// `names`), through the cached dump scripts/test-targets.py reads for it.
     static func make(in repository: RunnerStandIns, named names: [String], targets: [String]? = nil) throws -> String {
         let path = try folder(in: repository, named: names)
         try package(targets ?? names, in: repository)
@@ -699,8 +670,7 @@ enum UnitBundles {
     }
 
     /// Makes a build folder holding an empty `<name>.xctest` bundle for each of `names` and returns its path, leaving
-    /// the repository's Package.swift alone: a fixture with a manifest of its own (``AdmissionFixture``) gets the
-    /// bundles of its own targets.
+    /// the repository's Package.swift alone.
     static func folder(in repository: RunnerStandIns, named names: [String]) throws -> String {
         let bin = repository.scratch.appending(path: "bin-products", directoryHint: .isDirectory)
         for name in names {
@@ -713,20 +683,20 @@ enum UnitBundles {
     }
 
     /// Writes the throwaway repository's Package.swift, the cached `swift package dump-package` of it that lists
-    /// `targets` as its test targets (beside one library), and scripts/affected.py, which reads that dump.
+    /// `targets` as its test targets (beside one library), and scripts/test-targets.py, which reads that dump.
     static func package(_ targets: [String], in repository: RunnerStandIns) throws {
         let root = repository.repositoryRoot
-        let manifest = Data("// The unit bundle fixture's manifest; scripts/affected.py reads its cached dump.\n".utf8)
+        let manifest = Data("// The unit bundle fixture's manifest; scripts/test-targets.py reads its cached dump.\n".utf8)
         try manifest.write(to: root.appending(path: "Package.swift"))
         let entries = [#"{"name": "FabricCore", "type": "regular", "dependencies": [], "path": null}"#]
             + targets.map { #"{"name": "\#($0)", "type": "test", "dependencies": [], "path": null}"# }
         let digest = SHA256.hash(data: manifest).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
-        let cache = root.appending(path: ".build/affected", directoryHint: .isDirectory)
+        let cache = root.appending(path: ".build/test-targets", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try Data(#"{"targets": [\#(entries.joined(separator: ", "))]}"#.utf8).write(to: cache.appending(path: "dump-\(digest).json"))
-        let script = root.appending(path: "scripts/affected.py")
+        let script = root.appending(path: "scripts/test-targets.py")
         if !FileManager.default.fileExists(atPath: script.path(percentEncoded: false)) {
-            try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: script)
+            try FileManager.default.copyItem(at: Tooling.script("test-targets.py"), to: script)
         }
     }
 
