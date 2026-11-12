@@ -83,13 +83,12 @@ def open_account_information(t: Row, app: kit.App, user: matrix.User, wait_for: 
         if pressable(app, wait_for):
             return True
         tree = app.tree()
-        for node in tree:
-            words = " ".join(node.get(k) or "" for k in ("title", "description", "value"))
-            if user.user_id in words or node.get("title") == user.localpart:
-                if node["role"] in ("AXRow", "AXCell", "AXOutlineRow"):
-                    app.ax("select", f"path={node['path']}", check=False)
-                elif "AXPress" in node.get("actions", []):
-                    app.ax("press", f"path={node['path']}", check=False)
+        # The sidebar's account row reads "<name>, <user ID>, account"; only rows are selected, since the main window's
+        # account tile also carries the user ID and pressing it opens a menu that holds the app until it closes.
+        row_node = next((n for n in tree if n["role"] == "AXRow" and user.user_id in (n.get("description") or "")
+                         and (n.get("description") or "").endswith(", account")), None)
+        if row_node:
+            app.ax("select", f"path={row_node['path']}", check=False)
         tab = next((n for n in tree if (n.get("title") or n.get("description") or "").lower() == "account information"
                     and "AXPress" in n.get("actions", [])), None)
         if tab:
