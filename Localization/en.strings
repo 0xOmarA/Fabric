@@ -3104,3 +3104,86 @@
 
 /* The space tile's menu item that opens the space's details. */
 "menuSpaceDetails" = "Space Details…";
+
+/* The name the Settings window's modal header shows: Preferences, as Slack's does. */
+"settingsWindowTitle" = "Preferences";
+
+/* The Settings window's close button, its accessibility label and tooltip. */
+"settingsClose" = "Close";
+
+/* The Settings window's title while an account row of its pane list is chosen. */
+"settingsAccounts" = "Accounts";
+
+/* The command row under the account rows of the Settings pane list. */
+"settingsAddAccount" = "Add Account…";
+
+/* The second line of a guest account's row in the Settings pane list. */
+"settingsGuest" = "Guest";
+
+/* Accessibility label of the Settings window's pane list. */
+"settingsPaneList" = "Settings sections";
+
+/* The Settings pane list's row and pane title for notifications. */
+"settingsPaneNotifications" = "Notifications";
+
+/* The Settings pane list's row and pane title for the appearance of messages. */
+"settingsPaneAppearance" = "Appearance";
+
+/* The Settings pane list's row and pane title for messages and media. */
+"settingsPaneMessagesAndMedia" = "Messages & media";
+
+/* The Settings pane list's row and pane title for calls. */
+"settingsPaneCalls" = "Calls";
+
+/* The Settings pane list's row and pane title for privacy and security. */
+"settingsPanePrivacyAndSecurity" = "Privacy & security";
+
+/* The Settings pane list's row and pane title for agent access. */
+"settingsPaneAgents" = "Agents";
+
+/* The Settings pane list's row and pane title for storage. */
+"settingsPaneStorage" = "Storage";
+
+/* The Settings pane list's row and pane title for advanced settings. */
+"settingsPaneAdvanced" = "Advanced";
+
+/* Settings › Messages & Media: the heading of the media section. */
+"settingsMedia" = "Media";
+
+/* Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves. */
+"settingsDownloadLabel" = "Download encrypted pictures automatically";
+
+/* Settings › Messages & Media: the help under the download limit. */
+"settingsDownloadHelp" = "Larger pictures, videos and files download when you open them.";
+
+/* Settings › Messages & Media: the download limit's item that downloads no picture by itself. */
+"settingsDownloadNever" = "Never";
+
+/* Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself. */
+/* @args megabytes:int */
+"settingsDownloadUpTo" = "Up to %1$d MB";
+
+/* Settings › Messages & Media: the media cache line while its size is measured. */
+"settingsMediaCacheMeasuring" = "Measuring the media cache…";
+
+/* Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB"). */
+/* @args size:text */
+"settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
+
+/* Settings › Messages & Media: the media cache line when its size cannot be read. */
+"settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";
+
+/* Settings › Messages & Media: the button that clears downloaded media, after asking. */
+"settingsClearMediaCache" = "Clear Media Cache…";
+
+/* The setup window's first sign-in page: its title. */
+"setupSignInTitle" = "Sign in to Matrix";
+
+/* The setup window's first sign-in page: the line under its title. */
+"setupServerBody" = "Use your Matrix ID, or the address of your server.";
+
+/* The setup window's first sign-in page: the server field's placeholder. */
+"setupServerPlaceholder" = "@you:example.org or example.org";
+
+/* The setup window's primary footer button on most pages. */
+"setupContinue" = "Continue";

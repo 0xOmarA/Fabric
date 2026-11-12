@@ -183,19 +183,28 @@ struct RenderRequest {
     /// Whether the window is drawn as the key window (set I draws it not key).
     let keyState: DesignKeyState
 
-    /// A request for `key` of `set` with standard options, the default text size, media loaded, no menus and the
-    /// window key.
+    /// A request for `key` of `set` with standard options (Increase Contrast for a high-contrast key, set C's), the
+    /// default text size, media loaded, no menus and the window key.
     init(
-        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions = .standard, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
+        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions? = nil, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
         menus: [NSMenu] = [], keyState: DesignKeyState = .key
     ) {
         self.key = key
         self.set = set
-        self.displayOptions = displayOptions
+        self.displayOptions = displayOptions ?? Self.options(for: key)
         self.transcriptTextSize = transcriptTextSize
         self.media = media
         self.menus = menus
         self.keyState = keyState
+    }
+}
+
+extension RenderRequest {
+    /// The options a request for `key` takes unless it names its own: Increase Contrast on for a high-contrast key, as
+    /// set C injects it with the high-contrast appearance names (DESIGN.md 5.3), every other flag off.
+    static func options(for key: RenderKey) -> DesignDisplayOptions {
+        DesignDisplayOptions(
+            reduceTransparency: .off, increaseContrast: key.contrast == .high ? .on : .off, reduceMotion: .off, differentiateWithoutColour: .off)
     }
 }
 
@@ -238,7 +247,8 @@ enum RenderFailure: Error, Equatable {
 }
 
 /// The process-wide settings renders need, set once before the first scene composes its app (DESIGN.md 5.2, 5.4): font
-/// smoothing off and the `en_US` locale in the volatile argument domain, so nothing is written to preferences, UTC as
+/// smoothing off and the `en_US` locale in the volatile argument domain (unless the process took a locale of its own
+/// there first, as set G's locale child does, `LocaleChild`), so nothing is written to preferences, UTC as
 /// the process's time zone, so every time a render shows is the corpus's own and never this Mac's zone, and Fabric's
 /// Lato faces registered for the process (`Typeface`, principle 19) before any view measures text.
 @MainActor
@@ -253,7 +263,9 @@ enum RenderProcess {
         }
         var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         domain["AppleFontSmoothing"] = 0
-        domain["AppleLocale"] = "en_US"
+        if domain["AppleLocale"] == nil {
+            domain["AppleLocale"] = "en_US"
+        }
         UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
         if let utc = TimeZone(identifier: "UTC") {
             NSTimeZone.default = utc

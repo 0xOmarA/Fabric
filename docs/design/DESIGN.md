@@ -1238,7 +1238,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `listEmptyTitle` | 15 bold, one line | no | `listTextUnread` | [C38] |
 | `listEmptyBody` | 12.5 regular, line height 17 | no | `listMeta` | [C38] |
 | `listEmptyLine` ("No Unread Conversations") | 13 regular, one line | no | `listMeta` | [C38] |
-| `healthLine` | 12.5 regular, one line | no | `listText` | [C36] |
+| `healthLine` | 12.5 regular, one line, two where the pane is too narrow for it | no | `listText` | [C36] |
 | `unreadMentionsCapsule` | 12.5 semibold, one line | no | glass | 3.4.8 |
 | `railLabel` | 11 semibold, one line | no | `railLabel` | [C31]; [SM9] |
 | `railBadge` | 11 bold, monospaced digits | no | `railBadgeText` | [C29] |
@@ -1576,7 +1576,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `standardRow` | 64, avatar 36 (56 and 32 small, 72 and 40 large) | the DMs view's rows; text from x 62 | [C34]; [SM65] |
 | `mentionsRow` | 76, avatar 28 | the Mentions view | [C34] |
 | `iconOnlyPill` | 40 wide | an icon-only row's pill holding a 20 pt avatar or glyph | [C34] |
-| `healthLine` | 28; 36 with a progress bar | at most two lines, then "N more…" | [C36] |
+| `healthLine` | 28; 36 with a progress bar | at most two lines, then "N more…"; a line whose sentence wraps grows to hold its two lines (C36) | [C36] |
 | `unreadMentionsCapsule` | 28 | glass, 8 above the top health line | 3.4.8; [SM59] |
 | `presenceDot` | C28's table: 7 at 18, 8 at 20, 9 at 24, 10 at 28, 11 at 32, 12 at 36, 13 at 40, 18 at 72, 22 at 96 | its centre 0.3 of its diameter inside the avatar's bottom trailing corner; away is a ring (1.5 pt, 2 pt above 24) | [C28], [C29] |
 | `cornerBadge` | 40 percent of the avatar, at least 10 | the server notices seal, a room's space, the account tile's second account (14 pt) | [C28] |
@@ -2833,6 +2833,7 @@ scroll view (API §2.7), so every header and composer below is an
 | Composer or replacement bar, with the 18 pt typing strip under it | automatic | Text outside glass in the bottom accessory. |
 | List pane under its header | automatic | The system default. |
 | Toolbar band | none | Nothing scrolls under it: the list and the cards start below the band (`allowsFullHeightLayout = false`). |
+| Footer lines at the list pane's foot [C36] | none | Nothing scrolls under them: the list ends at the top line. |
 | Hover bar, jump pills, date pill, "Unread mentions" capsule | none | Transient controls over content that keeps its place. |
 
 - Headers in cards side by side have the same height, so their hard edges
@@ -3572,20 +3573,20 @@ with a 2 pt cut-out. Five kinds:
 #### C33 Section header (owner W14.4)
 
 ```
- x 8  20  30
-   ⌄  ☆  Favourites            28 pt row, 6 pt above every section but the first
-   ›  Low Priority             collapsed
+ x 8      30   48
+   ▾  Favourites               28 pt row, 10 pt above every section but the first
+   ▸  Low Priority             collapsed; Bold `listTextUnread` while it holds an unread row
 ```
 
-- A list row of the section's pitch (3.4.3): 28 pt at the medium sidebar size, 24 small, 32 large, plus 6 pt of
-  space above it for every section but the first, which is part of the header row's height so the cache stays a
-  lookup (3.4.1).
-- Chevron: `chevron.down` when expanded, `chevron.right` when collapsed, 9.5 pt Semibold `listMeta`, centred 20 pt
-  from the pane's leading edge. It turns 90 degrees over `quick` on a change, and swaps without turning under Reduce
-  Motion.
-- Label: the section's name in 13 pt Semibold `listMeta` from x 30 (12 pt small, 15 pt large), one line,
-  tail-truncated. A section with a symbol (`star` for Favourites) puts the 13 pt symbol at x 30 and the name 8 pt
-  after it.
+- A list row of the section's pitch (3.4.3): 28 pt at the medium sidebar size, 24 small, 32 large, plus 10 pt of
+  space above it for every section but the first (`listSectionGap`), which is part of the header row's height so the
+  cache stays a lookup (3.4.1).
+- One treatment in light and dark, as Slack's sidebar (sidebar/039, 042, 046): only the colours are the appearance's.
+- Caret: Slack's filled triangle, 7 pt wide and 4.5 pt deep, pointing down when expanded and toward the name when
+  collapsed, in the name's colour, always shown, centred at `listChevronCentre` (x 30) on the rows' glyph column.
+- Label: the section's name's text at `listSectionLabel` (x 48), on the rows' names, in `listRow` (15 pt Regular,
+  14 small, 17 large) `listText`, one line, tail-truncated; a collapsed section holding an unread row reads
+  `listSection` (Bold) in `listTextUnread`. No section carries a symbol.
 - Hover: a `listHover` pill inset 8 pt from both sides, radius 6. Keyboard focus: the 2.4 focus ring on the pill.
 - Click anywhere on the row, or Left and Right with focus, collapses and expands it. The collapsed state is kept per
   account and scope; a collapsed section still lists its selected row and its unread rows (3.4.3).
@@ -3597,13 +3598,13 @@ with a 2 pt cut-out. Five kinds:
 - Icon-only list: the header becomes a 13 pt gap holding a centred 16 x 1 pt line in `listMeta` at 50 percent, with
   the section's name as its tooltip.
 - Accessibility: a disclosure row labelled with its name and size, "Favourites, 4 conversations, expanded" (3.4.10).
-- API: section headers are items of the outline (`SectionItem`), not group rows (`outlineView(_:isGroupItem:)`
-  returns false, so nothing floats); a `SectionHeaderCellView` draws chevron, symbol and label;
-  `expandItem(_:)` and `collapseItem(_:)` follow the motion rule.
+- API: `SidebarSectionHeaderView`, the row view of a header row of the list's table (never a group row, so nothing
+  floats), drawing the caret (`SectionCaretView`) and the label.
 - Checks: 3.4's `sidebarRowGeometryMatchesSpec` (which covers section headers at the three sizes),
+  `sectionHeadersLookTheSameInLightAndDark`, the s4 renders' `SidebarLook.sectionHeaderProblems`,
   `collapsedSectionsKeepSelectedAndUnreadRows` and `sectionCollapseIsKeptPerScope`; `sectionHeadersHaveNoMenu`
   (no `menu` and no trailing control on any header, Favourites and tag sections included); gallery of expanded,
-  collapsed, hovered, focused, drop target and refused headers, with and without a symbol.
+  collapsed, hovered, focused, drop target and refused headers.
 
 #### C34 Sidebar row (owner W14.4)
 
@@ -3900,12 +3901,17 @@ Title row, leading to trailing, vertically centred on y 22:
 
 A notifications permission problem is not a line: it is the notifications banner along the window's foot (3.20.2).
 
-- Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`), its list scrolling under
-  it with the `.automatic` edge, because the lines are text outside glass. Lines stack upward; the lowest line's
-  bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt above the top line (3.4.8).
+- Place: the list pane's bottom accessory (`addBottomAlignedAccessoryViewController(_:)`). The lines are text
+  outside glass with no backdrop, so the list ends at the top line (`footerHeight`, 3.4.8) and nothing scrolls under
+  them: no row is drawn under a line at rest or scrolled, and the last row scrolls into view above them. Lines stack
+  upward; the lowest line's bottom is 8 pt above the pane's bottom edge. The "Unread mentions" capsule floats 8 pt
+  above the top line (3.4.8).
 - A line is 28 pt (36 pt with a progress bar): the glyph at 13 pt centred in the row glyph column (x 16 to 34), the
-  text from x 42 in 12.5 pt `listText`, one line, tail-truncated before the button, its whole sentence in the
-  tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
+  text from x 42 in 12.5 pt `listText`, one line where it fits; a sentence the pane is too narrow for wraps onto a
+  second line from 7 pt below the row's top to the edge less 16, as Slack's sidebar foot lines wrap (`sidebar/041`),
+  the row as tall as the two lines and 7 pt under them and the glyph on the first line, and only then tail-truncates
+  ("Your server is preparing your messages…" reads whole at the 1440 pt window's 260 pt pane); its whole sentence in
+  the tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
   sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, never the system's
   push button, its trailing edge 16 pt from the pane's edge; in a pane too narrow for both it sits under the sentence
   at x 42.
@@ -3941,7 +3947,14 @@ A notifications permission problem is not a line: it is the notifications banner
   row, no popover; a click outside and new lines close it); `offlineLineWaitsThreeSeconds` (nothing at 2.99 s, the line at 3 s); `tierTwoLineAppearsAtOnce`;
   `dismissibleLinesShowCloseOnHoverAndFocus`; `healthLineGeometryMatchesSpec` (at 200, 260 and 420 pt panes, and
   the icon-only form); `healthLineTruncatesBeforeItsButton` (3.14's `ownDeviceRequestLineKeepsItsVerb` is one case);
-  gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
+  `longSentenceWrapsOntoASecondLine`; `listFreshnessIsAFooterLineDrawnOnce` (the list's stream standing merged into
+  the footer once, the server out of reach as "Can't reach example.org · Fabric will keep trying", never the offline
+  line); row 17's and row 19's s4 renders read from their sidecars (`SidebarLook`: row 17's transport failure, the
+  path up, as the one line "Can't reach example.org · Fabric will keep trying" whole with the outline
+  `exclamationmark.triangle` and no "Offline · Fabric will reconnect", the catch-up's line whole, no status line of
+  the pane's own, no list text under a line); row 20's
+  skeleton-segment renders, a list longer than the pane under the footer's lines, light and dark
+  (`SidebarLook.footerCoverProblems`: no visible list text overlaps a line's frame); gallery of each glyph kind, a line with a button, a dismissible line, the progress line and the "N more…" line.
 
 #### C37 Banner (owner W14.1 for the view, W14.13 for its content)
 
@@ -8222,20 +8235,18 @@ Sections in this order, each shown only when it holds a row:
 - In a space scope every section holds only rooms the space lists, directly
   or through its subspaces.
 - Section header [C33 Section header], Slack's: 28 pt, 10 pt of space above
-  each section but the first. In dark, as the owner's dark capture and
-  sidebar/039 and 046 (all at 1x): Slack's filled caret, 7 pt wide and 4.5 pt
-  deep, pointing down (right when collapsed), centred 30 pt from the pane's
-  leading edge on the rows' glyph column, then the name's text at x 48, on the
-  rows' names, in 15 pt Regular `listText`, the read rows' colour; a
-  collapsed section holding an unread row reads 15 pt Bold `listTextUnread`.
-  In light, as the owner's light capture (owner-01: "Direct Messages" and
-  "Channels" bold white, starting where the rows' avatars do, no triangle):
-  the name's text at x 20, flush with the rows' glyph column, in 15 pt Bold
-  `listTextUnread`, and no caret at rest; the caret shows centred at x 13,
-  before the name, while the header is hovered or holds the keyboard cursor,
-  as Slack's hovered header shows its triangle one column before the name
-  (sidebar/059), and always on a collapsed section, so its state reads. No
-  section carries a symbol. Check: `lightSectionHeadersTakeTheOwnersLightCapture`.
+  each section but the first. One treatment in light and dark, as Slack's
+  sidebar draws its sections in both (sidebar/039, 042 and 046, the owner's
+  dark capture, all at 1x): Slack's filled caret, 7 pt wide and 4.5 pt deep,
+  pointing down (right when collapsed), always shown, centred 30 pt from the
+  pane's leading edge on the rows' glyph column, then the name's text at
+  x 48, on the rows' names, in 15 pt Regular `listText`, the read rows'
+  colour; a collapsed section holding an unread row reads 15 pt Bold
+  `listTextUnread`. Hovering or the keyboard cursor adds the hover pill and
+  the focus ring and changes nothing else. Only the colours differ between
+  light and dark. No section carries a symbol. Checks:
+  `sectionHeadersLookTheSameInLightAndDark`, and the s4 renders' sidecars
+  (`SidebarLook.sectionHeaderProblems`).
   A click anywhere on the header collapses or expands the section; Left and
   Right do the same when it has focus. Up and Down put the keyboard cursor
   on a header, and VoiceOver is told the header took focus, so it reads the
@@ -8669,9 +8680,15 @@ goes as 2.9.10 says (`glassEffectTransition(.materialize)` if the hosted-glass
 probe passes, otherwise an alpha fade over `quick`; a fade under Reduce
 Motion), and is an opaque `floatingPillOpaque` capsule under Reduce
 Transparency. Its glass takes the pane's tone: dark over the dark aubergine pane in light mode [D43] and over the near-black plum pane in dark mode.
-VoiceOver: "Unread mentions below, button". Check:
+It sits in its host, a clear view as large as the capsule whose identifier
+names 5.5's `list-capsule-host` region (`UnreadMentionsCapsuleHost`), the one
+place on the list pane where glass may sit; the window tells the list the
+footer's height as it changes (`footerHeight`), so the capsule stays 8 pt
+above the top line and the list ends at that line, never drawing a row under
+the lines. VoiceOver: "Unread mentions below, button". Checks:
 `unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView` (rows above, below,
-in view, and none).
+in view, and none); `mentionsCapsuleShowsWhileTheMentionIsOutOfViewAndScrollsToIt`
+(its host, its place above the footer); `GlassAudit` over the s4 renders.
 
 #### 3.4.9 States
 
@@ -9675,12 +9692,13 @@ replaces them only if the probe shows it draws exactly this. Not glass.
 | Name or topic changes | They crossfade over `quick` (0.15 s); instantly under Reduce Motion. |
 | Narrow card | Below 600 pt the topic hides; below 480 pt the tab labels give way to their symbols with the label as tooltip; below 420 pt the facepile shows its count only. |
 | Inactive window | The tab underline turns `metaText`. The buttons stay as they are. |
-| Increase Contrast | `tabUnderline`, `metaText` and `headerButtonEdge` take their IC values; the badge gains a 1 pt edge. |
+| Increase Contrast | Every role the header draws takes its IC value, `tabUnderline`, `metaText` and `headerButtonEdge` among them; the badge gains a 1 pt `notEncryptedBadgeEdge`. The header follows the window's `DisplayOptions` (2.1), as no offscreen appearance reports Increase Contrast (5.4), and redraws when they change. Check: `headerTakesItsIncreasedContrastValues`. |
 | Reduce Transparency | Nothing changes: the header has no glass. |
 
 VoiceOver: the header is a group named "Conversation header". The title button reads the name, the kind and the
-encryption state, then "Conversation Details" as its hint ("design-review, room, not encrypted"). The topic is static
-text. The buttons have labels; the facepile reads its count.
+encryption state, then "Conversation Details" as its hint ("design-review, room, not encrypted"). In a preview or an
+invite, where no title button shows, the plain title is the conversation's heading (3.32.4), read once. The topic is
+static text. The buttons have labels; the facepile reads its count.
 
 #### 3.7.5 Checks
 
@@ -14522,11 +14540,21 @@ The look, the place in the list pane's bottom accessory, the glyphs, the button,
 row, the progress bar, the icon-only form and the timing are [C36] Health line's (part 1 of 2.11). This section
 decides which lines exist and in what order:
 
-- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; "Loading conversations…" during the first
-  sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
+- Which: every tier-1 and tier-2 fact of MAP §20's table, with its wording; the list's stream standing from the
+  freshness board (`standing(of:)`, ES 1.8.3), as `RoomListText.freshnessLine` words it: the server out of reach
+  (`serverUnreachable`) as the Can't reach line below, the first sync's skeleton as "Loading rooms…"; the list pane
+  draws no status line of its own, so each fact is drawn once and one way. Catching up has no line of its own: the
+  catch-up's progress line says it once it lasts. The two offline standings never share a sentence:
+  `serverUnreachable`, no answer while the network path is up, is "Can't reach example.org · Fabric will keep
+  trying" with the outline triangle, drawn at once (the board counts it after the failures, ES 1.3.7), never "Offline
+  · Fabric will reconnect"; `noPath` adds no line of the list's, since the offline line is the path's own, after its
+  3 s, and nothing shows while the path's return waits for an answer. Neither is drawn twice, the Can't reach line
+  not beside the path's while the path is gone, and neither while the account is restricted (its card or line says
+  why) (`listFreshnessIsAFooterLineDrawnOnce`, which fails on the offline sentence for a server out of reach);
+  "Loading conversations…" during the first sync (3.3.5); "Catching up on 3,204 messages…"; "Updating your messages… 42%" with [C36]'s progress bar, its
   fill equal to the reported fraction; "Can't reach example.org · Fabric will keep trying" when the account's server
   does not answer while the network is up (MAP §21), in place of the offline line; "Offline · Fabric will reconnect" 3
-  s after the network goes; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
+  s after the network goes, and only then; each lower-ranked tier-3 fact (3.20.4); the own-device verification request of 3.14.8; and
   each skipped first-run step (3.23). Buttons are labelled as MAP §20 words them (Turn On Notifications…, Open Login
   Items…, Details…, Verify…).
 - Order, highest on top: tier-2 lines before tier-1 lines; within a tier, the order of MAP §20's table, with the lines
@@ -17244,12 +17272,16 @@ and the duration's ticks never rebuild it).
   Slack's pop-out (a square with an arrow in front of a hatched square behind it, 21 pt of ink), and Leave in
   `callDockLeave` with its word in 15 pt Bold `onPrimary`, at least 72 pt wide. Like Slack's bar it has no microphone:
   the call window holds the call's controls.
-- Actions: Show Call Window shows the call window and takes the bar away (tooltip "Show Call Window"; label "Call with
-  Ava Chen, 12:04"). Leave ends the call as the window's Leave does. The window hands the bar the shown account's
+- Actions: Show Call Window shows the call window and takes the bar away (label and tooltip "Show Call Window", so the
+  symbol-only button's tooltip starts with its label, 3.32.3). Leave ends the call as the window's Leave does. The window hands the bar the shown account's
   presses each time it draws it, so after an account switch the bar acts on the call it shows.
+- VoiceOver: the bar is a group named for the call and its duration, "Call with Ava Chen, 12:04", holding Show Call
+  Window and Leave under their own names; the headphones and the title are not read apart. A leaving bar leaves
+  VoiceOver with its controls.
 - Motion: the bar fades in and out over `quick` while the split view makes room for it over `standard`, at once
   under Reduce Motion.
-- Check: `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: closing and minimising the call window show
+- Check: `dockedCallBarNamesTheCallAndShowCallWindowItsAction` (the group's label and its duration's ticks, Show Call
+  Window's label and tooltip, the audit of the bar clean); `callCapsuleShowsWhileTheCallWindowIsHidden` (production window: closing and minimising the call window show
   the bar and keep the call; Show Call Window and Window › Call Window bring the window back and take it away; its
   frame is the window's full width, 56 pt high, with the split view and the rail above it; no microphone; Leave ends
   the call; absent while the call rings for the user and after it ends); `callCapsulePressesFollowTheShownAccount`;
@@ -19521,7 +19553,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Region | Element and role | Label, for example | Specified in |
 |--------|------------------|--------------------|--------------|
 | Window | the window; its title | "design-review"; with several accounts "design-review – @noor:example.org" | 3.3.1 |
-| Toolbar | buttons and the search field | "Show Sidebar", "Back", "Forward", "Search" | 3.3.6 |
+| Toolbar | buttons and the search field, the toolbar's own elements: AppKit's item viewer around the band (an unnamed group with a "Remove from toolbar" action, as an item's label names its viewer only for a one-control item) is out of the tree | "Back", "Forward", "Search", "Help" | 3.3.2, 3.3.6 |
 | Rail | a group named "Navigation" | | 3.3.6 |
 | Account tile | menu button | "Account, Noor Haddad, example.org", adding "unread in another account" when the dot shows | 3.19 |
 | Home, DMs, Mentions | a tab group named "Views", each tab a radio button | "Direct Messages, 2 unread conversations" | 3.3.6 |
@@ -19530,7 +19562,7 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | List pane | an outline named "Conversations"; sections as expandable rows | "Favourites, 2 conversations, expanded"; rows as [C34] reads them | 3.4.10 |
 | Footer lines and the "Unread mentions" capsule | static text with its button; a button | the whole sentence; "Unread mentions below" | 3.20.2, 3.4.8 |
 | Conversation card | a group named after the conversation | "design-review" | 3.32 (new) |
-| Channel header | the name as a heading; buttons; the badge as static text; a tab group named "Conversation Views" | "Not encrypted"; the facepile "12 members"; "Pins, 2" | [S7] |
+| Channel header | the name as a heading (in a preview or an invite the plain title is the one heading element; with the title button the button reads it); buttons; the badge as static text; a tab group named "Conversation Views" | "Not encrypted"; the facepile "12 members"; "Pins, 2" | [S7] |
 | Message list | a list named "Messages", one element per message | [C40]'s label | 3.8 |
 | Jump pills | buttons | [C62]'s labels | [C62] |
 | Composer | a text field labelled with the placeholder's words; its buttons | "Message design-review, text field" | 3.11.12 |
@@ -19540,7 +19572,9 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Toasts | not focusable; an announcement | "Link copied" | [C70] |
 | The field, gutters, list pane background, separators, a skeleton's parts | not exposed; a skeleton is one element | "Loading" | 3.0, [C38] |
 
-Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`.
+Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's elements,
+the docked call bar's and the header's plain title, `toolbarBandControlsAreTheToolbarsOwnElements`,
+`dockedCallBarNamesTheCallAndShowCallWindowItsAction` and `plainHeaderTitleIsTheConversationsHeading`.
 
 #### 3.32.3 How labels read
 
@@ -20036,7 +20070,7 @@ shapes, no faces), half get monograms.
 | 14 | "Knock Club": knock join rule, room version 7, in the directory | the peers | the padlock row, Ask to Join, "Request sent" |
 | 15 | In Design Review: a message from a Priya device that never shares its key; a message whose key arrives one clock step later | Priya's second peer | "Unable to decrypt" with Why?, "Waiting for this message…" [C40] |
 | 16 | DM with Priya Nair: verified, then Priya resets her identity; a send the trust policy blocks | Priya's peer; Noor's composer | the identity-change band [C47] (rendered by W14.5), the blocked send, the paused bar (rendered by W14.7) |
-| 17 | A send held on the world for 2 s of clock; an upload reported at 40 percent and held; a period in which the transport fails | the world holds or fails the requests | "Sending…", the pending row, the upload bar [C42] and pill [C56] (drawn and rendered by W14.5 and W14.7), "Offline · Fabric will reconnect", the gap row |
+| 17 | A send held on the world for 2 s of clock; an upload reported at 40 percent and held; a period in which the transport fails | the world holds or fails the requests | "Sending…", the pending row, the upload bar [C42] and pill [C56] (drawn and rendered by W14.5 and W14.7), "Can't reach example.org · Fabric will keep trying" (the server out of reach with the network up, 3.20.2), the gap row |
 | 18 | `#federation-test`, a joined room hosted on `example.net` while that world answers 502; a join of `#remote:example.net` while `example.net` cannot be reached (as tuwunel answers it: the alias resolves to nothing, 404 `M_NOT_FOUND`, and its join fails, 500 `M_UNKNOWN`); a join refused by a server ACL (403 `M_FORBIDDEN`); the `example.net` directory failing to connect (502 `M_CONNECTION_FAILED`) | the worlds | the grey triangle in the row, MAP §21's wording [S21] |
 | 19 | Health: a soft logout (401 `M_UNKNOWN_TOKEN` with `soft_logout`); notifications not authorized (`DeniedPresenter`); disk full (a TestVFS fault on the account store); a pinned server notice; "This Mac isn't verified"; a catch-up of 3,204 messages | the worlds, the presenter double, TestVFS | health tiers 1 to 3 [C36], [C37] |
 | 20 | A large account: 3,000 rooms and 200 spaces | its own world, on the template (W14.17b) | the list and the rail at scale (set H), skeleton segments |
@@ -20058,7 +20092,7 @@ G-PEER-SAS's held keys); Alice and Priya verified by SAS with the v2 MAC through
 2 and 16, G-PEER-SAS's peer; Priya's reset then changes a verified identity, which blocks Noor's send); Bob typing,
 Undo Send with Maya's removal, the upgrade route and room version 7 on G-SERVER-FORK's `ServerModel` routes, with
 Noor's knock from the directory form in a scene of its own (row 14, so the row's other renders keep Ask to Join); row
-20's large account on the template; row 17's offline line, the list's status line once the freshness board reads the
+20's large account on the template; row 17's offline line, the footer's offline line [C36] once the freshness board reads the
 account offline during the transport failure; and row 19's catch-up read from the board (G-FRESHNESS): a clone of the
 catch-up template, whose Mac was closed while Release Bot posted 3,204 messages, launches with its syncs held and its
 list reads catching up until the held sync brings them (`designCorpusSeedsTheCatchUpInItsOwnScene`). Nothing is owed to
@@ -20213,7 +20247,11 @@ Motion is never rendered; `MotionRecorder` checks it (5.5). Menus are never rend
    appearance (`NSAppearance(named:)` with `.aqua`, `.darkAqua`, or for Increase Contrast
    `.accessibilityHighContrastAqua` and `.accessibilityHighContrastDarkAqua`), `DesignAppearance(_:contrast:)`,
    `DisplayOptionsSource.fixed(_:)`, `WindowKeyState`, `TranscriptScale`, `ListSize`, the locale and layout
-   direction, and the window size. It lays out, ticks one hand-driven frame and settles. Before it lays the window out
+   direction, and the window size. `DesignScene` composes the window with a fixed display options source and sets it
+   from each render's request with the appearance: a request's display options, with Increase Contrast on whenever
+   its key is a high-contrast one (set C), so an increased-contrast render draws Fabric's increased-contrast values,
+   which the high-contrast appearance names alone never reach offscreen, and its sidecar records the setting
+   (`shellRendersTheConversationAcrossTheMatrix` checks both and the cards' `cardEdge`). It lays out, ticks one hand-driven frame and settles. Before it lays the window out
    it commits Core Animation's transaction: hosted SwiftUI applies the window size its `NSHostingController` asks for
    when that transaction commits, which the run loop otherwise does only when it next goes idle, so a render taken
    before then drew the window at the size the render had set a moment before, with the form floating in it. A window
@@ -20304,12 +20342,10 @@ Known render artefacts. The critic is given this list and never fails a render f
 - SwiftUI forms render, but their accessibility tree is empty in process (ES E8); lint ES4 and the optional ES-S7
   cover them. The design process is the exception: it turns the enhanced interface on (step 6), so its SwiftUI
   elements exist, and a check that must press a SwiftUI control in process lives there: Settings › Agents' card rows
-  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`). The design suite is outside `all`, `gate`
-  and the daily health run, so those tests sit in a first-level folder of their own, `Tests/FabricDesignTests/Press`,
-  whose entry in `scripts/area-map.json` names `FabricUI/Forms/Settings` and `FabricAppRole/Settings`. A change to the
-  pane or to the Settings composition that answers its press therefore makes `scripts/test.sh affected` (the merge
-  train's run) run them, and a row that loses its action fails before it lands (FabricToolingTests'
-  `agentsPaneOrSettingsCompositionChangeRunsThePanePressTests`). A change elsewhere does not run them.
+  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`). The design suite is outside `all`, so
+  those tests sit in a first-level folder of their own, `Tests/FabricDesignTests/Press`, and run with
+  `scripts/test.sh design -- --filter AgentsPanePressTests` after a change to the pane or to the Settings composition
+  that answers its press.
   AppKit controls inside SwiftUI (a `PrefsCheckboxRow`'s checkbox, an `NSViewRepresentable`'s view) are views, which
   any process reads from the view tree, as `AgentApprovalSheetTests` reads the approval sheet's icon and file question.
 - Not artefacts: the field and the list frost are drawn by Fabric in `draw(_:)` and render exactly, so pixel checks

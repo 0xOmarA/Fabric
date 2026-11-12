@@ -1,14 +1,13 @@
-# The lists that lift lint findings (BB 1.7; docs/TESTING.md section 3). Two generations exist:
+# The lists that lift lint findings (BB 1.7). Two generations exist:
 #
 # - Path lists of the rules before run-17 (scripts/reveal-allowlist.txt, task-roots.txt, ...): one repository-relative
 #   path per line, an entry ending in `/` allows a folder, `#` starts a comment. Their reasons stand in comment
 #   lines, and an entry that matches nothing is silently kept; the engine reads them as the old script did, so its
 #   findings stay byte-identical.
 # - Allowlists scripts/allow/<rule>.txt and migration debt scripts/debt/<rule>.txt of the rules that declare them:
-#   one entry per line, `path[:symbol]  # reason`. A missing reason, a stale entry (it lifts no finding) and, with
-#   `--gate`, a debt entry the base revision does not have are findings of the rule, so allowlists stay reviewed and
-#   debt only shrinks. A rule that declares owners wants each debt reason to start with its owning package
-#   (`path  # C-NET: why`), so `scripts/lint.sh --debt-owner <package>` lists what a package still has to convert.
+#   one entry per line, `path[:symbol]  # reason`. A missing reason and a stale entry (it lifts no finding) are
+#   findings of the rule, so allowlists stay reviewed. A rule that declares owners wants each debt reason to start
+#   with a name for the work that converts it (`path  # C-NET: why`).
 package Lint::Lists;
 
 use strict;
@@ -90,21 +89,6 @@ sub entry_owner {
     my ($entry) = @_;
     return undef unless defined $entry->{reason};
     return $entry->{reason} =~ /^([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*):(?:[\t ]|$)/ ? $1 : undef;
-}
-
-# entry_keys($text): the set of entry keys of a list's text (used for the base revision's debt in `--gate`).
-sub entry_keys {
-    my ($text) = @_;
-    my %keys;
-    for my $line (split /\n/, $text) {
-        next if $line =~ /^[\t ]*(#|$)/;
-        my $entry = $line;
-        $entry =~ s/[\t ]+#.*$//s;
-        $entry =~ s/^[\t ]+//;
-        $entry =~ s/[\t ]+$//;
-        $keys{$entry} = 1;
-    }
-    return \%keys;
 }
 
 1;

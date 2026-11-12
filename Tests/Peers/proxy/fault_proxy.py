@@ -16,9 +16,9 @@ Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener c
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
 guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
-emulate_threepid, threepid_follow_link, threepid_state. Commands run concurrently, so one test's ``await_*`` never
-delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py`` for the guest rules
-and ``threepid.py`` for the emulated password reset.
+emulate_threepid, threepid_follow_link, threepid_state, capture_wire, wire. Commands run concurrently, so one test's
+``await_*`` never delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py``
+for the guest rules, ``threepid.py`` for the emulated password reset and ``wire.py`` for the kept request bytes.
 
 **Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
 emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
@@ -59,6 +59,12 @@ reqwest, Python's ``http.client``). The listener answers a stray 421 at once, wi
 parking or forwarding it, and counts it apart per ``METHOD path`` (the ``strays`` command, which no reset clears and
 every listener answers), so a stray never shows in what a test asserts.
 
+**Wire bytes.** ``capture_wire`` with ``on`` true makes a listener keep every request it serves as it arrived, before
+any rule, profile or emulation sees it: the method, the request target exactly as sent (path and query, undecoded), the
+HTTP version, every header in the client's order with its bytes, and the body. ``wire`` answers the kept requests from
+the log index ``since`` on, the body in base64 (``wire.py``), so a test can compare the bytes two clients sent (BB-A18:
+requests are byte-identical whatever the client's locale). Off by default: no other listener keeps a body.
+
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
 """
@@ -79,6 +85,7 @@ from aiohttp import web
 import longpoll
 import profiles as profile_module
 import ranges
+import wire as wire_module
 from clock import RealClock, VirtualClock
 from counters import LOG_LIMIT, Counters
 from guest_rules import GuestRuleError, GuestRules, load_guest_list
@@ -212,6 +219,8 @@ class Listener:
         self.counters = Counters(self.clock, log_limit)
         self.holds = {}
         self.recorded = []
+        # The requests as they arrived (``wire.WireLog``), while ``capture_wire`` has it on; ``None`` while it is off.
+        self.wire = None
         self.guests = GuestRules(host.catalog)
         self.threepid = None
         self.black_holes = 0
@@ -454,6 +463,8 @@ class Listener:
             context = RequestContext(request, self.spec)
             body = await request.read()
             entry = self.counters.begin(context, len(body))
+            if self.wire is not None:
+                self.wire.keep(entry.index, request, body)
             self.open += 1
             # A connection lost while the body was read is already gone: aiohttp cleared its transport.
             self._connections[request.protocol] = request.transport is None
@@ -1320,6 +1331,18 @@ class ControlLoop:
 
     async def cmd_recorded(self, listener, args):
         return {"responses": listener.recorded}
+
+    async def cmd_capture_wire(self, listener, args):
+        on = args.get("on", True)
+        if not isinstance(on, bool):
+            raise RuleError("capture_wire's on must be true or false")
+        listener.wire = wire_module.WireLog() if on else None
+        return {}
+
+    async def cmd_wire(self, listener, args):
+        if listener.wire is None:
+            raise RuleError("the listener keeps no wire bytes: send capture_wire first")
+        return {"requests": listener.wire.since(args.get("since", 0))}
 
     async def cmd_expire_access_token(self, listener, args):
         """Expires the access token ``token`` once the listener's clock passed ``after_milliseconds`` from now."""

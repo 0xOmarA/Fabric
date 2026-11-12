@@ -5101,8 +5101,7 @@ body file and provider holding one `@Test(arguments: <Provider>.toolCases, [MCPC
 names `<Provider>.toolCases` symbolically, so the file does not change when a provider gains a case, and writes one file
 per body and provider, so a later body file re-admits no old case. Swift Testing 6.4's `--filter` matches test IDs
 without their arguments, so separate generated functions are the only way to admit one provider's cases alone.
-Admission's declared edges (`scripts/admit-edges.txt`, `docs/TESTING.md` section 5) select every generated suite of a
-changed body file and the generated suites of a changed scenario file. Each case builds its own `ProcessRig`, scratch
+Each case builds its own `ProcessRig`, scratch
 scope and `ServerFarm` tenant (`MCPScenario.with`), so the generated suites, `ListingGenericTests` and `GenericKitTests`
 run side by side without `.serialized`. The tenants share the farm's one tuwunel, though: the first full `system` run
 with all 174 generated cases free to start at once failed two tests of other suites that pass in every other recent run

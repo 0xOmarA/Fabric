@@ -549,25 +549,31 @@ struct GlassProbeShell {
     /// The facts the shell recorded once its window was visible, where it showed among them.
     let shown: ShellFacts
 
-    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the shell, which LaunchServices
-    /// starts outside this process's environment.
+    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the shell
+    /// (`openConfiguration`), which LaunchServices starts outside this process's environment.
     static var windowScreen: String? {
         ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]
     }
 
-    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices, activated as the
-    /// checks measure it, and waits for its window to be visible: the probe records `glassShellShown` when the window's
-    /// occlusion state holds `.visible` and a frame has ticked. Every check that starts it carries `.takesFocus`; should
-    /// one start it while the run asks for the built-in display, neither the launch nor the shell activates
-    /// (`WindowScreenRequest.allowsActivation`, `ProbeFocus`).
-    static func open(_ bundle: ScratchBundle) async throws(PlatformCheckError) -> GlassProbeShell {
+    /// The configuration the shell is opened with, before `open` names the glass-shell probe in its arguments: a new
+    /// instance, activated as the checks measure it only while the run does not ask for the built-in display
+    /// (`WindowScreenRequest.allowsActivation`), with the run's window-screen request and signpost switch of `environment`
+    /// (`LaunchForwarding`), which LaunchServices would otherwise drop.
+    static func openConfiguration(environment: [String: String] = ProcessInfo.processInfo.environment) -> NSWorkspace.OpenConfiguration {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
+        configuration.activates = WindowScreenRequest.allowsActivation(environment)
+        configuration.environment = LaunchForwarding.variables(from: environment)
+        return configuration
+    }
+
+    /// Starts the shell (`--platform-probe=glass-shell`) as a new instance through LaunchServices (`openConfiguration`)
+    /// and waits for its window to be visible: the probe records `glassShellShown` when the window's occlusion state
+    /// holds `.visible` and a frame has ticked. Every check that starts it carries `.takesFocus`; should one start it
+    /// while the run asks for the built-in display, neither the launch nor the shell activates (`ProbeFocus`).
+    static func open(_ bundle: ScratchBundle) async throws(PlatformCheckError) -> GlassProbeShell {
+        let configuration = openConfiguration()
         configuration.arguments = ["--platform-probe=glass-shell"]
-        configuration.activates = WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
-        if let screen = windowScreen {
-            configuration.environment = ["FABRIC_WINDOW_SCREEN": screen]
-        }
         let application: NSRunningApplication
         do {
             application = try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)

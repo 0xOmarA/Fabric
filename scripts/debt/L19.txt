@@ -1,4 +1,4 @@
 # Migration debt of lint L19 (deadline polling in test code; BB 1.7, docs/TESTING.md sections 2 and 3). One site per
-# line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the wait event-driven.
-# `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only shrinks. Converting a site leaves
-# the highest number of its class in that file stale: delete that line.
+# line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> names the work that makes the wait event-driven. Add no
+# entry: fix the site instead. Converting a site leaves the highest number of its class in that file stale: delete
+# that line.
