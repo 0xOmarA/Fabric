@@ -5,7 +5,7 @@
 # another name); and no `Task.yield()` inside a loop (yielding until something happens is polling without a clock).
 # Each finding carries its file and the symbol `<class>#<n>`, the n-th line of that class in the file (the scheme of
 # L23 and Lint::RealTime), so scripts/allow/L19.txt and the migration debt scripts/debt/L19.txt lift one site, and
-# `lint.sh --gate` refuses a debt entry develop does not have. Patterns match the code view of Lint::Views::split_lines
+# Patterns match the code view of Lint::Views::split_lines
 # (comments removed, the contents of every string literal blanked, interpolations kept as code).
 package Lint::Rule::L19;
 
@@ -31,9 +31,9 @@ my $TOKEN = qr/(\{|\}|[()\[\]]|(?<![A-Za-z0-9_.])for\s+|(?<![A-Za-z0-9_.])while(
 my %HELPER_CLASS = (eventually => 'eventually', eventuallyFinds => 'eventually-finds', withinDeadline => 'within-deadline');
 # The messages of the classes.
 my %MESSAGE = (
-    helper => 'polling helper (%s); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline (docs/TESTING.md 2)',
-    'timeout-interval' => 'polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline (docs/TESTING.md 2)',
-    'yield-loop' => 'Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2)',
+    helper => 'polling helper (%s); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline',
+    'timeout-interval' => 'polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline',
+    'yield-loop' => 'Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens',
 );
 
 # parameter_list(\@lines, $index, $start): the text of a function's parameter list from the `func` at column `start`
@@ -59,8 +59,7 @@ sub parameter_list {
 }
 
 # The run-17 packages that own this rule's migration debt: each debt reason starts with one of them and a colon
-# (`path:<class>#<n>  # <OWNER>: what`), so `scripts/lint.sh --debt-owner <OWNER>` lists what a package still has to
-# convert.
+# (`path:<class>#<n>  # <OWNER>: what`).
 our @OWNERS = qw(
     C-ACCOUNT-E2EE C-AGENT C-APP C-MEDIA-VOIP-NOTIFY C-NET CR-CRYPTO CR-LIFECYCLE CR-NOTIFY CR-PARITY
     CR-POWER CR-STORAGE F-PEER-HOST F-PROC-IO F-PROXY-MUX H-PROCESS-RIG H-RIG-CORE I-E2EE I-FIXTURES

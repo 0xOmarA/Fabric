@@ -25,26 +25,35 @@ enum DrawnTextReader {
     /// The texts every SwiftUI hosting view of `window` draws and the placeholders of its empty fields, in tree order,
     /// with frames in window points from the top left.
     static func texts(of window: NSWindow) -> [SidecarDrawnText] {
+        placedTexts(of: window).map(\.drawn)
+    }
+
+    /// `texts(of:)`, each with where its element sits in its hosting view's element tree (`PlacedDrawnText.path`).
+    static func placedTexts(of window: NSWindow) -> [PlacedDrawnText] {
         enable()
         guard let root = FrameView.of(window) else {
             return []
         }
         let height = root.bounds.height
-        var texts: [SidecarDrawnText] = []
+        var texts: [PlacedDrawnText] = []
         var pending = [root]
+        var hosts = 0
+        var placeholders = 0
         while !pending.isEmpty {
             let view = pending.removeFirst()
             if isHosting(view), !view.isHiddenOrHasHiddenAncestor {
-                for child in view.accessibilityChildren() ?? [] {
-                    collect(child, in: window, height: height, depth: 0, into: &texts)
+                for (index, child) in (view.accessibilityChildren() ?? []).enumerated() {
+                    collect(child, in: window, height: height, path: [hosts, index], into: &texts)
                 }
+                hosts += 1
             }
             if let field = view as? NSTextField, !field.isHiddenOrHasHiddenAncestor, field.stringValue.isEmpty, field.currentEditor() == nil {
                 let placeholder = field.placeholderAttributedString?.string ?? field.placeholderString ?? ""
                 if !placeholder.isEmpty {
                     let rect = field.convert(field.cell?.titleRect(forBounds: field.bounds) ?? field.bounds, to: nil)
                     let frame = DesignRect(x: Double(rect.minX), y: Double(height - rect.maxY), width: Double(rect.width), height: Double(rect.height))
-                    texts.append(SidecarDrawnText(text: placeholder, role: placeholderRole, frame: frame))
+                    placeholders += 1
+                    texts.append(PlacedDrawnText(drawn: SidecarDrawnText(text: placeholder, role: placeholderRole, frame: frame), path: [-placeholders]))
                 }
             }
             pending += view.subviews
@@ -58,20 +67,20 @@ enum DrawnTextReader {
     /// The deepest element visited, far beyond any form, so a cycle in an element tree cannot loop.
     private static let depthLimit = 64
 
-    /// Records `element` when it is one of SwiftUI's own elements with text, then its children. AppKit's views, cells and
-    /// elements inside a hosting view are not SwiftUI's: the view walk records their text runs, and only a view's
-    /// children are visited (a form's scroll view holds the form's elements), except a nested hosting view's, which the
-    /// window's walk reaches by itself.
-    private static func collect(_ element: Any, in window: NSWindow, height: CGFloat, depth: Int, into texts: inout [SidecarDrawnText]) {
-        guard depth < depthLimit, !(element is NSCell), !(element is NSAccessibilityElement) else {
+    /// Records `element`, at `path` in its hosting view's element tree, when it is one of SwiftUI's own elements with
+    /// text, then its children. AppKit's views, cells and elements inside a hosting view are not SwiftUI's: the view walk
+    /// records their text runs, and only a view's children are visited (a form's scroll view holds the form's elements),
+    /// except a nested hosting view's, which the window's walk reaches by itself.
+    private static func collect(_ element: Any, in window: NSWindow, height: CGFloat, path: [Int], into texts: inout [PlacedDrawnText]) {
+        guard path.count - 2 < depthLimit, !(element is NSCell), !(element is NSAccessibilityElement) else {
             return
         }
         if let view = element as? NSView {
             guard !isHosting(view), !view.isHiddenOrHasHiddenAncestor else {
                 return
             }
-            for child in view.accessibilityChildren() ?? [] {
-                collect(child, in: window, height: height, depth: depth + 1, into: &texts)
+            for (index, child) in (view.accessibilityChildren() ?? []).enumerated() {
+                collect(child, in: window, height: height, path: path + [index], into: &texts)
             }
             return
         }
@@ -87,10 +96,10 @@ enum DrawnTextReader {
             let inWindow = window.convertFromScreen((answer(of: node, "accessibilityFrame") as? NSValue)?.rectValue ?? .zero)
             let frame = DesignRect(
                 x: Double(inWindow.minX), y: Double(height - inWindow.maxY), width: Double(inWindow.width), height: Double(inWindow.height))
-            texts.append(SidecarDrawnText(text: text, role: role ?? "", frame: frame))
+            texts.append(PlacedDrawnText(drawn: SidecarDrawnText(text: text, role: role ?? "", frame: frame), path: path))
         }
-        for child in answer(of: node, "accessibilityChildren") as? [Any] ?? [] {
-            collect(child, in: window, height: height, depth: depth + 1, into: &texts)
+        for (index, child) in (answer(of: node, "accessibilityChildren") as? [Any] ?? []).enumerated() {
+            collect(child, in: window, height: height, path: path + [index], into: &texts)
         }
     }
 
@@ -115,6 +124,22 @@ enum DrawnTextReader {
             type = class_getSuperclass(current)
         }
         return false
+    }
+}
+
+/// A text `DrawnTextReader` read, with where its element sits: the hosting view's number in the window's walk, then the
+/// element's index among its parent's children at each level (an empty field's placeholder has a path of its own, one
+/// negative number). An element whose path starts with another's is a part of it (a button and the title it holds), so
+/// the two describe one drawing, never two texts over each other.
+struct PlacedDrawnText {
+    /// The text, its role and its frame.
+    let drawn: SidecarDrawnText
+    /// Where its element sits.
+    let path: [Int]
+
+    /// Whether this element and `other` are one inside the other.
+    func nests(with other: PlacedDrawnText) -> Bool {
+        path.starts(with: other.path) || other.path.starts(with: path)
     }
 }
 

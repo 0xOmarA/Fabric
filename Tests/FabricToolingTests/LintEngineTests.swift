@@ -88,7 +88,7 @@ struct ListCase: Sendable, CustomTestStringConvertible {
 }
 
 /// The engine of `scripts/lint.sh` (scripts/lint/engine.pl): its walk, its guards, the order of its findings and
-/// the allowlist, debt, `--gate` and `--changed` mechanics that every rule module can declare.
+/// the allowlist, debt and `--changed` mechanics that every rule module can declare.
 @Suite(.scratchDirectory)
 struct LintEngineTests {
     /// The fixture rule modules of these tests.
@@ -172,34 +172,6 @@ struct LintEngineTests {
         // Assert
         #expect(result.standardOutput == listCase.output)
         #expect(result.status == listCase.status)
-    }
-
-    /// `--gate` compares the debt list with the base revision: an entry the base does not have is a finding, so
-    /// debt only shrinks; an entry the base has stays lifted.
-    @Test func gateRefusesADebtEntryTheBaseDoesNotHave() async throws {
-        // Arrange
-        let root = try LintRoot.make()
-        try root.write("Sources/FabricCore/A.swift", "forbiddenCall(alpha)\n")
-        try root.write("scripts/debt/L91.txt", "Sources/FabricCore/A.swift  # converted by package X\n")
-        try await root.git(["init", "-q", "-b", "develop"])
-        try await root.git(["add", "-A"])
-        try await root.git(["commit", "-q", "-m", "base"])
-        try root.write("Sources/FabricCore/B.swift", "forbiddenCall(beta)\n")
-        try root.write(
-            "scripts/debt/L91.txt",
-            "Sources/FabricCore/A.swift  # converted by package X\nSources/FabricCore/B.swift  # converted by package Y\n")
-
-        // Act
-        let result = try await root.lint([
-            "--rules", "L91", "--rule-dir", Self.fixtureRules.path(percentEncoded: false), "--gate", "--base", "develop",
-        ])
-
-        // Assert
-        #expect(
-            result.standardOutput
-                == "L91 scripts/debt/L91.txt:2: debt entry Sources/FabricCore/B.swift is not on develop; debt only shrinks\n")
-        #expect(result.status == 1)
-        #expect(result.standardError.contains("started 2 tools"))
     }
 
     /// `--changed` hands per-file rules only the files that differ from the base's merge base, untracked ones

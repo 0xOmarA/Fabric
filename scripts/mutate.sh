@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The breakage runner of PLAN W15.1 (docs/TRACE.md section 15): samples mutants of Sources files, runs the owning
-# tests on each mutant and lists every survivor. The work is done by scripts/mutate.py under the system python.
+# The breakage runner: samples mutants of Sources files, runs the owning tests on each mutant and lists every
+# survivor. The work is done by scripts/mutate.py under the system python.
 #
 # Usage: scripts/mutate.sh [options] [PATH...]
 #
@@ -17,9 +17,9 @@
 #   --build-command CMD   shell command that builds a mutant (default: `swift build --build-tests`)
 #   --test-command CMD    shell command that runs the owning tests. By default a file of a target with its own
 #                         <Target>Tests is owned by that test target, in the suite of scripts/test.sh that runs it;
-#                         any other file by what `scripts/affected.py --paths <file>` selects for a change of it.
-#                         A `unit` selection runs as `swift test --skip-build --filter <pattern>`, the other suites
-#                         as `scripts/test.sh <suite> -- --filter <pattern>`, one after another while they pass; a
+#                         any other file has no owning tests and needs --test-command. A `unit` selection runs as
+#                         `swift test --skip-build --filter <pattern>`, the other suites as
+#                         `scripts/test.sh <suite> -- --filter <pattern>`, one after another while they pass; a
 #                         file whose tests only an opt-in suite runs is not run, with that reason in the report
 #   --scratch-path DIR    SwiftPM build folder of the default commands (inside the repository)
 #   --timeout SECONDS     limit of one build or test command (default 1800); a mutant's tests get at most three
