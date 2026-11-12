@@ -38,7 +38,7 @@ my %TAGS = map { $_ => 1 } qw(witness opt-in);
 my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
 
 # The message tail every finding shares.
-my $WHY = 'a gating test never depends on the window server (docs/TESTING.md 2 "UI")';
+my $WHY = 'a gating test never depends on the window server';
 
 # The calls: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the
 # name, the fix.

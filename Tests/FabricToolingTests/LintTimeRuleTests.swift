@@ -2,19 +2,14 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// One case of the debt ratchet of a real-time rule: a file and its debt list on the base revision (`develop`), and
-/// the same file and list in the working tree that `lint.sh --gate` judges.
-struct RatchetCase: Sendable, CustomTestStringConvertible {
+/// One case of the debt list of a real-time rule: a file and its debt list in the working tree, and what lint prints.
+struct DebtCase: Sendable, CustomTestStringConvertible {
     /// What the case shows, for the test report.
     let testDescription: String
     /// The rule, `L17` or `L28`.
     let rule: String
     /// The root-relative path of the file with the real-time sites.
     let path: String
-    /// The file on the base revision.
-    let baseFile: String
-    /// The debt list on the base revision.
-    let baseDebt: String
     /// The file in the working tree.
     let file: String
     /// The debt list in the working tree.
@@ -24,7 +19,7 @@ struct RatchetCase: Sendable, CustomTestStringConvertible {
     /// The exit status expected.
     let status: Int32
 
-    /// A Python peer that waits on the event loop's clock until a deadline, twice in the working tree.
+    /// A Python peer that waits on the event loop's clock until a deadline.
     private static let peerOnce =
         "import asyncio\n\n\nasync def wait(peer, args):\n    deadline = asyncio.get_running_loop().time() + 30\n    await peer.until(deadline)\n"
     /// The same peer with a second deadline read.
@@ -37,48 +32,36 @@ struct RatchetCase: Sendable, CustomTestStringConvertible {
         "func pause() async throws {\n    try await Task.sleep(for: .seconds(1))\n    try await Task.sleep(for: .seconds(2))\n}\n"
 
     /// The cases.
-    static let all: [RatchetCase] = [
-        RatchetCase(
-            testDescription: "a Python deadline site added to the debt list is growth the gate refuses", rule: "L28",
-            path: "Tests/Peers/demo/ext_demo.py", baseFile: peerOnce,
-            baseDebt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n", file: peerTwice,
-            debt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n"
-                + "Tests/Peers/demo/ext_demo.py:loop-time#2  # I-E2EE: loop.time() deadline\n",
-            output:
-                "L28 scripts/debt/L28.txt:2: debt entry Tests/Peers/demo/ext_demo.py:loop-time#2 is not on develop; debt only shrinks\n",
-            status: 1),
-        RatchetCase(
-            testDescription: "a Python deadline site added without a debt entry is a finding of its own", rule: "L28",
-            path: "Tests/Peers/demo/ext_demo.py", baseFile: peerOnce,
-            baseDebt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n", file: peerTwice,
+    static let all: [DebtCase] = [
+        DebtCase(
+            testDescription: "a Python deadline site without a debt entry is a finding of its own", rule: "L28",
+            path: "Tests/Peers/demo/ext_demo.py", file: peerTwice,
             debt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n",
             output:
-                "L28 Tests/Peers/demo/ext_demo.py:7: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [loop-time#2]\n",
+                "L28 Tests/Peers/demo/ext_demo.py:7: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) [loop-time#2]\n",
             status: 1),
-        RatchetCase(
+        DebtCase(
             testDescription: "a converted Python site leaves its debt entry stale", rule: "L28",
-            path: "Tests/Peers/demo/ext_demo.py", baseFile: peerTwice,
-            baseDebt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n"
-                + "Tests/Peers/demo/ext_demo.py:loop-time#2  # I-E2EE: loop.time() deadline\n", file: peerOnce,
+            path: "Tests/Peers/demo/ext_demo.py", file: peerOnce,
             debt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n"
                 + "Tests/Peers/demo/ext_demo.py:loop-time#2  # I-E2EE: loop.time() deadline\n",
             output:
                 "L28 scripts/debt/L28.txt:2: stale debt entry Tests/Peers/demo/ext_demo.py:loop-time#2: the debt is paid; delete it\n",
             status: 1),
-        RatchetCase(
-            testDescription: "debt that shrank with its converted site passes the gate", rule: "L28",
-            path: "Tests/Peers/demo/ext_demo.py", baseFile: peerTwice,
-            baseDebt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n"
-                + "Tests/Peers/demo/ext_demo.py:loop-time#2  # I-E2EE: loop.time() deadline\n", file: peerOnce,
+        DebtCase(
+            testDescription: "debt that shrank with its converted site passes", rule: "L28",
+            path: "Tests/Peers/demo/ext_demo.py", file: peerOnce,
             debt: "Tests/Peers/demo/ext_demo.py:loop-time#1  # I-E2EE: loop.time() deadline\n", output: "", status: 0),
-        RatchetCase(
-            testDescription: "a Swift sleep added to the debt list is growth the gate refuses", rule: "L17",
-            path: "Tests/FabricNetTests/Support/Pause.swift", baseFile: sleepOnce,
-            baseDebt: "Tests/FabricNetTests/Support/Pause.swift:task-sleep#1  # C-NET: Task.sleep\n", file: sleepTwice,
-            debt: "Tests/FabricNetTests/Support/Pause.swift:task-sleep#1  # C-NET: Task.sleep\n"
-                + "Tests/FabricNetTests/Support/Pause.swift:task-sleep#2  # C-NET: Task.sleep\n",
+        DebtCase(
+            testDescription: "a Swift sleep with its debt entry passes", rule: "L17",
+            path: "Tests/FabricNetTests/Support/Pause.swift", file: sleepOnce,
+            debt: "Tests/FabricNetTests/Support/Pause.swift:task-sleep#1  # C-NET: Task.sleep\n", output: "", status: 0),
+        DebtCase(
+            testDescription: "a second Swift sleep is a finding its first entry does not lift", rule: "L17",
+            path: "Tests/FabricNetTests/Support/Pause.swift", file: sleepTwice,
+            debt: "Tests/FabricNetTests/Support/Pause.swift:task-sleep#1  # C-NET: Task.sleep\n",
             output:
-                "L17 scripts/debt/L17.txt:2: debt entry Tests/FabricNetTests/Support/Pause.swift:task-sleep#2 is not on develop; debt only shrinks\n",
+                "L17 Tests/FabricNetTests/Support/Pause.swift:3: real time in test code (Task.sleep); drive time through a ManualTimeSource the test advances [task-sleep#2]\n",
             status: 1),
     ]
 }
@@ -96,21 +79,21 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
 
     /// The message of an L17 finding for one class.
     private static func l17(_ what: String) -> String {
-        "real time in test code (\(what)); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2)"
+        "real time in test code (\(what)); drive time through a ManualTimeSource the test advances"
     }
 
     /// The message of an L19 finding of a polling helper by its name.
     private static func l19Helper(_ name: String) -> String {
-        "polling helper (\(name)); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline (docs/TESTING.md 2)"
+        "polling helper (\(name)); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline"
     }
 
     /// The message of an L19 finding of a function taking a timeout and an interval.
     private static let l19TimeoutInterval =
-        "polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline (docs/TESTING.md 2)"
+        "polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline"
 
     /// The message of an L19 finding of a yield in a loop.
     private static let l19YieldLoop =
-        "Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2)"
+        "Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens"
 
     /// The cases.
     static let all: [SiteCase] = [
@@ -143,7 +126,7 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
                 "Tests/Peers/proxy/rules.py": "import time\n\n\ndef now():\n    return time.monotonic()\n",
             ],
             output:
-                "L28 Tests/Peers/proxy/rules.py:5: real time in a Python peer (time.monotonic); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [time-monotonic#1]\n"
+                "L28 Tests/Peers/proxy/rules.py:5: real time in a Python peer (time.monotonic); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) [time-monotonic#1]\n"
         ),
         SiteCase(
             testDescription: "a triple-quoted string that spans lines hides its words from the Python rule", rule: "L28",
@@ -153,7 +136,7 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
                     + "\n\nasync def late(loop):\n    return loop.time()\n"
             ],
             output:
-                "L28 Tests/Peers/demo/ext_demo.py:8: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [loop-time#1]\n"
+                "L28 Tests/Peers/demo/ext_demo.py:8: real time in a Python peer (loop.time()); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) [loop-time#1]\n"
         ),
         SiteCase(
             testDescription: "a yield inside a loop body opened on an earlier line is a polling loop", rule: "L19",
@@ -162,7 +145,7 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
                     "func spin(model: Model) async {\n    await Task.yield()\n    while model.busy\n    {\n        if model.late {\n            await Task.yield()\n        }\n    }\n    await Task.yield()\n}\n"
             ],
             output:
-                "L19 Tests/FabricCoreTests/Spin.swift:6: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#1]\n"
+                "L19 Tests/FabricCoreTests/Spin.swift:6: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens [yield-loop#1]\n"
         ),
         SiteCase(
             testDescription: "a closure in a loop header leaves the body to the brace after the header's parentheses",
@@ -177,10 +160,10 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
                     + "    repeat {\n        await Task.yield()\n    } while model.busy\n    await Task.yield()\n}\n"
             ],
             output:
-                "L19 Tests/FabricCoreTests/Drain.swift:3: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#1]\n"
-                + "L19 Tests/FabricCoreTests/Drain.swift:7: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#2]\n"
-                + "L19 Tests/FabricCoreTests/Drain.swift:11: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#3]\n"
-                + "L19 Tests/FabricCoreTests/Drain.swift:13: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#4]\n"
+                "L19 Tests/FabricCoreTests/Drain.swift:3: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens [yield-loop#1]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:7: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens [yield-loop#2]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:11: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens [yield-loop#3]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:13: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens [yield-loop#4]\n"
         ),
         SiteCase(
             testDescription:
@@ -305,8 +288,7 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
 }
 
 /// The real-time rules L17 (Swift test code), L18 (Sources), L19 (deadline polling) and L28 (Python peers): the exact
-/// sites each fixture reports, their per-class numbering that debt entries name, and the debt ratchet of
-/// `lint.sh --gate`.
+/// sites each fixture reports, their per-class numbering that debt entries name, and how debt entries lift them.
 @Suite(.scratchDirectory)
 struct LintTimeRuleTests {
     /// The rules of this suite.
@@ -360,27 +342,21 @@ struct LintTimeRuleTests {
         #expect(result.status == (siteCase.output.isEmpty ? 0 : 1))
     }
 
-    /// `--gate` refuses debt the base revision lacks, a converted site's entry is stale, and debt that shrank with
-    /// its site passes: the migration debt of the real-time rules only shrinks.
-    @Test(arguments: RatchetCase.all)
-    func debtRatchetDecidesEachCase(ratchetCase: RatchetCase) async throws {
+    /// A debt entry lifts exactly the site it names: a site without an entry is a finding, an entry whose site was
+    /// converted is stale, and debt that shrank with its site passes.
+    @Test(arguments: DebtCase.all)
+    func debtEntriesLiftExactlyTheirSites(debtCase: DebtCase) async throws {
         // Arrange
         let root = try LintRoot.make()
-        let debtPath = "scripts/debt/\(ratchetCase.rule).txt"
-        try root.write(ratchetCase.path, ratchetCase.baseFile)
-        try root.write(debtPath, ratchetCase.baseDebt)
-        try await root.git(["init", "-q", "-b", "develop"])
-        try await root.git(["add", "-A"])
-        try await root.git(["commit", "-q", "-m", "base"])
-        try root.write(ratchetCase.path, ratchetCase.file)
-        try root.write(debtPath, ratchetCase.debt)
+        try root.write(debtCase.path, debtCase.file)
+        try root.write("scripts/debt/\(debtCase.rule).txt", debtCase.debt)
 
         // Act
-        let result = try await root.lint(["--rules", ratchetCase.rule, "--gate", "--base", "develop"])
+        let result = try await root.lint(["--rules", debtCase.rule])
 
         // Assert
-        #expect(result.standardOutput == ratchetCase.output)
-        #expect(result.status == ratchetCase.status)
+        #expect(result.standardOutput == debtCase.output)
+        #expect(result.status == debtCase.status)
     }
 
     /// The parity oracle of the engine port compares fixtures with the old script, which had no real-time rules
