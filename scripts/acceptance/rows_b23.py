@@ -23,6 +23,7 @@ from __future__ import annotations
 import http.client
 import http.server
 import json
+import os
 import secrets
 import threading
 import time
@@ -130,6 +131,18 @@ class CapabilityProxy:
 # MARK: Reading the window
 
 
+TREES = kit.REPO / ".build" / "acceptance" / "b23-trees"
+
+
+def dump(t: Row, app: kit.App, label: str) -> None:
+    """Keeps the window's tree as evidence of what a case saw (in the checkout's .build, outside the instance)."""
+    TREES.mkdir(parents=True, exist_ok=True)
+    name = "".join(c if c.isalnum() else "-" for c in label)[:80]
+    path = TREES / f"{t.instance.number}-{name}.jsonl"
+    path.write_text("\n".join(json.dumps(n) for n in app.tree()) + "\n")
+    t.note(f"the window's tree for “{label}” is in {path}")
+
+
 class Outcomes:
     """Each case's verdict: a case that fails is kept, the row goes on to the next and fails at the end with every
     failed case, so one run shows every gap."""
@@ -137,6 +150,7 @@ class Outcomes:
     def __init__(self, t: Row):
         self.t = t
         self.failed: List[str] = []
+        self.app: Optional[kit.App] = None
 
     def check(self, condition: bool, evidence: str) -> bool:
         if condition:
@@ -153,6 +167,8 @@ class Outcomes:
         except Fail as failure:
             self.t.note(f"GAP: {what}: {failure}")
             self.failed.append(f"{what}: {failure}")
+            if self.app and self.app.alive():
+                dump(self.t, self.app, what)
 
     def finish(self) -> None:
         if self.failed:
@@ -205,6 +221,18 @@ def open_account_settings(t: Row, app: kit.App) -> None:
     app.wait_for("the Settings window's account row", 20, label=", account")
     app.select("label=, account")
     app.wait_for("the account's Profile section", 30, exact="Profile")
+
+
+def close_settings(t: Row, app: kit.App) -> None:
+    """Closes the Settings window by its close button: the window that is not the main one (the main one holds Home)."""
+    tree = app.tree()
+    main = {n["path"].split("/")[0] for n in tree if n["role"] == "AXRadioButton" and "Home" in (n.get("description") or "")
+            + (n.get("title") or "")}
+    buttons = [n for n in tree if n["subrole"] == "AXCloseButton" and n["path"].split("/")[0] not in main]
+    if not buttons:
+        raise Fail("no close button on a window other than the main one")
+    app.press(f"path={buttons[0]['path']}")
+    t.wait("the Settings window to close", lambda: not nodes(app, exact="Profile"), 15)
 
 
 def settled(app: kit.App, *markers: str) -> Optional[str]:
@@ -377,41 +405,49 @@ def power_controls(app: kit.App, message: str) -> Dict[str, Any]:
 
 @row("B23", "Only controls the server and the room support are shown", unlocked=True)
 def b23(t: Row) -> None:
+    parts = set(os.environ.get("B23_PARTS", "strict,plain,versions,power").split(","))
     out = Outcomes(t)
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     proxy = CapabilityProxy(t.instance.port_base + 7, server.url)
     try:
-        # The server, stricter: the proxy's answers.
         strict_caps, strict_versions = server_answers(alice, proxy.url)
         plain_caps, plain_versions = server_answers(alice, server.url)
         t.note(f"tuwunel says: {describe(plain_caps, plain_versions)}")
         t.note(f"the proxy says: {describe(strict_caps, strict_versions)}")
-        app = t.launch(agent=False)
-        steps.sign_in(t, app, proxy, alice)
-        app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
-        open_account_settings(t, app)
-        seen = read_settings(t, app, "localhost")
-        t.note(f"Settings on the stricter server: {seen}")
-        check_server_cases(out, seen, strict=True, where="stricter server")
-        asked = sorted({p for m, p in proxy.seen if p in dict(CapabilityProxy.REWRITES)})
-        t.check(bool(asked), f"the app read the proxy's rewritten answers ({', '.join(asked)})")
-        app.quit()
-
+        if "strict" in parts:
+            # The server, stricter: the proxy's answers.
+            app = out.app = t.launch(agent=False)
+            steps.sign_in(t, app, proxy, alice)
+            app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
+            out.run("Settings on the stricter server", lambda: settings_cases(t, app, out, strict=True))
+            asked = sorted({p for m, p in proxy.seen if p in dict(CapabilityProxy.REWRITES)})
+            t.check(bool(asked), f"the app read the proxy's rewritten answers ({', '.join(asked)})")
+            app.quit()
+            t.new_root()
         # The server as it is: tuwunel's own answers, then the room cases on the same launch.
-        t.new_root()
-        app = t.launch(agent=False)
+        app = out.app = t.launch(agent=False)
         steps.sign_in(t, app, server, alice)
         app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
-        open_account_settings(t, app)
-        seen = read_settings(t, app, "localhost")
-        t.note(f"Settings on tuwunel as it is: {seen}")
-        check_server_cases(out, seen, strict=False, where="tuwunel")
-        out.run("room versions", lambda: room_version_cases(t, app, out, alice))
-        out.run("power", lambda: power_cases(t, app, out, alice, bob))
+        if "plain" in parts:
+            out.run("Settings on tuwunel", lambda: settings_cases(t, app, out, strict=False))
+        if "versions" in parts:
+            out.run("room versions", lambda: room_version_cases(t, app, out, alice))
+        if "power" in parts:
+            out.run("power", lambda: power_cases(t, app, out, alice, bob))
     finally:
         proxy.close()
     out.finish()
+
+
+def settings_cases(t: Row, app: kit.App, out: Outcomes, strict: bool) -> None:
+    where = "stricter server" if strict else "tuwunel"
+    open_account_settings(t, app)
+    seen = read_settings(t, app, "localhost")
+    t.note(f"Settings on the {where}: {seen}")
+    dump(t, app, f"settings on the {where}")
+    check_server_cases(out, seen, strict=strict, where=where)
+    close_settings(t, app)
 
 
 def room_version_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User) -> None:
