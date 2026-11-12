@@ -48,7 +48,7 @@ enum OperationStatusGeneric {
         guard try OperationStatusCases.submitsACommand(toolCase.tool) else {
             return
         }
-        try await MCPScenario.with(owner: owner, catalog: .withFixtures, test: test, file: file) { kit in
+        try await GenericWorlds.with(toolCase, owner: owner, test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)
 
@@ -60,6 +60,7 @@ enum OperationStatusGeneric {
             // Assert
             #expect(run.findings == [])
             #expect(kit.owner == owner)
+            return run.findings.isEmpty && kit.owner == owner
         }
     }
 }

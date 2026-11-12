@@ -19,7 +19,7 @@ enum AnnotationsGeneric {
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
         try GenericCaseSlots.required()
-        try await MCPScenario.with(catalog: .withFixtures, test: test, file: file) { kit in
+        try await GenericWorlds.with(toolCase, test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)
 
@@ -30,6 +30,7 @@ enum AnnotationsGeneric {
 
             // Assert
             #expect(findings == [])
+            return findings.isEmpty
         }
     }
 }

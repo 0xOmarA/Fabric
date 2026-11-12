@@ -25,12 +25,15 @@ enum SchemasGeneric {
     ) async throws {
         try GenericCaseSlots.required()
 
-        // Arrange
-        // Act
-        let findings = try await schemaFindings(of: toolCase, era: era, catalog: .withFixtures, test: test, file: file)
+        try await GenericWorlds.with(toolCase, test: test, file: file) { kit in
+            // Arrange
+            // Act
+            let findings = try await schemaFindings(of: toolCase, era: era, in: kit)
 
-        // Assert
-        #expect(findings == [])
+            // Assert
+            #expect(findings == [])
+            return findings.isEmpty
+        }
     }
 
     /// What AA-G2's oracle finds wrong with `toolCase` in `era` on a host serving `catalog`: none when its schemas are
@@ -40,6 +43,13 @@ enum SchemasGeneric {
     ) async throws -> [SchemaFinding] {
         try GenericCaseSlots.required()
         return try await MCPScenario.with(catalog: catalog, test: test, file: file) { kit in
+            try await schemaFindings(of: toolCase, era: era, in: kit)
+        }
+    }
+
+    /// What AA-G2's oracle finds wrong with `toolCase` in `era` in `kit`'s world.
+    static func schemaFindings(of toolCase: ToolCase, era: MCPClientEra, in kit: MCPScenario) async throws -> [SchemaFinding] {
+        do {
             let client = try await kit.client(.readAndSend, era: era)
             let listing = try await client.listing()
             let tool = try ListedTool.named(toolCase.tool, in: listing)

@@ -21,7 +21,7 @@ enum ResultSizeGeneric {
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
         try GenericCaseSlots.required()
-        try await MCPScenario.with(catalog: .withFixtures, world: [.longMessageRoom], test: test, file: file) { kit in
+        try await GenericWorlds.with(toolCase, world: [.longMessageRoom], test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)
 
@@ -32,6 +32,7 @@ enum ResultSizeGeneric {
 
             // Assert
             #expect(findings == [])
+            return findings.isEmpty
         }
     }
 }

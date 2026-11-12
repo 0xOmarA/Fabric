@@ -29,7 +29,7 @@ enum UntrustedTextGeneric {
         toolCase: ToolCase, era: MCPClientEra, test: String = #function, file: String = #fileID
     ) async throws {
         try GenericCaseSlots.required()
-        try await MCPScenario.with(catalog: .withFixtures, world: [.untrustedMarkers], test: test, file: file) { kit in
+        try await GenericWorlds.with(toolCase, world: [.untrustedMarkers], test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)
 
@@ -41,6 +41,7 @@ enum UntrustedTextGeneric {
             // Assert
             #expect(reading.findings == [])
             #expect(!reading.readNoMarker, "the answer lists untrusted text, yet no marker reached it")
+            return reading.findings.isEmpty && !reading.readNoMarker
         }
     }
 }
