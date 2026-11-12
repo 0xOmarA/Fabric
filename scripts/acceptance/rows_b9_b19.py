@@ -276,11 +276,11 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
 
 
 def presence_disabled_server(t: Row) -> kit.Server:
-    """A second tuwunel of the row's, with local presence switched off (`allow_local_presence = false`)."""
+    """A second tuwunel of the row's, with presence switched off (`allow_local_presence` and `allow_outgoing_presence` false)."""
     server = t.server()
     server.stop()
     config = server.folder / "tuwunel.toml"
-    config.write_text(config.read_text() + "allow_local_presence = false\n")
+    config.write_text(config.read_text() + "allow_local_presence = false\nallow_outgoing_presence = false\n")
     log = open(server.folder / "tuwunel.log", "a")
     server.process = subprocess.Popen([str(kit.TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
                                       stdin=subprocess.DEVNULL, start_new_session=True)
