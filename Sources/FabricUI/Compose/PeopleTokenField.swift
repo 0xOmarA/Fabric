@@ -505,7 +505,8 @@ package final class PeopleFieldBox: FormSurfaceView {
 /// soft shadow, 12 pt above the first row and under the last; 32 pt rows as wide as the panel, square, a 20 pt avatar
 /// at the field's text inset, the name in 15 pt Bold and, only where two share a name, the user ID in 13 pt
 /// `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, whatever
-/// the system accent. While the server's user directory is read, a 28 pt "Searching example.org…" row ends the list.
+/// the system accent. While the server's user directory is read, a 28 pt row ends the list: Slack's 16 pt arc spinner
+/// (`SlackSpinnerView`) and "Searching example.org…".
 package final class PeopleSuggestionsView: FormSurfaceView {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
@@ -513,6 +514,8 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     package private(set) var highlighted = 0
     /// The server whose directory is being read, nil when none is.
     package private(set) var searching: String?
+    /// The searching row's spinner, while that row shows.
+    package private(set) var searchSpinner: SlackSpinnerView?
     /// Called when a row is clicked.
     package var onChoose: ((PersonSuggestion) -> Void)?
     /// The rows' column.
@@ -617,12 +620,13 @@ package final class PeopleSuggestionsView: FormSurfaceView {
             column.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
+        searchSpinner = nil
         if let searching {
-            let spinner = NSProgressIndicator()
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.isIndeterminate = true
+            // Slack's arc spinner while the server's user directory is asked, never the system's.
+            let spinner = SlackSpinnerView(side: 16)
             spinner.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([spinner.widthAnchor.constraint(equalToConstant: 16), spinner.heightAnchor.constraint(equalToConstant: 16)])
+            searchSpinner = spinner
             let row = FormKit.row([spinner, FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)], spacing: 8)
             row.edgeInsets = NSEdgeInsets(top: 0, left: Self.rowInset, bottom: 0, right: Self.rowInset)
             row.heightAnchor.constraint(equalToConstant: 28).isActive = true

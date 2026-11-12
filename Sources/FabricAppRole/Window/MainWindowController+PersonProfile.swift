@@ -1,6 +1,6 @@
 package import AppKit
 internal import FabricAPI
-internal import FabricAccount
+package import FabricAccount
 package import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
@@ -8,10 +8,10 @@ internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
-internal import FabricUI
+package import FabricUI
 
 /// A person reached outside a conversation's own details (DESIGN.md 3.13.3): a click on a person (a user pill, a
-/// sender) opens the profile card there, and a user link or the card's View Profile opens the person page in the
+/// sender) opens the profile card there, in Slack's own popover card (`CardPopover`), and a user link or the card's View Profile opens the person page in the
 /// profile panel, the right card slot the thread card uses, beside the shown conversation.
 extension MainWindowController {
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
@@ -81,6 +81,7 @@ extension MainWindowController {
                 }
             }
             panel.show(self.personPanelContent(of: user, name: name, in: session))
+            self.followLocalTime(in: session)
             if let photo {
                 self.statistics.profilePhotos.append(photo)
                 self.requestProfilePhoto(photo, in: session)
@@ -176,19 +177,15 @@ extension MainWindowController {
                 case .viewProfile: self.openPersonPanel(of: user, in: session)
                 }
             }
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = card
-            popover.contentSize = card.preferredContentSize
+            // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
+            // system popover material.
+            let popover = CardPopover(content: card)
             let slot = PresentationSlot()
             let host = self.window?.contentView
-            if host == nil || self.parts.presentation != .onScreen {
-                _ = card.view
-            }
-            // The scope's one close path: the transient popover closing itself (a click outside, Escape) or the
-            // departure closing it releases the card, its popover and its photo, not only the next card or panel.
+            // The scope's one close path: the card closing itself (a click outside, Escape) or the departure closing
+            // it releases the card, its popover and its photo, not only the next card or panel.
             slot.presentation = ui.show(
-                popover, relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, edge: .maxX, as: .profileCard
+                popover, relativeTo: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), of: host, placement: .trailing, as: .profileCard
             ) { [weak self] in
                 guard let self, let shown = slot.presentation, self.details.cardPresentation === shown else {
                     return
@@ -222,8 +219,8 @@ extension MainWindowController {
         popover?.close()
     }
 
-    /// The popover holding the profile card, while one is open (tests post its closing, as the system does).
-    package var profileCardPopover: NSPopover? {
+    /// The popover card holding the profile card, while one is open (tests close it, as a click outside it does).
+    package var profileCardPopover: CardPopover? {
         details.cardPopover
     }
 
@@ -266,20 +263,50 @@ extension MainWindowController {
         }
     }
 
-    /// The Local Time line's time of a person who shares `zone`, at `now` in `locale` ("8:59 PM", 3.13.13); none when
-    /// the zone is not shared or not one the Mac knows.
-    static func localTime(in zone: SharedTimeZone?, at now: Date, locale: Locale) -> String? {
+    /// The Local Time line of a person who shares `zone`, at `now` in `locale` ("8:59 PM", 3.13.13), with how far their
+    /// zone is ahead of `mine`, the Mac's, at that moment; none when the zone is not shared or not one the Mac knows.
+    package static func localTime(in zone: SharedTimeZone?, at now: Date, locale: Locale, mine: TimeZone = .autoupdatingCurrent) -> ProfileLocalTime? {
         guard case .shared(let zone)? = zone else {
             return nil
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        return now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: zone))
+        let time = now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: zone))
+        let ahead = (zone.secondsFromGMT(for: now) - mine.secondsFromGMT(for: now)) / 60
+        return ProfileLocalTime(time: time, minutesAhead: ahead)
     }
 
-    /// The Local Time line's time of `user` now, from the time zone their profile shares, as last read.
-    func localTime(of user: UserId) -> String? {
+    /// The Local Time line of `user` now, from the time zone their profile shares, as last read.
+    func localTime(of user: UserId) -> ProfileLocalTime? {
         Self.localTime(in: details.timeZones[user], at: TimeFormatter.date(of: parts.echoClock.now()), locale: parts.locale)
+    }
+
+    /// Keeps a shown Local Time line current (3.13.13): while the details show a person who shares a time zone, the
+    /// window's clock wakes it at each minute's turn and the profile is drawn again with the time then. The tick is the
+    /// details' and ends when they close; on a test's manual clock it waits for the clock to be advanced.
+    func followLocalTime(in session: AccountSession) {
+        guard details.localTimeTick == nil, details.timeZones.values.contains(where: { if case .shared = $0 { true } else { false } }) else {
+            return
+        }
+        let tick = ModelTasks(census: session.surface.feed.census)
+        details.localTimeTick = tick
+        let clock = parts.echoClock
+        tick.spawn { [weak self, weak session, weak tick] in
+            while !Task.isCancelled {
+                let now = clock.now()
+                let next = ServerInstant(milliseconds: (now.milliseconds / 60_000 + 1) * 60_000)
+                do {
+                    try await clock.sleep(until: next)
+                } catch {
+                    return
+                }
+                guard let self, let session, let tick, self.details.localTimeTick === tick else {
+                    return
+                }
+                self.redrawDetails(in: session)
+                self.refreshPersonPage(in: session)
+            }
+        }
     }
 
     /// Reads the time zone `user` shares (`m.tz`, only from a v1.16 server, 3.13.13) for the open profile panel or
@@ -297,6 +324,7 @@ extension MainWindowController {
             self.details.timeZones[user] = zone
             self.redrawDetails(in: session)
             self.refreshPersonPage(in: session)
+            self.followLocalTime(in: session)
         }
     }
 
