@@ -215,7 +215,7 @@ package actor AccountFeedRelay {
         do {
             return try await readers.read { _ in () }.version
         } catch {
-            Log.ui.error("the account store could not be read for its version: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the account store could not be read for its version: \(cases: error)")
             return nil
         }
     }
@@ -233,7 +233,7 @@ nonisolated package enum FeedPosition: Sendable, Equatable {
         do {
             return .seen(try await readers.read { _ in () }.version)
         } catch {
-            Log.ui.error("the account store could not be read for its version: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the account store could not be read for its version: \(cases: error)")
             return .unread
         }
     }

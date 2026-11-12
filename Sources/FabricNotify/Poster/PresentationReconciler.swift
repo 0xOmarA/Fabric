@@ -181,7 +181,7 @@ package actor PresentationReconciler {
                 do {
                     _ = try await self.pass(kind: .last)
                 } catch {
-                    Log.notifications.error("last reconciler pass failed: \(String(describing: error), privacy: .public)")
+                    Log.notifications.error("last reconciler pass failed: \(cases: error)")
                 }
             }
             group.addTask("notify.reconcile.lastBound") {
@@ -461,7 +461,7 @@ package actor PresentationReconciler {
                 generation = signal.generation
                 next = try await pass().next
             } catch {
-                Log.notifications.error("reconciler stopped: \(String(describing: error), privacy: .public)")
+                Log.notifications.error("reconciler stopped: \(cases: error)")
                 return .failed(error)
             }
         }

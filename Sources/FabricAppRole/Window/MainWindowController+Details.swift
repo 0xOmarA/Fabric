@@ -657,7 +657,7 @@ extension MainWindowController {
                     ignored: Set(try IgnoredUsersReading.list(in: snapshot)))
             }.value
         } catch {
-            Log.ui.error("a conversation's details could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a conversation's details could not be read: \(cases: error)")
             return nil
         }
     }

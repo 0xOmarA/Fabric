@@ -48,7 +48,7 @@ package struct AccessControlApplier: Sendable {
             requests = try await registry.controlRequests()
             generation = try await registry.generation()
         } catch {
-            Log.agentAccess.error("the agent-access control requests could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the agent-access control requests could not be read: \(cases: error)")
             return []
         }
         let keys = await accounts()
@@ -84,7 +84,7 @@ package struct AccessControlApplier: Sendable {
         do {
             outcome = try await store.applyControl(request, covered: Set(covered.map(\.account)), accountless: Self.clearsAccountless(request, keys: keys))
         } catch {
-            Log.agentAccess.error("an agent-access control request could not be applied: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access control request could not be applied: \(cases: error)")
             return ControlDecision(id: request.id, verdict: .notWritten)
         }
         switch outcome {

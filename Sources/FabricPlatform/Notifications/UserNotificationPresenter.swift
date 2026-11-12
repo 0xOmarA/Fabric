@@ -122,7 +122,7 @@ package actor UserNotificationPresenter: NotificationPresenter {
                 }
                 let failure = PresenterErrorMapping.failure(domain: (error as NSError).domain, code: (error as NSError).code)
                 Log.notifications.error(
-                    "adding a notification failed: \(String(describing: failure), privacy: .public), code \((error as NSError).code, privacy: .public)")
+                    "adding a notification failed: \(cases: failure), code \((error as NSError).code, privacy: .public)")
                 resumer.resume(throwing: failure)
             }
         }

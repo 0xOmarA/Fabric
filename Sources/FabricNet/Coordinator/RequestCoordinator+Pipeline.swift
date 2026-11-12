@@ -122,7 +122,7 @@ extension RequestCoordinator: RequestSender {
             if record.novelty == .started {
                 Signposts.emit(.netRateLimited)
                 Log.network.notice(
-                    "rate limited: \(request.operation.rawValue, privacy: .public) paused for \(now.duration(to: record.until).description, privacy: .public)"
+                    "rate limited: \(request.operation.rawValue, privacy: .public) paused for \(now.duration(to: record.until), privacy: .public)"
                 )
             }
         }

@@ -56,7 +56,7 @@ package enum AgentRole {
                 do {
                     system = try AgentSystem.production(options: options, bundle: .main)
                 } catch {
-                    Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
+                    Log.launch.fault("the headless role could not be composed: \(cases: error)")
                     return EX_CONFIG
                 }
                 return await composition.run(system)
@@ -115,7 +115,7 @@ enum AgentMain {
             process = try await AgentProcess.compose(system: system)
             runtimes = try AgentRuntimes(process: process, safetyPasses: events)
         } catch {
-            Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the headless role could not be composed: \(cases: error)")
             return EX_CONFIG
         }
         let signals = StandingSignals(own: process.signals, platform: process.platformSignals)
@@ -130,7 +130,7 @@ enum AgentMain {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
         await AgentTasks.run(lifecycle, events: events, signals: signals, beside: companions, in: options.time.activity) { exit in
-            Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")
+            Log.launch.notice("the headless role ends: \(cases: exit)")
             /* The relay and the forwarders wait on streams and timers that need not end promptly, so the process ends
                here rather than waiting for the group to drain (`ImmediateProcessExit`); a system whose exit returns
                (a test) has the role's tasks cancelled and waited for instead. */

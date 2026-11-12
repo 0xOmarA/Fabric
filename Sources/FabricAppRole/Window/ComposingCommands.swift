@@ -55,7 +55,7 @@ package final class ComposingCommands: ComposingSignalSink {
                     do {
                         _ = try await commands.submit(try Command(typing, lane: .independent, origin: .ui))
                     } catch {
-                        Log.ui.notice("a typing notification was not recorded: \(String(describing: error), privacy: .public)")
+                        Log.ui.notice("a typing notification was not recorded: \(cases: error)")
                     }
                 case .recorded(let waiting):
                     _ = waiting.resume(returning: ())

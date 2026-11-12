@@ -180,7 +180,7 @@ package struct AgentStoreActivity: ActivityRecorder {
                 try await store.countActivity(record, aggregate: ActivityAggregate(record, conversation: digest), detail: sealer)
             }
         } catch {
-            Log.agentAccess.error("an agent-access activity row could not be written: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access activity row could not be written: \(cases: error)")
             return
         }
         await signal.changed()
@@ -197,7 +197,7 @@ package struct AgentStoreActivity: ActivityRecorder {
         do {
             try await store.countActivity(counts)
         } catch {
-            Log.agentAccess.error("agent-access refusal counts could not be written: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("agent-access refusal counts could not be written: \(cases: error)")
             return
         }
         await signal.changed()

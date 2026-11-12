@@ -212,7 +212,7 @@ package final class PerfScenarioDriver {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().lifecycle == .initialized }.value
         } catch {
-            Log.launch.error("the store's lifecycle could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the store's lifecycle could not be read: \(cases: error)")
             return false
         }
     }
@@ -535,7 +535,7 @@ package final class PerfScenarioDriver {
                 let content = JSONContent.object(["msgtype": "m.text", "body": .string("load \(index)")])
                 _ = try await sends.submit(SendRoomEventCommand(room: room, transaction: .generate(), eventType: type, content: content), origin: .ui)
             } catch {
-                Log.launch.error("a load send could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.launch.error("a load send could not be recorded: \(cases: error)")
             }
             try? await clock.sleep(for: loadInterval)
         }

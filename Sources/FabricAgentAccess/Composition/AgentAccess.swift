@@ -172,7 +172,7 @@ package enum AgentAccess {
         do {
             accounts = try await access.registry.accounts().map(\.key)
         } catch {
-            Log.agentAccess.error("the registry could not be read for the accounts' keys: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read for the accounts' keys: \(cases: error)")
             return []
         }
         for account in accounts {
@@ -291,13 +291,13 @@ package actor AgentAccessService {
                 try await parts.agentStore.publishCatalogSummary(summary)
             }
         } catch {
-            Log.agentAccess.error("the catalog summary could not be published: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the catalog summary could not be published: \(cases: error)")
         }
         let registered = await registeredAccounts()
         do {
             try await parts.agentStore.startActivityLog(registered: registered)
         } catch {
-            Log.agentAccess.error("the activity log could not be started: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the activity log could not be started: \(cases: error)")
         }
         await accessChanged()
         lastKeyrings = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
@@ -337,12 +337,12 @@ package actor AgentAccessService {
         do {
             try await server.accessChanged()
         } catch {
-            Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(cases: error)")
         }
         do {
             try await server.settleSteps()
         } catch {
-            Log.agentAccess.error("the open steps could not be settled after a change of access: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the open steps could not be settled after a change of access: \(cases: error)")
         }
         let granted: Set<AccountKey>
         if case .verified(let set) = reading {
@@ -360,7 +360,7 @@ package actor AgentAccessService {
         do {
             try await requests.accountsChanged(previous: lastKeyrings)
         } catch {
-            Log.agentAccess.error("the request rows could not be signed for the accounts now: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the request rows could not be signed for the accounts now: \(cases: error)")
         }
         lastKeyrings = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
         await accessChanged()
@@ -371,7 +371,7 @@ package actor AgentAccessService {
         do {
             return Set(try await parts.accounts.registry.accounts().map(\.key))
         } catch {
-            Log.agentAccess.error("the registry could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read: \(cases: error)")
             return []
         }
     }

@@ -197,7 +197,7 @@ package struct OwnerOperations: DepartureRunner {
                 _ = try control.dismiss(id, in: &txn)
             }
         } catch {
-            Log.ui.error("a failed account operation could not be removed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a failed account operation could not be removed: \(cases: error)")
         }
     }
 
@@ -353,7 +353,7 @@ package struct OwnerOperations: DepartureRunner {
                 }
             }.value
         } catch {
-            Log.ui.error("an interrupted operation could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an interrupted operation could not be read: \(cases: error)")
             return .storeUnreadable(error)
         }
     }
@@ -402,7 +402,7 @@ package struct OwnerOperations: DepartureRunner {
                 return .waitingForUser(parked)
             }.value
         } catch {
-            Log.ui.error("an operation could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an operation could not be read: \(cases: error)")
             return .unreadable(error)
         }
     }

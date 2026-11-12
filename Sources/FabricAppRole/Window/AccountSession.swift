@@ -312,7 +312,7 @@ package final class AccountSession {
                 case .unnamed: return lookup
                 }
             } catch {
-                Log.ui.error("a member's stored name could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored name could not be read: \(cases: error)")
                 return lookup
             }
         }
@@ -344,7 +344,7 @@ package final class AccountSession {
                 case .unnamed: return profile
                 }
             } catch {
-                Log.ui.error("a member's stored profile could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored profile could not be read: \(cases: error)")
                 return profile
             }
         }
@@ -420,7 +420,7 @@ package final class AccountSession {
             capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
             creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
-            Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored server facts unreadable for capabilities: \(cases: error)")
         }
     }
 
@@ -724,7 +724,7 @@ package final class AccountSession {
             do {
                 try await selection.select(kept, of: account)
             } catch {
-                Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the selection could not be kept: \(cases: error)")
             }
         }
     }
@@ -769,7 +769,7 @@ package final class AccountSession {
                         do {
                             try await actions.accept(room)
                         } catch {
-                            Log.ui.error("an invite's acceptance could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's acceptance could not be recorded: \(cases: error)")
                         }
                     }
                 },
@@ -779,7 +779,7 @@ package final class AccountSession {
                         do {
                             end = try await actions.decline(room)
                         } catch {
-                            Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
                             inform(RoomAdminCopy.failure(.storage))
                             return
                         }
@@ -799,7 +799,7 @@ package final class AccountSession {
                             do {
                                 try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
                             } catch {
-                                Log.ui.error("a request to join could not be recorded: \(String(describing: error), privacy: .public)")
+                                Log.ui.error("a request to join could not be recorded: \(cases: error)")
                                 inform(RoomAdminCopy.failure(.storage))
                             }
                         }

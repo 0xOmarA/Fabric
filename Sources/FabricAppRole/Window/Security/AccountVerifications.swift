@@ -215,7 +215,7 @@ struct StoreFlowSource: VerificationFlowSource {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }.value
         } catch {
-            Log.ui.error("the verification flows could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the verification flows could not be read: \(cases: error)")
             return nil
         }
     }
@@ -264,7 +264,7 @@ nonisolated package struct InboxVerifications: VerificationActing {
             _ = try await commands.submit(command)
             return .accepted
         } catch {
-            Log.ui.error("a verification action could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a verification action could not be recorded: \(cases: error)")
             return .failed(.storage(StoreUnavailability(error)))
         }
     }

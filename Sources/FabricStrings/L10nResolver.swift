@@ -111,7 +111,7 @@ package struct L10nResolver: Sendable {
             return try L10nTable.contents(of: url)
         } catch {
             Log.ui.fault(
-                "the \(language, privacy: .public) strings table cannot be read: \(String(describing: error), privacy: .public)"
+                "the \(language, privacy: .public) strings table cannot be read: \(cases: error)"
             )
             return [:]
         }

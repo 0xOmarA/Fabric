@@ -185,7 +185,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
             return
         }
         Log.notifications.notice(
-            "delivery health changed: \(String(describing: after), privacy: .public) for account \(account.rawValue, privacy: .private(mask: .hash))")
+            "delivery health changed: \(cases: after) for account \(account.rawValue, privacy: .private(mask: .hash))")
         Signposts.emit(.notifyHealthChanged)
         broadcast.publish(HealthSnapshot(account: account, health: after))
     }

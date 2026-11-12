@@ -70,13 +70,13 @@ package enum ResetProbeAnswer: Sendable, Equatable {
             switch kind {
             case .badJson, .notJson, .missingParam, .weakPassword:
                 Log.identity.fault(
-                    "reset probe body refused: \(String(describing: kind), privacy: .public) with status \(status, privacy: .public)")
+                    "reset probe body refused: \(cases: kind) with status \(status, privacy: .public)")
             default:
                 break
             }
             self = .notOffered
         case .localFault(let fault):
-            Log.identity.fault("reset probe not sent: \(String(describing: fault), privacy: .public)")
+            Log.identity.fault("reset probe not sent: \(cases: fault)")
             self = .notOffered
         case .authentication, .protocolViolation, .rateLimited, .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
             self = .notOffered

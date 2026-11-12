@@ -54,7 +54,7 @@ package enum AppRole {
         do {
             paths = try options.paths()
         } catch {
-            Log.launch.fault("the app role found no data root: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role found no data root: \(cases: error)")
             exit(EX_CONFIG)
         }
         let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
@@ -105,7 +105,7 @@ package enum AppRole {
         do {
             presenter = try UserNotificationPresenter(bundle: .main)
         } catch {
-            Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role runs outside an application bundle: \(cases: error)")
             exit(EX_CONFIG)
         }
         let scenario = scenarioRun(of: recording, attendance: options.attendance)
@@ -186,7 +186,7 @@ package enum AppRole {
             case .lastState: break
             }
         } catch {
-            Log.launch.fault("the activation argument was refused: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the activation argument was refused: \(cases: error)")
         }
     }
 }

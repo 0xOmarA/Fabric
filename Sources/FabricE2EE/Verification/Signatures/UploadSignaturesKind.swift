@@ -95,7 +95,7 @@ package struct UploadSignaturesKind: IntentKind {
             case .success(let upload):
                 return .next(.upload, payload.with(stage: .signed(upload), misses: payload.misses))
             case .failure(let failure):
-                Log.verification.notice("signatures could not be built: \(String(describing: failure), privacy: .public)")
+                Log.verification.notice("signatures could not be built: \(cases: failure)")
                 try flows.report(.signaturesFailed(.signingFailed), to: flowID, in: &txn)
                 return .failed(.localFault)
             }
@@ -108,7 +108,7 @@ package struct UploadSignaturesKind: IntentKind {
                 try HeldVerifications.recordRefusal(pin, in: &txn)
                 return .succeeded
             case .failure(let failure):
-                Log.verification.info("a held verification's signing became moot: \(String(describing: failure), privacy: .public)")
+                Log.verification.info("a held verification's signing became moot: \(cases: failure)")
                 return .succeeded
             }
         }

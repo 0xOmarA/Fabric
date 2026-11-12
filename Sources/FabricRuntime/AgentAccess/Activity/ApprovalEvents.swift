@@ -84,7 +84,7 @@ package actor ApprovalEventRecorder {
                     ActivityRecord(client: event.client, account: account, tool: nil, outcome: .approval(event: event.event.rawValue), operation: nil, at: at))
                 written = true
             } catch {
-                Log.agentAccess.error("an agent-access approval event could not be written: \(String(describing: error), privacy: .public)")
+                Log.agentAccess.error("an agent-access approval event could not be written: \(cases: error)")
             }
         }
         if written {

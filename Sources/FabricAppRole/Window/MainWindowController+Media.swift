@@ -215,7 +215,7 @@ extension MainWindowController {
             do {
                 try await drop(session, transaction, timeline.room)
             } catch {
-                Log.ui.error("a message sent as a file could not be dropped: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a message sent as a file could not be dropped: \(cases: error)")
                 ui.inform(AppCopy.replacedMessageNotDropped, on: self?.window)
             }
         }
@@ -236,7 +236,7 @@ extension MainWindowController {
     /// Tells the user, for the account of `ui`, why a file did not open.
     private func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
         statistics.mediaOpenFailures += 1
-        Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
+        Log.media.notice("a file did not open: \(cases: failure)")
         ui.inform(failure.explanation, on: window)
     }
 }
@@ -260,7 +260,7 @@ nonisolated struct RecordedFileSend: Sendable {
             }.value
             return linked ? .recorded : .notRecorded
         } catch {
-            Log.ui.error("whether a file was sent for a message could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("whether a file was sent for a message could not be read: \(cases: error)")
             return .unreadable
         }
     }

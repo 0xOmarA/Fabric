@@ -271,7 +271,7 @@ package actor AccessGrantWriter: StepAnswerRecording {
         do {
             return try await call()
         } catch {
-            Log.agentAccess.error("the agent-access registry module could not be written: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the agent-access registry module could not be written: \(cases: error)")
             throw .storage
         }
     }

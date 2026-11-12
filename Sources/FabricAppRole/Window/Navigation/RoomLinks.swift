@@ -45,7 +45,7 @@ nonisolated package struct RoomLinks: Sendable {
             let resolved = try await directory.resolve(alias)
             return .room(resolved.room, via: resolved.servers)
         } catch {
-            Log.ui.notice("a room address could not be resolved: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("a room address could not be resolved: \(cases: error)")
             return .unresolved
         }
     }
@@ -86,7 +86,7 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try facts.knockRefused(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's refused request could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's refused request could not be read: \(cases: error)")
             return false
         }
     }
@@ -105,7 +105,7 @@ nonisolated package struct RoomLinks: Sendable {
             case .none: return .none
             }
         } catch {
-            Log.ui.error("a direct chat could not be looked up: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a direct chat could not be looked up: \(cases: error)")
             return .none
         }
     }
@@ -117,7 +117,7 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try PermalinkServers.read(of: room, facts: facts, in: snapshot) }.value
         } catch {
-            Log.ui.error("a link's servers could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a link's servers could not be read: \(cases: error)")
             return []
         }
     }
@@ -128,7 +128,7 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's membership could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's membership could not be read: \(cases: error)")
             return .unknown(.notYetLoaded)
         }
     }
@@ -149,7 +149,7 @@ nonisolated package struct RoomLinks: Sendable {
             }
             return .notJoined
         } catch {
-            Log.ui.error("a room's membership could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's membership could not be read: \(cases: error)")
             return .notJoined
         }
     }
@@ -164,7 +164,7 @@ nonisolated package struct RoomLinks: Sendable {
             receipt = try await commands.submit(
                 try RoomCommands.command(MembershipCommand(room: room, action: .join(via: via)), lane: .serial(.room(room))))
         } catch {
-            Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join could not be recorded: \(cases: error)")
             return .notRecorded
         }
         let watch = JoinWatch(readers: readers, feed: feed, own: user, access: access)

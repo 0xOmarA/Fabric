@@ -14,7 +14,7 @@ enum ScratchLog {
         } catch CocoaError.fileNoSuchFile {
         } catch {
             logger.error(
-                "could not delete the \(what, privacy: .public) \(url.path(percentEncoded: false), privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "could not delete the \(what, privacy: .public) \(url.path(percentEncoded: false), privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public)"
             )
         }
     }

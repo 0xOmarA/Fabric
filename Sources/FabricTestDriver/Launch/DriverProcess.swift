@@ -12,7 +12,7 @@ enum DriverProcess {
         do {
             invocation = try DriverInvocation.parse(arguments)
         } catch {
-            Log.platform.fault("test driver refused its arguments: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("test driver refused its arguments: \(cases: error)")
             exit(EX_USAGE)
         }
         guard Bundle.main.bundleIdentifier != nil else {
@@ -47,7 +47,7 @@ enum DriverProcess {
         do {
             try channel.start()
         } catch {
-            Log.platform.fault("test driver cannot open its channel: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("test driver cannot open its channel: \(cases: error)")
             exit(EX_CANTCREAT)
         }
         withExtendedLifetime(channel) {

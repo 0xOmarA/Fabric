@@ -89,7 +89,7 @@ extension MainWindowController {
                 case .notPermitted(let refused, let denial):
                     self?.tell(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, in: ui)
                 case .notRecorded(let failure):
-                    Log.ui.error("a moderation could not be recorded: \(String(describing: failure), privacy: .public)")
+                    Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     self?.tell(RoomAdminCopy.failure(.storage), in: ui)
                 }
             }

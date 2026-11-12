@@ -76,7 +76,7 @@ package struct AddressInvitations: Sendable {
         do {
             recorded = .recorded(try await commands.submit(try Self.command(CreateRoomCommand(request: full, thirdParty: thirdParty), lane: .independent)))
         } catch {
-            Log.intents.error("a room creation with addresses could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.intents.error("a room creation with addresses could not be recorded: \(cases: error)")
             recorded = .notRecorded(error)
         }
         return AddressRoomCreation(recorded: recorded, invitations: plans.map { $0.invitation(recorded) })
@@ -96,7 +96,7 @@ package struct AddressInvitations: Sendable {
                 return .notInvitable(.phoneNumberWithoutAccount)
             }
         } catch {
-            Log.intents.error("an invitation by address could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.intents.error("an invitation by address could not be recorded: \(cases: error)")
             return .notRecorded(error)
         }
     }

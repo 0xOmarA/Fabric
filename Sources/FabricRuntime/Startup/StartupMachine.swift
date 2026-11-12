@@ -90,7 +90,7 @@ package struct StartupMachine: Sendable {
             Log.launch.notice("another agent instance holds agent.lock; this instance exits")
             return .exitDuplicate
         case .failed(let failure):
-            Log.launch.fault("agent.lock could not be taken: \(String(describing: failure), privacy: .public)")
+            Log.launch.fault("agent.lock could not be taken: \(cases: failure)")
             return .exitDuplicate
         }
         await progress.entered(.status)
@@ -98,7 +98,7 @@ package struct StartupMachine: Sendable {
         case .finished(.written):
             break
         case .finished(.failed(let failure)):
-            Log.launch.fault("agent status not written, continuing with defaults: \(String(describing: failure), privacy: .public)")
+            Log.launch.fault("agent status not written, continuing with defaults: \(cases: failure)")
         case .timedOut:
             Log.launch.fault("agent status not written within its bound, continuing with defaults")
         }

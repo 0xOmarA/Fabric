@@ -123,7 +123,7 @@ nonisolated package struct AppProcess: Sendable {
         do throws(RegistryFailure) {
             return try await registry.locks()
         } catch {
-            Log.launch.error("the stored account locks could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the stored account locks could not be read: \(cases: error)")
             return [:]
         }
     }
@@ -136,7 +136,7 @@ nonisolated package struct AppProcess: Sendable {
         do throws(RegistryFailure) {
             return .listed(try await signedInAccounts())
         } catch {
-            Log.launch.error("the registry could not be read for the accounts shown: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the registry could not be read for the accounts shown: \(cases: error)")
             return .unreadable
         }
     }

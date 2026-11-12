@@ -213,7 +213,7 @@ package struct AgentLogExportResponder: Sendable {
         do throws(LogExportError) {
             summary = try await source.exportThisProcess(since: request.since, to: partial)
         } catch {
-            Log.platform.error("log export: the agent's entries could not be written: \(String(describing: error), privacy: .public)")
+            Log.platform.error("log export: the agent's entries could not be written: \(cases: error)")
             try? FileManager.default.removeItem(at: partial)
             return
         }

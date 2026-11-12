@@ -745,7 +745,7 @@ extension MainWindowController: MenuBarFacts {
         let show = item.state != .on
         tasks.spawn {
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
-                Log.ui.error("the presence choice could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("the presence choice could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -1088,7 +1088,7 @@ extension MainWindowController: MenuBarFacts {
                 }
                 recorded()
             } catch {
-                Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a pin could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
@@ -1109,7 +1109,7 @@ extension MainWindowController: MenuBarFacts {
                     try await actions.moveToLowPriority(room)
                 }
             } catch {
-                Log.ui.error("a low priority change could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a low priority change could not be recorded: \(cases: error)")
             }
         }
     }
@@ -1127,7 +1127,7 @@ extension MainWindowController: MenuBarFacts {
             }
         tasks.spawn {
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
-                Log.ui.error("an alerts change could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -1224,7 +1224,7 @@ final class ConversationWatch {
                 return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), read: read)
             }.value
         } catch {
-            Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the shown conversation's facts could not be read: \(cases: error)")
             return ShownConversationFacts(room: room, menu: .none, header: nil, name: nil, directness: nil)
         }
     }

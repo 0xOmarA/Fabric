@@ -453,7 +453,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             _ = try await commands.submit(try RoomCommands.command(PinCommand(action, user: user), lane: .independent))
             return .completed(completion)
         } catch {
-            Log.ui.error("a pin command could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a pin command could not be recorded: \(cases: error)")
             return .failed(.storage(StoreUnavailability(error)))
         }
     }

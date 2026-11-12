@@ -246,7 +246,7 @@ package actor IdentitySession: IdentityAccess {
         do {
             try await storage.store(token, at: server)
         } catch {
-            Log.identity.error("identity token not stored: \(String(describing: error), privacy: .public)")
+            Log.identity.error("identity token not stored: \(cases: error)")
             throw .localFault(.unclassifiedTransportOutcome)
         }
         confirmed.insert(server)
@@ -302,7 +302,7 @@ package actor IdentitySession: IdentityAccess {
         do {
             held = try await storage.tokens(otherThan: kept)
         } catch {
-            Log.identity.error("held identity tokens unreadable: \(String(describing: error), privacy: .public)")
+            Log.identity.error("held identity tokens unreadable: \(cases: error)")
             return
         }
         for stale in held {
@@ -310,14 +310,14 @@ package actor IdentitySession: IdentityAccess {
                 do {
                     _ = try await sender.send(IdentityLogout(), scope: scope(at: server, credential: .token(stale.token)), options: Self.options(trace))
                 } catch {
-                    Log.identity.notice("identity logout failed: \(String(describing: error), privacy: .public)")
+                    Log.identity.notice("identity logout failed: \(cases: error)")
                 }
                 confirmed.remove(server)
             }
             do {
                 try await storage.forget(serverText: stale.serverText)
             } catch {
-                Log.identity.error("identity token not forgotten: \(String(describing: error), privacy: .public)")
+                Log.identity.error("identity token not forgotten: \(cases: error)")
             }
         }
     }

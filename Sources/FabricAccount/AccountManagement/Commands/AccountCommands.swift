@@ -248,7 +248,7 @@ package struct InteractiveAuthHandler: CommandHandler {
     /// Applies the reply.
     package func handle(_ command: ImportedCommand<InteractiveAuthCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let operation = operations[command.payload.operation] else {
-            Log.intents.error("interactive-auth reply for an unknown operation \(command.payload.operation, privacy: .public)")
+            Log.intents.error("interactive-auth reply for an unknown operation \(cases: command.payload.operation)")
             return
         }
         try apply(command.payload, as: operation, in: &txn)
@@ -261,7 +261,7 @@ package struct InteractiveAuthHandler: CommandHandler {
         switch reply.reply {
         case .cancel:
             let outcome = try control.cancel(reply.intent, in: &txn)
-            Log.intents.notice("interactive auth cancelled by the user: \(String(describing: outcome), privacy: .public)")
+            Log.intents.notice("interactive auth cancelled by the user: \(cases: outcome)")
         case .submit(let attempt):
             let amended = try control.amend(reply.intent, as: AccountOperationKind<Operation>.self, in: &txn) { payload in
                 guard case .awaitingUser = payload.authentication else {
@@ -270,7 +270,7 @@ package struct InteractiveAuthHandler: CommandHandler {
                 return payload.with(.submitting(attempt))
             }
             guard case .applied = amended else {
-                Log.intents.notice("interactive-auth reply not applied: \(String(describing: amended), privacy: .public)")
+                Log.intents.notice("interactive-auth reply not applied: \(cases: amended)")
                 return
             }
             _ = try control.reopen(reply.intent, in: &txn)

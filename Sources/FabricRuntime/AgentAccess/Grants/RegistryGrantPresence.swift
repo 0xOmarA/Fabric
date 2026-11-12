@@ -32,7 +32,7 @@ package actor RegistryGrantPresence: AgentGrantPresence {
         do {
             return try await opened().arrivalRecording(for: account)
         } catch {
-            Log.agentAccess.error("the agent-access module could not be read for the arrival journal: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the agent-access module could not be read for the arrival journal: \(cases: error)")
             return .off
         }
     }

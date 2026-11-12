@@ -55,7 +55,7 @@ enum ProbeProcess {
         do {
             return try ProbeInvocation.parse(arguments, role: role)
         } catch {
-            Log.platform.fault("platform probe refused its arguments: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("platform probe refused its arguments: \(cases: error)")
             exit(EX_USAGE)
         }
     }
@@ -72,7 +72,7 @@ enum ProbeProcess {
                 return try AdapterOperations(bundleIdentifier: bundleIdentifier)
             }
         } catch {
-            Log.platform.fault("platform probe has no backend: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("platform probe has no backend: \(cases: error)")
             exit(EX_CONFIG)
         }
     }

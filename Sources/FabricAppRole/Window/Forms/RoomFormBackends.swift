@@ -75,7 +75,7 @@ nonisolated package struct RoomFormBackends: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try placement.refusalOfNewChild(in: space, in: snapshot) }.value == nil
         } catch {
-            Log.ui.error("a space's rules could not be read before New Group or Room: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space's rules could not be read before New Group or Room: \(cases: error)")
             return false
         }
     }
@@ -102,7 +102,7 @@ nonisolated package struct RoomFormBackends: Sendable {
                 return access.offered
             }.value
         } catch {
-            Log.ui.error("a room's join rules could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's join rules could not be read: \(cases: error)")
             return []
         }
     }
@@ -155,7 +155,7 @@ nonisolated package struct RoomFormBackends: Sendable {
                 return .settings(RoomSettings(name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests))
             }.value
         } catch {
-            Log.ui.error("a room's settings could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's settings could not be read: \(cases: error)")
             return .unavailable
         }
     }
@@ -224,7 +224,7 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
             let request = RoomCreationRequests.request(for: spec, version: version, server: user.server)
             receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
         } catch {
-            Log.ui.error("a room creation could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room creation could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         switch await follower.createdRoom(of: IntentID(receipt.id)) {
@@ -241,7 +241,7 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
             let facts = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             return RoomCreationVersions(capabilities: facts.values.capabilities)
         } catch {
-            Log.ui.error("the server facts could not be read before a room creation: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the server facts could not be read before a room creation: \(cases: error)")
             return RoomCreationVersions(capabilities: .unknown(.notYetLoaded))
         }
     }
@@ -252,7 +252,7 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try placement.refusalOfNewChild(in: space, in: snapshot) }.value
         } catch {
-            Log.ui.error("a space's rules could not be read before a room creation: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space's rules could not be read before a room creation: \(cases: error)")
             return nil
         }
     }
@@ -408,7 +408,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room.id, action: .leave), lane: .serial(.room(room.id))))
             return .queued
         } catch {
-            Log.ui.error("a request's withdrawal could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a request's withdrawal could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -434,7 +434,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
                 return found
             }.value
         } catch {
-            Log.ui.error("the account's standing in listed rooms could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the account's standing in listed rooms could not be read: \(cases: error)")
             return [:]
         }
     }
@@ -449,7 +449,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             let membership = MembershipCommand(room: room.id, action: request, reason: reason)
             receipt = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(room.id))))
         } catch {
-            Log.ui.error("a join or knock could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join or knock could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
@@ -529,7 +529,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
             return .applied
         } catch {
-            Log.ui.error("a room setting could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -562,7 +562,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             return .applied
         } catch {
             preparer.remove(prepared.content)
-            Log.ui.error("a room photo could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room photo could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -576,7 +576,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         do {
             reading = try await readers.read { snapshot throws(StoreFailure) in try facts.joinAccess(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's join rule could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's join rule could not be read: \(cases: error)")
             return .failed(.storage)
         }
         guard case .known(let access) = reading else {
@@ -595,7 +595,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
             return .applied
         } catch {
-            Log.ui.error("a join rule could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join rule could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -609,7 +609,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
                 try facts.capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
             }.value
         } catch {
-            Log.ui.error("a room's rules could not be read before a photo change: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's rules could not be read before a photo change: \(cases: error)")
             return .unknown(.power(.partialData))
         }
     }

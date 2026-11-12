@@ -63,13 +63,13 @@ nonisolated package struct RoomSlashCommands: Sendable {
                 do throws(JSONDecodingError) {
                     content = try MemberContent(json: view)
                 } catch {
-                    Log.ui.error("the own member event does not decode: \(String(describing: error.failure), privacy: .public)")
+                    Log.ui.error("the own member event does not decode: \(cases: error.failure)")
                     return .unreadable
                 }
                 return content.membership == .join ? .joined(content) : .notJoined
             }.value
         } catch {
-            Log.ui.error("the own member event could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the own member event could not be read: \(cases: error)")
             throw .unreadable
         }
         var content: MemberContent

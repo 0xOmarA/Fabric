@@ -46,7 +46,7 @@ nonisolated package struct StoredThreadFallback: ThreadFallbackReading {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try Self.target(inThreadOf: root, in: snapshot) }.value
         } catch {
-            Log.ui.error("a thread's latest message could not be read for a reply fallback: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a thread's latest message could not be read for a reply fallback: \(cases: error)")
             return .root
         }
     }
