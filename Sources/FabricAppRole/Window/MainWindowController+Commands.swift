@@ -499,7 +499,8 @@ extension MainWindowController: MenuCommandHandling {
     /// Shows New Group or Room's sheet opened in `context` for `session`'s account, its People step suggesting the
     /// people the account's people search finds (DC 14.6).
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
-        let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
+        let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: session.creationOffer, time: parts.time)
+        offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         present(
             .createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui,

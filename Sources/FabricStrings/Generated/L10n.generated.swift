@@ -3074,6 +3074,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
     case identityServerAcceptTerms
 
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    case detailsInvitedByEmail
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    case detailsRevokeInvite
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    case detailsRevokeInviteOf
+
+    /// The alert when a pending invitation by email could not be revoked.
+    case detailsRevokeInviteFailed
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    case newRoomEmailInviteesUnavailable
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    case inviteSentByEmail
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    case inviteEmailIdentityServerOff
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    case inviteEmailTermsNotAccepted
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    case inviteEmailRefusedByServer
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    case inviteEmailFailed
+
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
 
@@ -7650,6 +7680,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .identityServerAcceptTerms:
             L10nTemplate(segments: [
                 .literal("Accept Terms…"),
+            ])
+        case .detailsInvitedByEmail:
+            L10nTemplate(segments: [
+                .literal("Invited by email"),
+            ])
+        case .detailsRevokeInvite:
+            L10nTemplate(segments: [
+                .literal("Revoke"),
+            ])
+        case .detailsRevokeInviteOf:
+            L10nTemplate(segments: [
+                .literal("Revoke the invitation of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsRevokeInviteFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't revoke this invitation."),
+            ])
+        case .newRoomEmailInviteesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them."),
+            ])
+        case .inviteSentByEmail:
+            L10nTemplate(segments: [
+                .literal("Invitation sent by email"),
+            ])
+        case .inviteEmailIdentityServerOff:
+            L10nTemplate(segments: [
+                .literal("Finding people by email address and phone number is turned off in Settings."),
+            ])
+        case .inviteEmailTermsNotAccepted:
+            L10nTemplate(segments: [
+                .literal("Your identity server needs you to accept its terms."),
+            ])
+        case .inviteEmailRefusedByServer:
+            L10nTemplate(segments: [
+                .literal("The server didn't accept an invitation by email."),
+            ])
+        case .inviteEmailFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't send this invitation."),
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
@@ -16268,6 +16339,87 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func identityServerAcceptTerms(resolver: L10nResolver = .main) -> String {
         resolver.render(.identityServerAcceptTerms, arguments: [])
+    }
+
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsInvitedByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsInvitedByEmail, arguments: [])
+    }
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInvite, arguments: [])
+    }
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteOf(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
+    }
+
+    /// The alert when a pending invitation by email could not be revoked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteFailed, arguments: [])
+    }
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newRoomEmailInviteesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newRoomEmailInviteesUnavailable, arguments: [])
+    }
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteSentByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteSentByEmail, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailIdentityServerOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailIdentityServerOff, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailTermsNotAccepted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailTermsNotAccepted, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailRefusedByServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailRefusedByServer, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailFailed, arguments: [])
     }
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.

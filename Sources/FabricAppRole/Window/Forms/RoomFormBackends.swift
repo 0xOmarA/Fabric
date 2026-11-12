@@ -7,7 +7,7 @@ internal import FabricJSON
 internal import FabricMedia
 internal import FabricNet
 package import FabricProtocol
-internal import FabricRuntime
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
 internal import Foundation
@@ -65,7 +65,12 @@ nonisolated package struct RoomFormBackends: Sendable {
 
     /// File › New Room.
     package var creator: any RoomCreating {
-        CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed))
+        CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed), identity: nil)
+    }
+
+    /// File › New Room, inviting email addresses through `identity` (DESIGN 3.17.4).
+    package func creator(inviting identity: AccountIdentity) -> any RoomCreating {
+        CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed), identity: identity)
     }
 
     /// Whether the account may add a new room to `space` (`m.space.child` at its level, `SpacePlacement`), so New Group
@@ -206,6 +211,8 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
     let readers: ReaderPool
     /// Follows the creation's intent.
     let follower: IntentFollower
+    /// The account's identity features, which look up and invite email addresses; nil where New Room takes none.
+    let identity: AccountIdentity?
 
     /// Submits the creation and waits until the room exists or the creation failed; the form bounds the wait.
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome {
@@ -219,19 +226,46 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
         if case .inSpace(let space) = spec.place, let refusal = await placementRefusal(in: space) {
             return .refused(.placement(refusal))
         }
+        let request = RoomCreationRequests.request(for: spec, version: version, server: user.server)
         let receipt: CommandReceipt
-        do {
-            let request = RoomCreationRequests.request(for: spec, version: version, server: user.server)
-            receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
-        } catch {
-            Log.ui.error("a room creation could not be recorded: \(String(describing: error), privacy: .public)")
-            return .failed(.storage)
+        if spec.emailInvitees.isEmpty {
+            do {
+                receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
+            } catch {
+                Log.ui.error("a room creation could not be recorded: \(String(describing: error), privacy: .public)")
+                return .failed(.storage)
+            }
+        } else {
+            switch await recordWithAddresses(request, spec: spec) {
+            case .some(let recorded): receipt = recorded
+            case .none: return .refused(.emailInvitationsUnavailable)
+            }
         }
         switch await follower.createdRoom(of: IntentID(receipt.id)) {
         case .created(let room):
             return .created(room)
         case .ended(let failure):
             return .failed(failure)
+        }
+    }
+
+    /// Records the creation with its email invitees looked up at the account's identity server (`AddressInvitations`):
+    /// the bound ones invited as Matrix users, the others by address; nil when nothing was recorded (no identity
+    /// server, terms not accepted, a failed lookup), in which case nothing was sent to the homeserver.
+    private func recordWithAddresses(_ request: CreateRoomRequest, spec: CreateRoomSpec) async -> CommandReceipt? {
+        let addresses = spec.emailInvitees.compactMap { try? ThreePidAddress(email: $0) }
+        guard let identity, let invitations = try? await identity.invitations() else {
+            return nil
+        }
+        do throws(IdentityLookupFailure) {
+            let creation = try await invitations.createRoom(request, place: spec.place, inviting: addresses, interaction: .none, trace: TraceID.random())
+            guard case .recorded(let receipt) = creation.recorded else {
+                return nil
+            }
+            return receipt
+        } catch {
+            Log.ui.notice("a room creation's email invitees could not be looked up: \(String(describing: error), privacy: .public)")
+            return nil
         }
     }
 

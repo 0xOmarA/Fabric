@@ -3358,6 +3358,36 @@
 /* Settings > Accounts > Server Settings: the button that shows the identity server's terms. */
 "identityServerAcceptTerms" = "Accept Terms…";
 
+/* Members tab: the line under a pending invitation by email in the Invited group. */
+"detailsInvitedByEmail" = "Invited by email";
+
+/* Members tab: the button that revokes a pending invitation by email. */
+"detailsRevokeInvite" = "Revoke";
+
+/* Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email. */
+/* @args name:text */
+"detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
+
+/* The alert when a pending invitation by email could not be revoked. */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+
+/* New Room: why the room was not created when its email invitees could not be looked up or invited. */
+"newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
+
+/* Add People: the result of an email address the identity server now holds an invitation for. */
+"inviteSentByEmail" = "Invitation sent by email";
+
+/* Add People: why an email address was not invited when no identity server is in use. */
+"inviteEmailIdentityServerOff" = "Finding people by email address and phone number is turned off in Settings.";
+
+/* Add People: why an email address was not invited when the identity server's terms were not accepted. */
+"inviteEmailTermsNotAccepted" = "Your identity server needs you to accept its terms.";
+
+/* Add People: why an email address was not invited when the server refused the invitation. */
+"inviteEmailRefusedByServer" = "The server didn't accept an invitation by email.";
+
+/* Add People: why an email address was not invited when the invitation could not be sent. */
+"inviteEmailFailed" = "Fabric couldn't send this invitation.";
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 

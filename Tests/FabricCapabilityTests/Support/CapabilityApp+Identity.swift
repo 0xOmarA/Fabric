@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -85,6 +86,93 @@ extension CapabilityApp {
             throw CapabilityFailure.rested("Server Settings", report: "no account models")
         }
         return form
+    }
+}
+
+extension CapabilityApp {
+    /// Opens Add People from the shown conversation's details, waits until it takes email addresses (the composition
+    /// reads the account's identity server first), types `entries` as a person types them, presses Add and waits until
+    /// every entry has its result.
+    func inviteByAddress(_ entries: [String]) async throws -> InviteSheetController {
+        let window = try window
+        await act { window.openConversationDetails() }
+        try await settle("the details sheet") { window.details.sheet != nil }
+        guard let details = window.details.sheet else {
+            throw CapabilityFailure.noForm("the details sheet")
+        }
+        await act { details.handle(.invitePeople) }
+        try await settle("Add People taking email addresses") { window.shownForm(InviteSheetController.self)?.model.addresses != nil }
+        guard let sheet = window.shownForm(InviteSheetController.self), let picker = sheet.picker else {
+            throw CapabilityFailure.noForm("Add People's people field")
+        }
+        await act {
+            picker.field.text = entries.joined(separator: ", ")
+            sheet.add()
+        }
+        try await settle("every invite answered") {
+            if case .finished = sheet.model.state { true } else { false }
+        }
+        return sheet
+    }
+
+    /// New Group or Room named `name`, its People step given `entries` as a person types them once the step takes email
+    /// addresses: the room created and shown.
+    func createRoomInvitingByAddress(named name: String, _ entries: [String]) async throws -> RoomId {
+        let window = try window
+        let session = try session
+        await act { window.perform(.newRoom) }
+        try await settle("New Group or Room's sheet") { window.shownForm(CreateRoomSheetController.self) != nil }
+        guard let sheet = window.shownForm(CreateRoomSheetController.self) else {
+            throw CapabilityFailure.noForm("New Group or Room")
+        }
+        let fields = sheet.view.descendants(of: FormTextBox.self)
+        guard fields.count == 2 else {
+            throw CapabilityFailure.noForm("step 1's name and topic fields")
+        }
+        await act {
+            Self.type(name, into: fields[0])
+            sheet.next()
+        }
+        await act { sheet.next() }
+        try await settle("the People step taking email addresses") { sheet.model.offer.emailInvitees == .offered }
+        guard sheet.stepShown == 3, let picker = sheet.picker else {
+            throw CapabilityFailure.noForm("step 3's people field (step \(sheet.stepShown) is shown)")
+        }
+        await act {
+            picker.field.text = entries.joined(separator: ", ")
+            sheet.createPressed()
+        }
+        try await settle("the created room shown") {
+            if case .created(let room) = sheet.model.state { session.shownRoom == room } else { false }
+        }
+        guard case .created(let room) = sheet.model.state else {
+            throw CapabilityFailure.noForm("the created room (\(sheet.model.state))")
+        }
+        return room
+    }
+
+    /// The Members tab of the shown conversation's details, once its rows hold what `done` waits for.
+    func membersTab(until done: @escaping ([DetailsMemberListRow]) -> Bool) async throws -> [DetailsMemberListRow] {
+        let window = try window
+        if window.details.sheet == nil {
+            await act { window.openConversationDetails() }
+        }
+        try await settle("the details sheet") { window.details.sheet != nil }
+        guard let details = window.details.sheet else {
+            throw CapabilityFailure.noForm("the details sheet")
+        }
+        await act { details.select(.members) }
+        try await settle("the Members tab") { done(details.members.rows) }
+        return details.members.rows
+    }
+
+    /// Does what a control of the shown conversation's details does.
+    func handleDetails(_ command: DetailsCommand) async throws {
+        let window = try window
+        guard let details = window.details.sheet else {
+            throw CapabilityFailure.noForm("the details sheet")
+        }
+        await act { details.handle(command) }
     }
 }
 

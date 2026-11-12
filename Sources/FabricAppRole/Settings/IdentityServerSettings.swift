@@ -52,8 +52,15 @@ package final class IdentityServerSettings {
         self.access = access
     }
 
-    /// Reads the row again: the server's permission, the selection and, once, the suggestion.
-    package func refresh() async {
+    /// Whether Add People and New Room take email addresses: a full account whose identity server is chosen, may be
+    /// used here, and has every term accepted.
+    package var emailInvitations: Bool {
+        offer.chosenServer != nil && terms == .accepted
+    }
+
+    /// Reads the row again: the server's permission, the selection and, once and when `readingSuggestion`, the
+    /// suggestion (an anonymous read of the homeserver's `.well-known`, which Add People does not need).
+    package func refresh(readingSuggestion: Bool = true) async {
         let route = await permissions.policy(trace: TraceID.random()).contactBinding
         guard case .member = access() else {
             publish(.notOffered)
@@ -83,7 +90,7 @@ package final class IdentityServerSettings {
             publish(.unknown)
             return
         }
-        if suggestion == nil || suggestion.map(Self.retried) == true {
+        if readingSuggestion, suggestion == nil || suggestion.map(Self.retried) == true {
             suggestion = await session.recommendation(trace: TraceID.random())
         }
         let suggested: IdentityServerURL? = if case .server(let server) = suggestion { server } else { nil }

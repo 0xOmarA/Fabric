@@ -368,6 +368,7 @@ package final class CreateRoomSheetController: FormSheetController {
         box.tokens.offersCoCreator = offersCoCreators
         box.tokens.setTokens(draft.people)
         let picker = PeoplePicker(box: box, people: people, server: context.server)
+        picker.acceptsEmail = { [weak self] in self?.model.offer.emailInvitees == .offered }
         picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.createPressed() }
         self.picker = picker
@@ -573,7 +574,7 @@ package final class CreateRoomSheetController: FormSheetController {
             } else {
                 .standalone
             }
-        let invitees = draft.people.map { $0.user?.rawValue ?? $0.name }.joined(separator: ", ")
+        let invitees = draft.people.map { $0.user?.rawValue ?? $0.email ?? $0.name }.joined(separator: ", ")
         let coCreators = draft.people.filter(\.isCoCreator).compactMap(\.user).map(\.rawValue).joined(separator: ", ")
         return CreateRoomFields(
             name: draft.name, topic: draft.topic, visibility: visibility, encrypted: context.isSpace ? false : draft.encrypted,
