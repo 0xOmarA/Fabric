@@ -564,7 +564,7 @@ package final class CallViewController: NSViewController {
         failureText = text
         if isViewLoaded {
             show(content)
-            poster.announce(text, from: stage)
+            poster.announce(text, priority: .medium, from: stage)
         }
         guard let clock, let activity else {
             return
