@@ -256,7 +256,7 @@ package final class MainWindowController: NSWindowController {
     /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
     /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
     package private(set) lazy var toasts = ToastPresenter(
-        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, from: pane.body))
+        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event

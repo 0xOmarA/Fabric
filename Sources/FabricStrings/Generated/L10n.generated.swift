@@ -518,6 +518,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
     case callKeypad
 
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadStar
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadPound
+
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
@@ -4081,6 +4087,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callKeypad:
             L10nTemplate(segments: [
                 .literal("Keypad"),
+            ])
+        case .callKeypadStar:
+            L10nTemplate(segments: [
+                .literal("Star"),
+            ])
+        case .callKeypadPound:
+            L10nTemplate(segments: [
+                .literal("Pound"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -9628,6 +9642,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callKeypad(resolver: L10nResolver = .main) -> String {
         resolver.render(.callKeypad, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadStar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadStar, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadPound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadPound, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.

@@ -566,6 +566,12 @@
 /* The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side. */
 "callKeypad" = "Keypad";
 
+/* What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadStar" = "Star";
+
+/* What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadPound" = "Pound";
+
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 

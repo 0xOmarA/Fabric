@@ -73,9 +73,10 @@ struct TypingLineTests {
         // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         let poster = RecordingPoster()
-        var focused = false
+        let focus = ScriptedConversationFocus()
+        focus.inConversation = false
         let announcer = TypingAnnouncer(clock: TimeSourceInstantClock(ManualTimeSource().timeSource), screenReader: RunningScreenReader(), poster: poster) {
-            focused
+            focus.inConversation
         }
         func show(_ members: [TypingMember]) {
             line.show(members)
@@ -85,7 +86,7 @@ struct TypingLineTests {
         // Act
         show(try Self.members(1))
         let unfocused = poster.announcements
-        focused = true
+        focus.inConversation = true
         show(try Self.members(2))
         show(try Self.members(2))
         let value = line.accessibilityValue() as? String

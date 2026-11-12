@@ -64,7 +64,7 @@ struct AccessibilitySurfacesCompositionTests {
         sweep.audit("new room sheet", window.form?.window)
         let panes: [SettingsPane] = [
             .account(open.account.key, tab: .accountInformation), .account(open.account.key, tab: .devices), .notifications, .appearance,
-            .messagesAndMedia, .calls, .privacyAndSecurity, .storage, .advanced,
+            .messagesAndMedia, .calls, .privacyAndSecurity, .agents(request: nil), .storage, .advanced,
         ]
         for pane in panes {
             window.openSettings(pane)
