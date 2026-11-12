@@ -330,6 +330,7 @@ package struct AgentActivitySheet: View {
     }
 }
 
+/// The alerts of Settings › Agents' destructive changes.
 extension View {
     /// The alert of the confirmation shown now when `shows` accepts it ([C68]): its title and message, Cancel (the
     /// default, also Escape) and the destructive button, which writes the change.
@@ -381,6 +382,7 @@ nonisolated package struct AgentsConfirmationText: Sendable, Hashable {
     }
 }
 
+/// Reading an index that may be out of range.
 extension Array {
     /// The element at `index`, `nil` outside the array.
     fileprivate subscript(safe index: Int) -> Element? {

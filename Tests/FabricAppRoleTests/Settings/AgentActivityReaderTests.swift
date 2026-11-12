@@ -101,10 +101,21 @@ struct AgentActivityReaderTests {
 
     /// The words of results: a counted row says how many times only above one, and a refusal says why.
     @Test func resultsSayHowManyTimesAndWhyRefused() {
-        #expect(AgentActivityWords.result(.counted, count: 1) == AgentActivityWords.result(.succeeded, count: 1))
-        #expect(AgentActivityWords.result(.counted, count: 3) != AgentActivityWords.result(.counted, count: 1))
-        #expect(AgentActivityWords.result(.refused(code: "scope_insufficient"), count: 1) != AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1))
-        #expect(AgentActivityWords.result(.refused(code: "client_not_approved"), count: 4).contains(AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1)))
+        // Arrange
+        let refused = ActivityOutcome.refused(code: "client_not_approved")
+
+        // Act
+        let once = AgentActivityWords.result(.counted, count: 1)
+        let thrice = AgentActivityWords.result(.counted, count: 3)
+        let readOnly = AgentActivityWords.result(.refused(code: "scope_insufficient"), count: 1)
+        let notApproved = AgentActivityWords.result(refused, count: 1)
+        let notApprovedFour = AgentActivityWords.result(refused, count: 4)
+
+        // Assert
+        #expect(once == AgentActivityWords.result(.succeeded, count: 1))
+        #expect(thrice != once)
+        #expect(readOnly != notApproved)
+        #expect(notApprovedFour.contains(notApproved))
     }
 }
 

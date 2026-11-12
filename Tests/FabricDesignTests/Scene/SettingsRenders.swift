@@ -196,7 +196,8 @@ struct SettingsRenders {
 
     /// Agents with an approved app chosen (3.24.13): its section (Signed by, Access, Accounts, Approved, Last used, Show
     /// Activity… and Remove…) under the card, and the Forget section; then the activity sheet, with rows, the reset row
-    /// and Show More. Each light and dark.
+    /// and Show More. Each light and dark. The scene never shows the Settings window, so AppKit attaches no sheet to it
+    /// (the approval sheet neither): the activity sheet is hosted in a window of its own over the pane's facts.
     @Test func agentsPaneShowsTheChosenAppAndItsActivity() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings")
@@ -238,8 +239,6 @@ struct SettingsRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
             }
             facts.activity = AgentActivityFacts(filter: app.id, apps: [AgentActivityApp(id: app.id, name: app.name)], rows: .listed(rows, more: true))
-            // The scene never shows the Settings window, so AppKit attaches no sheet to it (the approval sheet neither):
-            // the activity sheet is hosted in a window of its own, over the same model, as its sheet window hosts it.
             let sheetModel = AgentsPaneModel(facts: facts) { _ in }
             let sheet = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled], backing: .buffered, defer: true)
             sheet.isReleasedWhenClosed = false

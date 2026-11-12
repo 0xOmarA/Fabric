@@ -12,8 +12,9 @@ import Testing
 /// What the person does with an approved app in Settings › Agents after approving it (agent access 4.6, 11; DESIGN.md
 /// 3.24.13), driven through the app's window as the person would, with the agent and the client app as they ship (the
 /// official MCP Python SDK through the shipped relay pump): the Access pop-up, Remove…, Show Activity…, Clear History…
-/// and Forget All Apps…. Each effect is read where it lands: the grant in the registry the agent reads, the client's
-/// next call answered by the agent, and the activity rows in `agent.sqlite`.
+/// and Forget All Apps…. Each effect is read where it lands: the app in the registry as the shipping app's reader
+/// reads it, the client's next call answered by the agent, and the activity rows in `agent.sqlite` through the shipping
+/// composition's store.
 ///
 /// Breakage (recorded 2026-11-12): with `AgentApprovals.setScope`, `remove`, `clearActivity` and `forgetAll` writing
 /// nothing and the activity page reading nothing, every test here fails at its first settle on the pane.
@@ -21,8 +22,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AgentAccessControlsCapabilityTests {
     /// Remove… asks first: its destructive button pressed before the alert writes nothing and the app still reads.
-    /// After the alert, the app's client row and grants leave the registry, its row leaves the card, and its next call
-    /// is refused as not approved, with a new request to review.
+    /// After the alert, the app's decision and grants leave the registry, so the app is back to waiting for the
+    /// person's permission, and its next call is refused as not approved, with a request to review.
     @Test func removingAnAppAsksFirstThenItsNextCallIsRefused() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -42,27 +43,27 @@ struct AgentAccessControlsCapabilityTests {
             // Act
             await app.act { agents.perform(.confirm(.remove(id, name: "capability-agent"))) }
             try await app.settle("at rest") { true }
-            let unasked = try await AgentAccessRegistry.open(app.system.paths, profile: .app).snapshot()
+            let unasked = try await app.storedApps()
             let stillReads = try await client.call("list_accounts")
             await app.act { agents.perform(.ask(.remove(id, name: "capability-agent"))) }
             let asked = agents.facts.confirming
             await app.act { agents.perform(.confirm(.remove(id, name: "capability-agent"))) }
             try await app.settle("the app removed from the card") { agents.facts.apps.rows.allSatisfy { $0.id != id } }
-            let removed = try await AgentAccessRegistry.open(app.system.paths, profile: .app).snapshot()
+            let removed = try await app.storedApps()
             let refused = try await client.call("list_accounts")
 
             // Assert
             #expect(section.signer == AgentsCopy.signer(team: "TESTTEAM01", identifier: "capability-agent"))
             #expect(section.scope == .readOnly)
             #expect(section.accounts == [alice.userID.rawValue])
-            #expect(unasked.clients.map(\.identity.displayName) == ["capability-agent"])
-            #expect(unasked.grants.count == 1)
+            #expect(unasked.map(\.name) == ["capability-agent"])
+            #expect(unasked.map(\.status) == [AgentsCopy.canRead])
             #expect(stillReads.errorCode == nil, "\(stillReads.text)")
             #expect(asked == .remove(id, name: "capability-agent"))
             #expect(agents.facts.confirming == nil)
             #expect(agents.facts.changeFailed == false)
-            #expect(removed.clients.isEmpty)
-            #expect(removed.grants.isEmpty)
+            #expect(removed.filter { $0.request == nil }.isEmpty)
+            #expect(removed.map(\.status).allSatisfy { $0 == AgentsCopy.waiting })
             #expect(refused.errorCode == "client_not_approved", "\(refused.text)")
             #expect((try? refused.error?.decode(String.self, at: "request_code")) != nil)
         }
@@ -156,7 +157,8 @@ struct AgentAccessControlsCapabilityTests {
             let refusal = try #require(entries.first { $0.result == AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1) })
             #expect(started.errorCode == nil, "\(started.text)")
             #expect(sheet.filter == id)
-            #expect(sheet.apps == [AgentActivityApp(id: id, name: "capability-agent")])
+            #expect(sheet.apps.map(\.id) == [id])
+            #expect(sheet.apps.map(\.name) == ["capability-agent"])
             #expect(entries.map(\.id) == entries.map(\.id).sorted(by: >))
             #expect(Set(entries.map(\.app)) == ["capability-agent"])
             #expect(read.account == alice.userID.rawValue)
@@ -193,7 +195,7 @@ struct AgentAccessControlsCapabilityTests {
             _ = try await client.call("read_messages", ["conversation": .string(room.rawValue)])
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
-            let store = try await AgentStatusStore.open(app.system.paths, profile: .app)
+            let store = try #require(app.composition.process?.agentStore)
             await app.act { agents.perform(.showActivity(nil)) }
             try await app.settle("the activity listed") { agents.facts.activity?.entries.isEmpty == false }
             let before = try await Self.actions(in: store)
@@ -210,7 +212,7 @@ struct AgentAccessControlsCapabilityTests {
             let askedForget = agents.facts.confirming
             await app.act { agents.perform(.confirm(.forgetAll)) }
             try await app.settle("every app forgotten") { agents.facts.apps.rows.isEmpty }
-            let forgotten = try await AgentAccessRegistry.open(app.system.paths, profile: .app).snapshot()
+            let forgotten = try await app.storedApps()
             try await app.settle("the agent forgot its log", untilAsync: { (try? await Self.actions(in: store))?.isEmpty == true })
             let afterForget = try await client.call("list_accounts")
 
@@ -219,8 +221,7 @@ struct AgentAccessControlsCapabilityTests {
             #expect(askedClear == .clearHistory)
             #expect(afterClear.errorCode == nil, "\(afterClear.text)")
             #expect(askedForget == .forgetAll)
-            #expect(forgotten.clients.isEmpty)
-            #expect(forgotten.grants.isEmpty)
+            #expect(forgotten.isEmpty)
             #expect(afterForget.errorCode == "client_not_approved", "\(afterForget.text)")
             #expect(agents.facts.changeFailed == false)
             #expect(agents.facts.selectedRequest != id)
@@ -242,6 +243,16 @@ extension CapabilityApp {
             }
             return settings.panes.agents
         }
+    }
+
+    /// The apps as the shipping app's own reader reads them from the registry and `agent.sqlite` now, not as the pane
+    /// last showed them.
+    func storedApps() async throws -> [AgentAppRow] {
+        let window = try window
+        guard let reader = window.processParts?.agentApps else {
+            throw CapabilityFailure.noSettings
+        }
+        return await reader.apps(for: [try session.surface.key]).rows
     }
 
     /// Chooses the card's row of the app named `name`, as a click on it does, and answers its id.
