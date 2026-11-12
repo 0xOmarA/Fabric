@@ -350,7 +350,10 @@ def settings_pane(name: str) -> Callable[[Context], None]:
 
 
 def press_button(label: str) -> Callable[[Context], None]:
-    return lambda ctx: press_any(ctx.app, f"role=AXButton;exact={label}", f"role=AXButton;label={label}")
+    """Presses the button, radio button or tab named `label` (exactly first, then containing it)."""
+    roles = ("AXButton", "AXRadioButton", "AXTab")
+    return lambda ctx: press_any(ctx.app, *[f"role={r};exact={label}" for r in roles],
+                                 *[f"role={r};label={label}" for r in roles])
 
 
 def cancel_sheet(ctx: Context) -> None:
@@ -358,11 +361,16 @@ def cancel_sheet(ctx: Context) -> None:
 
 
 def close_settings(ctx: Context) -> None:
-    window = next((n for n in audit(ctx.app) if n["depth"] == 0 and "Settings" in name_of(n)), None)
-    if window is None:
+    """Presses the close button of the window that holds the Settings section list (its title is the pane's name)."""
+    nodes = audit(ctx.app)
+    sections = next((n for n in nodes if matches(n, label="Settings sections")), None)
+    if sections is None:
         raise Fail("no Settings window to close")
-    press_any(ctx.app, f"path={window['path']}/0;subrole=AXCloseButton", "subrole=AXCloseButton;nth=2",
-              "subrole=AXCloseButton")
+    window = sections["path"].split("/")[0] + "/"
+    close = next((n for n in nodes if n["path"].startswith(window) and n["subrole"] == "AXCloseButton"), None)
+    if close is None:
+        raise Fail("the Settings window has no close button")
+    ctx.app.press(f"path={close['path']};subrole=AXCloseButton")
 
 
 def start_voice_call(ctx: Context) -> None:
@@ -425,7 +433,7 @@ def send_and_react(ctx: Context) -> None:
         ctx.flow.append(f"FAILED: no element reading “{ctx.plain}” offers a reaction action")
         return
     action = next(a for a in row_node["actions"] if "React" in a or "Reaction" in a)
-    query = f"role={row_node['role']};label={ctx.plain}"
+    query = f"path={row_node['path']};role={row_node['role']}"
     result = app.ax("action", query, action, check=False)
     if result.returncode != 0:
         ctx.flow.append(f"FAILED: the message's action {action.splitlines()[0]} answered {result.stderr.strip()}")
