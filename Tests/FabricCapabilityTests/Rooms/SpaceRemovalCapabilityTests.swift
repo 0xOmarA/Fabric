@@ -3,7 +3,6 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricProtocol
-import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -39,7 +38,7 @@ struct SpaceRemovalCapabilityTests {
             let listed = try await scenario.server.children(of: space, as: bob.account)
 
             // Act
-            try await app.chooseMenuItem(L10n.spaceRemoveFromSpace(), ofRoomNamed: "Design", in: page)
+            try await app.chooseMenuItem("Remove from Space", ofRoomNamed: "Design", in: page)
             try await app.settle("the row gone and the space without Design at tuwunel", untilAsync: {
                 guard !page.model.state.children.contains(where: { $0.id == design }) else {
                     return false

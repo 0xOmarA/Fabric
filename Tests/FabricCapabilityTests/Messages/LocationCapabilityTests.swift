@@ -4,7 +4,6 @@ import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricRuntime
-import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -20,6 +19,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocationCapabilityTests {
+    /// What Alice is told when macOS does not let Fabric read her location.
+    static let refusal = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."
+
     /// A fix of 51.5007, -0.1246 within 35 m: Bob's nio receives one `m.location` from Alice whose `geo_uri` carries the
     /// position and its uncertainty, and whose body names it.
     @Test func locationFromTheAddMenuReachesNioAsAGeoURI() async throws {
@@ -28,8 +30,7 @@ struct LocationCapabilityTests {
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
-            let fix = LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35)
-            let app = try await scenario.launchApp(location: FixedLocationSource(.fix(fix)))
+            let app = try await scenario.launchApp(location: FixedLocationSource.at(latitude: 51.5007, longitude: -0.1246, accuracy: 35))
             _ = try await app.signIn(alice)
             try await app.open(room)
 
@@ -61,7 +62,7 @@ struct LocationCapabilityTests {
 
             // Act
             try await app.chooseLocation()
-            try await app.settle("Alice told why") { app.prompts.informations == [L10n.locationRefused()] }
+            try await app.settle("Alice told why") { app.prompts.informations == [Self.refusal] }
 
             // Assert
             let history = try await scenario.server.history(of: room, as: bob.account)
@@ -102,7 +103,7 @@ extension CapabilityApp {
     func chooseLocation() async throws {
         let surface = try window.pane.composerSurface
         let menu = surface.addMenu()
-        guard let index = menu.items.firstIndex(where: { $0.title == L10n.composerAddLocation() }) else {
+        guard let index = menu.items.firstIndex(where: { $0.title == "Location" }) else {
             throw CapabilityFailure.noForm("the Add menu's Location (\(menu.items.map(\.title)))")
         }
         await act { menu.performActionForItem(at: index) }
