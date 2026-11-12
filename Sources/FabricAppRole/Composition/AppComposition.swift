@@ -65,6 +65,14 @@ package final class AppComposition {
     private var helperStops: [AccountKey: WakeSignal] = [:]
     /// The work of the accounts that left: their calls ending, their helpers stopping and their surfaces closing.
     private let departures = ModelTasks()
+    /// How long the launch waits for the display refresh that shows its content before the runtime starts without it. A
+    /// window that is hidden, minimized, covered or on another Space gets no refresh, and the engine never waits on the
+    /// window being visible.
+    package static let firstFrameDeadline = Duration.seconds(2)
+    /// The launch's first-frame gate while the launch waits at it: a quit during the launch fires it.
+    private var launchGate: FirstFrameGate?
+    /// The launch's deadline for its first frame, cancelled once the gate fired.
+    private let launchDeadline = ModelTasks()
     /// Reads of the registry that failed while deciding whether an account is signed in (for tests and diagnostics):
     /// none of them dropped a session or said an account was signed out.
     package private(set) var unreadableRegistryReads = 0
@@ -244,12 +252,14 @@ package final class AppComposition {
 
     /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops and the stops are in its
     /// inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
-    /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
+    /// ended. During the launch the runtime is never started and the launch's wait for its first frame ends at once, so
+    /// `run(_:)` returns whether or not a display ever showed the window.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
     package func quit() async -> QuitProgress {
         switch phase {
         case .launching:
             phase = .quitting
+            launchGate?.fireWithoutFrame()
             return .stopping
         case .running:
             phase = .quitting
@@ -684,15 +694,34 @@ package final class AppComposition {
         }
     }
 
-    /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
+    /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown. The wait
+    /// also ends, without a refresh, `firstFrameDeadline` after it began (a window no display shows gets none) and when
+    /// the app quits during its launch (`quit()`).
     private func firstFrame(in window: MainWindowController) async -> Int {
         let interval = interval
-        return await TrackedContinuation.wait { (resumer: TrackedResumer<Int, Never>) in
+        let clock = OpenedClock.continuous(of: parts.time)
+        let rooms = await TrackedContinuation.wait { (resumer: TrackedResumer<Int, Never>) in
             let gate = FirstFrameGate(scheduler: window.scheduler, interval: interval, readiness: { window.firstFrameReadiness }) { rooms in
                 resumer.resume(returning: rooms)
             }
+            launchGate = gate
             gate.arm()
+            launchDeadline.spawn { [weak gate] in
+                do throws(CancellationError) {
+                    try await clock.sleep(for: Self.firstFrameDeadline)
+                } catch {
+                    return
+                }
+                guard let gate, !gate.hasFired else {
+                    return
+                }
+                Log.launch.notice("no display refresh showed the launch content in time; the runtime starts without it")
+                gate.fireWithoutFrame()
+            }
         }
+        launchGate = nil
+        launchDeadline.cancelAll()
+        return rooms
     }
 
     /// Runs the runtime and the parts beside it until the runtime ended after a quit.

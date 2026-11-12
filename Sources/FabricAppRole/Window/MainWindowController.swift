@@ -284,7 +284,7 @@ package final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
-        scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
+        scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
         let poster = parts.poster

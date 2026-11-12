@@ -224,8 +224,8 @@ final class HandFrames: FrameSourceMaking {
         self.wake = wake
     }
 
-    /// A hand-driven source for `view`'s window.
-    func makeSource(for view: NSView) -> any FrameSource {
+    /// A hand-driven source for `window`.
+    func makeSource(for window: NSWindow) -> any FrameSource {
         let source = HandFrameSource(wake: wake)
         sources.append(source)
         return source

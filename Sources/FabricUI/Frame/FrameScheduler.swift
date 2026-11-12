@@ -11,7 +11,7 @@ package import FabricPresentation
 /// so a client that keeps asking can never stall the main thread.
 ///
 /// ```swift
-/// let scheduler = FrameScheduler(source: DisplayLinkFrameSource(view: window.contentView))
+/// let scheduler = FrameScheduler(source: DisplayLinkFrameSource(window: window))
 /// let list = RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board)
 /// ```
 package final class FrameScheduler: FrameScheduling {
