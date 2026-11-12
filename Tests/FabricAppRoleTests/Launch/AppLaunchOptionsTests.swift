@@ -54,8 +54,8 @@ struct AppLaunchOptionsTests {
     /// production bundle ignores the label.
     @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/private/tmp/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
-        let root = URL(filePath: "/private/tmp/acceptance/2/root", directoryHint: .isDirectory)
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
 
         // Act
         let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)

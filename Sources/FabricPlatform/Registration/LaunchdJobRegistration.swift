@@ -56,8 +56,9 @@ package enum AgentJobChoice: Sendable, Equatable {
 
 /// The agent of a suite bundle as a launchd job of its own label in the user's GUI domain (`AgentJobChoice.launchdJob`):
 /// `register()` writes the job's plist into the data root and loads it with `launchctl bootstrap`, `unregister()` removes
-/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer knows the label, and
-/// `status()` is `enabled` while launchd knows the label. Like Service Management's, both are idempotent: registering a
+/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer lists the label, since
+/// `bootout` returns while the agent is still exiting and a `bootstrap` meanwhile would find the old job, and `status()`
+/// is `enabled` while launchd knows the label. Like Service Management's, both are idempotent: registering a
 /// loaded job and removing an absent one succeed, so two reconciles that overlap never fail each other.
 ///
 /// The plist is the bundle's own launch-agent plist (`Contents/Library/LaunchAgents/<bundle id>.agent.plist`) with the
@@ -147,11 +148,12 @@ package struct LaunchdJobRegistration: AgentRegistration {
             Log.platform.error("removing the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
         }
-        for _ in 0..<Self.removalPolls where Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 {
-            try? await Task.sleep(for: .milliseconds(50))
+        var checks = 0
+        while checks < Self.removalChecks, Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 {
+            checks += 1
         }
         try? FileManager.default.removeItem(at: plist)
-        Log.platform.notice("removed the agent job \(label, privacy: .public)")
+        Log.platform.notice("removed the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
     }
 
     /// A launchd job has no Login Items entry to approve.
@@ -164,8 +166,9 @@ package struct LaunchdJobRegistration: AgentRegistration {
         "gui/\(getuid())"
     }
 
-    /// How many times `unregister()` asks whether launchd still knows the label, 50 ms apart, before it returns anyway.
-    private static let removalPolls = 200
+    /// How many times `unregister()` asks launchd whether it still lists the label (each `launchctl print` takes a few
+    /// milliseconds) before it returns anyway: the agent's exit, well beyond its normal stop.
+    private static let removalChecks = 2000
 
     /// `launchctl bootout`'s status for a label launchd does not know (`ESRCH`).
     private static let noSuchService: Int32 = 3

@@ -11,7 +11,7 @@ struct AgentJobChoiceTests {
     /// root of the run's, without the variable, or with a label launchd could misread, it is the bundle's own item.
     @Test func aSuiteRunOnItsOwnRootNamesItsJobAndEverythingElseKeepsTheBundleItem() {
         // Arrange
-        let root = URL(filePath: "/private/tmp/acceptance/3/root", directoryHint: .isDirectory)
+        let root = URL(filePath: "/Volumes/Scratch/acceptance/3/root", directoryHint: .isDirectory)
         let label = "app.fabric.mac.dev.acceptance.3"
 
         // Act
@@ -38,14 +38,14 @@ struct AgentJobChoiceTests {
         let template: [String: Any] = [
             "Label": "app.fabric.mac.dev.agent", "BundleProgram": "Contents/MacOS/Fabric",
             "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument], "AssociatedBundleIdentifiers": ["app.fabric.mac.dev"],
-            "EnvironmentVariables": ["MallocSpaceEfficient": "1"], "RunAtLoad": true, "KeepAlive": true,
+            "EnvironmentVariables": ["TemplateSetting": "kept"], "RunAtLoad": true, "KeepAlive": true,
             "MachServices": ["app.fabric.mac.dev.mcp": true], "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua",
         ]
         let launch = [
-            "FABRIC_DATA_ROOT": "/private/tmp/acceptance/3/root", "FABRIC_KEYCHAIN_RUN": "acceptance-3", AgentJobChoice.variable: "app.fabric.x.3",
-            WindowScreenRequest.variable: WindowScreenRequest.builtin, "FABRIC_APP_REPORT": "/private/tmp/report", "HOME": "/Users/someone",
+            "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/root", "FABRIC_KEYCHAIN_RUN": "acceptance-3", AgentJobChoice.variable: "app.fabric.x.3",
+            WindowScreenRequest.variable: WindowScreenRequest.builtin, "FABRIC_APP_REPORT": "/Volumes/Scratch/report", "HOME": "/Users/someone",
         ]
-        let executable = URL(filePath: "/private/tmp/acceptance/3/Fabric.app/Contents/MacOS/Fabric")
+        let executable = URL(filePath: "/Volumes/Scratch/acceptance/3/Fabric.app/Contents/MacOS/Fabric")
 
         // Act
         let job = LaunchdJobRegistration.job(
@@ -59,7 +59,7 @@ struct AgentJobChoiceTests {
         #expect(job["AssociatedBundleIdentifiers"] == nil)
         #expect(
             job["EnvironmentVariables"] as? [String: String] == [
-                "MallocSpaceEfficient": "1", "FABRIC_DATA_ROOT": "/private/tmp/acceptance/3/root", "FABRIC_KEYCHAIN_RUN": "acceptance-3",
+                "TemplateSetting": "kept", "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/root", "FABRIC_KEYCHAIN_RUN": "acceptance-3",
                 AgentJobChoice.variable: "app.fabric.x.3", WindowScreenRequest.variable: WindowScreenRequest.builtin,
             ])
         #expect(job["RunAtLoad"] as? Bool == true)
@@ -71,9 +71,9 @@ struct AgentJobChoiceTests {
     /// role on that root and for every spelling of its path.
     @Test func eachSuiteRootHasASignalNamespaceOfItsOwn() {
         // Arrange
-        let first = URL(filePath: "/private/tmp/acceptance/1/root", directoryHint: .isDirectory)
-        let second = URL(filePath: "/private/tmp/acceptance/2/root", directoryHint: .isDirectory)
-        let firstAgain = URL(filePath: "/private/tmp/acceptance/1/x/../root/", directoryHint: .isDirectory)
+        let first = URL(filePath: "/Volumes/Scratch/acceptance/1/root", directoryHint: .isDirectory)
+        let second = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
+        let firstAgain = URL(filePath: "/Volumes/Scratch/acceptance/1/x/../root/", directoryHint: .isDirectory)
 
         // Act
         let channel = DistributedProcessSignals.namespace(root: nil)
