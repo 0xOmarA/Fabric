@@ -24,17 +24,11 @@ enum VoiceOverSweep {
         AccessibilityAudit.audit(window.flatMap(root(of:)))
     }
 
-    /// The audit's findings for `window` as text, the system's own parts aside: the traffic lights (`_NSTheme`
-    /// classes, which offscreen answer no label), the item viewer AppKit wraps the toolbar's band in, whose "Remove
-    /// from toolbar" action AppKit adds on its own, and a scroller's arrows and pages, which VoiceOver names by role.
+    /// The audit's findings for `window` as text, the system's own parts aside (`AccessibilityAudit.isSystemPart`, the
+    /// filter the render matrix's audit shares): the traffic lights, the item viewer AppKit wraps the toolbar's band in,
+    /// and a scroller's arrows and pages.
     static func findings(of window: NSWindow?) -> [String] {
-        report(of: window).findings.filter { !isSystems($0) }.map { "\($0)" }
-    }
-
-    /// Whether `finding` is about a part the system draws and names.
-    static func isSystems(_ finding: AuditFinding) -> Bool {
-        let last = finding.path.last ?? ""
-        return ["_NSTheme", "NSToolbarItemViewer", "NSThemeWidget", "NSAccessibilityScrollerPart"].contains { last.hasPrefix($0) }
+        report(of: window).findings.filter { !AccessibilityAudit.isSystemPart($0) }.map { "\($0)" }
     }
 
     /// Every interactive element of `window` VoiceOver reads, by its label without isolation marks.
