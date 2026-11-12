@@ -18,7 +18,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AccessibilitySurfacesCompositionTests {
-    /// Every surface passes the audit, and the sweep visited each of them.
+    /// Every surface passes the audit, and the sweep visited each of them; the composer's emoji picker is audited in a
+    /// window of its own, as the scene never puts its popover on screen.
     @Test func accessibilityAuditPassesOnEverySurface() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
@@ -29,6 +30,10 @@ struct AccessibilitySurfacesCompositionTests {
         // Act
         try await open.showRoomWithRows(open.rooms[0])
         sweep.audit("conversation", window.window)
+        window.pane.composerSurface.emojiButton.performClick(nil)
+        let picker = window.pane.composer?.emojiPicker
+        sweep.audit("emoji picker", VoiceOverSweepTests.hosting(picker))
+        picker?.close()
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         sweep.audit("thread card", window.window)
         window.closeThread()
@@ -71,7 +76,7 @@ struct AccessibilitySurfacesCompositionTests {
         // Assert
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
         #expect(sweep.missing.isEmpty, "no window to audit for \(sweep.missing)")
-        #expect(sweep.visited.count == 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
+        #expect(sweep.visited.count == 1 + 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
     }
 
     /// The sweep fails on a surface with a planted mistake: a symbol-only button with no label or tooltip added to the
