@@ -327,6 +327,12 @@ struct LifecycleSystemTests {
     /// ends before its journal runs, so only the stage check under the lock keeps it from owning the account. Heard at
     /// once, the agent's own journal would wipe the account first and the stage check would never be reached (a
     /// stage check that admitted a logging-out account passed that way, and failed this test and the processes' alike).
+    ///
+    /// The rig settles only once the agent has left its lock waits (`agentWaitsOnceTheAppQuit`), twice: the app's end
+    /// releases `app.lock` and `owner.lock` and the agent, blocked on one of them, wakes in its own time; once it heard
+    /// of the logout, its journal and its ownership attempt take `owner.lock` in turn, each blocking on the other's
+    /// `flock`. A settle of the rig counts a lock wait as one only another member ends, so it could end before such a
+    /// wake and find the agent's work after it.
     @Test func agentStandingByNeverOwnsTheAccountTheQuittingAppSignedOutAndTheWipeCompletesOnTheRig() async throws {
         try await HostRig.with(named: "c66-standby") { rig in
             // Arrange
@@ -350,13 +356,9 @@ struct LifecycleSystemTests {
             rig.signals.pause(agent.identity.pid)
             try await app.command("logout", ["account": .string(account.key.rawValue)])
             try await app.quit()
-            // The app's end releases `app.lock` and `owner.lock`; the agent, blocked on one of them, wakes in its own
-            // time. Until it left both waits, a settle of the rig could end before the wake and find its work after it.
             try await agent.settle(waitingOnlyOn: Self.agentWaitsOnceTheAppQuit, what: "\(agent.name) to leave its lock waits once the app quit")
             rig.time.stimulus()
             rig.signals.resume(agent.identity.pid)
-            // The agent's journal and its ownership attempt now take `owner.lock` in turn, each blocking on the other's
-            // `flock`: with no app left, every lock wait of the agent is one the agent itself ends.
             try await agent.settle(waitingOnlyOn: Self.agentWaitsOnceTheAppQuit, what: "\(agent.name) to run its journal once it heard of the logout")
             try await rig.time.settle()
             let agentOwned = agent.ownership(of: account.key).contains { $0.state == "owning" }
