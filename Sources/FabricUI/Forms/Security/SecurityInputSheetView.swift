@@ -1,9 +1,10 @@
 internal import FabricCore
-internal import Foundation
-internal import SwiftUI
+package import Foundation
+package import SwiftUI
+internal import AppKit
 
 /// The sheets of the security pane that collect input before an action starts.
-enum SecurityInputSheet: Identifiable, Equatable {
+package enum SecurityInputSheet: Identifiable, Equatable {
     /// Choose how a new recovery key is made.
     case setUpRecovery
     /// Choose how the replacement recovery key is made.
@@ -21,8 +22,20 @@ enum SecurityInputSheet: Identifiable, Equatable {
     /// without it.
     case resetBackup
 
+    /// The sheet's title, in sentence case as Slack titles its dialogs.
+    static func title(of sheet: SecurityInputSheet) -> String {
+        switch sheet {
+        case .setUpRecovery: SecurityPaneCopy.setUpRecoveryTitle
+        case .changeRecoveryKey: SecurityPaneCopy.changeRecoveryKeyTitle
+        case .enterRecovery, .repair: SecurityPaneCopy.enterRecoveryTitle
+        case .exportKeys: SecurityPaneCopy.exportKeysTitle
+        case .importKeys: SecurityPaneCopy.importKeysTitle
+        case .resetBackup: SecurityPaneCopy.resetBackupTitle
+        }
+    }
+
     /// One sheet per case.
-    var id: String {
+    package var id: String {
         switch self {
         case .setUpRecovery: "setUpRecovery"
         case .changeRecoveryKey: "changeRecoveryKey"
@@ -36,12 +49,15 @@ enum SecurityInputSheet: Identifiable, Equatable {
 }
 
 /// The input sheet of one security action: it collects what the action needs, starts it through the model and
-/// closes, so the typed progress and result appear in the pane's status strip, never in the sheet.
+/// closes, so the typed progress and result appear in the pane's status strip, never in the sheet. Slack's dialog
+/// (`PrefsSheet`, C67): a sentence-case title with the close ×, Slack's radios (`PrefsRadioGroup`), labelled fields in
+/// Slack's input chrome (`PrefsSecureInput`), the file as a bordered button with its name, and Cancel and Continue
+/// in Slack's buttons; never the system's radio group, secure field or push button.
 ///
 /// ```swift
 /// SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: chooser) { dismiss() }
 /// ```
-struct SecurityInputSheetView: View {
+package struct SecurityInputSheetView: View {
     /// Which sheet this is.
     let sheet: SecurityInputSheet
     /// The model that runs the action.
@@ -61,9 +77,17 @@ struct SecurityInputSheetView: View {
     /// The window the sheet is in, which the file's panel is a sheet on.
     @State private var host = HostWindow()
 
-    /// The fields of the sheet.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    /// The sheet `sheet`, starting its action through `actions`, choosing files with `chooser`, closed by `close`.
+    package init(sheet: SecurityInputSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void) {
+        self.sheet = sheet
+        self.actions = actions
+        self.chooser = chooser
+        self.close = close
+    }
+
+    /// The sheet.
+    package var body: some View {
+        PrefsSheet(SecurityInputSheet.title(of: sheet), close: close) {
             switch sheet {
             case .setUpRecovery, .changeRecoveryKey: recoveryChoice
             case .enterRecovery: recoveryEntry
@@ -71,55 +95,33 @@ struct SecurityInputSheetView: View {
             case .repair(let offer): repairEntry(offer)
             case .exportKeys, .importKeys: transfer
             }
-            HStack {
-                Button {
-                    close()
-                } label: {
-                    Text(SecurityCopy.decline)
-                }
-                Spacer()
-                if sheet == .resetBackup {
-                    Button {
-                        start(withoutKey: true)
-                    } label: {
-                        Text(SecurityCopy.resetWithoutKey)
-                    }
-                    .disabled(actions.isBusy)
-                }
-                Button {
-                    start()
-                } label: {
-                    Text(SecurityCopy.confirm)
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canStart)
+        } footer: {
+            Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SecurityCopy.decline)
+            if sheet == .resetBackup {
+                Button(SecurityCopy.resetWithoutKey) { start(withoutKey: true) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(SecurityCopy.resetWithoutKey).disabled(actions.isBusy)
             }
+            Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(SecurityCopy.confirm).disabled(!canStart)
         }
-        .padding(24)
-        .frame(width: 420)
     }
 
-    /// Random key or passphrase.
+    /// Random key or passphrase, as Slack's radios, with the passphrase's field under them once it is chosen.
     private var recoveryChoice: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker(selection: $randomKey) {
-                Text(SecurityCopy.randomKeyChoice).tag(true)
-                Text(SecurityCopy.passphraseChoice).tag(false)
-            } label: {
-                Text(SecurityCopy.setUpRecovery)
-            }
-            .pickerStyle(.radioGroup)
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsRadioGroup(
+                options: [PrefsRadioOption(SecurityCopy.randomKeyChoice), PrefsRadioOption(SecurityCopy.passphraseChoice)],
+                selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
             if !randomKey {
-                SecureField(SecurityCopy.passphraseField, text: $secret)
-                    .accessibilityLabel(SecurityCopy.passphraseField)
+                field(SecurityCopy.passphraseField, $secret, content: .newPassword)
             }
         }
     }
 
     /// The recovery key or passphrase field.
     private var recoveryEntry: some View {
-        SecureField(SecurityCopy.recoveryKeyField, text: $secret)
-            .accessibilityLabel(SecurityCopy.recoveryKeyField)
+        field(SecurityCopy.recoveryKeyField, $secret, content: .password)
     }
 
     /// The recovery key or passphrase the new backup key is stored under, with what going on without it means.
@@ -132,27 +134,32 @@ struct SecurityInputSheetView: View {
 
     /// The current recovery key or passphrase, and the older one when the repair moves keys stored under it.
     @ViewBuilder private func repairEntry(_ offer: SecurityRepairOffer) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            recoveryEntry
-            if case .reencryptUnderDefault = offer {
-                SecureField(SecurityCopy.olderRecoveryKeyField, text: $older)
-                    .accessibilityLabel(SecurityCopy.olderRecoveryKeyField)
-                PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-            }
+        recoveryEntry
+        if case .reencryptUnderDefault = offer {
+            field(SecurityCopy.olderRecoveryKeyField, $older, content: .password)
+            PrefsText(SecurityCopy.olderRecoveryKeyHelp, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
     }
 
-    /// The file and passphrase of a key transfer.
+    /// The file and passphrase of a key transfer: the file as Slack's bordered button holding its name, then the
+    /// passphrase.
     private var transfer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                pickFile()
-            } label: {
-                Text(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(SecurityPaneCopy.fileLabel, role: .prefsLabel, colour: .fixed(.bodyText))
+                Button(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile) { pickFile() }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(file?.lastPathComponent ?? SecurityPaneCopy.chooseFile)
+                    .background(HostWindowReader(host: host))
             }
-            .background(HostWindowReader(host: host))
-            SecureField(SecurityCopy.passphraseField, text: $secret)
-                .accessibilityLabel(SecurityCopy.passphraseField)
+            field(SecurityCopy.passphraseField, $secret, content: sheet == .exportKeys ? .newPassword : .password)
+        }
+    }
+
+    /// A labelled secure field in Slack's input chrome (C69's field row): the label in `prefsLabel`, 6 pt, the field.
+    private func field(_ label: String, _ text: Binding<String>, content: NSTextContentType) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            PrefsSecureInput(label, text: text, content: content)
         }
     }
 

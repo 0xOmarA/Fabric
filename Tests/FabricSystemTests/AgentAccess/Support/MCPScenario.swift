@@ -385,13 +385,12 @@ final class MCPScenario: Sendable {
         try await rig.settle()
     }
 
-    /// Makes `change` at the server (as a counterpart would, never through a host) and returns once the app host
-    /// consumed its news, under `.app`: the app's long poll parked before the change is the one its news answers. A
-    /// change the server refuses throws from `change` itself, so nothing waits on news that cannot come.
+    /// Makes `change` at the server (as a counterpart would, never through a host) and returns once the host that owns
+    /// alice's account (the app while it runs, else the agent) consumed its news: the owner's long poll parked before the
+    /// change is the one its news answers. A change the server refuses throws from `change` itself, so nothing waits on
+    /// news that cannot come.
     func atServer(_ change: () async throws -> Void) async throws {
-        guard let running = app.withLock({ $0 }) else {
-            throw MCPScenarioFailure.noRunningApp
-        }
+        let running = app.withLock({ $0 }) ?? agent
         try await rig.settle()
         let poll = try await running.parkedPoll()
         try await change()

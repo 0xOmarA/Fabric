@@ -15,12 +15,15 @@ package protocol FrameSource: AnyObject {
     func pause()
 }
 
-/// The display link of a window's view (`NSView.displayLink(target:selector:)`): refreshes at the rate of the screen
-/// the view is on, follow the view across screens, and stop while paused, so an idle app runs no display link
+/// The display link of a window (`NSWindow.displayLink(target:selector:)`): refreshes at the rate of the screen the
+/// window is on, follow the window across screens, and stop while paused, so an idle app runs no display link
 /// (PERF-05).
 ///
+/// The link belongs to the window, never to one of its views: a window's content view is replaced when the window takes
+/// its content view controller, and the display link of a view that left its window never fires again.
+///
 /// ```swift
-/// let source = DisplayLinkFrameSource(view: window.contentView)
+/// let source = DisplayLinkFrameSource(window: window)
 /// let scheduler = FrameScheduler(source: source)
 /// ```
 package final class DisplayLinkFrameSource: FrameSource {
@@ -31,9 +34,9 @@ package final class DisplayLinkFrameSource: FrameSource {
     /// resize and scroll tracking).
     private let link: CADisplayLink
 
-    /// A paused source over `view`'s display link.
-    package init(view: NSView) {
-        link = view.displayLink(target: target, selector: #selector(DisplayLinkTarget.refresh(_:)))
+    /// A paused source over `window`'s display link.
+    package init(window: NSWindow) {
+        link = window.displayLink(target: target, selector: #selector(DisplayLinkTarget.refresh(_:)))
         link.isPaused = true
         link.add(to: .main, forMode: .common)
     }

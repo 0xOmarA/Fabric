@@ -36,6 +36,10 @@ package actor FencedWriter {
     private let feed: ChangeFeed
     /// Whether the writer may still write.
     private var state: WriterState = .active
+    /// The flush the connection's `synchronous` level gives a commit now: `durable` (the file's own level) between
+    /// transactions, `deferred` only around a deferred commit, or after one whose restore failed until the next
+    /// durable write sets the file's level again before it begins.
+    private var connectionFlush = CommitFlush.durable
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
@@ -80,6 +84,11 @@ package actor FencedWriter {
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
     ///
+    /// `flush` is how the commit reaches the disk: as the account store's durability promises (`durable`, a full sync
+    /// of the log), or without a sync of its own (`deferred`, for a commit whose loss its owner recovers: the
+    /// reconciler's record, PN 1.8.4). The level is set before `BEGIN` (SQLite refuses to change it inside a
+    /// transaction, F4) and the file's own level is back before `write` returns.
+    ///
     /// The generic crash points `store.beforeCommit` and `store.afterCommit` (DC 20.3) sit just before `COMMIT`
     /// and right after it, before the feed publishes; a `fail` or `halt` at `afterCommit` leaves the commit in
     /// the file and throws without publishing it, as a kill at that instant would.
@@ -87,7 +96,7 @@ package actor FencedWriter {
     /// `.otherProcess` describes a commit some other process made and is refused with a `storeInvariant`
     /// constraint before any statement runs, so a local write can never claim it.
     package func write<Value: Sendable>(
-        _ origin: CommitOrigin, context: CommitContext,
+        _ origin: CommitOrigin, context: CommitContext, flush: CommitFlush = .durable,
         _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Committed<Value> {
         if case .revoked(let found) = state {
@@ -96,6 +105,12 @@ package actor FencedWriter {
         if case .otherProcess = origin {
             throw .constraint(
                 ConstraintName(kind: .storeInvariant, detail: "a write cannot have the origin of another process"))
+        }
+        try setFlush(flush)
+        defer {
+            if flush != .durable {
+                restoreFlush()
+            }
         }
         let interval = Signposts.begin(.storeTransaction)
         defer { interval.end() }
@@ -200,6 +215,26 @@ package actor FencedWriter {
         }
         Log.ownership.notice("closed the writer and kept the lock: generation \(self.generation.value, privacy: .public)")
         return .retained(RetainedOwnerLock(store: store, generation: generation, lock: moved))
+    }
+
+    /// Gives the connection the `synchronous` level of `flush`, outside any transaction; a failure throws before the
+    /// transaction begins, so no durable commit ever runs at the deferred level.
+    private func setFlush(_ flush: CommitFlush) throws(StoreFailure) {
+        guard connectionFlush != flush else {
+            return
+        }
+        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability), on: connection)
+        connectionFlush = flush
+    }
+
+    /// Puts the file's own level back after a deferred commit, so the durability report reads it between transactions;
+    /// a failure is logged and left to the next durable write, which sets it before it begins or throws.
+    private func restoreFlush() {
+        do {
+            try setFlush(.durable)
+        } catch {
+            Log.store.error("the writer could not restore its synchronous level: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// The fence check: the stored generation must equal the lease's (backbone 3.2).
