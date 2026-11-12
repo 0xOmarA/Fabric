@@ -34,6 +34,9 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     package let controls: [CallControlState]
     /// The more menu's hold item, where the call can renegotiate.
     package let holdItem: HoldItem?
+    /// Whether the more menu offers Show Keypad: the call is connected, nobody holds it, and its audio carries telephone
+    /// tones because the peer negotiated them (spec "DTMF"). A peer that cannot receive tones is never offered a keypad.
+    package let offersKeypad: Bool
     /// The ended window's actions: Close, then Call Back where a call can be placed.
     package let endedActions: [CallControlState]
 
@@ -56,6 +59,11 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         tiles = Self.tiles(of: facts)
         controls = Self.controls(of: facts)
         holdItem = Self.holdItem(of: facts)
+        offersKeypad =
+            switch facts.stage {
+            case .connected: streams.keypad == .available && streams.hold == .none
+            case .preparing, .calling, .incoming, .answering, .connecting, .reconnecting, .ended: false
+            }
         switch facts.stage {
         case .ended:
             endedActions =

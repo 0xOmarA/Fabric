@@ -512,6 +512,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The more menu's item that takes the call off hold.
     case callResumeCall
 
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    case callShowKeypad
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    case callKeypad
+
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
@@ -4061,6 +4067,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callResumeCall:
             L10nTemplate(segments: [
                 .literal("Resume Call"),
+            ])
+        case .callShowKeypad:
+            L10nTemplate(segments: [
+                .literal("Show Keypad"),
+            ])
+        case .callKeypad:
+            L10nTemplate(segments: [
+                .literal("Keypad"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -9583,6 +9597,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callResumeCall(resolver: L10nResolver = .main) -> String {
         resolver.render(.callResumeCall, arguments: [])
+    }
+
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowKeypad, arguments: [])
+    }
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypad, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.

@@ -173,6 +173,12 @@ package actor CallSessionRegistry {
         await act(.setMute(track, state), in: room)
     }
 
+    /// Sends one keypad tone as DTMF in the room's connected call (spec "DTMF"); nothing is sent unless the engine
+    /// reported that the call's audio carries tones (`MediaState.keypad`).
+    package func sendTone(_ tone: DialTone, in room: RoomId) async {
+        await act(.sendTone(tone), in: room)
+    }
+
     /// Shares `selection` again in the room's call placed by sharing: the restart from the picker after Stop Sharing,
     /// or another screen or window picked while sharing (CR-W14-17 (1)). The engine switches the capture to it and
     /// the track the call already sends carries it, so nothing is renegotiated; once the capture runs, the session

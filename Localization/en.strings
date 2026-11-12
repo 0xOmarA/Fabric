@@ -560,6 +560,12 @@
 /* The more menu's item that takes the call off hold. */
 "callResumeCall" = "Resume Call";
 
+/* The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them. */
+"callShowKeypad" = "Show Keypad";
+
+/* The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side. */
+"callKeypad" = "Keypad";
+
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 

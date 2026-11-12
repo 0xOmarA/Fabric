@@ -216,7 +216,7 @@ import Testing
         let order = harness.engine.operations.filter { operation in
             switch operation {
             case .describeRemote, .answer: true
-            case .prepare, .makeOffer, .accept, .addRemote, .setMute, .shareScreen, .setHold, .addVideo, .removeVideo, .rollback, .end:
+            case .prepare, .makeOffer, .accept, .addRemote, .setMute, .sendTone, .shareScreen, .setHold, .addVideo, .removeVideo, .rollback, .end:
                 false
             }
         }
