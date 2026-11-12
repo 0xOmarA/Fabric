@@ -95,7 +95,9 @@ package final class ProfileCardController: NSViewController {
         var buttons: [ProfileCardButton] = []
         if content.offersMessage {
             let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: DetailsGlyphs.roundBubble(side: 14), command: .message)
-            message.setVoiceOverLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
+            // Its label stays its title, so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3); whom it
+            // messages is its help.
+            message.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
             buttons.append(message)
         }
         buttons.append(ProfileCardButton(title: L10n.detailsViewProfile(), glyph: nil, command: .viewProfile))

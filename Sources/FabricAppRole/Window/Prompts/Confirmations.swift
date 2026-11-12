@@ -378,7 +378,7 @@ package final class SheetPrompts: WindowPrompting {
         for choice in choices {
             conversations.menu?.addItem(NSMenuItem(title: choice.name, action: nil, keyEquivalent: ""))
         }
-        conversations.setAccessibilityLabel(AppCopy.forwardQuestion)
+        conversations.setVoiceOverLabel(AppCopy.forwardQuestion)
         let sheet = PromptSheet(
             question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
             chooser: conversations)

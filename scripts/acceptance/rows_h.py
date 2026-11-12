@@ -1,0 +1,283 @@
+"""H. Search: messages from the local index (plain and encrypted rooms), people and rooms, and server-side search of
+history that is not on the device. The independent sides are the homeserver's own search and directories (as the
+signed-in user, over the client-server API) and a matrix-nio peer that encrypts."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import subprocess
+import threading
+import time
+from typing import Any, Dict, List, Optional
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+
+SEARCH_FIELD = "id=fabric.toolbar.search"
+RESULTS_LIST = "fabric.part.search-results-list"
+SUGGESTIONS = "Search suggestions"
+ENCRYPTED_NOTE = "Encrypted conversations are searched on this Mac."
+SERVER_BUTTON = "Search Older Messages on the Server"
+DEFECTS = str(kit.REPO / ".build/acceptance-defects/search-native.md")
+
+
+# MARK: matrix-nio, the peer that encrypts
+
+
+class NioHost:
+    """The repository's nio peer host (Tests/Peers/nio/peer_host.py) in the tools' Python, driven over JSON lines;
+    `peer(user)` signs `user` in on a nio device of its own."""
+
+    PYTHON = kit.TOOLS / "venv" / "bin" / "python"
+    HOST = kit.REPO / "Tests" / "Peers" / "nio" / "peer_host.py"
+
+    def __init__(self, folder):
+        if not self.PYTHON.exists():
+            raise kit.SetupError(f"no tools Python at {self.PYTHON}")
+        folder.mkdir(parents=True, exist_ok=True)
+        self.log = open(folder / "nio-host.log", "w")
+        self.process = subprocess.Popen([str(self.PYTHON), str(self.HOST)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=self.log, text=True, cwd=str(folder))
+        self.answers: Dict[int, Dict[str, Any]] = {}
+        self.lock = threading.Condition()
+        self.next_id = 0
+        self.names = 0
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "id" in message and "event" not in message:
+                with self.lock:
+                    self.answers[message["id"]] = message
+                    self.lock.notify_all()
+
+    def call(self, peer: str, cmd: str, args: Optional[Dict[str, Any]] = None, timeout: float = 90) -> Dict[str, Any]:
+        with self.lock:
+            self.next_id += 1
+            ident = self.next_id
+        assert self.process.stdin is not None
+        self.process.stdin.write(json.dumps({"id": ident, "peer": peer, "cmd": cmd, "args": args or {}}) + "\n")
+        self.process.stdin.flush()
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            while ident not in self.answers:
+                left = deadline - time.monotonic()
+                if left <= 0 or self.process.poll() is not None:
+                    raise Fail(f"the nio peer did not answer {cmd} within {timeout:g} s")
+                self.lock.wait(left)
+            answer = self.answers.pop(ident)
+        if not answer.get("ok"):
+            raise Fail(f"the nio peer refused {cmd}: {answer.get('error')}")
+        return answer.get("result", {})
+
+    def peer(self, user: matrix.User) -> str:
+        self.names += 1
+        name = f"p{self.names}"
+        self.call(name, "open_peer", {})
+        self.call(name, "login", {"homeserver": user.base, "user_id": user.user_id, "password": user.password,
+                                  "device_name": "nio peer"})
+        return name
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            try:
+                assert self.process.stdin is not None
+                self.process.stdin.close()
+                self.process.wait(15)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+        self.log.close()
+
+
+# MARK: The search surfaces, read and driven through Accessibility
+
+
+def labels(node: Dict[str, Any]) -> str:
+    return " ".join(node.get(k, "") for k in ("title", "description", "value") if node.get(k))
+
+
+def under(tree: List[Dict[str, Any]], parent: Optional[Dict[str, Any]], role: str) -> List[Dict[str, Any]]:
+    if parent is None:
+        return []
+    prefix = parent["path"] + "/"
+    return [n for n in tree if n["path"].startswith(prefix) and n["role"] == role]
+
+
+def suggestion_rows(app: kit.App) -> List[Dict[str, Any]]:
+    tree = app.tree()
+    panel = next((n for n in tree if n["role"] == "AXList" and SUGGESTIONS in labels(n)), None)
+    return under(tree, panel, "AXRow")
+
+
+def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
+    """The results card's rows, or None while the card is not open."""
+    tree = app.tree()
+    card = next((n for n in tree if n.get("identifier") == RESULTS_LIST), None)
+    if card is None:
+        return None
+    return [n for n in tree if n["path"].startswith(card["path"] + "/") and n["role"] == "AXRow"]
+
+
+def type_query(t: Row, app: kit.App, text: str) -> List[Dict[str, Any]]:
+    """Sets the toolbar search field's text through Accessibility and waits for the suggestions under it; returns
+    their rows."""
+    app.wait_for("the toolbar search field", 30, role="AXTextField", label="fabric.toolbar.search")
+    app.ax("focus", SEARCH_FIELD, check=False)
+    app.set(SEARCH_FIELD, text)
+    return t.wait(f"suggestions under the search field for “{text}”",
+                  lambda: [r for r in suggestion_rows(app) if text.lower() in labels(r).lower()], 30)
+
+
+def open_results(t: Row, app: kit.App, text: str) -> None:
+    """Searches `text` everywhere as Return on the field's query row does: types it, then presses the suggestion
+    that searches it, and waits for the results card."""
+    rows = type_query(t, app, text)
+    query = rows[0]
+    if "AXPress" not in query.get("actions", []):
+        raise Fail(f"the search cannot be started through Accessibility: the suggestion “{labels(query)}” is an AXRow "
+                   f"with the actions {query.get('actions')} and no AXPress, and the field submits only on the Return "
+                   f"key (see {DEFECTS}, entry 1)")
+    app.press(f"path={query['path']}")
+    t.wait(f"the results card for “{text}”", lambda: results(app) is not None, 20)
+
+
+def hits(t: Row, app: kit.App, text: str, timeout: float = 60) -> List[str]:
+    """Waits for result rows that contain `text` and returns every row's label."""
+    found = t.wait(f"a search result containing “{text}”",
+                   lambda: [labels(r) for r in (results(app) or []) if text in labels(r)], timeout)
+    return found
+
+
+def server_search(user: matrix.User, term: str) -> List[Dict[str, Any]]:
+    """The homeserver's own answer to a message search for `term` as `user` (POST /search, room events)."""
+    answer = user.call("POST", "/_matrix/client/v3/search",
+                       {"search_categories": {"room_events": {"search_term": term, "keys": ["content.body"]}}})
+    return answer.get("search_categories", {}).get("room_events", {}).get("results", [])
+
+
+def ready(t: Row, app: kit.App, server: kit.Server, user: matrix.User) -> str:
+    device = steps.sign_in(t, app, server, user)
+    t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(user, device), 60)
+    return device
+
+
+# MARK: Rows
+
+
+@row("H1", "Messages in plain and encrypted rooms from the local index", unlocked=True)
+def h1(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+    ready(t, app, server, alice)
+    tag = secrets.token_hex(3)
+    plain_word, secret_word = f"ferry{tag}", f"lantern{tag}"
+    plain_name, secret_name = f"Plain harbour {tag}", f"Sealed harbour {tag}"
+    plain_room = bob.create_room(plain_name, invite=[alice.user_id])
+    alice.join(plain_room)
+    plain_text = f"the {plain_word} leaves at noon"
+    plain_event = bob.send_text(plain_room, plain_text)
+    bob.send_text(plain_room, "nothing to find here")
+    host = NioHost(t.folder / "nio")
+    try:
+        peer = host.peer(bob)
+        secret_room = host.call(peer, "create_room", {"name": secret_name, "invite": [alice.user_id],
+                                                      "encrypted": True})["room_id"]
+        alice.join(secret_room)
+        host.call(peer, "sync_once", {"timeout_ms": 0})
+        secret_text = f"bring the {secret_word} tonight"
+        secret_event = host.call(peer, "send_text", {"room": secret_room, "body": secret_text})["event_id"]
+    finally:
+        host.close()
+    stored = [e for e in alice.messages(secret_room, 20) if e.get("event_id") == secret_event]
+    t.check(stored and stored[0]["type"] == "m.room.encrypted",
+            f"nio's message in “{secret_name}” is on the server only as {stored[0]['type'] if stored else 'nothing'} "
+            f"({stored[0]['content'].get('algorithm') if stored else '-'})")
+    t.check(not server_search(alice, secret_word) and [r["result"]["event_id"] for r in server_search(alice, plain_word)]
+            == [plain_event], f"the server's own search finds “{plain_word}” as {plain_event} and nothing for "
+                              f"“{secret_word}”, so a hit for it can only come from the app's own index")
+    steps.wait_shows(t, app, plain_name, 30)
+    steps.wait_shows(t, app, secret_name, 30)
+    open_results(t, app, plain_word)
+    found = hits(t, app, plain_text)
+    t.check(all(plain_word in f for f in found) and len(found) == 1,
+            f"searching “{plain_word}”: {len(found)} result, “{found[0]}”")
+    open_results(t, app, secret_word)
+    found = hits(t, app, secret_text)
+    note = steps.shows(app, ENCRYPTED_NOTE)
+    t.check(len(found) == 1 and secret_name in found[0],
+            f"searching “{secret_word}”: the decrypted text of nio's Megolm message {secret_event}, “{found[0]}”; the "
+            f"card {'says' if note else 'does not say'} “{ENCRYPTED_NOTE}”")
+
+
+@row("H2", "People and rooms", unlocked=True)
+def h2(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
+    tag = secrets.token_hex(2)
+    wanted = server.register(f"marisol{tag}")
+    wanted.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(wanted.user_id)}/displayname",
+                {"displayname": f"Marisol Quint {tag}"})
+    other = server.register(f"bertrand{tag}")
+    app = t.launch(agent=False)
+    ready(t, app, server, alice)
+    # Rooms: two joined rooms, one matching; the toolbar's suggestions list the matching one and not the other.
+    match_name, other_name = f"Orchard council {tag}", f"Quarry notes {tag}"
+    for name in (match_name, other_name):
+        room = other.create_room(name, invite=[alice.user_id])
+        alice.join(room)
+        steps.wait_shows(t, app, name, 30)
+    rows = type_query(t, app, f"orchard council {tag}")
+    shown = [labels(r) for r in suggestion_rows(app)]
+    t.check(any(match_name in s for s in shown) and not any(other_name in s for s in shown),
+            f"typing “orchard council {tag}” in the toolbar search lists the conversation “{match_name}” and not "
+            f"“{other_name}”: {shown}")
+    app.set(SEARCH_FIELD, "")
+    # People: the server's user directory is the oracle for whom a search by name should find.
+    directory = alice.call("POST", "/_matrix/client/v3/user_directory/search",
+                           {"search_term": f"Marisol Quint {tag}", "limit": 10}).get("results", [])
+    t.check([u["user_id"] for u in directory] == [wanted.user_id],
+            f"the server's user directory finds {wanted.user_id} for “Marisol Quint {tag}”")
+    app.menu("File/New Message…")
+    field = app.wait_for("the people field of New Message", 20, role="AXTextField")
+    app.set(f"path={field['path']}", f"Marisol Quint {tag}")
+    person = app.wait_for("a people suggestion for Marisol", 30, role="AXButton", label=f"Marisol Quint {tag}")
+    t.check(not app.find(role="AXButton", label=f"bertrand{tag}"),
+            f"New Message suggests “{labels(person)}” for “Marisol Quint {tag}”, and not {other.user_id}")
+
+
+@row("H3", "Server-side search for history not on the device", unlocked=True)
+def h3(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    tag = secrets.token_hex(3)
+    word, name = f"walrus{tag}", f"Archive room {tag}"
+    room = bob.create_room(name, invite=[alice.user_id])
+    alice.join(room)
+    old_text = f"the {word} minutes from last spring"
+    old_event = bob.send_text(room, old_text)
+    for n in range(40):
+        bob.send_text(room, f"later chatter {n}")
+    oracle = [r["result"]["event_id"] for r in server_search(alice, word)]
+    t.check(oracle == [old_event], f"the server's own search finds “{word}” as {old_event}, under 40 newer "
+                                   f"messages (the app's sync asks for the newest 20 of a room)")
+    app = t.launch(agent=False)
+    ready(t, app, server, alice)
+    steps.wait_shows(t, app, name, 30)
+    open_results(t, app, word)
+    button = app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", label=SERVER_BUTTON)
+    local = [labels(r) for r in (results(app) or []) if word in labels(r)]
+    t.check(not local, f"before the server is asked, no local result has “{word}” ({len(results(app) or [])} rows)")
+    app.press(f"path={button['path']}")
+    found = hits(t, app, old_text, 60)
+    t.check(len(found) == 1 and "on server" in found[0],
+            f"after “{SERVER_BUTTON}”: one result, “{found[0]}”, the message the server's own search returns as "
+            f"{old_event}")
