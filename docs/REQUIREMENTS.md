@@ -86,15 +86,18 @@ Missing a message is a product failure, not a cosmetic bug.
   kind everyone installs without a second thought (numpy in Python, serde in
   Rust). Nothing obscure from an unknown author. Use a package where it makes
   sense and gives equal function and guarantees, instead of rebuilding it.
-- Test peers: no Element-made software is used in tests in any capacity. That
-  excludes matrix-rust-sdk, every Element app, Synapse and every other
-  element-hq project. Allowed third-party counterparts: tuwunel (homeserver),
-  matrix-nio (peer client), vodozemac (crypto reference), aiortc (calls) and,
-  for the MCP server, the official MCP Python SDK (owner, 2026-10-22).
-  Where none of them can check a feature (nio lacks cross-signing, key backup,
-  secret storage and request/ready verification), the check is built from
-  vodozemac primitives plus spec test vectors and is labelled as a weaker
-  oracle.
+- No Element-made software in the client (owner, restated 2026-11-13): nothing
+  made by Element touches Fabric's own code. Their clients and libraries are
+  slow and clunky, and Fabric is a fresh implementation. That excludes
+  matrix-rust-sdk, vodozemac and every other element-hq project as a
+  dependency of the app.
+- Tests may use Element servers. A homeserver made by Element, such as Synapse,
+  is a valid counterpart for tests, beside tuwunel. The other counterparts in
+  use are matrix-nio (peer client), vodozemac (crypto reference, in tests
+  only), aiortc (calls) and the official MCP Python SDK. Where none of them can
+  check a feature (nio lacks cross-signing, key backup, secret storage and
+  request/ready verification), the check is built from vodozemac primitives
+  plus spec test vectors and is labelled as a weaker oracle.
 
 - Signing and secrets: the owner installed Xcode so Fabric can be signed with
   a free Apple Development certificate (Personal Team, issued through Xcode's
