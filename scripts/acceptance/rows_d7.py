@@ -480,9 +480,31 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 240) -
         else:
             still = 0
         last_top = words(top)
-        app.ax("action", f"path={top['path']}", "AXScrollToVisible", check=False)
+        if "AXScrollToVisible" in top.get("actions", []):
+            app.ax("action", f"path={top['path']}", "AXScrollToVisible", check=False)
+        else:
+            bar = timeline_scroll_bar(app)
+            if bar is None:
+                raise Fail("the timeline offers no way to scroll back through Accessibility: its rows have no "
+                           "AXScrollToVisible action and its scroll area no vertical scroll bar")
+            app.ax("set", f"path={bar['path']}", "0", check=False)
         time.sleep(0.5)
     return {"seen": [b for b in bodies if b in seen], "unreadable": unreadable_met}
+
+
+def timeline_scroll_bar(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The vertical scroll bar of the scroll area that holds the timeline's rows."""
+    nodes = app.tree()
+    rows = [n for n in inside(nodes, main_window(app, nodes)) if n["role"] == "AXRow" and n.get("description")]
+    if not rows:
+        return None
+    path = rows[0]["path"]
+    areas = [n for n in nodes if n["role"] == "AXScrollArea" and path.startswith(n["path"] + "/")]
+    if not areas:
+        return None
+    area = max(areas, key=lambda n: len(n["path"]))
+    return next((n for n in nodes if n["role"] == "AXScrollBar" and n["path"].startswith(area["path"] + "/")
+                 and n["path"].count("/") == area["path"].count("/") + 1), None)
 
 
 def leaks(t: Row, secrets_: List[str]) -> List[str]:
