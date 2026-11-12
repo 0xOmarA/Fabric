@@ -355,6 +355,9 @@ struct LifecycleSystemTests {
             try await agent.settle(waitingOnlyOn: Self.agentWaitsOnceTheAppQuit, what: "\(agent.name) to leave its lock waits once the app quit")
             rig.time.stimulus()
             rig.signals.resume(agent.identity.pid)
+            // The agent's journal and its ownership attempt now take `owner.lock` in turn, each blocking on the other's
+            // `flock`: with no app left, every lock wait of the agent is one the agent itself ends.
+            try await agent.settle(waitingOnlyOn: Self.agentWaitsOnceTheAppQuit, what: "\(agent.name) to run its journal once it heard of the logout")
             try await rig.time.settle()
             let agentOwned = agent.ownership(of: account.key).contains { $0.state == "owning" }
             let directoryLeft = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
@@ -371,7 +374,7 @@ struct LifecycleSystemTests {
     }
 
     /// The external waits an agent member may rest at once no app runs: requests on the wire. A standby on `app.lock`
-    /// and a wait for another holder's `owner.lock` are outside waits while an app holds them, and end on their own once
-    /// it quit.
+    /// and a wait for another holder's `owner.lock` are outside waits while an app holds them; once it quit, each ends on
+    /// its own or is a wait on a lock another task of the agent holds.
     private static let agentWaitsOnceTheAppQuit = HostQuiescence.outsideWaits.subtracting([RoleLock.appStandbyWaitSource, FileLeaseAcquirer.holderWaitSource])
 }
