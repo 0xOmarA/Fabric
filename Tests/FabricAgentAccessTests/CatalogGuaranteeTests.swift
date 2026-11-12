@@ -233,7 +233,8 @@ struct CatalogGuaranteeTests {
 
     /// AA-G20, the call: with alice's account granted and bob's (also on this Mac) not, the tool's own call names bob
     /// nowhere, and each account argument it takes (`account`, or `wait_for_events`' `accounts`) answers a call naming
-    /// bob exactly as one naming an account nobody has, the two IDs aside, and with an error.
+    /// bob exactly as one naming an account nobody has, the two IDs aside: `account_not_found`, with nothing done on any
+    /// account (no submission, no index row, no operation lookup).
     @Test(arguments: toolNames)
     func ungrantedAccountIsAnsweredExactlyAsAnUnknownOne(tool: String) async throws {
         // Arrange
@@ -249,18 +250,20 @@ struct CatalogGuaranteeTests {
         await ownWorld.finish()
         for member in ["account", "accounts"] where CatalogArguments.property(member, of: descriptor.inputSchema) != nil {
             var answers: [String] = []
-            var errors: [Bool] = []
+            var codes: [String] = []
+            var acted: [Int] = []
             for account in [ungranted, unknown] {
                 var named = arguments
                 named[JSONKey(member)] = member == "accounts" ? .array([.string(account)]) : .string(account)
                 let (world, server) = try Self.world(Self.alice(.readAndSend))
                 let answer = await server.callTool(try CatalogArguments.call(tool, named), for: AccessWorld.peer())
+                acted.append(Self.submissions(in: world) + world.trace.all.filter { $0.hasPrefix("index") || $0.hasPrefix("lookup") }.count)
                 await world.finish()
-                errors.append(answer.body?.status == .error)
+                codes.append(answer.errorCode ?? "data")
                 answers.append(String(describing: answer).replacing(ungranted, with: "<account>").replacing(unknown, with: "<account>"))
             }
-            if errors != [true, true] || answers[0] != answers[1] {
-                findings.append("\(member): errors \(errors); ungranted \(answers[0]); unknown \(answers[1])")
+            if codes != ["account_not_found", "account_not_found"] || answers[0] != answers[1] || acted != [0, 0] {
+                findings.append("\(member): \(codes), acted \(acted); ungranted \(answers[0]); unknown \(answers[1])")
             }
         }
 
