@@ -2,6 +2,7 @@
 # the folders inside an account directory and never the directory itself, the store's creation makes the account
 # directory, and the others create folders outside the account directories. One `path:symbol  # reason` per line; an
 # entry that lifts no finding is itself a finding.
+Sources/FabricAccount/Keychain/RunKeychain.swift:locked  # the run keychain file's folder: a test run's data root, never an account directory
 Sources/FabricCore/Paths/AccountFolder.swift:create  # the folders inside an account directory, one level at a time and each without its parent, never the account directory itself (BB 3.1)
 Sources/FabricMedia/Attachments/TemporaryPlaintextArea.swift:create  # TMPDIR/Fabric-<pid>/: the process's temporary plaintext folder, outside the data root
 Sources/FabricRuntime/Ownership/RoleLocks.swift:lock  # app.lock and agent.lock: the data root itself

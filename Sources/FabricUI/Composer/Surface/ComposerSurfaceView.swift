@@ -1082,10 +1082,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return seconds.isFinite && seconds > 0 ? seconds : nil
     }
 
-    /// The key state of `window` on screen, or `nil` while it is not on screen.
+    /// The key state of `window` on screen, or `nil` while it is not on screen. A suite bundle that its run asks never to
+    /// take the focus (`WindowScreenRequest`, which the machine queue and the acceptance runner set) never becomes
+    /// active, so none of its windows ever becomes key; there a window on screen reads as key, so Send works as it does
+    /// once a person clicked into the window.
     private static func keyState(of window: NSWindow) -> WindowKeyState? {
-        window.isVisible ? (window.isKeyWindow ? .key : .notKey) : nil
+        guard window.isVisible else {
+            return nil
+        }
+        return window.isKeyWindow || neverActive ? .key : .notKey
     }
+
+    /// Whether this process is a suite bundle whose run asks it never to take the focus.
+    private static let neverActive =
+        Bundle.main.object(forInfoDictionaryKey: "FabricTestSuite") is String && !WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
 
     /// The default reading of a file's byte count.
     private static func defaultSize(_ url: URL) -> Int64? {

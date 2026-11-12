@@ -8,6 +8,26 @@ This file is the only description of how work is done. Anything else that descri
 
 Use `scripts/test.sh` for a suite, `scripts/test-targets.py` for selected targets and `scripts/lint.sh --changed` for changed files. Keep SwiftPM products under `.build/`. Run acceptance checks with `scripts/acceptance.sh` using an isolated test application and account.
 
+## Adding a row
+
+A row of `docs/ACCEPTANCE.md` is automated by one function in `scripts/acceptance/rows_<group>.py`:
+
+```python
+@row("B9", "Typing notices both ways")    # notifications=True: real notifications; unlocked=True: needs a lit screen
+def b9(t):
+    server = t.server(); alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch()                                # the real bundle, own data root, agent job of the instance
+    steps.sign_in(t, app, server, alice)
+    steps.open_room(t, app, alice, bob, "Typing room")
+    t.check(..., "what an independent side saw")    # server API, nio peer, unified log, lsof, launchd
+```
+
+- Run it: `scripts/acceptance.sh --only B9 --instance <n>`; take the instance number the lead gave you, so parallel runs never meet. `--no-build` reuses the last bundle; `--keep` keeps the folder for a failed row; `--list` lists rows.
+- Start the app only with `t.launch()`, never `open` or a bundle of your own: it runs a `--suite gui` copy under the instance's own identifier, data folder, keychain file and launchd job, and refuses anything that could run as the real app (its login item, `~/Library/Application Support/Fabric Dev`, the real keychain); only `notifications=True` rows use the authorised identity `app.fabric.mac.dev`, one at a time, announced and cleaned up.
+- Drive the app only through `app.set/press/select/menu` (Accessibility by process id). `app.tree()` prints what the window exposes; never post keystrokes or clicks.
+- Check the outcome from outside the app, put the evidence in `t.check`/`t.note`, and wait with `t.wait`, never a bare sleep.
+- When the row passes, change its "how it is checked" cell to the command and run it once with `--record`.
+
 ## What the code must keep
 
 These come from the owner's requirements.
