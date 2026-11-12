@@ -53,7 +53,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet |
+| C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet: the suite bundle has no way to choose a file without the real open panel; `scripts/acceptance.sh --only C1` (rows_c1.py) is written against a suite-only setting `FABRIC_SUITE_FILE_PANEL` and runs once the app has it; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
 | C3 | Encrypted attachments both ways. | not automated yet |
 | C4 | Link previews. | not automated yet |
