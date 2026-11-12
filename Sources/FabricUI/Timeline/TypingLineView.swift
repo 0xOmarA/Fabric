@@ -113,7 +113,7 @@ package final class TypingLineView: NSView {
         words.lineBreakMode = .byTruncatingTail
         words.font = FabricFont.font(.typingLine)
         words.textColor = FabricColor.color(.metaText)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         addSubview(dots)
         addSubview(words)
         setAccessibilityElement(true)
