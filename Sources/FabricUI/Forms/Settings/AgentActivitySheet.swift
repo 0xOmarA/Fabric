@@ -216,7 +216,7 @@ package struct AgentActivitySheet: View {
     /// The sheet's width.
     static let width: CGFloat = 720
     /// The widths of the columns before Result, in order (Time, App, Account, Action, Conversation).
-    static let columns: [CGFloat] = [118, 100, 128, 118, 110]
+    static let columns: [CGFloat] = [100, 88, 128, 104, 92]
     /// The most the table grows before it scrolls.
     static let tableHeight: CGFloat = 340
 
