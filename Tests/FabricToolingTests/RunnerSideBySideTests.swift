@@ -87,7 +87,10 @@ struct RunnerSideBySideTests {
         #expect(result.status == 0, "\(result.standardError)")
         #expect(!result.standardError.contains("test.sh: all: "))
         let order = ["FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests"]
-        #expect(order.map { launched.firstIndex(of: $0) ?? -1 } == order.map { launched.firstIndex(of: $0) ?? -1 }.sorted())
+        let firsts = order.compactMap { launched.firstIndex(of: $0) }
+        let lasts = order.compactMap { launched.lastIndex(of: $0) }
+        #expect(firsts.count == order.count, "\(launched)")
+        #expect(zip(lasts, firsts.dropFirst()).allSatisfy { $0 < $1 }, "\(launched)")
         #expect(launched.prefix(UnitBundles.unit.count).sorted() == UnitBundles.unit.sorted())
     }
 }
