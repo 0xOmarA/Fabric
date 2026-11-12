@@ -99,6 +99,33 @@ struct DecryptionServiceTests {
         #expect(unit.decryption.meter.megolmDecryptions == decryptions)
     }
 
+    #if DEBUG
+    /// Backbone 7.1: the to-device step runs on every sync response, so a batch with nothing to count writes no kept
+    /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap, which
+    /// hears every test running beside this one, must never hear it.
+    @Test func toDeviceBatchWithNothingToCountWritesNoLine() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let creator = try UnitCreator.of(bob)
+        let notices = try [try Megolm.newOutbound(), try Megolm.newOutbound()].map { session in
+            Self.withheld(session: try MegolmSessionIdText.of(session), room: unit.room, sender: creator, from: bob)
+        }
+        let zeros = "to-device batch: 0 decrypted, 0 duplicates, 0 undecryptable, 0 discarded, 0 plaintext, 0 room keys, 0 forwarded keys, 0 withheld notices"
+
+        // Act
+        let lines = try await LogTap.listen { tap in
+            _ = try await Self.applyToDevice([], in: unit)
+            _ = try await Self.applyToDevice(notices, in: unit)
+            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("to-device batch:") }.map(\.text)
+        }
+
+        // Assert
+        #expect(!lines.contains(zeros))
+        #expect(lines.contains { $0.hasSuffix(", 2 withheld notices") })
+    }
+    #endif
+
     /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is recorded but
     /// re-classifies none of the waiting events, so nobody can relabel someone else's messages as withheld.
     @Test func withheldNoticeFromAnotherUserLeavesWaitingEventsAlone() async throws {
