@@ -46,7 +46,14 @@ struct AccountDepartureCapabilityTests {
                 standings.append(try await scenario.server.whoami(token: token))
             }
             let login = try await scenario.server.passwordLogin(of: alice.userID, password: alice.password)
-            #expect(asked == .asking(DepartureConsentFacts(action: .signOutOfAllDevices, user: alice.userID.rawValue, offersErasure: false, keysAtRisk: nil)))
+            guard case .asking(let facts)? = asked else {
+                Issue.record("no consent: \(String(describing: asked))")
+                return
+            }
+            #expect(facts.action == .signOutOfAllDevices)
+            #expect(facts.user == alice.userID.rawValue)
+            #expect(!facts.offersErasure)
+            #expect(facts.keysAtRisk == nil)
             #expect(otherBefore == .valid)
             #expect(otherAfter == .refused(status: 401, errcode: "M_UNKNOWN_TOKEN"))
             #expect(!tokens.isEmpty)

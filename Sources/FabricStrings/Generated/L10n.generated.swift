@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "b19e486865a6ed88732c2eba4e6c69d2e5e9983f6c55aa30a0d6b8cbc5050833"
+    package static let baseDigest = "76101080f0cf673d0da30a7854237f3df464d71a170848523b3a86a71d19f4b5"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2929,6 +2929,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The progress line while the account is being created.
     case guestUpgradeCreating
+
+    /// The question before removing an email address or phone number from the account (Settings > Account Information).
+    case contactRemoveQuestion
+
+    /// What removing an address from the account means.
+    case contactRemoveDetail
+
+    /// The destructive button that removes an address from the account.
+    case contactRemoveButton
+
+    /// The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip.
+    case contactRemoveLabel
+
+    /// The line when the identity server could not unbind a removed address.
+    case contactMayStillBeLinked
+
+    /// The line when an address could not be removed.
+    case contactRemoveFailed
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -7209,6 +7227,35 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .guestUpgradeCreating:
             L10nTemplate(segments: [
                 .literal("Creating your account…"),
+            ])
+        case .contactRemoveQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .contactRemoveDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" won't use it to reach you or to reset your password."),
+            ])
+        case .contactRemoveButton:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .contactRemoveLabel:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .contactMayStillBeLinked:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may still be linked on an identity server."),
+            ])
+        case .contactRemoveFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't remove this address."),
             ])
         }
     }
@@ -15296,5 +15343,57 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func guestUpgradeCreating(resolver: L10nResolver = .main) -> String {
         resolver.render(.guestUpgradeCreating, arguments: [])
+    }
+
+    /// The question before removing an email address or phone number from the account (Settings > Account Information).
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveQuestion(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveQuestion, arguments: [.plain(address)])
+    }
+
+    /// What removing an address from the account means.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveDetail(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveDetail, arguments: [.plain(server)])
+    }
+
+    /// The destructive button that removes an address from the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveButton, arguments: [])
+    }
+
+    /// The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveLabel(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveLabel, arguments: [.plain(address)])
+    }
+
+    /// The line when the identity server could not unbind a removed address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactMayStillBeLinked(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactMayStillBeLinked, arguments: [.plain(address)])
+    }
+
+    /// The line when an address could not be removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveFailed, arguments: [])
     }
 }

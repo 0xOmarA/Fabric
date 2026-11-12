@@ -3193,3 +3193,25 @@
 
 /* The progress line while the account is being created. */
 "guestUpgradeCreating" = "Creating your account…";
+
+/* The question before removing an email address or phone number from the account (Settings > Account Information). */
+/* @args address:text */
+"contactRemoveQuestion" = "Remove %1$@?";
+
+/* What removing an address from the account means. */
+/* @args server:text */
+"contactRemoveDetail" = "%1$@ won't use it to reach you or to reset your password.";
+
+/* The destructive button that removes an address from the account. */
+"contactRemoveButton" = "Remove";
+
+/* The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip. */
+/* @args address:text */
+"contactRemoveLabel" = "Remove %1$@";
+
+/* The line when the identity server could not unbind a removed address. */
+/* @args address:text */
+"contactMayStillBeLinked" = "%1$@ may still be linked on an identity server.";
+
+/* The line when an address could not be removed. */
+"contactRemoveFailed" = "Fabric couldn't remove this address.";

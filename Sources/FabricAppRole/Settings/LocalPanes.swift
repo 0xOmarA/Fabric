@@ -7,6 +7,7 @@ package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
 internal import FabricStore
+internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
 internal import os
@@ -315,7 +316,7 @@ package final class SettingsAccountModels {
             status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
-            hasPhoto: photo.removable)
+            hasPhoto: photo.removable, removesContacts: !guest && settings.contacts.changes == .native)
     }
 
     /// What the profile photo offers (3.24.1, 3.24.2): Choose Photo… for a full account whose server lets the photo be
@@ -380,7 +381,7 @@ package final class SettingsAccountModels {
             switch row {
             case .name: AccountFormCopy.nameFailed
             case .photo: AccountFormCopy.photoFailed
-            case .timeZone, .showOnline, .status: AccountFormCopy.timeZoneFailed
+            case .timeZone, .showOnline, .status, .contacts: AccountFormCopy.timeZoneFailed
             }
         switch outcome {
         case .done:
@@ -390,7 +391,7 @@ package final class SettingsAccountModels {
                 switch row {
                 case .name: AccountFormCopy.nameManaged(server)
                 case .photo: AccountFormCopy.photoManaged(server)
-                case .timeZone, .showOnline, .status: sentence
+                case .timeZone, .showOnline, .status, .contacts: sentence
                 }
             return AccountFormFailure(row: row, sentence: managed, retry: nil, attempt: attempt)
         case .needsFullAccount:
@@ -530,6 +531,8 @@ package final class SettingsAccountModels {
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
+        case .removeContact(let shown):
+            askToRemoveContact(shown, server: server)
         case .addContact(let kind):
             pendingContact = nil
             form.showContactSheet(.entering(kind, problem: nil))
@@ -652,6 +655,37 @@ package final class SettingsAccountModels {
             let outcome = await upgrade(key, Passphrase(typed), stages)
             self?.form.showUpgradeSheet(AccountSheetCopy.sheet(after: outcome, server: server))
             self?.readUpgradeState()
+        }
+    }
+
+    /// A listed address's remove button (DESIGN 3.24.2): asks on the Settings window first, Cancel the default; once
+    /// confirmed, removes the address from the account and says under the card when it failed, or when the identity
+    /// server could not unbind it.
+    private func askToRemoveContact(_ shown: String, server: String) {
+        guard case .loaded(let list) = session.settings.contacts.contacts, let contact = list.first(where: { $0.address == shown }) else {
+            return
+        }
+        let contacts = session.settings.contacts
+        let question = Confirmation(
+            message: L10n.contactRemoveQuestion(address: shown), detail: L10n.contactRemoveDetail(server: server), confirmTitle: L10n.contactRemoveButton(),
+            destructive: true)
+        parts.prompts.confirm(question, on: parts.settingsWindow()) { [weak self] answer in
+            guard case .confirmed = answer, let self else {
+                return
+            }
+            tasks.spawn { [weak self] in
+                let outcome = await contacts.remove(contact)
+                self?.ended { attempt in
+                    switch outcome {
+                    case .done(unbind: .noSupport):
+                        AccountFormFailure(row: .contacts, sentence: L10n.contactMayStillBeLinked(address: shown), retry: nil, attempt: attempt)
+                    case .done, .cancelled, .openedAccountPage:
+                        nil
+                    case .notValidatedYet, .refused, .notPermittedByServer, .serverFactsUnknown, .needsFullAccount, .ended:
+                        AccountFormFailure(row: .contacts, sentence: L10n.contactRemoveFailed(), retry: nil, attempt: attempt)
+                    }
+                }
+            }
         }
     }
 

@@ -162,6 +162,7 @@ private struct DepartureWarningCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 16)) ?? NSImage()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bannerWarningGlyph), contrast: contrast)))
+                .accessibilityHidden(true)
             PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)

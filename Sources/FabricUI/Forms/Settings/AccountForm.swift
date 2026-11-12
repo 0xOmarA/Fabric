@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricPresentation
 package import AppKit
 package import Foundation
@@ -230,6 +231,8 @@ nonisolated package enum AccountFormRow: Sendable, Hashable {
     case status
     /// Share my time zone.
     case timeZone
+    /// The email and phone list.
+    case contacts
 }
 
 /// A write of the form that failed: the row, why, what Try Again does (nothing when asking again gets the same
@@ -331,6 +334,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether each listed address has its remove button (the server lets the account remove addresses here).
+    package var removesContacts: Bool
     /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
     package var removalBlocked: Bool
     /// How the password changes (full accounts).
@@ -356,8 +361,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
-        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false
+        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, removesContacts: Bool = false
     ) {
+        self.removesContacts = removesContacts
         self.photoEditable = photoEditable
         self.photoManaged = photoManaged
         self.hasPhoto = hasPhoto
@@ -435,6 +441,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case readContacts
     /// Add Email Address… or Add Phone Number…: opens the add sheet.
     case addContact(ContactKind)
+    /// A listed address's remove button: asks first, then removes it from the account.
+    case removeContact(String)
     /// The add sheet's Continue on its first page: asks the server to validate the address.
     case submitContact(ContactEntry)
     /// Verify on the code page: the typed code.
@@ -653,13 +661,18 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
-                    PrefsListCard(rows: contacts.addresses, empty: contacts.line) { address in
+                    PrefsListCard(
+                        rows: contacts.addresses, empty: contacts.line,
+                        removal: facts.removesContacts
+                            ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
+                    ) { address in
                         PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
+                    failureLine(facts, .contacts)
                     AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
                 }
             }
