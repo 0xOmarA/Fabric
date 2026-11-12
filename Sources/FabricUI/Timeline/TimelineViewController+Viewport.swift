@@ -179,6 +179,12 @@ extension TimelineViewController: TimelineRowHandling {
                 gapRequests[gap.gap] = nil
             }
             requestGap(gap.gap)
+        case .showMessage:
+            // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
+            guard case .item(.event(let event)) = item.id else {
+                return
+            }
+            model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
             .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             environment.actions.perform(action, on: item, in: model.key)

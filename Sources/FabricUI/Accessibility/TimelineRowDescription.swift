@@ -258,6 +258,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case sendAnyway
     /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
     case deleteUnsent
+    /// Show a message collapsed because a device its sender has not cross-signed sent it (`UnverifiedDeviceHold`).
+    case showMessage
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -281,6 +283,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .reviewDevices: L10n.timelineFixReviewDevices()
         case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
+        case .showMessage: L10n.timelineShowMessage()
         }
     }
 
@@ -327,7 +330,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent:
+            .deleteUnsent, .showMessage:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -354,6 +357,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
             return [.copyLink, .viewSource]
+        case .fromUnverifiedDevice:
+            // Nothing that would read, answer, copy or show the hidden content: its source is its content.
+            return [.showMessage, .copyLink]
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
@@ -423,7 +429,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _):
             true
         }
     }

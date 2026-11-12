@@ -38,6 +38,8 @@ package final class TimelineRowView: NSTableRowView {
     private let deleteButton = KeyStopButton()
     /// The failure glyph in the avatar column, which opens the fix menu: VoiceOver's Options button.
     private let glyphButton = KeyStopButton()
+    /// Show Message on a collapsed message from a device its sender has not cross-signed (`UnverifiedDeviceHold`).
+    private let showMessageButton = KeyStopButton()
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
@@ -137,7 +139,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar,
+            replyQuote, pills, repliesBar, showMessageButton,
         ] as [NSView] {
             addSubview(view)
         }
@@ -163,6 +165,13 @@ package final class TimelineRowView: NSTableRowView {
         for button in [fixButton, deleteButton, glyphButton] {
             button.isHidden = true
         }
+        showMessageButton.isBordered = false
+        showMessageButton.isHidden = true
+        showMessageButton.target = self
+        showMessageButton.action = #selector(showHeldMessage(_:))
+        showMessageButton.setVoiceOverLabel(L10n.timelineShowMessage())
+        showMessageButton.toolTip = L10n.timelineShowMessageHelp()
+        showMessageButton.setAccessibilityHelp(L10n.timelineShowMessageHelp())
         gapButton.isBordered = false
         gapButton.title = ""
         profileButton.isHidden = true
@@ -272,7 +281,10 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
-        [avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar]
+        [
+            avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
+            repliesBar, showMessageButton,
+        ]
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -350,6 +362,11 @@ package final class TimelineRowView: NSTableRowView {
     /// The failure line's Delete, while it shows (tests press it).
     package var inlineDeleteButton: NSButton? {
         deleteButton.isHidden ? nil : deleteButton
+    }
+
+    /// Show Message on a collapsed message from an unverified device, while it shows (tests press it).
+    package var showMessageControl: NSButton? {
+        showMessageButton.isHidden ? nil : showMessageButton
     }
 
     /// The failure glyph's button, while it shows (tests read its accessibility and press it).
@@ -527,6 +544,7 @@ package final class TimelineRowView: NSTableRowView {
             spinner.frame = frame
         }
         layoutFailure(drawing.failure)
+        layoutShowMessage(drawing.showMessage)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -602,6 +620,18 @@ package final class TimelineRowView: NSTableRowView {
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLine.setAccessibilityFrameInParentSpace(LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) }))
         glyphButton.setAccessibilityParent(failureLine)
+    }
+
+    /// Shows Show Message where the drawing puts it, or hides it.
+    private func layoutShowMessage(_ control: InlineFix?) {
+        guard let control else {
+            showMessageButton.isHidden = true
+            return
+        }
+        showMessageButton.attributedTitle = NSAttributedString(
+            string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+        showMessageButton.frame = control.frame
+        showMessageButton.isHidden = false
     }
 
     /// The failure line's accessibility element, while the row shows one (tests read it).
@@ -764,7 +794,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's links and pills, the gap button and the failure line.
     package override func accessibilityChildren() -> [Any]? {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
-        for button in [gapButton, profileButton] where !button.isHidden {
+        for button in [gapButton, profileButton, showMessageButton] where !button.isHidden {
             children.append(button)
         }
         if !glyphButton.isHidden {
@@ -867,6 +897,11 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         perform(action)
+    }
+
+    /// Show Message was pressed: the collapsed message shows in this timeline.
+    @objc private func showHeldMessage(_ sender: Any?) {
+        perform(.showMessage)
     }
 
     /// Delete was pressed: the message that never left this Mac goes.

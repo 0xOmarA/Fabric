@@ -464,7 +464,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
                 case .main: model.rows
                 }
-            return (ReplyAdjacency.marked(rows), environment.today.today())
+            // Messages from devices their senders have not cross-signed collapse until shown (`UnverifiedDeviceHold`).
+            let held = UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices)
+            return (ReplyAdjacency.marked(held), environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()

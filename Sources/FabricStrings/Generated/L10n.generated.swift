@@ -1337,6 +1337,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an event Fabric cannot show.
     case timelineUnsupported
 
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    case timelineFromUnverifiedDevice
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    case timelineShowMessage
+
+    /// Help of Show Message on a message from an unverified device.
+    case timelineShowMessageHelp
+
     /// Timeline row at the start of a room's history.
     case timelineRoomStart
 
@@ -4753,6 +4762,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUnsupported:
             L10nTemplate(segments: [
                 .literal("Unsupported or invalid event"),
+            ])
+        case .timelineFromUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Hidden: sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .timelineShowMessage:
+            L10nTemplate(segments: [
+                .literal("Show Message"),
+            ])
+        case .timelineShowMessageHelp:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm this message came from the person named. Show it only if you trust where it came from."),
             ])
         case .timelineRoomStart:
             L10nTemplate(segments: [
@@ -10696,6 +10719,31 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUnsupported, arguments: [])
+    }
+
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFromUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFromUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessage, arguments: [])
+    }
+
+    /// Help of Show Message on a message from an unverified device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessageHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessageHelp, arguments: [])
     }
 
     /// Timeline row at the start of a room's history.

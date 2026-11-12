@@ -72,7 +72,7 @@ extension TimelineItemContent {
         case .poll(let item): item.header
         case .stateChange(let item): item.header
         case .verificationRequest(let header), .redacted(let header), .awaitingDecryption(let header), .undecryptable(let header, _),
-            .unsupported(let header, _):
+            .unsupported(let header, _), .fromUnverifiedDevice(let header):
             header
         case .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing: nil
         }

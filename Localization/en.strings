@@ -1430,6 +1430,16 @@
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
 
+/* Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed. */
+/* @args name:user */
+"timelineFromUnverifiedDevice" = "Hidden: sent from a device %1$@ hasn't verified.";
+
+/* The link on a collapsed message from an unverified device that shows it, also its VoiceOver action. */
+"timelineShowMessage" = "Show Message";
+
+/* Help of Show Message on a message from an unverified device. */
+"timelineShowMessageHelp" = "Fabric can't confirm this message came from the person named. Show it only if you trust where it came from.";
+
 /* Timeline row at the start of a room's history. */
 "timelineRoomStart" = "Beginning of the conversation";
 

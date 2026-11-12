@@ -82,6 +82,8 @@ package final class TimelineModel: Observable {
     private var storedContent = TimelineContent.loading
     /// The echo rows.
     private var storedEchoes: [TimelineItem] = []
+    /// The events from devices their senders have not cross-signed that the user chose to show (`UnverifiedDeviceHold`).
+    private var storedShownFromUnverifiedDevices: Set<EventId> = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
@@ -204,6 +206,24 @@ package final class TimelineModel: Observable {
     package var content: TimelineContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
+    }
+
+    /// The events from devices their senders have not cross-signed that the user chose to show in this timeline, with
+    /// Show Message (`UnverifiedDeviceHold`); every other such event stays collapsed. Never stored: a timeline opened
+    /// again collapses them again.
+    package var shownFromUnverifiedDevices: Set<EventId> {
+        registrar.access(self, keyPath: \.shownFromUnverifiedDevices)
+        return storedShownFromUnverifiedDevices
+    }
+
+    /// Shows `event`, a message from a device its sender has not cross-signed, in this timeline (Show Message).
+    package func showFromUnverifiedDevice(_ event: EventId) {
+        guard !storedShownFromUnverifiedDevices.contains(event) else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.shownFromUnverifiedDevices) {
+            _ = storedShownFromUnverifiedDevices.insert(event)
+        }
     }
 
     /// The echo rows, shown after the window while it reaches the live end.

@@ -22,6 +22,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var introAvatar: IntroAvatar?
     /// The controls of a failed message's line (DESIGN 3.12.1).
     package var failure: FailureControls?
+    /// Show Message on a collapsed message from a device its sender has not cross-signed (`UnverifiedDeviceHold`).
+    package var showMessage: InlineFix?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
@@ -355,6 +357,8 @@ nonisolated package enum TimelineRowLines {
         case .awaitingDecryption:
             drawing.lines.append(
                 RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+        case .fromUnverifiedDevice:
+            heldLine(TimelineText.summary(of: item.content, context: context), top: top, height: height, textWidth: textWidth, into: &drawing)
         case .location(let location) where !location.body.revealForDisplay().isEmpty:
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
@@ -380,6 +384,19 @@ nonisolated package enum TimelineRowLines {
         default:
             break
         }
+    }
+
+    /// A collapsed message from a device its sender has not cross-signed: the sentence in the placeholder's grey italic, as
+    /// Slack sets a hidden message, then Show Message in the link colour, which shows it. The sentence gives way first in a
+    /// narrow column; the link stays whole and VoiceOver offers it as the row's action.
+    private static func heldLine(_ text: String, top: CGFloat, height: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let leading = TimelineRowMetrics.textLeading
+        let title = L10n.timelineShowMessage()
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, textWidth)
+        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.placeholder.font)) + 1, max(textWidth - 8 - linkWidth, 0))
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: .placeholder))
+        let x = wordsWidth > 0 ? leading + wordsWidth + 8 : leading
+        drawing.showMessage = InlineFix(action: .showMessage, title: title, frame: NSRect(x: x, y: top - 1.5, width: linkWidth, height: height + 2))
     }
 
     /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt

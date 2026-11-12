@@ -309,8 +309,8 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         switch action {
-        case .loadMissing:
-            self.timeline.perform(.loadMissing, on: item)
+        case .loadMissing, .showMessage:
+            self.timeline.perform(action, on: item)
             return
         case .copy:
             copyText(of: item)
@@ -355,7 +355,7 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage:
             break
         }
     }
@@ -390,7 +390,7 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .showMessage:
             break
         }
     }
