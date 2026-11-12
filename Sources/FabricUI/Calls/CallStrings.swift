@@ -99,6 +99,10 @@ nonisolated enum CallStrings {
     static var showKeypad: String { L10n.callShowKeypad() }
     /// The keypad's accessibility label.
     static var keypad: String { L10n.callKeypad() }
+    /// The name of the keypad's * key.
+    static var keypadStar: String { L10n.callKeypadStar() }
+    /// The name of the keypad's # key.
+    static var keypadPound: String { L10n.callKeypadPound() }
     /// The more menu's resume item.
     static var resumeCall: String { L10n.callResumeCall() }
     /// This side holds the call.

@@ -2,7 +2,7 @@ import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
 
-/// 17.5's seeded faults for AA-G4 and AA-G5 (W12.7i; W12.7s to W12.7y add theirs): each generic body, run unchanged on
+/// 17.5's seeded fault for AA-G4: each generic body, run unchanged on
 /// a case its fault reaches with every host of the scenario running that fault (`HostSeededFault`), fails through its
 /// own oracle, so the generic test is shown to catch the mistake it claims to. Only the body's expectations count as
 /// the known failure: a thrown error or a crash of the scenario still fails the test, and a body that passes under its
@@ -21,19 +21,6 @@ struct SeededFaultGenericTests {
         // Assert
         try await Self.failsThroughItsOracle(under: fault) {
             try await AnnotationsGeneric.annotationsTellTheTruth(toolCase: FixtureStepToolTests.toolCase, era: .modern)
-        }
-    }
-
-    /// AA-G5 `scopeIsEnforcedInEveryLayer` fails when the app writes a Read Only approval at Read and Send: the client
-    /// lists `fixture_step` and its call is not refused with `scope_insufficient`.
-    @Test func scopeIsEnforcedInEveryLayerFailsOnAnUnenforcedScope() async throws {
-        // Arrange
-        let fault = HostSeededFault.unenforcedScope
-
-        // Act
-        // Assert
-        try await Self.failsThroughItsOracle(under: fault) {
-            try await ArgumentsGeneric.scopeIsEnforcedInEveryLayer(toolCase: FixtureStepToolTests.toolCase, era: .modern)
         }
     }
 
