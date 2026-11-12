@@ -1,0 +1,435 @@
+"""B12. Moderation: ignore (block) a user, kick, ban, unban, knock and approve, report.
+
+The app signs in through a recording proxy in front of the row's tuwunel, so the row sees from outside every moderation
+request the app makes and the server's answer to it (tuwunel keeps no report inbox; the proxy is where a report is seen
+received). Everything else is read back from the server as the other users see it.
+
+`B12_PARTS` (comma separated: ignore, moderate, power, report, knock) runs only those parts; the default is all. A part
+whose control is not in the app is left out and named as such; a part that fails ends the row as failed, after the other
+parts ran on a fresh launch.
+"""
+
+from __future__ import annotations
+
+import http.client
+import http.server
+import json
+import os
+import secrets
+import threading
+import time
+import urllib.parse
+from typing import Any, Callable, Dict, List, Optional
+
+import matrix
+import steps
+from kit import App, Fail, Row, row
+
+PARTS = ("ignore", "moderate", "power", "report", "knock")
+HOP_BY_HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "host",
+              "content-length"}
+# Request paths whose bodies the proxy keeps (moderation, reports, knocks, the ignore list); nothing else is kept.
+KEPT = ("/report", "/kick", "/ban", "/unban", "/invite", "/knock/", "/m.ignored_user_list", "/state/m.room.member/")
+
+
+class Missing(Exception):
+    """A control the part needs is not in the app; the part is left out and named."""
+
+
+# MARK: The recording proxy
+
+
+class Recorder:
+    """A reverse proxy on the instance's port base + 5 in front of `upstream`: it forwards every request and keeps, for
+    the moderation paths in `KEPT`, the method, path, JSON body and the server's status."""
+
+    def __init__(self, t: Row, upstream: str):
+        parsed = urllib.parse.urlparse(upstream)
+        self.host, self.upstream_port = parsed.hostname or "127.0.0.1", parsed.port or 80
+        self.port = t.instance.port_base + 5
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.seen: List[Dict[str, Any]] = []
+        self.lock = threading.Lock()
+        recorder = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: Any) -> None:
+                return
+
+            def _body(self) -> bytes:
+                if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                    data = b""
+                    while True:
+                        size = int(self.rfile.readline().strip().split(b";")[0], 16)
+                        if size == 0:
+                            self.rfile.readline()
+                            return data
+                        data += self.rfile.read(size)
+                        self.rfile.readline()
+                length = int(self.headers.get("Content-Length") or 0)
+                return self.rfile.read(length) if length else b""
+
+            def _forward(self) -> None:
+                body = self._body()
+                headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
+                upstream = http.client.HTTPConnection(recorder.host, recorder.upstream_port, timeout=120)
+                try:
+                    upstream.request(self.command, self.path, body=body or None, headers=headers)
+                    answer = upstream.getresponse()
+                    data = answer.read()
+                    status = answer.status
+                    reply_headers = [(k, v) for k, v in answer.getheaders() if k.lower() not in HOP_BY_HOP]
+                except OSError:
+                    self.send_error(502)
+                    return
+                finally:
+                    upstream.close()
+                path = urllib.parse.unquote(self.path.split("?")[0])
+                if any(part in path for part in KEPT) and self.command in ("POST", "PUT"):
+                    try:
+                        parsed_body = json.loads(body or b"{}")
+                    except ValueError:
+                        parsed_body = None
+                    with recorder.lock:
+                        recorder.seen.append({"method": self.command, "path": path, "body": parsed_body,
+                                              "status": status, "at": time.monotonic()})
+                self.send_response(status)
+                for key, value in reply_headers:
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        t.watches.append(self)  # the row's clean-up stops it like its log watches
+
+    def requests(self, match: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
+        with self.lock:
+            return [r for r in self.seen if match(r)]
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Endpoint:
+    """What `steps.sign_in` needs of a server: the address the app types."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+
+# MARK: Server-side reads
+
+
+def member_event(reader: matrix.User, room: str, user_id: str) -> Optional[Dict[str, Any]]:
+    """The current `m.room.member` event of `user_id` in `room` as `reader` sees the room's state: sender and content."""
+    for event in reader.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state"):
+        if event.get("type") == "m.room.member" and event.get("state_key") == user_id:
+            return event
+    return None
+
+
+def ignored(user: matrix.User) -> List[str]:
+    try:
+        content = user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/"
+                                   "m.ignored_user_list")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return []
+        raise
+    return sorted(content.get("ignored_users", {}).keys())
+
+
+# MARK: Window steps
+
+
+def open_conversation(t: Row, app: App, name: str) -> None:
+    steps.wait_shows(t, app, name, timeout=60)
+    app.select(f"role=AXCell;label={name}")
+    app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
+
+
+def send_command(t: Row, app: App, text: str) -> None:
+    """Types `text` into the open conversation's composer and presses Send."""
+    app.set("role=AXTextArea;label=Message", text)
+    app.press("role=AXButton;exact=Send")
+
+
+def show_details(t: Row, app: App, ready: Callable[[], Any], what: str) -> Any:
+    """View › Show Details, unless the details already show (`ready`)."""
+    if not ready():
+        app.menu("View/Show Details")
+    return t.wait(what, ready, 30)
+
+
+def menu_item(app: App, starts: str) -> Optional[Dict[str, Any]]:
+    for node in app.tree():
+        if node["role"] == "AXMenuItem" and node.get("title", "").startswith(starts) and node.get("enabled", True):
+            return node
+    return None
+
+
+def open_menu(t: Row, app: App, query: str, item: str, timeout: float = 15) -> Dict[str, Any]:
+    """Presses the button `query` that pops up a menu and waits for its item starting with `item`. A pop-up menu runs its
+    own tracking loop inside the press, so Accessibility may answer the press only after the menu closed (a timeout,
+    -25204); the item is found in the open menu either way."""
+    result = app.ax("press", query, check=False)
+    if result.returncode not in (0, 4):
+        raise Fail(f"axdrive press {query}: {result.stderr.strip()}")
+    return t.wait(f"the menu item “{item}…”", lambda: menu_item(app, item), timeout)
+
+
+def person_menu(t: Row, app: App, dm_name: str, item: str) -> Dict[str, Any]:
+    """The ⋮ More menu of the person in the one-to-one conversation `dm_name` (View › Show Details opens their profile),
+    open, with its item starting with `item` found."""
+    open_conversation(t, app, dm_name)
+    show_details(t, app, lambda: app.find(role="AXButton", exact="More"), "the person's profile with its More button")
+    return open_menu(t, app, "role=AXButton;exact=More", item)
+
+
+def absent_for(t: Row, app: App, texts: List[str], what: str) -> None:
+    """Checks no text in `texts` shows in the window now and on the next few reads (about two seconds)."""
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        shown = [x for x in texts if steps.shows(app, x)]
+        if shown:
+            raise Fail(f"{what}: the window still shows {shown}")
+        time.sleep(0.5)
+
+
+def wait_absent(t: Row, app: App, texts: List[str], what: str, timeout: float = 30) -> None:
+    t.wait(what, lambda: not any(steps.shows(app, x) for x in texts), timeout)
+
+
+def relaunch(t: Row, app: App) -> App:
+    if app.alive():
+        app.quit(timeout=60)
+    return t.launch(agent=False)
+
+
+# MARK: The row
+
+
+class Scene:
+    """The row's people and rooms, made over the API before the app signs in."""
+
+    def __init__(self, t: Row):
+        self.t = t
+        self.server = t.server()
+        self.proxy = Recorder(t, self.server.url)
+        server = self.server
+        self.alice, self.bob, self.carol = server.register("alice"), server.register("bob"), server.register("carol")
+        self.dave = server.register("dave")
+        tag = secrets.token_hex(2)
+        # The moderated room: alice made it, so she holds power 100; bob and carol are members.
+        self.room_name = f"Moderated {tag}"
+        self.room = self.alice.create_room(self.room_name, invite=[self.bob.user_id, self.carol.user_id])
+        self.bob.join(self.room)
+        self.carol.join(self.room)
+        # carol's room: alice is a plain member (power 0), so she may neither remove nor ban.
+        self.low_name = f"Carol's room {tag}"
+        self.low = self.carol.create_room(self.low_name, invite=[self.alice.user_id, self.bob.user_id])
+        self.alice.join(self.low)
+        self.bob.join(self.low)
+        # The one-to-one conversation with bob, listed in alice's m.direct: its details are bob's profile.
+        self.dm_name = f"Bob direct {tag}"
+        self.dm = self.bob.create_room(self.dm_name, invite=[self.alice.user_id], direct=True)
+        self.alice.join(self.dm)
+        self.alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(self.alice.user_id)}/account_data/m.direct",
+                        {self.bob.user_id: [self.dm]})
+        self.bob_old = f"bob before the block {secrets.token_hex(3)}"
+        self.carol_old = f"carol before the block {secrets.token_hex(3)}"
+        self.bob.send_text(self.room, self.bob_old)
+        self.carol.send_text(self.room, self.carol_old)
+
+
+def part_ignore(t: Row, s: Scene, app: App) -> App:
+    """Block bob from his profile: his messages leave the window, stay away after a relaunch, the ignore list is on the
+    server; Unblock brings them back."""
+    open_conversation(t, app, s.room_name)
+    steps.wait_shows(t, app, s.bob_old, timeout=30)
+    steps.wait_shows(t, app, s.carol_old, timeout=30)
+    item = person_menu(t, app, s.dm_name, "Block ")
+    app.press(f"path={item['path']}")
+    app.wait_for("the Block confirmation", 15, role="AXButton", exact="Block")
+    app.press("role=AXButton;exact=Block")
+    took = t.wait("bob in alice's m.ignored_user_list on the server", lambda: s.bob.user_id in ignored(s.alice), 30)
+    t.check(bool(took), f"Block “{item['title']}” → the server holds m.ignored_user_list {ignored(s.alice)}")
+
+    open_conversation(t, app, s.room_name)
+    wait_absent(t, app, [s.bob_old], "bob's earlier message to leave the window after the block")
+    t.check(steps.shows(app, s.carol_old), "after the block bob's earlier message left the window; carol's stayed")
+    bob_new = f"bob while blocked {secrets.token_hex(3)}"
+    carol_new = f"carol while bob is blocked {secrets.token_hex(3)}"
+    s.bob.send_text(s.room, bob_new)
+    s.carol.send_text(s.room, carol_new)
+    steps.wait_shows(t, app, carol_new, timeout=30)
+    absent_for(t, app, [bob_new, s.bob_old], "bob's message sent while blocked")
+    t.note("bob's message sent while blocked never showed; carol's, sent after it, did")
+
+    app = relaunch(t, app)
+    open_conversation(t, app, s.room_name)
+    steps.wait_shows(t, app, carol_new, timeout=60)
+    absent_for(t, app, [bob_new, s.bob_old], "after a relaunch, bob's messages")
+    t.check(s.bob.user_id in ignored(s.alice), "after a relaunch bob's messages stay away; carol's show; the server "
+                                                "still lists bob as ignored")
+
+    item = person_menu(t, app, s.dm_name, "Unblock ")
+    app.press(f"path={item['path']}")
+    t.wait("bob to leave alice's m.ignored_user_list on the server", lambda: s.bob.user_id not in ignored(s.alice), 30)
+    t.note(f"“{item['title']}” → the server's m.ignored_user_list is {ignored(s.alice)}")
+    open_conversation(t, app, s.room_name)
+    steps.wait_shows(t, app, s.bob_old, timeout=60)
+    steps.wait_shows(t, app, bob_new, timeout=30)
+    t.note("after Unblock bob's messages, from before and during the block, show again")
+    return app
+
+
+def expect_member(t: Row, s: Scene, room: str, user: matrix.User, membership: str, reason: Optional[str],
+                  what: str) -> None:
+    def holds() -> Optional[Dict[str, Any]]:
+        event = member_event(s.alice, room, user.user_id)
+        if event and event["content"].get("membership") == membership:
+            return event
+        return None
+
+    event = t.wait(f"{what}: {user.localpart}'s membership {membership} on the server", holds, 30)
+    content = event["content"]
+    t.check(event.get("sender") == s.alice.user_id and (reason is None or content.get("reason") == reason),
+            f"{what}: the server's m.room.member of {user.user_id} is {membership}, sent by {event.get('sender')}, "
+            f"reason “{content.get('reason', '')}”")
+
+
+def part_moderate(t: Row, s: Scene, app: App) -> App:
+    """In alice's room: /kick carol, /ban bob and /unban bob, each with its reason, read back from the server."""
+    open_conversation(t, app, s.room_name)
+    kick_reason, ban_reason = f"kick reason {secrets.token_hex(3)}", f"ban reason {secrets.token_hex(3)}"
+    send_command(t, app, f"/kick {s.carol.user_id} {kick_reason}")
+    expect_member(t, s, s.room, s.carol, "leave", kick_reason, "/kick")
+    send_command(t, app, f"/ban {s.bob.user_id} {ban_reason}")
+    expect_member(t, s, s.room, s.bob, "ban", ban_reason, "/ban")
+    send_command(t, app, f"/unban {s.bob.user_id}")
+    expect_member(t, s, s.room, s.bob, "leave", None, "/unban")
+    return app
+
+
+def part_power(t: Row, s: Scene, app: App) -> App:
+    """In carol's room alice holds power 0: /kick and /ban are refused in the window and nothing reaches the server."""
+    open_conversation(t, app, s.low_name)
+    for command, notice in (("kick", "You can't remove people from this conversation."),
+                            ("ban", "You can't ban people from this conversation.")):
+        send_command(t, app, f"/{command} {s.bob.user_id} no power {secrets.token_hex(2)}")
+        took = steps.wait_shows(t, app, notice, timeout=20)
+        t.note(f"/{command} without the power: the window says “{notice}” ({took:.1f} s)")
+    time.sleep(2)  # what a refused command would have sent has had time to reach the proxy
+    sent = s.proxy.requests(lambda r: s.low in r["path"] and r["path"].rsplit("/", 1)[-1] in ("kick", "ban"))
+    t.check(not sent and s.bob.membership(s.low, s.bob.user_id) == "join",
+            f"no kick or ban of carol's room reached the server ({len(sent)} requests); bob is still joined")
+    return app
+
+
+def report_form(t: Row, app: App, reason: str) -> None:
+    app.wait_for("the report form", 20, role="AXButton", exact="Send Report")
+    app.set("role=AXTextArea;label=Reason", reason)
+    app.press("role=AXButton;exact=Send Report")
+    steps.wait_shows(t, app, "Your report was sent to the server's administrators.", timeout=30)
+    app.press("role=AXButton;exact=Done")
+
+
+def expect_report(t: Row, s: Scene, path: str, reason: str, what: str) -> None:
+    found = t.wait(f"{what} at the server", lambda: s.proxy.requests(
+        lambda r: r["path"] == path and (r["body"] or {}).get("reason") == reason), 30)
+    t.check(all(r["status"] == 200 for r in found) and len(found) == 1,
+            f"{what}: the server received POST {path} with the typed reason, once, and answered {found[0]['status']}")
+
+
+def part_report(t: Row, s: Scene, app: App) -> App:
+    """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server."""
+    open_conversation(t, app, s.room_name)
+    report = show_details(t, app, lambda: app.find(label="Report conversation"), "Report conversation… in the details")
+    room_reason = f"room report {secrets.token_hex(3)}"
+    app.press(f"path={report['path']}")
+    report_form(t, app, room_reason)
+    expect_report(t, s, f"/_matrix/client/v3/rooms/{s.room}/report", room_reason, "Report conversation…")
+    item = person_menu(t, app, s.dm_name, "Report")
+    app.press(f"path={item['path']}")
+    user_reason = f"user report {secrets.token_hex(3)}"
+    report_form(t, app, user_reason)
+    expect_report(t, s, f"/_matrix/client/v3/users/{s.bob.user_id}/report", user_reason, "Report… on bob")
+    return app
+
+
+APPROVE_LABELS = ("Approve", "Let In", "Accept", "Admit", "Allow")
+
+
+def approve_control(app: App, name: str) -> Optional[Dict[str, Any]]:
+    for node in app.tree():
+        if node["role"] in ("AXButton", "AXMenuItem") and any(
+                (node.get(k) or "").startswith(word) for word in APPROVE_LABELS for k in ("title", "description")):
+            return node
+    return None
+
+
+def part_knock(t: Row, s: Scene, app: App) -> App:
+    """dave asks to join alice's room (over the API); the window shows the request; alice approves it from the window and
+    the server shows dave invited by her."""
+    s.alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(s.room)}/state/m.room.join_rules/",
+                 {"join_rule": "knock"})
+    knock_reason = f"let me in {secrets.token_hex(2)}"
+    s.dave.call("POST", f"/_matrix/client/v3/knock/{matrix.quote(s.room)}", {"reason": knock_reason})
+    t.wait("dave's knock on the server", lambda: s.alice.membership(s.room, s.dave.user_id) == "knock", 20)
+    open_conversation(t, app, s.room_name)
+    took = steps.wait_shows(t, app, "asked to join", timeout=30)
+    t.note(f"the window shows dave's request (“asked to join”) {took:.1f} s after the knock")
+    control = approve_control(app, "dave")
+    if control is None:
+        raise Missing("no control approves a request to join: the window offers no Approve/Let In/Accept for dave "
+                      "(only typing /invite by hand)")
+    app.press(f"path={control['path']}")
+    expect_member(t, s, s.room, s.dave, "invite", None, f"“{control.get('title') or control.get('description')}”")
+    return app
+
+
+@row("B12", "Moderation: kick, ban, unban, knock and approve, report, ignore a user", unlocked=True)
+def b12(t: Row) -> None:
+    chosen = [p.strip() for p in os.environ.get("B12_PARTS", ",".join(PARTS)).split(",") if p.strip()]
+    s = Scene(t)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, Endpoint(s.proxy.url), s.alice)
+    parts = {"ignore": part_ignore, "moderate": part_moderate, "power": part_power, "report": part_report,
+             "knock": part_knock}
+    failed: List[str] = []
+    left_out: List[str] = []
+    for name in chosen:
+        t.note(f"— part {name}")
+        try:
+            app = parts[name](t, s, app)
+        except Missing as missing:
+            left_out.append(f"{name}: {missing}")
+            t.note(f"LEFT OUT {name}: {missing}")
+        except Fail as failure:
+            failed.append(f"{name}: {failure}")
+            t.note(f"FAILED part {name}: {failure}")
+            app = relaunch(t, app)
+    secrets_in_log(t, s)
+    if failed:
+        raise Fail("; ".join(failed))
+    if left_out:
+        raise Fail("every part present passed, but these are not in the app: " + "; ".join(left_out))
+
+
+def secrets_in_log(t: Row, s: Scene) -> None:
+    """No message body or moderation reason of the row appears in the unified log of the row's processes."""
+    words = [s.bob_old, s.carol_old]
+    predicate = "(" + " OR ".join(f'eventMessage CONTAINS "{w}"' for w in words + ["kick reason ", "ban reason ",
+                                                                                     "room report ", "user report "]) + ")"
+    found = t.log(f'process == "Fabric" AND {predicate}')
+    t.check(not found, f"the unified log of the app holds none of the row's message bodies or reasons "
+                       f"({len(found)} entries" + (f": {found[0]['eventMessage'][:120]}" if found else "") + ")")
