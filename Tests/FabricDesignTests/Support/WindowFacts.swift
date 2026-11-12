@@ -10,12 +10,14 @@ import Foundation
 enum WindowFacts {
     /// Every scroll edge accessory of `window` with its live style: the titlebar's accessories and the top and bottom
     /// accessories of every split view item under the window's content view controller. `preferredScrollEdgeEffectStyle`
-    /// is macOS 26.1 API (2.9.8); before it there is nothing to read.
+    /// is macOS 26.1 API (2.9.8); before it there is nothing to read. A window without a titlebar (a panel such as the
+    /// composer's suggestions) has no titlebar accessories, and AppKit raises when they are asked for.
     static func scrollEdges(of window: NSWindow) -> [LiveScrollEdge] {
         guard #available(macOS 26.1, *) else {
             return []
         }
-        var edges = window.titlebarAccessoryViewControllers.map { accessory in
+        let titlebar = window.styleMask.contains(.titled) ? window.titlebarAccessoryViewControllers : []
+        var edges = titlebar.map { accessory in
             edge(view: accessory.view, accessory: "NSTitlebarAccessoryViewController", get: { accessory.preferredScrollEdgeEffectStyle }) {
                 accessory.preferredScrollEdgeEffectStyle = $0
             }

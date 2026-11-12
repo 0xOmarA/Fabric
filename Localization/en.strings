@@ -1172,7 +1172,7 @@
 "composerEditCancel" = "Cancel";
 
 /* Button under a message edited in place that saves the edit. */
-"composerEditSave" = "Save Changes";
+"composerEditSave" = "Save";
 
 /* VoiceOver label of the field that edits a message in place. */
 "composerEditLabel" = "Edit message";
@@ -1271,6 +1271,66 @@
 
 /* Accessibility label and tooltip of the composer's emoji button. */
 "composerEmoji" = "Emoji";
+
+/* Accessibility label of the emoji picker that the composer's Emoji button opens. */
+"emojiPickerLabel" = "Emoji picker";
+
+/* Placeholder of the emoji picker's search field. */
+"emojiPickerSearch" = "Search all emoji";
+
+/* Heading of the emoji picker's grid while a search is typed. */
+"emojiPickerResults" = "Search Results";
+
+/* Shown in the emoji picker's grid when no emoji matches the search. */
+"emojiPickerNoMatch" = "No emoji match your search";
+
+/* Title of the emoji picker's button that chooses the default skin tone. */
+"emojiPickerSkinTone" = "Skin Tone";
+
+/* Title over the emoji picker's six skin tones. */
+"emojiPickerChooseSkinTone" = "Choose your default skin tone";
+
+/* Emoji picker section: faces, gestures and people. */
+"emojiSectionSmileysPeople" = "Smileys & People";
+
+/* Emoji picker section: animals and plants. */
+"emojiSectionNature" = "Nature";
+
+/* Emoji picker section: food and drink. */
+"emojiSectionFoodDrink" = "Food & Drink";
+
+/* Emoji picker section: travel and places. */
+"emojiSectionTravelPlaces" = "Travel & Places";
+
+/* Emoji picker section: sports and activities. */
+"emojiSectionActivity" = "Activity";
+
+/* Emoji picker section: objects. */
+"emojiSectionObjects" = "Objects";
+
+/* Emoji picker section: symbols. */
+"emojiSectionSymbols" = "Symbols";
+
+/* Emoji picker section: flags. */
+"emojiSectionFlags" = "Flags";
+
+/* VoiceOver name of the skin tone that leaves emoji as they are drawn by default. */
+"emojiToneDefault" = "Default skin tone";
+
+/* VoiceOver name of the lightest skin tone. */
+"emojiToneLight" = "Light skin tone";
+
+/* VoiceOver name of the medium-light skin tone. */
+"emojiToneMediumLight" = "Medium-light skin tone";
+
+/* VoiceOver name of the medium skin tone. */
+"emojiToneMedium" = "Medium skin tone";
+
+/* VoiceOver name of the medium-dark skin tone. */
+"emojiToneMediumDark" = "Medium-dark skin tone";
+
+/* VoiceOver name of the darkest skin tone. */
+"emojiToneDark" = "Dark skin tone";
 
 /* Accessibility label and tooltip of the composer's mention button. */
 "composerMention" = "Mention someone";
