@@ -81,6 +81,29 @@ struct RegistryGrantDirectoryTests {
         #expect(stranger == .unidentifiable)
     }
 
+    /// A Read Only approval reads back Read Only, consenting to read alone, so dispatch's step 3 refuses the client
+    /// every tool above Read Only (`CatalogGuaranteeTests`): the writer never widens the scope the user chose.
+    @Test func readOnlyApprovalReadsBackReadOnly() async throws {
+        // Arrange
+        let world = try await Self.world("read-only")
+        let peer = AccessWorld.measuredPeer(Self.client).principal
+        let options = GrantOptions(encrypted: .included, newPeople: .dontAsk, joining: .dontAsk, files: .dontAsk, sends: .notify, pushes: .off)
+        let body = GrantBody(scope: .read, options: options, consentedClasses: [.read], grantedAt: nil)
+
+        // Act
+        try await world.writer.approve(try Self.request(world.sealing), grants: [AccessWorld.aliceKey: body])
+        await world.grants.noteChanged()
+        let approved = await world.directory.standing(of: peer)
+
+        // Assert
+        guard case .approved(let standing) = approved else {
+            Issue.record("expected approved, got \(approved)")
+            return
+        }
+        #expect(standing.grants.map(\.scope) == [.read])
+        #expect(standing.grants.first?.consentedClasses == [.read])
+    }
+
     /// AA-T11's quota leg through the production quotas: the new conversations charged by one agent start are still
     /// charged after `agent.sqlite` is reopened by the next, and the upload byte quota refuses the byte past 200 MiB.
     @Test func quotasSurviveANewAgentStart() async throws {
