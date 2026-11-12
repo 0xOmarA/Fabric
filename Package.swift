@@ -13,12 +13,18 @@ let strict: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
 ]
 
-/// Debug builds of every Swift target, sources and tests, keep line tables but no variable or type information: no
-/// debugger is attached to a debug build here, and crash reports and backtraces still name the file and line. The
-/// build system passes `-g` after the package's own flags, so the setting goes to the frontend, where the last debug
-/// option wins. Release builds are unchanged.
-let debugInfoSettings: [SwiftSetting] = [
-    .unsafeFlags(["-Xfrontend", "-gline-tables-only"], .when(configuration: .debug))
+/// Compiler settings of debug builds of every Swift target, sources and tests; release builds are unchanged.
+///
+/// - No debug information. Nothing here attaches a debugger or reads DWARF: crashes are named from the symbol table,
+///   and test failures carry their file and line from the testing macros. Generating it cost about 6% of compiling
+///   (line tables alone still cost most of that). The build system passes `-g` after the package's own flags, so
+///   `-gnone` goes to the frontend, where the last debug option wins.
+/// - Six batches per module. The build system hands every module's driver `-j16`, so a module with sixteen or more
+///   files to recompile is split into sixteen frontend jobs, and every job loads the module's imports and checks the
+///   declarations its files use again, about 1 to 15 billion instructions each in this package. The machine limiter
+///   runs six compile jobs per build at a time, so more batches than six only repeat that work.
+let debugBuildSettings: [SwiftSetting] = [
+    .unsafeFlags(["-Xfrontend", "-gnone", "-driver-batch-count", "6"], .when(configuration: .debug))
 ]
 
 /// What a node becomes in the package.
@@ -187,10 +193,10 @@ let symbolGraphSettings: [SwiftSetting] = [
         .when(configuration: .debug))
 ]
 
-/// Swift settings of a node: the strict set, the debug information and symbol graph flags, plus main-actor default
-/// isolation and implicit imports where the node asks for them.
+/// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
+/// and implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
-    let common = strict + debugInfoSettings + symbolGraphSettings
+    let common = strict + debugBuildSettings + symbolGraphSettings
     return switch node.kind {
     case .mainActorLibrary:
         common + [.defaultIsolation(MainActor.self)]
@@ -246,7 +252,7 @@ let scratchSupport = ["FabricTestScratch", "FabricTestScratchTesting"]
 let everyTestSupport = scratchSupport + ["FabricTestTime"]
 
 /// A test target over the given dependencies plus the support every test target links, with the strict settings
-/// and the debug information settings.
+/// and the debug build settings.
 func testTarget(_ name: String, depending dependencies: [String], path: String? = nil, exclude: [String] = []) -> Target {
     .testTarget(
         name: name,
@@ -254,7 +260,7 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
             .map { Target.Dependency.target(name: $0) },
         path: path,
         exclude: exclude,
-        swiftSettings: strict + debugInfoSettings)
+        swiftSettings: strict + debugBuildSettings)
 }
 
 /// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
