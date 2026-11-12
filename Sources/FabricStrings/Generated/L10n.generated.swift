@@ -3,15 +3,6 @@
 
 package import FabricCore
 
-/// The digest of the strings file that this file was generated from (backbone G7).
-///
-/// The stamp test recomputes the SHA-256 of `Localization/en.strings` and compares it with
-/// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
-package enum L10nStamp {
-    /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "431be5b517a41af8d18b5d8207e1cc07fb833ef422d398e7d65763cbf76af3a0"
-}
-
 /// Every localisable string, one case per key of `Localization/en.strings`.
 ///
 /// The raw value is the key in the translation tables. `base` is the English template compiled into
