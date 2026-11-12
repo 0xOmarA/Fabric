@@ -11,7 +11,7 @@ from kit import Fail, Row, row
 SUBSYSTEM = "app.fabric.mac.dev"
 
 
-@row("J1", "Everything is in the unified log under the app's subsystem with categories")
+@row("J1", "Everything is in the unified log under the app's subsystem with categories", unlocked=True)
 def j1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")

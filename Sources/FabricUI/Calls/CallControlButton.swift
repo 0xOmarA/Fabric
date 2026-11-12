@@ -26,7 +26,7 @@ package class CallControlButton: NSButton {
         action = #selector(pressed)
         identifier = NSUserInterfaceItemIdentifier(state.control.rawValue)
         setAccessibilityIdentifier(state.control.rawValue)
-        setAccessibilityRole(.button)
+        setVoiceOverRole(.button)
         apply(state)
     }
 
