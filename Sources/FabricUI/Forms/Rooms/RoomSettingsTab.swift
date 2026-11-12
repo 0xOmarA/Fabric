@@ -292,6 +292,18 @@ package final class RoomSettingsTabController: NSViewController {
     private var drawn: RoomSettingsState?
     /// The stacked sheet shown, if any.
     package private(set) var editSheet: FormSheetController?
+    /// Cards the window adds under the tab's own (Permissions, Roles, Addresses), drawn again with the tab.
+    package var appendix: [NSView] = [] {
+        didSet {
+            oldValue.forEach { $0.removeFromSuperview() }
+            if let drawn {
+                self.drawn = nil
+                draw(drawn)
+            }
+        }
+    }
+    /// What the appendix's buttons act through, kept while the tab shows them.
+    package var adminActions: AnyObject?
 
     /// The tab over `model`.
     package init(model: RoomSettingsModel) {
@@ -472,6 +484,10 @@ package final class RoomSettingsTabController: NSViewController {
                 column.addArrangedSubview(line)
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
+        }
+        for card in appendix {
+            column.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
         if case .confirmingEncryption = model.state {
             askEncryption(settings)

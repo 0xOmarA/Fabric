@@ -48,6 +48,17 @@ package protocol WindowPrompting: AnyObject {
     /// with the reason typed, empty for none.
     @discardableResult
     func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with `options` in a menu, `selected` chosen at first, and calls `answer` once.
+    @discardableResult
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks `question` on `window` with one text field holding `initial` (`placeholder` while empty) and calls `answer`
+    /// once with the text.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -135,6 +146,24 @@ extension WindowPrompting {
         }
     }
 
+    /// Chooses nothing (askers that draw no menu).
+    @discardableResult
+    package func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Asks nothing (askers that draw no field).
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no day (askers that draw no calendar).
     @discardableResult
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
@@ -211,6 +240,14 @@ nonisolated package enum ConversationAnswer: Sendable, Equatable {
 nonisolated package enum ReasonAnswer: Sendable, Equatable {
     /// Confirmed, with the reason typed (empty for none).
     case confirmed(reason: String)
+    /// Cancelled.
+    case cancelled
+}
+
+/// The option chosen in a menu question.
+nonisolated package enum OptionAnswer: Sendable, Equatable {
+    /// The option at this index.
+    case chosen(Int)
     /// Cancelled.
     case cancelled
 }

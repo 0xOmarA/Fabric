@@ -233,6 +233,9 @@ extension MainWindowController {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            if let settingsTab = settings?.controller as? RoomSettingsTabController {
+                self.loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
             if let command, self.details.sheet != nil {
                 self.handleDetails(command, room: room)
             }

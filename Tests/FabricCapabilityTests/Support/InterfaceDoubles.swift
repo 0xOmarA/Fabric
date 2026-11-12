@@ -182,6 +182,12 @@ final class ScriptedPrompts: WindowPrompting {
     var reasonAnswer = ReasonAnswer.cancelled
     /// The questions asked with a reason field, in order.
     private(set) var reasonQuestions: [Confirmation] = []
+    /// The option the user picks in a menu question, by its title; nil cancels.
+    var optionTitle: String?
+    /// The menu questions asked, with their options, in order.
+    private(set) var optionQuestions: [(question: Confirmation, options: [String])] = []
+    /// The answers to text questions, taken in order; once none is left the question is cancelled.
+    var textAnswers: [ReasonAnswer] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -214,6 +220,27 @@ final class ScriptedPrompts: WindowPrompting {
         } else {
             answer(.cancelled)
         }
+        return .gone
+    }
+
+    /// Records the question and picks `optionTitle` among its options.
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        optionQuestions.append((question, options))
+        if let optionTitle, let index = options.firstIndex(of: optionTitle) {
+            answer(.chosen(index))
+        } else {
+            answer(.cancelled)
+        }
+        return .gone
+    }
+
+    /// Answers the next of `textAnswers`.
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(textAnswers.isEmpty ? .cancelled : textAnswers.removeFirst())
         return .gone
     }
 

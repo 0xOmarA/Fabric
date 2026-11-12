@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "544fad6ddfd8fb5f20526aed0ffded49ebb36032582610f8c5620f71f74c2fab"
+    package static let baseDigest = "2be97ed8a41c101dc784e45fa62d18ee3472d15f859f404c3e97d1e78e54da49"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -934,6 +934,129 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What declining a request to join does.
     case detailsDeclineRequestDetail
+
+    /// Title of Room Settings' card of who may do what.
+    case roomAdminPermissionsTitle
+
+    /// What choosing who may do an action in Room Settings does.
+    case roomAdminPermissionDetail
+
+    /// Room Settings permission: sending messages.
+    case roomAdminSendMessages
+
+    /// Room Settings permission: inviting people.
+    case roomAdminInvite
+
+    /// Room Settings permission: removing people.
+    case roomAdminRemovePeople
+
+    /// Room Settings permission: banning people.
+    case roomAdminBanPeople
+
+    /// Room Settings permission: deleting other people's messages.
+    case roomAdminDeleteOthers
+
+    /// Room Settings permission: changing the conversation's settings.
+    case roomAdminChangeSettings
+
+    /// Room Settings permission: notifying everyone with @room.
+    case roomAdminNotifyEveryone
+
+    /// Room Settings permission: changing permissions and roles.
+    case roomAdminChangePermissions
+
+    /// Who may do an action: everyone in the conversation.
+    case roomAdminEveryone
+
+    /// Who may do an action: moderators and admins.
+    case roomAdminModeratorsAndAdmins
+
+    /// Who may do an action: admins only.
+    case roomAdminAdminsOnly
+
+    /// A level that is none of the named roles, with its number.
+    case roomAdminCustomLevel
+
+    /// Title of Room Settings' card of the people with a role.
+    case roomAdminRolesTitle
+
+    /// Role: admin.
+    case roomAdminRoleAdmin
+
+    /// Role: moderator.
+    case roomAdminRoleModerator
+
+    /// Role: member, no role.
+    case roomAdminRoleMember
+
+    /// Link on a person of the Roles card that changes their role.
+    case roomAdminChangeRole
+
+    /// The question that changes a person's role.
+    case roomAdminChangeRoleQuestion
+
+    /// What the roles mean.
+    case roomAdminRoleDetail
+
+    /// Action of the Roles card that gives someone a role.
+    case roomAdminAddRole
+
+    /// The question that asks whom to give a role.
+    case roomAdminAddRoleQuestion
+
+    /// What to type when giving someone a role.
+    case roomAdminAddRoleDetail
+
+    /// Placeholder of the field that names a person by Matrix ID.
+    case roomAdminPersonPlaceholder
+
+    /// Button that goes on to the next question.
+    case roomAdminNext
+
+    /// Message when the typed text is not a Matrix ID.
+    case roomAdminNotAPerson
+
+    /// Title of Room Settings' card of the conversation's addresses.
+    case roomAdminAddressesTitle
+
+    /// The conversation's main published address.
+    case roomAdminPublishedAddress
+
+    /// What the published address is for.
+    case roomAdminPublishedAddressLine
+
+    /// Shown when the conversation has no published address.
+    case roomAdminNoAddress
+
+    /// One of the conversation's alternative addresses.
+    case roomAdminAlternativeAddress
+
+    /// Action that adds an alternative address.
+    case roomAdminAddAlternative
+
+    /// The question that asks for an alternative address.
+    case roomAdminAddAlternativeQuestion
+
+    /// What an address is and what saving one does.
+    case roomAdminAddressDetail
+
+    /// Placeholder of the address field.
+    case roomAdminAddressPlaceholder
+
+    /// Message when the typed text is not a room address.
+    case roomAdminNotAnAddress
+
+    /// Link and button that remove an alternative address.
+    case roomAdminRemove
+
+    /// The question before removing an alternative address.
+    case roomAdminRemoveAddressQuestion
+
+    /// What removing an alternative address does.
+    case roomAdminRemoveAddressDetail
+
+    /// Message when a permission or address change is refused.
+    case roomAdminRefused
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -4254,6 +4377,176 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsDeclineRequestDetail:
             L10nTemplate(segments: [
                 .literal("They aren't let in. They can ask again if the conversation lets them."),
+            ])
+        case .roomAdminPermissionsTitle:
+            L10nTemplate(segments: [
+                .literal("Permissions"),
+            ])
+        case .roomAdminPermissionDetail:
+            L10nTemplate(segments: [
+                .literal("Choose who in this conversation can do this."),
+            ])
+        case .roomAdminSendMessages:
+            L10nTemplate(segments: [
+                .literal("Send messages"),
+            ])
+        case .roomAdminInvite:
+            L10nTemplate(segments: [
+                .literal("Invite people"),
+            ])
+        case .roomAdminRemovePeople:
+            L10nTemplate(segments: [
+                .literal("Remove people"),
+            ])
+        case .roomAdminBanPeople:
+            L10nTemplate(segments: [
+                .literal("Ban people"),
+            ])
+        case .roomAdminDeleteOthers:
+            L10nTemplate(segments: [
+                .literal("Delete other people's messages"),
+            ])
+        case .roomAdminChangeSettings:
+            L10nTemplate(segments: [
+                .literal("Change conversation settings"),
+            ])
+        case .roomAdminNotifyEveryone:
+            L10nTemplate(segments: [
+                .literal("Notify everyone with @room"),
+            ])
+        case .roomAdminChangePermissions:
+            L10nTemplate(segments: [
+                .literal("Change permissions and roles"),
+            ])
+        case .roomAdminEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone"),
+            ])
+        case .roomAdminModeratorsAndAdmins:
+            L10nTemplate(segments: [
+                .literal("Moderators and admins"),
+            ])
+        case .roomAdminAdminsOnly:
+            L10nTemplate(segments: [
+                .literal("Admins only"),
+            ])
+        case .roomAdminCustomLevel:
+            L10nTemplate(segments: [
+                .literal("Custom (level "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(")"),
+            ])
+        case .roomAdminRolesTitle:
+            L10nTemplate(segments: [
+                .literal("Roles"),
+            ])
+        case .roomAdminRoleAdmin:
+            L10nTemplate(segments: [
+                .literal("Admin"),
+            ])
+        case .roomAdminRoleModerator:
+            L10nTemplate(segments: [
+                .literal("Moderator"),
+            ])
+        case .roomAdminRoleMember:
+            L10nTemplate(segments: [
+                .literal("Member"),
+            ])
+        case .roomAdminChangeRole:
+            L10nTemplate(segments: [
+                .literal("Change"),
+            ])
+        case .roomAdminChangeRoleQuestion:
+            L10nTemplate(segments: [
+                .literal("Change "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s role"),
+            ])
+        case .roomAdminRoleDetail:
+            L10nTemplate(segments: [
+                .literal("Admins can change everything. Moderators can remove and ban people and delete messages."),
+            ])
+        case .roomAdminAddRole:
+            L10nTemplate(segments: [
+                .literal("Make Someone a Moderator or Admin…"),
+            ])
+        case .roomAdminAddRoleQuestion:
+            L10nTemplate(segments: [
+                .literal("Who should get a role?"),
+            ])
+        case .roomAdminAddRoleDetail:
+            L10nTemplate(segments: [
+                .literal("Type their Matrix ID, such as @ava:example.org."),
+            ])
+        case .roomAdminPersonPlaceholder:
+            L10nTemplate(segments: [
+                .literal("@name:example.org"),
+            ])
+        case .roomAdminNext:
+            L10nTemplate(segments: [
+                .literal("Next"),
+            ])
+        case .roomAdminNotAPerson:
+            L10nTemplate(segments: [
+                .literal("That isn't a Matrix ID. Matrix IDs look like @ava:example.org."),
+            ])
+        case .roomAdminAddressesTitle:
+            L10nTemplate(segments: [
+                .literal("Addresses"),
+            ])
+        case .roomAdminPublishedAddress:
+            L10nTemplate(segments: [
+                .literal("Published address"),
+            ])
+        case .roomAdminPublishedAddressLine:
+            L10nTemplate(segments: [
+                .literal("People can find and join the conversation with this address."),
+            ])
+        case .roomAdminNoAddress:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .roomAdminAlternativeAddress:
+            L10nTemplate(segments: [
+                .literal("Alternative address"),
+            ])
+        case .roomAdminAddAlternative:
+            L10nTemplate(segments: [
+                .literal("Add an Alternative Address…"),
+            ])
+        case .roomAdminAddAlternativeQuestion:
+            L10nTemplate(segments: [
+                .literal("Add an alternative address"),
+            ])
+        case .roomAdminAddressDetail:
+            L10nTemplate(segments: [
+                .literal("An address on your server, such as #design:example.org. It is created if it doesn't exist yet."),
+            ])
+        case .roomAdminAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("#name:example.org"),
+            ])
+        case .roomAdminNotAnAddress:
+            L10nTemplate(segments: [
+                .literal("That isn't a room address. Addresses look like #design:example.org."),
+            ])
+        case .roomAdminRemove:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .roomAdminRemoveAddressQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminRemoveAddressDetail:
+            L10nTemplate(segments: [
+                .literal("The conversation stops listing this address. The address itself stays on its server."),
+            ])
+        case .roomAdminRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't make that change. You may no longer have permission to."),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -9779,6 +10072,337 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsDeclineRequestDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsDeclineRequestDetail, arguments: [])
+    }
+
+    /// Title of Room Settings' card of who may do what.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPermissionsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPermissionsTitle, arguments: [])
+    }
+
+    /// What choosing who may do an action in Room Settings does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPermissionDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPermissionDetail, arguments: [])
+    }
+
+    /// Room Settings permission: sending messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminSendMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminSendMessages, arguments: [])
+    }
+
+    /// Room Settings permission: inviting people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminInvite, arguments: [])
+    }
+
+    /// Room Settings permission: removing people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRemovePeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRemovePeople, arguments: [])
+    }
+
+    /// Room Settings permission: banning people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBanPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBanPeople, arguments: [])
+    }
+
+    /// Room Settings permission: deleting other people's messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDeleteOthers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDeleteOthers, arguments: [])
+    }
+
+    /// Room Settings permission: changing the conversation's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminChangeSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminChangeSettings, arguments: [])
+    }
+
+    /// Room Settings permission: notifying everyone with @room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotifyEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotifyEveryone, arguments: [])
+    }
+
+    /// Room Settings permission: changing permissions and roles.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminChangePermissions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminChangePermissions, arguments: [])
+    }
+
+    /// Who may do an action: everyone in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminEveryone, arguments: [])
+    }
+
+    /// Who may do an action: moderators and admins.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminModeratorsAndAdmins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminModeratorsAndAdmins, arguments: [])
+    }
+
+    /// Who may do an action: admins only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAdminsOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAdminsOnly, arguments: [])
+    }
+
+    /// A level that is none of the named roles, with its number.
+    ///
+    /// - Parameters:
+    ///   - level: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminCustomLevel(level: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminCustomLevel, arguments: [.integer(level)])
+    }
+
+    /// Title of Room Settings' card of the people with a role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRolesTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRolesTitle, arguments: [])
+    }
+
+    /// Role: admin.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRoleAdmin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRoleAdmin, arguments: [])
+    }
+
+    /// Role: moderator.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRoleModerator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRoleModerator, arguments: [])
+    }
+
+    /// Role: member, no role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRoleMember(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRoleMember, arguments: [])
+    }
+
+    /// Link on a person of the Roles card that changes their role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminChangeRole(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminChangeRole, arguments: [])
+    }
+
+    /// The question that changes a person's role.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminChangeRoleQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminChangeRoleQuestion, arguments: [.user(name)])
+    }
+
+    /// What the roles mean.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRoleDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRoleDetail, arguments: [])
+    }
+
+    /// Action of the Roles card that gives someone a role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddRole(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddRole, arguments: [])
+    }
+
+    /// The question that asks whom to give a role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddRoleQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddRoleQuestion, arguments: [])
+    }
+
+    /// What to type when giving someone a role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddRoleDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddRoleDetail, arguments: [])
+    }
+
+    /// Placeholder of the field that names a person by Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPersonPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPersonPlaceholder, arguments: [])
+    }
+
+    /// Button that goes on to the next question.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNext(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNext, arguments: [])
+    }
+
+    /// Message when the typed text is not a Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotAPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotAPerson, arguments: [])
+    }
+
+    /// Title of Room Settings' card of the conversation's addresses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddressesTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddressesTitle, arguments: [])
+    }
+
+    /// The conversation's main published address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPublishedAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPublishedAddress, arguments: [])
+    }
+
+    /// What the published address is for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPublishedAddressLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPublishedAddressLine, arguments: [])
+    }
+
+    /// Shown when the conversation has no published address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoAddress, arguments: [])
+    }
+
+    /// One of the conversation's alternative addresses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAlternativeAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAlternativeAddress, arguments: [])
+    }
+
+    /// Action that adds an alternative address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddAlternative(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddAlternative, arguments: [])
+    }
+
+    /// The question that asks for an alternative address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddAlternativeQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddAlternativeQuestion, arguments: [])
+    }
+
+    /// What an address is and what saving one does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddressDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddressDetail, arguments: [])
+    }
+
+    /// Placeholder of the address field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAddressPlaceholder, arguments: [])
+    }
+
+    /// Message when the typed text is not a room address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotAnAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotAnAddress, arguments: [])
+    }
+
+    /// Link and button that remove an alternative address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRemove, arguments: [])
+    }
+
+    /// The question before removing an alternative address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRemoveAddressQuestion(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRemoveAddressQuestion, arguments: [.plain(address)])
+    }
+
+    /// What removing an alternative address does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRemoveAddressDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRemoveAddressDetail, arguments: [])
+    }
+
+    /// Message when a permission or address change is refused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminRefused, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.

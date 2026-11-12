@@ -315,6 +315,28 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks `question` with `options` in a menu on `window` for the account (Room Settings' Permissions); as `confirm`.
+    package func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseOption(question, options: options, selected: selected, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks `question` with one text field on `window` for the account (a room address); as `confirm`.
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) {
+        ask(.question) { [prompts] answered in
+            prompts.askForText(question, placeholder: placeholder, initial: initial, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
         ask(.question) { [prompts] answered in
