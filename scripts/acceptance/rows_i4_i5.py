@@ -506,7 +506,7 @@ def judge_requests(t: Row, who: str, requests: Dict[str, Any], failures: List[st
         failures.append(f"{len(others)} kinds of request besides the long poll while idle: {', '.join(others[:6])}")
 
 
-@row("I5", "Idle wakeups of app and agent")
+@row("I5", "Idle wakeups of app and agent", unlocked=True)   # signs in through the window; idle figures need a lit screen
 def i5(t: Row) -> None:
     seconds = float(os.environ.get("FABRIC_I5_WINDOW", "180"))
     server = t.server()
