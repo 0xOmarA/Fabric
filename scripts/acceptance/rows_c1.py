@@ -581,9 +581,12 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
     cut_at = LARGE // 4
     t.wait(f"a quarter of {source.name} through the proxy",
            lambda: [u for u in proxy.since(first_upload) if u.forwarded >= cut_at], 120)
+    proxy.rate = 16 * 1024  # the server takes seconds to stop; the upload must not finish meanwhile
     server.stop()
     stopped = time.monotonic()
-    t.note(f"stopped the row's server with {source.name} a quarter uploaded")
+    cut = t.wait(f"the proxy to see {source.name}'s upload cut by the stopped server",
+                 lambda: [u for u in proxy.since(first_upload) if u.end == "cut"], 15)
+    t.note(f"stopped the row's server with {source.name} partly uploaded; the proxy saw {cut[0]}")
     try:
         said = t.wait("the window to say the message was not delivered", lambda: failure_rows(app), 240)
         t.note(f"the window says “{said[0]}” {time.monotonic() - stopped:.1f} s after the server stopped")
