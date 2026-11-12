@@ -19598,11 +19598,8 @@ The audit and its helpers, which every package that builds a control uses:
   `unnamedList` (a table, outline or list without a name). Over the views: `unreachable`, a control or table row that
   shows and that the walk never reached. A control or row hidden on purpose names why with
   `hideFromVoiceOver(because:)`; its reasons, `VoiceOverStandIn`, are the rule's named allow-list: `rowAction` (a
-  custom action of its row does the same, as a failed message's Retry and Delete), `separator` (a table row that
-  only separates others, as Settings' hairline under Add Account) and `loading` (a placeholder for rows still coming,
-  as the search results' skeleton cards, which the result count announced on their arrival speaks for). The search
-  results' server row reads what it shows (its button's title, or its sentence) and VoiceOver's press on it presses
-  the button it shows. A control or row that shows and is hidden any other
+  custom action of its row does the same, as a failed message's Retry and Delete) and `separator` (a table row that
+  only separates others, as Settings' hairline under Add Account). A control or row that shows and is hidden any other
   way is unreachable, so hiding one by mistake fails the audit. A new reason is a new case with its doc comment, never a
   type or a path.
 - The control helpers (`ControlAccessibility.swift`). AppKit reads a control through its cell and leaves the control out
@@ -19615,7 +19612,7 @@ The audit and its helpers, which every package that builds a control uses:
 - `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
   Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
   named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio
-  list is a `FormChoiceList`, a radio group named after its question ("Who can join", "Who can read history"), each
+  list is a `FormChoiceList`, a radio group named after its question ("Who can join", "Who Can Read History"), each
   image-only radio's tooltip its title.
 - System parts. The VoiceOver sweep and the render matrix's audit leave out the same parts the system draws and names
   (`AccessibilityAudit.isSystemPart`: the traffic lights, the toolbar's item viewers, a scroller's arrows and pages), so
