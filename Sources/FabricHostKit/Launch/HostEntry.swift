@@ -25,6 +25,7 @@ package enum HostEntry {
         }
         switch launch {
         case .runtime(let options):
+            options.locale?.apply()
             return await HostProcess.run(options, output: output)
         case .relay(let options):
             return await RelayHost.run(options)

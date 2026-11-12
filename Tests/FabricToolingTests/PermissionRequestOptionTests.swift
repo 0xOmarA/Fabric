@@ -18,7 +18,7 @@ struct PermissionRequestOptionTests {
     @Test func onlyTheDriverProseAndTheListedLinesNameAPermissionRequestOption() async throws {
         // Arrange
         let root = Tooling.repositoryRoot
-        let files = try await AffectedRepository.trackedFiles()
+        let files = try await RepositoryFiles.tracked()
 
         // Act
         var naming: [String: [String]] = [:]

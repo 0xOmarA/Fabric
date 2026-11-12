@@ -10,8 +10,8 @@
 # - no condition trait (`.enabled(if:)`, `.disabled(if:)`) outside scripts/allow/L21.txt, whose entries are the
 #   opt-in suites (keychain, gui, platform, report), the child-process entry points their parent test starts and the
 #   generators the owner runs by hand: any other gate reads the environment to skip a test on some runs;
-# - in scripts/test.sh, no `--no-parallel` outside the serial flag `COST_SERIAL=(--no-parallel)`, which `cost`,
-#   admission's serial pass and `report` use (CR-W13-47).
+# - in scripts/test.sh, no `--no-parallel` outside the serial flag `COST_SERIAL=(--no-parallel)`, which `cost`
+#   and `report` use.
 #
 # Each Swift finding's symbol is the marker it names or, for a trait, the declaration it applies to (the test
 # function or suite after the attribute), so an allowlist or debt entry lifts one trait, and the debt ratchet refuses
@@ -22,7 +22,7 @@ use strict;
 use warnings;
 use Lint::SwiftText;
 
-# The packages that may own L21 debt (lint --debt-owner): the watchdog, which replaces the time limits, and the
+# The names that may own L21 debt: the watchdog, which replaces the time limits, and the
 # rewrites of the files that still carry markers or time limits.
 my @OWNERS = qw(C-AGENT C-MEDIA-VOIP-NOTIFY CR-CRYPTO CR-LIFECYCLE CR-NOTIFY CR-POWER CR-STORAGE E-WATCHDOG I-E2EE
     I-GUEST I-HARNESS I-PAGINATION-REPAIR I-QUIRKS I-SEND-DOCS I-SYNC-ENGINE I-VERIFICATION LK-STREAMING
@@ -67,7 +67,7 @@ sub test_sh_findings {
         next if $line =~ $COST_SERIAL;
         push @findings, {
             text => Lint::finding('L21', 'scripts/test.sh', $number,
-                "--no-parallel outside the serial flag of cost (COST_SERIAL): suites run at the default width, and only cost measures serially (docs/TESTING.md rule 6)"),
+                "--no-parallel outside the serial flag of cost (COST_SERIAL): suites run at the default width, and only cost measures serially"),
             path => 'scripts/test.sh', symbol => $place, phase => 1, key => $number,
         };
     }
@@ -100,29 +100,29 @@ return {
                 my $marker = $found->[1];
                 next if $seen{$marker}++;
                 my $message = $marker eq 'FABRIC_PROXY_PROFILE'
-                    ? 'FABRIC_PROXY_PROFILE: whole-suite proxy profile sweeps do not exist; parameterise the test over ServerFace (docs/TESTING.md rule 7)'
+                    ? 'FABRIC_PROXY_PROFILE: whole-suite proxy profile sweeps do not exist; parameterise the test over ServerFace'
                     : $marker eq 'MallocSpaceEfficient'
-                    ? 'MallocSpaceEfficient picks an allocator mode for a footprint reading; gating tests assert exact counts (docs/TESTING.md rule 3)'
-                    : "$marker marks a run that needs a quiet machine or to run alone; tests pass at any load and width (docs/TESTING.md rule 1)";
+                    ? 'MallocSpaceEfficient picks an allocator mode for a footprint reading; gating tests assert exact counts'
+                    : "$marker marks a run that needs a quiet machine or to run alone; tests pass at any load and width";
                 $add->($index + 1, $marker, $message);
             }
         }
         for my $index (0 .. $#$code) {
             while ($code->[$index] =~ /$TAG/g) {
-                $add->($index + 1, $1, "tag .$1 marks a run that needs a quiet machine, to run alone or for long; tests pass at any load and width (docs/TESTING.md rule 1)");
+                $add->($index + 1, $1, "tag .$1 marks a run that needs a quiet machine, to run alone or for long; tests pass at any load and width");
             }
         }
         while ($string =~ /$TIME_LIMIT/g) {
             my $at = $-[1];
             my $name = Lint::SwiftText::declaration_after($string, $at);
             $add->(Lint::SwiftText::line_of($text, $at), $name,
-                ".timeLimit trait on $name: the runner's no-progress watchdog is the only hang guard (docs/TESTING.md section 2, Waiting)");
+                ".timeLimit trait on $name: the runner's no-progress watchdog is the only hang guard");
         }
         while ($string =~ /$CONDITION/g) {
             my ($at, $kind) = ($-[1], $1);
             my $name = Lint::SwiftText::declaration_after($string, $at);
             $add->(Lint::SwiftText::line_of($text, $at), $name,
-                ".$kind(if:) on $name outside scripts/allow/L21.txt: an environment gate is allowed only for an opt-in suite, so every run runs the test (docs/TESTING.md section 3)");
+                ".$kind(if:) on $name outside scripts/allow/L21.txt: an environment gate is allowed only for an opt-in suite, so every run runs the test");
         }
         @findings = sort { $a->{line} <=> $b->{line} || $a->{order} <=> $b->{order} } @findings;
         return (\@findings);

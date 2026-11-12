@@ -242,7 +242,8 @@ enum RenderFailure: Error, Equatable {
 }
 
 /// The process-wide settings renders need, set once before the first scene composes its app (DESIGN.md 5.2, 5.4): font
-/// smoothing off and the `en_US` locale in the volatile argument domain, so nothing is written to preferences, UTC as
+/// smoothing off and the `en_US` locale in the volatile argument domain (unless the process took a locale of its own
+/// there first, as set G's locale child does, `LocaleChild`), so nothing is written to preferences, UTC as
 /// the process's time zone, so every time a render shows is the corpus's own and never this Mac's zone, and Fabric's
 /// Lato faces registered for the process (`Typeface`, principle 19) before any view measures text.
 @MainActor
@@ -257,7 +258,9 @@ enum RenderProcess {
         }
         var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         domain["AppleFontSmoothing"] = 0
-        domain["AppleLocale"] = "en_US"
+        if domain["AppleLocale"] == nil {
+            domain["AppleLocale"] = "en_US"
+        }
         UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
         if let utc = TimeZone(identifier: "UTC") {
             NSTimeZone.default = utc

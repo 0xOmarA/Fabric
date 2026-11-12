@@ -19,14 +19,17 @@ struct SearchSurfaceTests {
         SearchHit(event: try! EventId(event), room: room, key: SearchDocKey(rawValue: 1 << 20), text: UserText(text), kind: kind, emphasis: .queryTerms)
     }
 
-    /// A field in a window, with its controller.
-    static func field() -> (SearchFieldController, NSWindow) {
+    /// A field in a window, with its controller; the field draws with `cell` when one is given.
+    static func field(cell: NSSearchFieldCell? = nil) -> (SearchFieldController, NSWindow) {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         window.contentView = host
         let field = NSSearchField(frame: NSRect(x: 200, y: 460, width: 325, height: 28))
+        if let cell {
+            field.cell = cell
+        }
         host.addSubview(field)
         let controller = SearchFieldController(field: field)
         controller.attach(to: window, host: host)
@@ -99,6 +102,34 @@ struct SearchSurfaceTests {
         #expect(submitted.map(\.1) == [.conversation(Self.room)])
         #expect(cleared.0 == .everywhere)
         #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
+    }
+
+    /// The trailing label sits on the field's trailing side, just before the clear button: at the right end of a
+    /// left-to-right field, and at the left end, right of the clear button, in a field whose cell mirrors for a
+    /// right-to-left language (its clear button at the left end, its text from the right), so the query never runs
+    /// under it (W13.2's Arabic S4 drew "glass" over "example.org" while the label kept the right end).
+    @Test func scopeLabelSitsBeforeTheClearButtonInEitherDirection() {
+        // Arrange
+        let (leftToRight, first) = Self.field()
+        let (rightToLeft, second) = Self.field(cell: ClearAtLeftSearchFieldCell(textCell: ""))
+        leftToRight.name(server: "example.org", user: nil)
+        rightToLeft.name(server: "example.org", user: nil)
+
+        // Act
+        Self.type("glass", into: leftToRight)
+        Self.type("glass", into: rightToLeft)
+        let label = (leftToRight.scopeLabel.frame, rightToLeft.scopeLabel.frame)
+        let hidden = [leftToRight.scopeLabel.isHidden, rightToLeft.scopeLabel.isHidden]
+        let clear = (rightToLeft.field.cell as? NSSearchFieldCell)?.cancelButtonRect(forBounds: rightToLeft.field.bounds) ?? .zero
+        first.close()
+        second.close()
+
+        // Assert
+        #expect(hidden == [false, false])
+        #expect(abs(label.0.maxX - (325 - 26)) < 0.01, "\(label.0)")
+        #expect(label.1.minX == 26, "\(label.1)")
+        #expect(label.1.minX >= clear.maxX, "\(label.1) \(clear)")
+        #expect(label.1.maxX < 325 / 2, "\(label.1)")
     }
 
     /// The text of `string` with each attachment written as "[lock]".
@@ -703,6 +734,14 @@ struct SearchSurfaceTests {
         view.subviews.flatMap { subview -> [NSControl] in
             (subview as? NSControl).map { [$0] } ?? controls(in: subview)
         }.filter { !($0 is NSTextField) }
+    }
+}
+
+/// A search field cell mirrored as a right-to-left field's is: its clear button 6 pt in from the left end.
+private final class ClearAtLeftSearchFieldCell: NSSearchFieldCell {
+    /// The clear button, 16 pt, 6 pt in from the left end.
+    override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        NSRect(x: rect.minX + 6, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
     }
 }
 

@@ -1148,7 +1148,7 @@ Two `URLSession`s per process, created once, shared by all accounts:
 
 | Session | Rate classes | Configuration | Why |
 |---------|--------------|---------------|-----|
-| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
+| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`, `Accept-Language: *` (URLSession otherwise adds the user's preferred languages to every request, so the wire bytes would follow the Mac's language, C105; the one endpoint whose spec mentions the header, the user directory search, gets no language either, BB-A18). Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
 A session delegate implements `willPerformHTTPRedirection`: a hop within the
@@ -5719,29 +5719,9 @@ surface, one `swift test` call per line of `scripts/design-shards.txt` or the on
 `cost design` measures one shard; DESIGN.md 4.4
 and 5; CR-W14-14, CR-W14-58), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `report`, `design`, whose renders
-take minutes), `affected [--base REF]` (the suites holding the test targets the change
-affects, from the merge base of HEAD and REF, default `develop`, plus uncommitted and
-untracked files: `scripts/affected.py` maps each path through `Package.swift`'s target
-graph, `scripts/test-runtime-edges.txt` and `scripts/area-map.json`, and each suite runs
-once narrowed by the one `--filter` pattern printed for it; a docs-only diff runs lint
-only, lint also runs when lint's inputs changed, an unmapped path runs `all`'s suites,
-wide paths run only their own tests and are reported for the caller's tier rule,
-docs/TESTING.md section 6; CR-W13-45), `cost [suite]` (never part of `all`: the named suite, or every suite
+take minutes), `cost [suite]` (never part of `all`: the named suite, or every suite
 of `all`, run serially with `--no-parallel` so each test's own duration is measured;
-CR-W13-25), `admit [--base REF]` (admission of the change's new and changed tests,
-docs/TESTING.md section 5: `scripts/affected.py --admit` selects the enclosing suites of the
-tests whose own files changed and the self-tests `scripts/support-self-tests.txt` declares for a
-changed test-support module, never its importers; a parallel pass that runs them once at the
-suite's normal width (`unit` a test process per bundle), judged on outcomes, and a serial pass
-with `--no-parallel` that runs each new test once more, alone, whose own duration is judged
-against its class target and every test against its ceiling; no pass repeats a test (the owner
-retired the repetition gate on 2026-11-08; determinism comes by construction, lint and the
-outcome history); Budget and LongTests suites are refused before the build; judged by
-`scripts/test-report.py --mode admit` into `build/admission-report.md`; CR-W13-47, CR-W13-172), `gate [--base REF]` (`scripts/lint.sh --gate`, then `admit`, then `all`'s suites,
-one exit status, stopping at the first failed step; CR-W13-47),
-`report flaky|slow|hang [--json]` (reads the outcome history of step
-4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
-tree hash a run of this work tree records its outcomes under; CR-W13-33). There is
+CR-W13-25). There is
 no `long` suite (CR-W13-23) and no `bench` suite (CR-W13-153): no suite selects or skips a test by the word
 `Budget`, since no test is named for a wall-clock budget (lint L20) and each budget's counted test runs in its
 target's suite. A run whose environment sets
@@ -5750,9 +5730,7 @@ one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
-   `lint` only, and for `affected` when its selection asks for lint (CR-W13-45),
-   `scripts/lint.sh` passes (`all` with `--changed`, so its per-file rules read only the files that differ from
-   develop's merge base, CR-W13-153; `gate` runs `scripts/lint.sh --gate` on the whole tree; CR-W13-47) (a suite
+   `lint` only, `scripts/lint.sh` passes over the whole tree (a suite
    run, a one-test `--filter` run above all, does not lint; CR-W13-23). A run that lints and builds lints every rule but L6 here (`--skip-rules L6`) and L6
    right after the build of step 3, on the symbol graphs it wrote (`--rules L6 --symbol-graphs`; BB 1.7, CR-W13-77). A missing tool fails the run with its
    name; suites are never skipped silently.
@@ -5765,8 +5743,12 @@ one fault-proxy profile.
    toolchain finds the macros itself), ignoring the known linker search-path
    warning (E16).
 4. `swift test --skip-build --filter <suite regex>` with the same flags; the
-   `locale` suite reruns the interop wire-bytes test with hosts under `tr_TR`,
-   `ar_EG`, `fa_IR` (C105). A `--filter PATTERN` among the extra arguments
+   `locale` suite reruns the wire-bytes tests with `LANG`, `LC_ALL` and
+   `FABRIC_LOCALE` set to `tr_TR`, `ar_EG`, `fa_IR` (C105). Foundation on macOS
+   reads none of them (its locale and languages come from `AppleLocale` and
+   `AppleLanguages`), so those passes check the encoding in the Mac's own
+   locale; BB-A18's gate starts each host in its locale itself (`--locale`,
+   W13.2, in `system`). A `--filter PATTERN` among the extra arguments
    narrows the suite to its tests that PATTERN also matches
    (`scripts/test.sh integration -- --filter TuwunelInstanceTests` runs that
    one suite): `swift test` ORs its `--filter` options, so the runner takes the
@@ -5776,7 +5758,7 @@ one fault-proxy profile.
    by skips alone (`unit`) takes them as they are, and `report` narrows its
    report suites and hands its other extra arguments to `bench.sh` (CR-W13-153).
    `unit` runs each unit test bundle (the bundle of every test target of
-   Package.swift, read from `scripts/affected.py --test-targets`, but those of
+   Package.swift, read by `scripts/test-targets.py`, but those of
    the targets another suite runs whole, and the opt-in platform checks) as its
    own test process; a bundle the build folder still holds for a removed or
    renamed target, or from another branch's build, is left out and named, and a
@@ -5805,14 +5787,12 @@ one fault-proxy profile.
    it does not know, so `--maximum-repetitions N` repeated a bundle without
    end; any other extra argument keeps `unit` one `swift test` call, which
    checks it), its own log, stream and xUnit
-   report (label `unit-<Bundle>`, recorded in the history under the `unit`
-   variant) and its own watchdog (4c); the logs are merged
+   report (label `unit-<Bundle>`) and its own watchdog (4c); the logs are merged
    into `swift-test-unit.log`. A bundle whose selection matched none of its
    tests exits 69 (Swift Testing's `EXIT_NO_TESTS_FOUND`, which `swift test`
    does not pass on) and passes when its stream started no test. `cost`,
-   admission's serial pass, `--coverage` and `FABRIC_UNIT_BUNDLE_WIDTH=1` keep one
-   `swift test` call for `unit` (CR-W13-153); admission's parallel pass runs the
-   bundles as `unit` does (CR-W13-172).
+   `--coverage` and `FABRIC_UNIT_BUNDLE_WIDTH=1` keep one
+   `swift test` call for `unit` (CR-W13-153).
    The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
    run no `swift test` of the runner's, so they refuse a `--filter` instead of
    dropping it and running everything (CR-W0-15). Every `swift test` call also
@@ -5828,8 +5808,7 @@ one fault-proxy profile.
    ended, or discovered and never started). The run fails on a failed test; on a
    missing stream (SwiftPM writes none when a test process crashes), a stream
    without a run, an unreadable line, or fewer ended than started events of a
-   test, case, suite or run; on a discovered test whose `Module.Suite/name` is
-   listed in `scripts/test-verdicts.txt`, whatever the line's state; on an issue
+   test, case, suite or run; on an issue
    recorded outside any test (with no test ID, or against a suite); on a call
    that exited non-zero or whose xUnit report names more failed tests than its
    stream. Durations of ordinary runs are queue-inclusive (the tests run in
@@ -5842,30 +5821,11 @@ one fault-proxy profile.
    the longest module or `Module.Suite` prefix decides, and every test target
    has a row): over the target it is a slow work item, over the ceiling it also
    fails the run, and an unclassified test fails it. A slow test is never marked
-   flaky. Outputs: `build/test-report.md`, `build/test-work-items.json`
+   flaky or deleted for time. Outputs: `build/test-report.md`, `build/test-work-items.json`
    (`slow` with its breach, `unfinished`) and `<run>/test-report.json`. The
    stream format is pinned by streams recorded with the toolchain in use
    (`Tests/FabricToolingTests/Fixtures/events`, with their recorder package).
-4b. History (CR-W13-33, docs/TESTING.md section 4): before the build the runner
-   names the code under test by its tree hash (`HEAD^{tree}` when the work tree
-   is clean, otherwise the tree a temporary copy of the index writes after
-   `git add -A`; the real index, HEAD and every tracked file stay as they were),
-   finds the first-parent develop commit with that tree, if any, and the merge
-   base with `develop` and its tree. The report records each finished
-   iteration's (each case's) passed or failed outcome under the tree in
-   `.tools/test-history/history.sqlite` (WAL, shared by every worktree), and
-   unfinished tests and a cost run's slow tests apart as hang and slow items. A
-   test this run recorded whose history on the tree holds both outcomes of one
-   case and suite variant (the label without `cost-`, a unit bundle's
-   `unit-<Bundle>` call as `unit`) prints `FLAKY`, fails the
-   run, becomes a `flaky` work item and gets a verdict row attributed to
-   `develop` (the tree is a develop commit's, or the merge base's tree shows the
-   same test's flip) or to `branch`. A history that cannot be written (its
-   folder or database unwritable, a damaged file, or a database of another
-   layout, which is refused and never rewritten) fails the run. Nothing writes a
-   tracked file: the flake intake copies a develop verdict's
-   line into `scripts/test-verdicts.txt` in the change that deletes the test.
-4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no new test carries a
+4c. Hang guard (CR-W13-62): no new test carries a
    `.timeLimit` (lint L21; the ones left are debt their packages remove). Every
    `swift test` call, and each unit bundle's test process, runs under a no-progress watchdog, a perl parent of
    the call, except the `report` suite's call: a report suite idles for minutes inside one test, it runs outside
@@ -5907,8 +5867,8 @@ one fault-proxy profile.
    lists the stop as a `HANG` failure of the call and every unfinished test of
    it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
    still pending for it; waits of no unfinished test are listed with the call.
-   A total run time is never limited, a hang is a hang item in the history and
-   never an outcome, so it reaches no FLAKY verdict, and nothing retries. The
+   A total run time is never limited, a hang is never an outcome, and nothing
+   retries. The
    watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
@@ -5942,9 +5902,8 @@ waits on a clock, attaches a disk image or scans the Mac's open files.
 `--print-calls` prints a suite's `swift test` calls (label and selection
 arguments, tab-separated) and exits before anything is written, locked or
 started; the selection tests read it instead of running the runner. A
-subcommand that runs more than `swift test` (bench, platform, admit, gate,
-affected, lint, tree and the dispatch-only profile, gui-automation and
-gui-notify) refuses it before it locks, builds or starts anything, so the dry
+subcommand that runs more than `swift test` (report, platform, lint and the
+dispatch-only profile, gui-automation and gui-notify) refuses it before it locks, builds or starts anything, so the dry
 run never starts a real one.
 
 Conventions: no polling and no real time (`docs/TESTING.md` 2): tests wait

@@ -152,17 +152,15 @@ struct RunnerReportTests {
     }
 
     /// In a cost run each test's duration is its own: two minutes is over the unit ceiling of 10 s, so the cost run
-    /// fails and lists a slow work item; nothing calls the test flaky and the verdict file stays as it was.
-    @Test func slowTestInACostStreamFailsAndBecomesASlowWorkItemWithoutAVerdict() async throws {
+    /// fails and lists a slow work item.
+    @Test func slowTestInACostStreamFailsAndBecomesASlowWorkItem() async throws {
         // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 120)
-        let verdicts = "# no deleted tests\n"
 
         // Act
         let judged = try await ReportRun.judge(
-            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], verdicts: verdicts,
-            classes: ReportRun.recorderClasses)
+            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
 
         // Assert
         #expect(judged.status == 1)
@@ -170,8 +168,6 @@ struct RunnerReportTests {
         #expect(judged.workItems.map(\.kind) == ["slow"])
         #expect(judged.workItems.first?.breach == "ceiling")
         #expect((judged.workItems.first?.observedSeconds ?? 0) >= 120)
-        #expect(!judged.output.contains("FLAKY") && !judged.markdown.contains("FLAKY"))
-        #expect(judged.verdictsAfter == verdicts)
     }
 
     /// A cost run's test over its class target but under its ceiling is a slow work item and fails nothing.
@@ -188,24 +184,6 @@ struct RunnerReportTests {
         #expect(judged.status == 0, "\(judged.report.failures)")
         #expect(judged.workItems.map(\.kind) == ["slow"])
         #expect(judged.workItems.first?.breach == "target")
-    }
-
-    /// A deleted test that a run still discovers fails it, whether its replacement is pending or has landed.
-    @Test(arguments: ["pending E-REPORT", "replaced-by RecorderBetaTests.SharedNameTests/sameAgain"])
-    func discoveredTestListedInTheVerdictsFailsTheRun(state: String) async throws {
-        // Arrange
-        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        let verdicts = "RecorderBetaTests.SharedNameTests/same | wall-clock-wait | e15803ce | \(state)\n"
-
-        // Act
-        let judged = try await ReportRun.judge(
-            mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)], verdicts: verdicts)
-
-        // Assert
-        #expect(judged.status == 1)
-        #expect(judged.report.failures.count == 1)
-        #expect(judged.report.failures.first?.hasPrefix("DELETED RecorderBetaTests.SharedNameTests/same() (unit) is listed") == true)
-        #expect(judged.workItems.isEmpty)
     }
 
     /// A process killed right after its run started leaves tests the stream discovered (their `test` records) and
@@ -509,25 +487,6 @@ struct RunnerEventStreamTests {
         #expect(costCalls.count == 1 && costCalls.allSatisfy { $0.contains("--no-parallel") && $0.contains("events-cost-unit.jsonl") })
         #expect(cost.standardError.contains("test-report: CEILING RecorderBetaTests.SharedNameTests/same() (cost-unit)"))
         #expect(items.map(\.kind) == ["slow"] && items.first?.breach == "ceiling")
-    }
-
-    /// A run that discovers a test the verdict file lists as deleted fails, naming it.
-    @Test func runDiscoveringATestListedInTheVerdictsFails() async throws {
-        // Arrange
-        let repository = try await RunnerStandIns.make()
-        defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        try repository.listInVerdicts("RecorderBetaTests.SharedNameTests/same")
-        let stream = repository.scratch.appending(path: "beta.jsonl")
-        try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests").write(to: stream)
-
-        // Act
-        let result = try await Tooling.run(
-            repository.runner, arguments: ["unit"],
-            environment: repository.environment.merging(["FAKE_SWIFT_EVENTS": stream.path(percentEncoded: false)]) { _, new in new })
-
-        // Assert
-        #expect(result.status == 1)
-        #expect(result.standardError.contains("test-report: DELETED RecorderBetaTests.SharedNameTests/same() (unit) is listed"))
     }
 }
 
@@ -866,12 +825,10 @@ struct ReportRun {
     let workItems: [WorkItem]
     /// build/test-report.md.
     let markdown: String
-    /// The verdict file after the run.
-    let verdictsAfter: String
 
     /// Writes the streams, the manifest and the listings into a scratch folder and runs the report over them.
     static func judge(
-        mode: Mode, streams: [Call], verdicts: String = "# no deleted tests\n", classes: String = recorderClasses
+        mode: Mode, streams: [Call], classes: String = recorderClasses
     ) async throws -> ReportRun {
         let folder = try Tooling.makeScratchDirectory()
         var manifest = ""
@@ -881,7 +838,7 @@ struct ReportRun {
             try call.xunit?.write(to: folder.appending(path: "xunit-\(index)-swift-testing.xml"), atomically: true, encoding: .utf8)
             manifest += "\(call.label)\t\(call.status)\t\(file.path(percentEncoded: false))\t1\t\(folder.appending(path: "xunit-\(index).xml").path(percentEncoded: false))\n"
         }
-        let files = ["manifest.tsv": manifest, "verdicts.txt": verdicts, "classes.txt": classes, "budgets.txt": "unit 180\n"]
+        let files = ["manifest.tsv": manifest, "classes.txt": classes, "budgets.txt": "unit 180\n"]
         for (name, text) in files {
             try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
         }
@@ -890,7 +847,7 @@ struct ReportRun {
             URL(filePath: "/usr/bin/python3"),
             arguments: [
                 "-I", Tooling.script("test-report.py").path(percentEncoded: false), "--mode", mode.rawValue,
-                "--manifest", path("manifest.tsv"), "--verdicts", path("verdicts.txt"), "--classes", path("classes.txt"),
+                "--manifest", path("manifest.tsv"), "--classes", path("classes.txt"),
                 "--budgets", path("budgets.txt"), "--json", path("report.json"), "--markdown", path("report.md"),
                 "--work-items", path("work-items.json"),
             ])
@@ -901,8 +858,7 @@ struct ReportRun {
             status: result.status, output: result.standardOutput + result.standardError,
             report: try JSONDecoder().decode(Report.self, from: Data(contentsOf: folder.appending(path: "report.json"))),
             workItems: try JSONDecoder().decode([WorkItem].self, from: Data(contentsOf: folder.appending(path: "work-items.json"))),
-            markdown: try String(contentsOf: folder.appending(path: "report.md"), encoding: .utf8),
-            verdictsAfter: try String(contentsOf: folder.appending(path: "verdicts.txt"), encoding: .utf8))
+            markdown: try String(contentsOf: folder.appending(path: "report.md"), encoding: .utf8))
     }
 }
 
