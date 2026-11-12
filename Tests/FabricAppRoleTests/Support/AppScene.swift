@@ -111,6 +111,10 @@ final class AppScene {
     let system: AppSystem
     /// The AppKit parts.
     let parts: InterfaceParts
+    /// Where the scene's window hears of menu tracking (`InterfaceParts.menuTracking`): a center of the scene's own, since
+    /// the interface tests run many scenes in one process side by side, and on the default center every scene's window
+    /// would register, and end, the menus another scene's test opens.
+    let menuTracking: NotificationCenter
     /// The external waits that only the test ends (`Activity.quiescent(waitingOnlyOn:)`): while the composition waits on
     /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) are among them, and so are a lease acquisition
     /// blocked on another holder (`store.lockHolder`) while a test's foreign holder keeps the lock
@@ -183,11 +187,14 @@ final class AppScene {
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: .skipped, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location)
         inFlight = system.census.counter(CensusName("net.inFlight"))
+        let menuTracking = NotificationCenter()
+        self.menuTracking = menuTracking
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, appActivity: activity, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets)
+            timeZone: macZone.parts, appActivity: activity, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets,
+            menuTracking: menuTracking)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -267,7 +274,8 @@ final class AppScene {
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets)
+            timeZone: macZone.parts, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets,
+            menuTracking: menuTracking)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -279,7 +287,8 @@ final class AppScene {
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets)
+            timeZone: macZone.parts, poster: announcements, sounds: sounds, capture: capture.parts, sheets: sheets,
+            menuTracking: menuTracking)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
