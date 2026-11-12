@@ -15,10 +15,10 @@ import Testing
 /// scenario file adds its cases here with no edit.
 ///
 /// The functions take `toolCase` and `era` first and become generated tests of each suite; `test` and `file` default to
-/// the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`, scratch scope
-/// (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated suites run side by side without
-/// `.serialized`; each case holds one of the generic cases' slots while it runs (the generated suite's
-/// `.genericCaseSlot`, its reason at `GenericCaseSlots`).
+/// the generated test's, which names its tenant and its rig report.
+/// Each call leases a started world of `GenericWorlds` that never ran its case, alone while it holds one of the generic
+/// cases' slots (the generated suite's `.genericCaseSlot`, its reason at `GenericCaseSlots`), so the generated suites
+/// run side by side without `.serialized`.
 enum OperationStatusGeneric {
     /// The case's operations, while the app owns alice's account, read by the agent host.
     static func operationStatusMatchesTheIntentWhileTheAppOwns(
@@ -48,7 +48,7 @@ enum OperationStatusGeneric {
         guard try OperationStatusCases.submitsACommand(toolCase.tool) else {
             return
         }
-        try await MCPScenario.with(owner: owner, catalog: .withFixtures, test: test, file: file) { kit in
+        try await GenericWorlds.with(toolCase, owner: owner, test: test, file: file) { kit in
             // Arrange
             let client = try await kit.client(.readAndSend, era: era)
 
@@ -60,6 +60,7 @@ enum OperationStatusGeneric {
             // Assert
             #expect(run.findings == [])
             #expect(kit.owner == owner)
+            return run.findings.isEmpty && kit.owner == owner
         }
     }
 }

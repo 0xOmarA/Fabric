@@ -583,6 +583,12 @@
 /* The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side. */
 "callKeypad" = "Keypad";
 
+/* What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadStar" = "Star";
+
+/* What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadPound" = "Pound";
+
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 
@@ -2702,8 +2708,15 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
-/* VoiceOver label of the DMs view's Unread switch. */
+/* VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on. */
 "a11yUnreadOnly" = "Unread only";
+
+/* Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag. */
+/* @args tag:user */
+"a11yTaggedFilter" = "Tagged %1$@";
+
+/* Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off. */
+"a11yAllConversations" = "All conversations";
 
 /* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
 "spaceMenuBrowse" = "Browse Conversations";
@@ -3250,7 +3263,7 @@
 /* @args name:user */
 "detailsProfileCard" = "Profile of %1$@";
 
-/* Accessibility label of the person page's Message button. */
+/* Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message"). */
 /* @args name:user */
 "detailsMessagePerson" = "Message %1$@";
 
