@@ -160,8 +160,9 @@ struct LogExportTests {
     }
 
     /// The scanner replaces recovery keys written together or grouped, prefixed tokens (also ones too short or of too few
-    /// kinds of character to be taken for a long mixed run) and long mixed runs, and keeps Fabric's own identifiers:
-    /// lower-case hex keys, hash-masked values and ordinary words.
+    /// kinds of character to be taken for a long mixed run), long mixed runs and printed byte arrays of 16 or more
+    /// numbers (a store ID or key check reflected by `String(describing:)`), and keeps Fabric's own identifiers:
+    /// lower-case hex keys, hash-masked values, ordinary words and short lists of numbers.
     @Test func scannerReplacesSecretShapesAndKeepsFabricIdentifiers() {
         // Arrange
         let grouped = stride(from: 0, to: 48, by: 4).map { LogExportSamples.recoveryKey.dropFirst($0).prefix(4) }.joined(separator: " ")
@@ -169,6 +170,8 @@ struct LogExportTests {
             "key " + LogExportSamples.recoveryKey, "key " + grouped, "header syt_YWxpY2U_aBcDeFgHiJkLmNoPqRsT_0a1B2c", "bare " + LogExportSamples.token,
             "account 00112233445566778899aabbccddeeff build ffeeddccbbaa99887766554433221100", "masked <mask.hash: 'Zm9vYmFyYmF6cXV4MTIzNA=='>",
             "format_string and summary_count stay", "short syt_YWxpY2U_c2hvcnQ", "plain mat_" + String(repeating: "abcdefghij", count: 4),
+            "check usable(storeID: [" + (0..<16).map { String($0 * 16) }.joined(separator: ", ") + "])",
+            "counts 1, 2, 3 and versions [0, 0, 0, 0, 0, 0, 0, 7]",
         ]
 
         // Act
@@ -180,6 +183,7 @@ struct LogExportTests {
                 "key <redacted recovery key>", "key <redacted recovery key>", "header <redacted token>", "bare <redacted token>",
                 "account 00112233445566778899aabbccddeeff build ffeeddccbbaa99887766554433221100", "masked <mask.hash: 'Zm9vYmFyYmF6cXV4MTIzNA=='>",
                 "format_string and summary_count stay", "short <redacted token>", "plain <redacted token>",
+                "check usable(storeID: [<redacted bytes>])", "counts 1, 2, 3 and versions [0, 0, 0, 0, 0, 0, 0, 7]",
             ])
     }
 }
