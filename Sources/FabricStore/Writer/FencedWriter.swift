@@ -24,6 +24,9 @@ package actor FencedWriter {
     nonisolated let queue: StoreQueue
     /// The writer connection.
     private let connection: SQLiteConnection
+    /// The lease's lock as a grant to write the store: the checkpoint connections open under it, so none opens once the
+    /// lease is released.
+    package nonisolated let grant: WriteGrant
     /// Checkpoints the writer's log between its transactions, never inside a commit (DC 2.1).
     package nonisolated let checkpointer: BackgroundCheckpointer
     /// The lease, held until the writer is released or deinitialised.
@@ -70,10 +73,13 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
+        let grant = WriteGrant.owner(store.paths, lease.lock)
+        self.grant = grant
         connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .writer, mode: .existingOnly)
+            .open(store.paths.store, as: .writer(grant))
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints, census: census)
+            to: connection, file: store.paths.store, kind: .accountStore, grant: grant, profile: profile, policy: checkpoints,
+            census: census)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
