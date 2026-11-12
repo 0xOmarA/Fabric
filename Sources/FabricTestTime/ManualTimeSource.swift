@@ -32,16 +32,20 @@ package final class ManualTimeSource: Sendable {
     package let activity: Activity
     /// What the driver is doing, shared with both clocks.
     private let drive: DriveLog
+    /// The order of both clocks' moves against their sleepers' arrivals.
+    let steps: ClockSteps
 
     /// Both clocks at their starting instants over a fresh tracked activity.
     package init() {
         let activity = Activity.tracked()
         let tickets = SleepTickets()
+        let steps = ClockSteps()
         let drive = DriveLog()
         self.activity = activity
         self.drive = drive
-        continuous = ManualClock(kind: .continuous, activity: activity, tickets: tickets, drive: drive)
-        suspending = ManualClock(kind: .suspending, activity: activity, tickets: tickets, drive: drive)
+        self.steps = steps
+        continuous = ManualClock(kind: .continuous, activity: activity, tickets: tickets, steps: steps, drive: drive)
+        suspending = ManualClock(kind: .suspending, activity: activity, tickets: tickets, steps: steps, drive: drive)
     }
 
     /// The clocks in the shape components take them, with the activity `advance` and `settle` await.
@@ -88,9 +92,9 @@ package final class ManualTimeSource: Sendable {
         }
     }
 
-    /// Time the machine spent running: both clocks move by `duration` (a negative duration moves nothing), waking their
-    /// sleepers one at a time in deadline order across both clocks, `order` within a deadline, each followed by
-    /// quiescence. Call it from an untracked task (the test).
+    /// Time the machine spent running: once every tracked task reached a tracked wait or finished, both clocks move by
+    /// `duration` (a negative duration moves nothing), waking their sleepers one at a time in deadline order across both
+    /// clocks, `order` within a deadline, each followed by quiescence. Call it from an untracked task (the test).
     package func advance(by duration: Duration, order: WakeOrder = .registration) async {
         await ClockStepper(clocks: [continuous, suspending], activity: activity, drive: drive, order: order)
             .advance(by: duration)
@@ -143,6 +147,7 @@ private struct DistanceReading {
 /// Moves a set of clocks together and wakes their due sleepers one at a time (backbone 3.7):
 ///
 /// ```
+/// await quiescence
 /// while some sleeper is due within what is left of the advance:
 ///     move every clock to the earliest such deadline; wake that one sleeper; await quiescence
 /// move every clock the rest of the way; await quiescence
@@ -150,6 +155,12 @@ private struct DistanceReading {
 ///
 /// A sleeper registered by a woken task with a deadline inside the advance wakes in the same call, in its turn, so an
 /// hour of a five-minute loop is exactly twelve passes.
+///
+/// Every step starts at quiescence, the first one too: work a test set in motion before the advance (a stimulus it did
+/// not settle) reaches its tracked waits, and parks the sleepers it parks, while the clocks still read the time it
+/// started at, never at whatever point of the advance its thread happened to run. Each step reads the due sleepers and
+/// moves the clocks in one exclusive section (`ClockSteps`), so a sleeper that arrives from outside the tracked tasks
+/// meanwhile is never passed.
 struct ClockStepper {
     /// The clocks that move: both for awake time, the continuous one for machine sleep.
     let clocks: [ManualClock]
@@ -163,16 +174,21 @@ struct ClockStepper {
     /// Moves the clocks by `duration`.
     func advance(by duration: Duration) async {
         var remaining = max(duration, .zero)
-        while let next = clocks.compactMap({ $0.nextDue(within: remaining, order: order) })
-            .min(by: order.sleeperOrder.precedes)
-        {
-            clocks.forEach { $0.move(by: next.distance) }
-            remaining -= next.distance
-            if next.clock.wake(next.ticket) != nil {
+        drive.enter(.settling)
+        await activity.quiescent()
+        while true {
+            await ClockSteps.probe(clocks)
+            let step = ClockSteps.step(over: clocks, within: remaining) {
+                clocks.compactMap { $0.nextDue(within: remaining, order: order) }.min(by: order.sleeperOrder.precedes)
+            }
+            remaining -= step.moved
+            guard let due = step.due else {
+                break
+            }
+            if due.clock.wake(due.ticket) != nil {
                 await activity.quiescent()
             }
         }
-        clocks.forEach { $0.move(by: remaining) }
         drive.enter(.settling)
         await activity.quiescent()
         drive.enter(.idle)
