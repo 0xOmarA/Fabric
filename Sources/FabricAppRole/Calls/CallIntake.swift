@@ -277,6 +277,11 @@ nonisolated package enum CallIntakeStart: Sendable, Equatable {
     /// After this event.
     case after(EventNid)
 
+    /// Whether `event` was stored when the intake started, so the intake never reads it.
+    func precedes(_ event: EventNid) -> Bool {
+        event.value <= value
+    }
+
     /// The bound of the next read.
     fileprivate var value: Int64 {
         switch self {

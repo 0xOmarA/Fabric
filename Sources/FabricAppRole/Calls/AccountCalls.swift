@@ -47,6 +47,8 @@ package final class AccountCalls {
     package let signals: RoomCallSignals
     /// The call event intake.
     package let intake: CallIntake
+    /// The rings still open at launch (`LaunchRings`).
+    private let launchRings: LaunchRings
     /// What the call window's controls ask of the registry.
     package let actions: RegistryCallActions
     /// The call window and ring mirror.
@@ -130,6 +132,7 @@ package final class AccountCalls {
         intake = CallIntake(
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
+        launchRings = LaunchRings(readers: surface.readers, feed: surface.feed, registry: registry, intake: intake, start: start)
         let placer = CallBackPlacer()
         actions = RegistryCallActions(
             registry: registry, devices: devices, startSharing: { room in await placer.shareFromPicker(in: room) },
@@ -156,9 +159,9 @@ package final class AccountCalls {
         }
     }
 
-    /// What runs after the first frame: the registry's own work, the intake and the signalling follower.
+    /// What runs after the first frame: the registry's own work, the intake, the launch rings and the signalling follower.
     package var runner: AccountCallRunner {
-        AccountCallRunner(registry: registry, intake: intake, signals: signals)
+        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals)
     }
 
     /// Whether a call is placed, answered or held anywhere on the account (only one can be, ES 1.6.4).
@@ -628,17 +631,21 @@ nonisolated package struct AccountCallRunner: Sendable {
     let registry: CallSessionRegistry
     /// The intake.
     let intake: CallIntake
+    /// The rings still open at launch.
+    let launchRings: LaunchRings
     /// The signalling follower.
     let signals: RoomCallSignals
 
-    /// Runs the three until the calling task is cancelled.
+    /// Runs the four until the calling task is cancelled.
     package func run() async {
         let registry = registry
         let intake = intake
+        let launchRings = launchRings
         let signals = signals
         await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
             group.addTask("calls.registry") { await registry.run() }
             group.addTask("calls.intake") { await intake.run() }
+            group.addTask("calls.launchRings") { await launchRings.run() }
             group.addTask("calls.signals") { await signals.run() }
             await group.waitForAll()
         }
