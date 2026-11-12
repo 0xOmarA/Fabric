@@ -33,6 +33,10 @@ internal import os
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Show Sidebar | the sign-in page does not cover the window (it hides the list with the shell) | the list pane shown or collapsed |
 /// | Help | always | the Help window |
+///
+/// The menu bar asks the window's router first: while a sheet or alert is up on the window it disables every item but
+/// the Fabric, Window and Help menus' and, under the details sheet, Hide Details, which closes it (DESIGN.md 3.29.2's
+/// "Under a sheet", `FabricMenuRouter.windowUnderSheet` and `sheetOwnActions`), whatever this table says.
 extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
@@ -215,8 +219,9 @@ extension MainWindowController: MenuCommandHandling {
             return false
         }
         return TimelineRowAction.available(
-            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
-            .contains(action)
+            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
+            forwarding: model.forwardReach, thread: model.key.thread
+        ).contains(action)
     }
 
     /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
@@ -439,7 +444,7 @@ extension MainWindowController: MenuCommandHandling {
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions, chooser: self.parts.chooser))
         }
     }
 
@@ -513,7 +518,7 @@ extension MainWindowController: MenuCommandHandling {
         let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
         let account = session.surface.key
         let controller = FormHosting.directory(
-            model, server: session.surface.account.userId.server.rawValue,
+            model, server: session.surface.account.userId.server.rawValue, presentation: parts.presentation,
             open: { [weak self] link in
                 self?.closeForm()
                 self?.navigate(to: .link(account, link))

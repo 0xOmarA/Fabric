@@ -145,6 +145,8 @@ struct InertCallActions: CallActions {
     /// Nothing.
     func setHold(_ held: Bool, in room: RoomId) async {}
     /// Nothing.
+    func sendTone(_ tone: DialTone, in room: RoomId) async {}
+    /// Nothing.
     func turnOnCamera(in room: RoomId) async {}
     /// Nothing.
     func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange { .done }

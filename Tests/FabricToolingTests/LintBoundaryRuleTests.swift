@@ -4,7 +4,7 @@ import Testing
 
 /// One fixture root of the boundary rules L24 to L27 and L41 with the exact findings it must produce.
 struct BoundaryFixture: Sendable, CustomTestStringConvertible {
-    /// The rule, `L24` to `L27`, `L41`, `L45` or `L46`.
+    /// The rule, `L24` to `L27`, `L41` or `L45`.
     let rule: String
     /// The fixture folder name, for example `bad-system-host-kill`.
     let name: String
@@ -151,8 +151,8 @@ struct LintBoundaryRuleTests {
         let tags = "harness:, opt-in:, real-process:, store:<value>:, tooling:"
         #expect(
             result.standardOutput
-                == "L25 scripts/allow/L25.txt:1: allowlist entry Tests/FabricStoreTests/KillTests.swift:first carries no tag of L25; start its reason with one of \(tags) (docs/TESTING.md section 3)\n"
-                + "L25 scripts/allow/L25.txt:2: allowlist entry Tests/FabricStoreTests/KillTests.swift:second carries no tag of L25; start its reason with one of \(tags) (docs/TESTING.md section 3)\n")
+                == "L25 scripts/allow/L25.txt:1: allowlist entry Tests/FabricStoreTests/KillTests.swift:first carries no tag of L25; start its reason with one of \(tags)\n"
+                + "L25 scripts/allow/L25.txt:2: allowlist entry Tests/FabricStoreTests/KillTests.swift:second carries no tag of L25; start its reason with one of \(tags)\n")
         #expect(result.status == 1)
     }
 
@@ -175,7 +175,7 @@ struct LintBoundaryRuleTests {
         // Assert
         #expect(
             result.standardOutput
-                == "L25 Tests/FabricSystemTests/Backbone/KillTests.swift:8: kill() in added: kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)\n")
+                == "L25 Tests/FabricSystemTests/Backbone/KillTests.swift:8: kill() in added: kills a process with SIGKILL; halt a crash world in process instead\n")
         #expect(result.status == 1)
     }
 

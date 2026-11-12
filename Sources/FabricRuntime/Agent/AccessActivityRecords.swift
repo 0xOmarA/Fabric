@@ -100,6 +100,32 @@ extension AgentStatusStore {
         }
     }
 
+    /// The rows before `seq`, newest first, at most `limit`, of `client` only when one is named: one page of the activity
+    /// sheet in Settings › Agents (11), which reads older pages by passing the oldest seq it shows.
+    package func activity(before seq: Int64, client: ClientKey?, limit: Int) async throws(StoreFailure) -> [StoredActivity] {
+        try await database.read { txn throws(StoreFailure) in
+            switch client {
+            case .some(let client): try txn.query(AccessActivityNewest.ofClient, .ofClient(seq, client.bytes, Int64(limit)))
+            case .none: try txn.query(AccessActivityNewest.all, .all(seq, Int64(limit)))
+            }
+        }
+    }
+
+    /// When each client that has a timed row last acted, on its account's homeserver clock: the "Last used" of Settings
+    /// › Agents (16). A client whose rows carry no time (refusals before approval) is absent.
+    package func lastActivity() async throws(StoreFailure) -> [ClientKey: ServerInstant] {
+        let rows = try await database.read { txn throws(StoreFailure) in
+            try txn.query(AccessActivityLastUsed.perClient, NoBindings())
+        }
+        var last: [ClientKey: ServerInstant] = [:]
+        for row in rows {
+            if let client = try? ClientKey(bytes: row.client) {
+                last[client] = ServerInstant(milliseconds: row.at)
+            }
+        }
+        return last
+    }
+
     /// The number of rows of `account` (`nil` for the account-less rows), for the bounds' tests.
     package func activityCount(of account: AccountKey?) async throws(StoreFailure) -> Int {
         let count = try await database.read { txn throws(StoreFailure) in
@@ -623,6 +649,77 @@ enum AccessActivityQuery: StoreQuery {
     }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
+}
+
+/// The rows before a seq, newest first: every client's, or one client's.
+enum AccessActivityNewest: StoreQuery {
+    /// Every client's rows.
+    case all
+    /// One client's rows.
+    case ofClient
+
+    /// Seq and limit, with the client's key between them for `ofClient`.
+    typealias Bindings = AccessActivityNewestBindings
+    /// The row.
+    typealias Row = StoredActivity
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .all:
+            "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq < ? ORDER BY seq DESC LIMIT ?"
+        case .ofClient:
+            "SELECT seq, at, client_key, account_key, tool, outcome, count, detail FROM access_activity WHERE seq < ? AND client_key = ? ORDER BY seq DESC LIMIT ?"
+        }
+    }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// The bindings of `AccessActivityNewest`.
+package enum AccessActivityNewestBindings: SQLBindable {
+    /// Seq and limit.
+    case all(Int64, Int64)
+    /// Seq, client key and limit.
+    case ofClient(Int64, [UInt8], Int64)
+
+    /// Binds the values in order.
+    package func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        switch self {
+        case .all(let seq, let limit): try Parameters(seq, limit).bind(to: &cursor)
+        case .ofClient(let seq, let client, let limit): try Parameters(seq, client, limit).bind(to: &cursor)
+        }
+    }
+}
+
+/// The newest time of each client's timed rows.
+enum AccessActivityLastUsed: StoreQuery {
+    /// One row per client.
+    case perClient
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// A client and its newest time.
+    typealias Row = AccessActivityLastUsedRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT client_key, MAX(at) FROM access_activity WHERE client_key IS NOT NULL AND at IS NOT NULL GROUP BY client_key" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// A client's newest activity time.
+struct AccessActivityLastUsedRow: Sendable, SQLRowDecodable {
+    /// The client's key.
+    let client: [UInt8]
+    /// Milliseconds on the account's homeserver clock.
+    let at: Int64
+
+    /// Decodes `client_key, MAX(at)`.
+    init(row cursor: borrowing RowCursor) throws(StoreFailure) {
+        client = try cursor.blob(0)
+        at = try cursor.int64(1)
+    }
 }
 
 /// The row count of one account.

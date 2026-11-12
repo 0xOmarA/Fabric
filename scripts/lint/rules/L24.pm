@@ -47,7 +47,7 @@ our @OWNERS = qw(I-GUEST S-PORT-REST);
 my %TAGS = map { $_ => 1 } qw(harness tooling oracle real-process own-server opt-in);
 
 # The message of a spawn.
-my $SPAWN = 'starts a child process from test code; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the spawn in scripts/allow/L24.txt with its tag and reason';
+my $SPAWN = 'starts a child process from test code; run the subject in process, or allowlist the spawn in scripts/allow/L24.txt with its tag and reason';
 
 # The message of the server cap's environment variable.
 my $MAX_SERVERS = 'FABRIC_MAX_SERVERS is gone: the harness caps exclusive servers at its constant and no run reserves or resizes the cap (CR-W13-86); take a tenant of ServerFarm.shared.tenant(_:)';
@@ -58,15 +58,15 @@ my @CHECKS = (
     [qr/(?<![A-Za-z0-9_.])((?:Foundation\s*\.\s*)?Process)\s*\.\s*run\s*\(/a, 'Process.run', $SPAWN],
     [qr/(?<![A-Za-z0-9_])(posix_spawnp?)\s*\(/a, 'posix_spawn', $SPAWN],
     [qr/(?<![A-Za-z0-9_])(openApplication)\s*\(\s*at\s*:/a, 'openApplication',
-        'launches an application from test code; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the launch in scripts/allow/L24.txt with its tag and reason'],
+        'launches an application from test code; run the subject in process, or allowlist the launch in scripts/allow/L24.txt with its tag and reason'],
     [qr/(?<![A-Za-z0-9_])(open)\s*\([^()]*\bwithApplicationAt\s*:/a, 'openApplication',
-        'launches an application from test code; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the launch in scripts/allow/L24.txt with its tag and reason'],
+        'launches an application from test code; run the subject in process, or allowlist the launch in scripts/allow/L24.txt with its tag and reason'],
     [qr/(?<![A-Za-z0-9_])(processExitsWith)\s*:/a, 'processExitsWith',
-        'an exit test starts a child process; run the subject in process (docs/TESTING.md 2 "Processes"), or allowlist the exit test in scripts/allow/L24.txt with its tag and reason'],
+        'an exit test starts a child process; run the subject in process, or allowlist the exit test in scripts/allow/L24.txt with its tag and reason'],
     [qr/(?<![A-Za-z0-9_])(TuwunelInstance)\s*\.\s*start\s*\(/a, 'TuwunelInstance.start',
-        'starts a tuwunel of its own; take a tenant of ServerFarm.shared.tenant(_:) (docs/TESTING.md 2 "Servers"), or allowlist a test that owns its server in scripts/allow/L24.txt'],
+        'starts a tuwunel of its own; take a tenant of ServerFarm.shared.tenant(_:), or allowlist a test that owns its server in scripts/allow/L24.txt'],
     [qr/\.\s*(realLongPoll)\s*\(\s*reason\s*:/a, '.realLongPoll',
-        'turns a proxy listener\'s virtual long poll off, so its counts depend on other tenants; keep virtualLongPoll (docs/TESTING.md 2 "Servers"), or allowlist the listener in scripts/allow/L24.txt'],
+        'turns a proxy listener\'s virtual long poll off, so its counts depend on other tenants; keep virtualLongPoll, or allowlist the listener in scripts/allow/L24.txt'],
 );
 
 # test_script_findings($root): a finding per line of scripts/test.sh that names FABRIC_MAX_SERVERS.

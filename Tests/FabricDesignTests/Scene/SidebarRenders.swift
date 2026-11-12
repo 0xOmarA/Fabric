@@ -32,7 +32,9 @@ struct SidebarRenders {
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
     /// capsule shows), in the Fabric Design space's scope (its name in the header), and in the DMs
     /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
-    /// follow 3.4.3's order.
+    /// follow 3.4.3's order. Read from the sidecars: each state's light and dark renders draw the section headers in one
+    /// treatment (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render
+    /// holds glass outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -106,6 +108,15 @@ struct SidebarRenders {
         #expect(run.value.sections.last == [])
         #expect(run.value.capsule["home-small"] == true)
         #expect(run.value.capsule["home"] == false)
+        for output in run.value.outputs {
+            #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(output.sidecar.render): \(GlassAudit.findings(in: output.sidecar))")
+        }
+        for state in ["home", "home-unread", "home-collapsed", "home-small", "space"] {
+            let pair = run.value.outputs.filter { $0.sidecar.render.state == state }.map(\.sidecar)
+            let light = try #require(pair.first { $0.render.appearance == .light }), dark = try #require(pair.first { $0.render.appearance == .dark })
+            let problems = SidebarLook.sectionHeaderProblems(light: light, dark: dark)
+            #expect(problems.isEmpty, "\(state): \(problems)")
+        }
         let home = try #require(run.value.sections.first)
         #expect(home == home.sorted())
         #expect(home.first == .invitations)

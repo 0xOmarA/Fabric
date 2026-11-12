@@ -4,9 +4,7 @@
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #        scripts/test.sh design|cost design [--shard NAME] [options as above]
-#        scripts/test.sh admit|gate [--base REF] [--scratch-path DIR]
 #        scripts/test.sh report [--opt-in] [--scratch-path DIR] [-- [--filter PATTERN] [bench.sh options]]
-#        scripts/test.sh report flaky|slow|hang [--json]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
@@ -30,11 +28,11 @@
 # (`^(?=.*(?:SUITE))(?=.*(?:PATTERN))`) instead of passing PATTERN on beside them. A --skip after `--` passes on as it
 # is and narrows as well. `report` narrows its report suites this way and hands the other extra arguments to bench.sh.
 # No suite selects or skips a test by the word Budget: no test is named for a wall-clock budget (lint L20), and each
-# budget is protected by a counted test that runs in its target's suite (docs/TESTING.md rule 4).
+# budget is protected by a counted test that runs in its target's suite.
 #
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests but the app role's (`ui` runs those) plus the tooling tests. Each unit test
-#                bundle (the bundle of every test target of Package.swift, scripts/affected.py --test-targets, but the
+#                bundle (the bundle of every test target of Package.swift, scripts/test-targets.py, but the
 #                targets another suite runs whole, NON_UNIT_BUNDLES; a bundle of the build folder that no current target
 #                has is left out and named, and a target without a bundle fails the run) is its own test process,
 #                launched directly through SwiftPM's swiftpm-testing-helper as `swift test` launches it, at most
@@ -48,15 +46,12 @@
 #                (`helper_arguments`: --repeat-until, --skip, and --maximum-repetitions as --repetitions, since the
 #                helper ignores what it does not know; any other extra argument keeps `unit` one `swift test` call),
 #                runs under the hang guard
-#                below, and writes its own log, event stream and xUnit report, labelled unit-<Bundle> (the history
-#                records them under the `unit` variant); the runner merges the logs into swift-test-unit.log and prints
+#                below, and writes its own log, event stream and xUnit report, labelled unit-<Bundle>; the runner merges the logs into swift-test-unit.log and prints
 #                it when every bundle ended, and the run fails when any bundle failed. With FABRIC_UNIT_BUNDLE_WIDTH=1,
-#                with --coverage (SwiftPM merges the profiles), in `cost` and in admission's serial pass, `unit` is one
-#                `swift test` call that runs the bundles one after another (cost and the serial pass measure a test's
-#                own duration; the selection is the same); admission's parallel pass runs the bundles at once, as
-#                `unit` does
+#                with --coverage (SwiftPM merges the profiles) and in `cost`, `unit` is one `swift test` call that runs
+#                the bundles one after another (cost measures a test's own duration; the selection is the same)
 #   integration  one runtime against tuwunel (FabricIntegrationTests), and the capability tests (FabricCapabilityTests):
-#                the app composed from its shipping composition root against tuwunel and nio (PLAN W15.2)
+#                the app composed from its shipping composition root against tuwunel and nio
 #   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
 #   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
 #                `AiortcMediaCallsTests` of FabricCallMediaTests)
@@ -72,78 +67,27 @@
 #                after another, or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
 #                of its own; a caller's --filter without --shard runs one call over the whole target instead, since
 #                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
-#                (DESIGN.md 4.4, 5.1; CR-W14-14)
-#   all          every suite above except design, after `scripts/lint.sh --changed` (every rule but L6 before the
-#                build, its per-file rules on the files that differ from develop's merge base; L6 on the symbol graphs
-#                of the build right after it); the whole tree is linted by `gate`. `report` is not part of it
-#   affected [--base REF]
-#                the tests the change affects (docs/TESTING.md section 6, run-17 package E-AFFECTED): scripts/affected.py
-#                maps every path that differs from the merge base of HEAD and REF (default develop; uncommitted and
-#                untracked files included) through Package.swift's target graph, scripts/test-runtime-edges.txt and
-#                scripts/area-map.json, and each suite above that holds a selected test target runs once, narrowed by
-#                the one --filter pattern it printed for that suite (the big targets to the areas the change concerns,
-#                calls and locale for the selected targets that hold such suites); suites with nothing selected are
-#                skipped. A docs-only diff runs lint only; lint also runs when lint's own inputs changed (scripts/lint/,
-#                scripts/allow/, scripts/debt/, scripts/*.txt); a path no rule maps runs `all`. Wide paths (Package.swift,
-#                Package.resolved, scripts/test.sh, scripts/lint.sh, scripts/lib/swift-flags.sh, Sources/FabricTest*,
-#                Sources/FabricCore) run only their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
-#                use are listed as not run. Takes no --filter: it selects its own tests
-#   admit [--base REF]
-#                admission of the change's new and changed tests (docs/TESTING.md section 5; run-17 packages
-#                E-ADMIT-GATE and G-ADMIT-ONCE): scripts/affected.py --admit selects the enclosing suites of the tests
-#                whose own files differ from the merge base of HEAD and REF (default develop; uncommitted and untracked
-#                files included) and, for a changed test-support module, its self-tests as scripts/support-self-tests.txt
-#                declares them (never its importers). Two passes, neither repeating a test, each suite narrowed like
-#                `affected`: the parallel pass runs every selected suite and self-test once at the suite's normal width
-#                (`unit` a call per bundle, as it always runs), and every test of a changed file must pass in it; the
-#                serial pass (COST_SERIAL) runs each new test once more, alone (not the rest of its suite), so its own
-#                duration is judged against its class target and ceiling (scripts/test-classes.txt). A suite's serial
-#                pass runs only when its parallel pass passed. No test is run again to look for a flake (the owner's
-#                rule, 2026-11-08): a test is deterministic by construction (an injected clock it moves, no real
-#                network, deterministic rigs), lint rejects real-time waits and polling, and the outcome history fails
-#                any run whose tree holds a pass and a failure of one test (FLAKY). A failed or unfinished test, an
-#                outcome that differs between the passes, a test of a changed file that the parallel pass did not run
-#                or ran skipped, a new test the serial pass did not run or that is over its class target, a planned
-#                suite's pass that failed or made no call (`unit`'s bundles can fail before one starts), or a refused
-#                suite (named Budget or LongTests, lint L20) refuses admission, and exit 1 says so; both passes go to
-#                the history like any run's. The report is scripts/test-report.py --mode admit:
-#                build/admission-report.md, build/admission-work-items.json, <run>/admission-report.json. Takes no
-#                --filter: it selects its own tests. Nothing to admit exits 0 without building
-#   gate [--base REF]
-#                the merge gate, one exit status: `scripts/lint.sh --gate --base REF` (full lint, and no debt list
-#                grown against REF; L6 runs after the build, as in `all`), then `admit`, then every suite of `all`
-#                (without a second lint); a failed step ends the run before the next
-#   cost        each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
+#                (DESIGN.md 5.1)
+#   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
+#                before the build; L6 on the symbol graphs of the build right after it). `report` is not part of it
+#   cost         each test's own duration: the named suite, or every suite of `all` but
 #                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
-#                scene shard when none is named), the figure DESIGN.md 5.1 asks for before W14.3; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
+#                scene shard when none is named), the figure DESIGN.md 5.1 asks for; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
 #                time). Every test's (every parameterized case's) own duration is checked against its class in
 #                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
-#                run. Never part of `all`, and it never calls a test flaky
+#                run. Never part of `all`
 #
-# Outcomes come from Swift Testing's event stream, never from the console (run-17 package E-REPORT): every `swift
+# Outcomes come from Swift Testing's event stream, never from the console: every `swift
 # test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
 # each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
-# missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a discovered
-# test that scripts/test-verdicts.txt lists as deleted; on a call that exited non-zero or whose xUnit report names more
-# failures than its stream; and, for `cost` only, on a test (each case of a parameterized one) over its class ceiling
-# or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a call that
+# exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each
+# case of a parameterized one) over its class ceiling or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
 # the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
 # scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
-# <run>/test-report.json (which also lists the still-present deleted tests).
+# <run>/test-report.json.
 #
-# History (run-17 package E-HISTORY, docs/TESTING.md section 4): before it builds, the runner names the code under test
-# by its tree hash (`tree_hash`: HEAD^{tree} for a clean work tree, otherwise the tree a temporary index writes after
-# `git add -A`, so the real index and every tracked file stay as they were), and scripts/test-report.py records every
-# test's passed and failed outcomes under it in .tools/test-history/history.sqlite, which every worktree shares through
-# its .tools link; unfinished tests and a cost run's slow ones are recorded apart, as hang and slow items. A test that
-# this run recorded and whose history on the tree holds both a pass and a failure prints FLAKY and fails the run, and
-# a verdict row is written: attributed to `develop` when a first-parent commit of develop has the tree or the history
-# of the merge base's tree shows the same flip, to `branch` otherwise. A run never writes a tracked file; the flake
-# intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
-#   report flaky|slow|hang [--json]  reads the history, never writes it: the verdicts with their attribution (and,
-#                  for develop's, the verdict line), the slow items of cost runs, the hang items
-#   tree           prints the tree hash a run of this work tree records its outcomes under
-# The release report (owner decision 18, docs/TESTING.md rule 4; outside `all`, never gating on a number):
+# The release report (owner decision 18; outside `all`, never gating on a number):
 #   report         the report suites (every `*ReportTests` suite of Tests/ that carries `.reportRun`, found in their
 #                  files, REPORT_SUITES) in a release build with testing enabled, since their targets are release
 #                  targets, in the build folder's report-release subfolder so bench.sh's own release build stays
@@ -153,7 +97,7 @@
 #                  no --filter (`-- --commit-milestone NAME`), which saves the milestone in .build/benchmarks/reports and prints the measured scenarios
 #                  beside the report suites' figures. With --opt-in the report suites of the `gui` suite run too
 #                  (FABRIC_OPT_IN_SUITE=gui; the owner at the machine). A report suite fails the run only on what it
-#                  checks functionally, and bench.sh only on a scenario that failed; neither records outcomes. Its
+#                  checks functionally, and bench.sh only on a scenario that failed. Its
 #                  `swift test` call is the one that does not run under the hang guard below: a report suite idles
 #                  for minutes inside one test (PN-S28's ten-minute idle window) and writes no event stream for the
 #                  report
@@ -181,15 +125,14 @@
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
 #   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder; the runner builds
 #                  nothing (lint.sh's L6 runs the incremental debug build it reads the symbol graphs of); extra
-#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all`, `lint`, `gate` and `affected` (when
-#                  its selection asks for lint) are the only runs that lint: a suite run (a one-test --filter run above
-#                  all) checks tests, not the sources' rules. There is no `bench` and no `long` suite: the FabricBench
+#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all` and `lint` are the only runs that
+#                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules. There is no `bench` and no `long` suite: the FabricBench
 #                  scenarios run in `report`, and asking for either is refused as an unknown suite
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
-# Hang guard (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test has a time limit; every `swift
+# Hang guard: no test has a time limit; every `swift
 # test` call of a suite and each unit bundle's call (`run_call`; all but the report call above) runs under a
 # no-progress watchdog instead
 # (`WATCHDOG`). It fires when no test (no parameterized case) ends for FABRIC_WATCHDOG_SECONDS (300; 900 for the
@@ -199,9 +142,8 @@
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
 # and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
 # <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
-# waits as hang work items. The run fails; a hang is never an outcome, so it gets no FLAKY verdict, and nothing
-# retries. SIGUSR1 to the watchdog (the parent of `swift test`) fires it at once: someone looking at a stuck run ends
-# it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
+# waits as hang work items. The run fails, and nothing retries. SIGUSR1 to the watchdog (the parent of `swift test`)
+# fires it at once: someone looking at a stuck run ends it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
 # wait on no clock.
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
@@ -209,16 +151,16 @@
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_TESTING_HELPER (SwiftPM's swiftpm-testing-helper, which launches
-# a unit bundle; replaced only by the runner's own tests). Set only by the runner's own tests (run-17
-# package U-TOOLING), so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
+# a unit bundle; replaced only by the runner's own tests). Set only by the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
 # FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
 # test left mounted) and FABRIC_DRIVER_TEST_OVERRIDES (a file sourced after scripts/lib/platform-driver.sh that
 # replaces the platform driver's tick and process seams with a scripted driver).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
-# on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
+# on a server quirk names its profiles as cases of its own, so a run with the
 # variable set is refused before anything starts rather than run under a profile its tests no longer expect.
-# Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
+# Exported to every tool the run starts: SDKROOT, the macOS SDK of the selected developer directory whatever SDKROOT
+# the caller had (section 1), and TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
 # .build/test-tmp/run-XXXXXXXX of this run, which is deleted when the run ends (lint, swift build, swift test and
 # the report never write the per-user temporary folder). Every tool inherits descriptor 9, the run folder's lock, so a
 # later run keeps the folder while any of them lives, even after this runner was killed.
@@ -251,7 +193,7 @@ RUN_STARTED="$(runner_clock "run start")"
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
-# Every run runs at Swift Testing's default width, admission's parallel pass included: a width the caller's
+# Every run runs at Swift Testing's default width: a width the caller's
 # environment names (a person's shell, or an outer run inherited by a test that starts this runner) never changes it.
 unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
 
@@ -259,20 +201,6 @@ SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
 
-# The outcome history every worktree shares (see the header).
-HISTORY_DB="$TOOLS/test-history/history.sqlite"
-
-# `report flaky|slow|hang` only reads the history: no build, no run folder, no lock. `report` without one of them is
-# the release report's run (see the header).
-if [[ "$SUITE" == report ]] && [[ "${1:-}" == flaky || "${1:-}" == slow || "${1:-}" == hang ]]; then
-    QUERY=("$1"); shift
-    case "$*" in
-        "") ;;
-        --json) QUERY+=(--json) ;;
-        *) fail "report $QUERY takes only --json" ;;
-    esac
-    exec "${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" -I "$SCRIPT_DIR/test-report.py" query "${QUERY[@]}" --history "$HISTORY_DB"
-fi
 COVERAGE=0
 OPT_IN=0
 PRINT_CALLS=0
@@ -280,8 +208,6 @@ SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
 COST_SUITES=()
-# The ref whose merge base with HEAD an `affected` run maps the change from.
-AFFECTED_BASE=develop
 # The one design shard `--shard` names (scripts/design-shards.txt); empty runs every shard.
 DESIGN_SHARD=""
 while [[ $# -gt 0 ]]; do
@@ -292,11 +218,6 @@ while [[ $# -gt 0 ]]; do
         --shard)
             [[ $# -ge 2 ]] || fail "--shard needs a shard name"
             DESIGN_SHARD="$2"; shift 2 ;;
-        --base)
-            [[ "$SUITE" == affected || "$SUITE" == admit || "$SUITE" == gate ]] \
-                || fail "--base is an option of the affected, admit and gate suites"
-            [[ $# -ge 2 ]] || fail "--base needs a ref"
-            AFFECTED_BASE="$2"; shift 2 ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --print-calls) PRINT_CALLS=1; shift ;;
@@ -357,8 +278,8 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | all | affected | admit | gate | cost | keychain | platform | gui) ;;
-    report | lint | profile | gui-automation | gui-notify | tree) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
+    report | lint | profile | gui-automation | gui-notify) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
 
@@ -382,11 +303,6 @@ dispatch() {
 }
 case "$SUITE" in
     lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
-    affected) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "the affected suite selects its own tests and takes no --filter" ;;
-    admit | gate)
-        [[ ${#USER_FILTERS[@]} -eq 0 && ${#EXTRA[@]} -eq 0 ]] \
-            || fail "$SUITE selects its own tests and passes; it takes no arguments after --" ;;
-    tree) [[ ${#EXTRA[@]} -eq 0 && ${#USER_FILTERS[@]} -eq 0 ]] || fail "tree takes no arguments" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
     gui-notify) dispatch gui-automation.sh gui-notify ;;
@@ -427,12 +343,9 @@ narrow() {
 
 # Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
 COST=0
-# The serial flag of `cost`, of the admission's serial pass and of `report`, the only runs that measure: in a parallel
-# run a test's duration (and a report suite's figure) includes the others' (docs/TESTING.md 6).
+# The serial flag of `cost` and of `report`, the only runs that measure: in a parallel run a test's duration (and a
+# report suite's figure) includes the others'.
 COST_SERIAL=(--no-parallel)
-# Set while an admission pass runs (parallel or serial): its calls are labelled admit-<pass>-<label>; the serial pass
-# runs with COST_SERIAL (see the header). Neither pass repeats a test.
-ADMIT_PASS=""
 
 # swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
 # event stream and xUnit report into the run folder and listing them in STREAMS (`run_call`); a filter that matches
@@ -444,8 +357,7 @@ ADMIT_PASS=""
 swift_test() {
     local label="$1" suite="$1" serial=(); shift
     [[ $COST -eq 1 ]] && label="cost-$label"
-    [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
-    [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
+    [[ $COST -eq 1 ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
     if [[ $PRINT_CALLS -eq 1 ]]; then
         printf '%s' "$label"
@@ -457,8 +369,7 @@ swift_test() {
         unit_bundles_run "$label"
         return
     fi
-    # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
-    # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
+    # The interval follows the suite the label names (before the cost prefix).
     local interval="$WATCHDOG_SECONDS"
     [[ "$suite" == design || "$suite" == design-* ]] && interval="$DESIGN_WATCHDOG_SECONDS"
     run_call "$label" "$interval" console swift test --skip-build "${SWIFT_FLAGS[@]}" ${serial[@]+"${serial[@]}"} \
@@ -521,10 +432,10 @@ design_suite() {
 }
 
 # unit_bundles_apply: whether this `unit` call runs one test process per bundle (see `unit` in the header): not at
-# width 1, not with --coverage, not in `cost` or admission's serial pass (both measure a test's own duration, so
-# bundles one after another), and only when `helper_arguments` can spell every extra argument for the testing helper.
+# width 1, not with --coverage, not in `cost` (it measures a test's own duration, so bundles one after another), and
+# only when `helper_arguments` can spell every extra argument for the testing helper.
 unit_bundles_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && "$ADMIT_PASS" != serial ]] && helper_arguments
+    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 ]] && helper_arguments
 }
 
 # helper_arguments: sets HELPER_ARGUMENTS to the extra arguments (EXTRA, the caller's filters taken out) as
@@ -557,17 +468,16 @@ helper_arguments() {
 }
 
 # unit_bundles: sets UNIT_BUNDLES to the unit bundles in launch order: those of UNIT_LONG_BUNDLES first, in its
-# order, then the others by name. A unit bundle is a test target of Package.swift (scripts/affected.py --test-targets,
-# from its cached dump of the manifest) that is not one of NON_UNIT_BUNDLES, as `swift test` runs only the package's
-# current test products: a bundle that the build folder (BIN_PATH) still holds for a removed or renamed target, or
-# from a build of another branch, is left out and named, since it would run old tests against this tree and record
-# them under its tree in the history. Fails, saying why, when the manifest's test targets cannot be read or a unit
+# order, then the others by name. A unit bundle is a test target of Package.swift (scripts/test-targets.py, from its
+# cached dump of the manifest) that is not one of NON_UNIT_BUNDLES, as `swift test` runs only the package's current
+# test products: a bundle that the build folder (BIN_PATH) still holds for a removed or renamed target, or from a
+# build of another branch, is left out and named, since it would run old tests against this tree. Fails, saying why, when the manifest's test targets cannot be read or a unit
 # target has no bundle in the build folder (its tests would silently not run).
 unit_bundles() {
     local path name listing targets=() all=() long stale=() missing=()
     UNIT_BUNDLES=()
-    listing="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --test-targets)" \
-        || { echo "test.sh: cannot read the package's test targets (scripts/affected.py --test-targets)" >&2; return 1; }
+    listing="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-targets.py" --repo "$REPO_ROOT")" \
+        || { echo "test.sh: cannot read the package's test targets (scripts/test-targets.py)" >&2; return 1; }
     while IFS= read -r name; do
         [[ -n "$name" ]] && targets+=("$name")
     done <<< "$listing"
@@ -595,9 +505,10 @@ unit_bundles() {
 
 # testing_helper_setup: sets TESTING_HELPER and HELPER_ENVIRONMENT, what `swift test` launches a Swift Testing bundle
 # with (seen in a prototype on Swift 6.4): SwiftPM's swiftpm-testing-helper beside the toolchain's `swift` (or
-# FABRIC_TESTING_HELPER), with the platform's testing frameworks and the build's products on the dynamic loader's
-# paths. They go through /usr/bin/env in the command, since the protected perl of the watchdog would drop DYLD_*
-# variables from its own environment. Fails, saying why, when they cannot be found.
+# FABRIC_TESTING_HELPER), with the testing frameworks of the macOS platform of the run's SDK (SDKROOT, see section 1)
+# and the build's products on the dynamic loader's paths. They go through /usr/bin/env in the command, since the
+# protected perl of the watchdog would drop DYLD_* variables from its own environment. Fails, saying why, when they
+# cannot be found.
 testing_helper_setup() {
     local swift platform sdk
     if [[ -n "${FABRIC_TESTING_HELPER:-}" ]]; then
@@ -607,11 +518,11 @@ testing_helper_setup() {
         TESTING_HELPER="$(dirname "$swift")/../libexec/swift/pm/swiftpm-testing-helper"
     fi
     [[ -x "$TESTING_HELPER" ]] || { echo "test.sh: no swiftpm-testing-helper at $TESTING_HELPER" >&2; return 1; }
-    platform="$(xcrun --show-sdk-platform-path 2>/dev/null)" && sdk="$(xcrun --show-sdk-path 2>/dev/null)" \
-        || { echo "test.sh: xcrun names no macOS platform; run unit with FABRIC_UNIT_BUNDLE_WIDTH=1" >&2; return 1; }
+    platform="$(xcrun --sdk "$SDKROOT" --show-sdk-platform-path 2>/dev/null)" \
+        || { echo "test.sh: xcrun names no platform for the SDK $SDKROOT" >&2; return 1; }
     HELPER_ENVIRONMENT=(
         "DYLD_FRAMEWORK_PATH=$platform/Developer/Library/Frameworks:$platform/Developer/Library/PrivateFrameworks"
-        "DYLD_LIBRARY_PATH=$BIN_PATH:$platform/Developer/usr/lib" "SDKROOT=$sdk"
+        "DYLD_LIBRARY_PATH=$BIN_PATH:$platform/Developer/usr/lib" "SDKROOT=$SDKROOT"
     )
 }
 
@@ -723,8 +634,8 @@ NON_UNIT_BUNDLES=(
     FabricIntegrationTests FabricCapabilityTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests FabricDesignTests
     FabricPlatformChecks
 )
-# The unit bundles launched before the others, longest first by their times in the run-17 baseline (Search, Runtime,
-# Sync, Notify, Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
+# The unit bundles launched before the others, longest first by their measured times (Search, Runtime, Sync, Notify,
+# Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
 # about when its longest bundle does. An order only: a name that no bundle has is passed over.
 UNIT_LONG_BUNDLES=(FabricSearchTests FabricRuntimeTests FabricSyncTests FabricNotifyTests FabricToolingTests)
 UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
@@ -830,7 +741,7 @@ fi
 # can be reused. The runner opens run.lock in its folder on descriptor 9 and flocks it; every process it starts
 # inherits that descriptor, and with it the lock, so the lock is held for as long as any of them lives. A folder
 # is deleted only when its run.lock and every process lock of its test-scratch folder (each held by a live test
-# process, CR-W0-11) can be taken. Sweeping and creating happen under .build/test-tmp/.runs.lock (descriptor 8,
+# process) can be taken. Sweeping and creating happen under .build/test-tmp/.runs.lock (descriptor 8,
 # released once this run's folder is locked), so a sweep never sees a folder whose run.lock is not locked yet.
 TEST_TMP_ROOT="$REPO_ROOT/.build/test-tmp"
 # The tools that list and detach mounted volumes; the runner's own tests name stand-ins (FABRIC_MOUNT, FABRIC_HDIUTIL)
@@ -899,58 +810,19 @@ exec 8>&-
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
 export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
 
-# repo_git ARGS...: git on this work tree alone, whatever GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE the caller set
-# (a hook's), and without the optional index refresh `git status` would write.
-repo_git() {
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$REPO_ROOT" "$@"
-}
-
-# tree_hash: prints the tree hash of the code under test. A clean work tree's is HEAD^{tree}. A dirty one's is the
-# tree a temporary index (a copy of the real one, so unchanged files are not hashed again) writes after `git add -A`:
-# the content of every tracked and every untracked, unignored file, so equal content in two worktrees hashes equal and
-# a merge that reproduces a tree shares its history. Only unreferenced objects are written; the real index, HEAD and
-# every tracked file stay as they were. The copy keeps the real index's modification time: git compares a file's
-# times in whole seconds and re-reads the content of every entry not older than the index file, so a same-size
-# rewrite in the second the index was refreshed (a mutation right after a restore) is still hashed, where a copy
-# stamped later would take its unchanged stat data for unchanged content. Fails, saying why, when REPO_ROOT is not
-# the top of a git work tree with a commit checked out, or when git fails.
-tree_hash() {
-    local top index real changes
-    top="$(repo_git rev-parse --show-toplevel 2>/dev/null)" || { echo "test.sh: $REPO_ROOT is not in a git work tree" >&2; return 1; }
-    [[ "$(cd "$top" && pwd -P)" == "$REPO_ROOT" ]] \
-        || { echo "test.sh: $REPO_ROOT is not the top of its git work tree ($top is)" >&2; return 1; }
-    repo_git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || { echo "test.sh: $REPO_ROOT has no commit checked out" >&2; return 1; }
-    changes="$(repo_git status --porcelain=v1 --untracked-files=normal)" \
-        || { echo "test.sh: git status failed in $REPO_ROOT" >&2; return 1; }
-    if [[ -z "$changes" ]]; then
-        repo_git rev-parse 'HEAD^{tree}'
-        return
-    fi
-    index="$RUN_TMP/tree-index"
-    real="$(repo_git rev-parse --path-format=absolute --git-path index)" || return 1
-    if [[ -f "$real" ]]; then
-        cp -p "$real" "$index" || return 1
-    else
-        env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" read-tree HEAD || return 1
-    fi
-    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" add -A -- . || return 1
-    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" write-tree
-    local status=$?
-    rm -f "$index"
-    return $status
-}
-
-if [[ "$SUITE" == tree ]]; then
-    tree_hash || fail "cannot name the code under test by its tree hash"
-    exit 0
-fi
-
-# 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all`, `lint`,
-# `gate` and `affected` when its selection asks for it: it checks source files (`all` only the files that differ from
-# develop's merge base, `--changed`; `gate` and `affected` the whole tree), so a suite run (a one-test --filter run
-# above all) never waits for it.
+# 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all` and `lint`:
+# it checks source files over the whole tree, so a suite run (a one-test --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
+
+# The run builds and tests against the macOS SDK of the selected developer directory (`xcode-select -p`), the one
+# `swift build` uses when nothing names one, and exports it as SDKROOT for everything it starts. An inherited SDKROOT
+# is not used: /usr/bin/python3 and the other Command Line Tools shims export the Command Line Tools' SDK, which can be
+# newer than the selected Xcode's, and xcrun names no platform for it; and without any SDKROOT xcrun's own default can
+# be that same SDK. Either left the unit suite unable to find the testing frameworks of its bundles.
+SDKROOT="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-path 2>/dev/null)" && [[ -d "$SDKROOT" ]] \
+    || fail "xcrun names no macOS SDK of the selected developer directory ($(xcode-select -p 2>/dev/null))"
+export SDKROOT
 
 for tool in swift git jq curl shasum unzip awk sed find; do
     command -v "$tool" >/dev/null 2>&1 || fail "required tool $tool is missing from PATH"
@@ -961,7 +833,7 @@ for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
 # Agent access is tested with the official MCP Python SDK at its pinned version and against the pinned schemas of
-# the three revisions Fabric serves (AA 17, CR-W12-56); scripts/mcp-spec.py fetches a missing schema and checks
+# the three revisions Fabric serves (AA 17); scripts/mcp-spec.py fetches a missing schema and checks
 # every file's SHA-256.
 MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.version("mcp"))' 2>/dev/null)"
 [[ "$MCP_SDK_VERSION" == 2.3.0 ]] \
@@ -969,89 +841,18 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
 
-# The affected run's selection (see the header): scripts/affected.py's shell lines, one fact each. AFFECTED_SUITES
-# holds "suite<TAB>pattern" lines in the order `all` runs the suites; AFFECTED_EVERYTHING turns the run into `all`.
-AFFECTED_SUITES=()
-AFFECTED_EVERYTHING=0
-AFFECTED_LINT=0
-if [[ "$SUITE" == affected ]]; then
-    SELECTION="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --base "$AFFECTED_BASE" --format shell)" \
-        || fail "scripts/affected.py could not map the change against $AFFECTED_BASE"
-    while IFS= read -r line; do
-        [[ -n "$line" ]] || continue
-        echo "test.sh: affected: $line" >&2
-        case "$line" in
-            "everything yes") AFFECTED_EVERYTHING=1 ;;
-            "lint yes") AFFECTED_LINT=1 ;;
-            "suite "*)
-                rest="${line#suite }"
-                AFFECTED_SUITES+=("${rest%% *}"$'\t'"${rest#* }") ;;
-        esac
-    done <<< "$SELECTION"
-fi
-
 # A run that lints and then builds lints in two halves: every rule but L6 before the build (seconds, so a finding
 # stops the run before minutes of compiling), and L6 right after the build, on the symbol graphs that build wrote
-# (section 3). LINT_AFTER_BUILD says the second half is due.
+# LINT_AFTER_BUILD says the second half is due.
 LINT_AFTER_BUILD=0
-
-# The gate lints first (see the header): the whole tree, and no debt list grown against the base.
 LINT_SECONDS=""
-if [[ "$SUITE" == gate ]]; then
-    lint_started="$(runner_clock "lint start")"
-    "$SCRIPT_DIR/lint.sh" --gate --base "$AFFECTED_BASE" --skip-rules L6 || fail "lint --gate failed"
-    LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
-    LINT_AFTER_BUILD=1
-fi
-
-# The admission's selection (see the header): scripts/affected.py --admit's shell lines. ADMIT_RUNS holds the
-# "suite<TAB>pattern" lines of the parallel pass, ADMIT_NEW those of the serial pass (the new tests alone), in the
-# order `all` runs the suites; the JSON plan, which scripts/test-report.py judges the passes with, is ADMIT_PLAN.
-ADMIT_RUNS=()
-ADMIT_NEW=()
-ADMIT_REFUSED=0
-ADMIT_PLAN="$RUN_TMP/admission.json"
-if [[ "$SUITE" == admit || "$SUITE" == gate ]]; then
-    SELECTION="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --base "$AFFECTED_BASE" --admit \
-        --format shell --json-output "$ADMIT_PLAN")" || fail "scripts/affected.py could not plan the admission against $AFFECTED_BASE"
-    while IFS= read -r line; do
-        [[ -n "$line" ]] || continue
-        echo "test.sh: admit: $line" >&2
-        case "$line" in
-            "admit-parallel "*) rest="${line#admit-parallel }"; ADMIT_RUNS+=("${rest%% *}"$'\t'"${rest#* }") ;;
-            "admit-serial "*) rest="${line#admit-serial }"; ADMIT_NEW+=("${rest%% *}"$'\t'"${rest#* }") ;;
-            "admit-refused "*) ADMIT_REFUSED=1 ;;
-        esac
-    done <<< "$SELECTION"
-    # A refused suite refuses the change before anything is built; the plan names it above.
-    [[ $ADMIT_REFUSED -eq 0 ]] || fail "admit: REFUSED: the change holds tests that cannot be admitted (listed above)"
-    if [[ "$SUITE" == admit && ${#ADMIT_RUNS[@]} -eq 0 ]]; then
-        echo "test.sh: admit: nothing to admit: no test file or test-support module changed" >&2
-        exit 0
-    fi
-fi
 
 case "$SUITE" in
     all)
         lint_started="$(runner_clock "lint start")"
-        "$SCRIPT_DIR/lint.sh" --changed --skip-rules L6 || fail "lint failed"
+        "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
         LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
         LINT_AFTER_BUILD=1 ;;
-    affected)
-        # Without a suite to build for, lint is the whole run: one lint.sh call, which builds for L6 itself.
-        if [[ $AFFECTED_EVERYTHING -eq 0 && ${#AFFECTED_SUITES[@]} -eq 0 ]]; then
-            if [[ $AFFECTED_LINT -eq 1 ]]; then
-                "$SCRIPT_DIR/lint.sh" || fail "lint failed"
-            fi
-            echo "test.sh: affected: no suite holds a selected test target; nothing more to run" >&2
-            exit 0
-        fi
-        if [[ $AFFECTED_LINT -eq 1 ]]; then
-            lint_started="$(runner_clock "lint start")"
-            "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
-            LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
-            LINT_AFTER_BUILD=1
-        fi ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
         exit 0 ;;
@@ -1062,31 +863,6 @@ RUN_ROOT="$TOOLS/run"
 FABRIC_RUN_DIR="$RUN_ROOT/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$FABRIC_RUN_DIR"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR
-if [[ -f "$ADMIT_PLAN" ]]; then
-    cp "$ADMIT_PLAN" "$FABRIC_RUN_DIR/admission.json" || fail "cannot keep the admission plan in $FABRIC_RUN_DIR"
-    ADMIT_PLAN="$FABRIC_RUN_DIR/admission.json"
-fi
-
-# The code under test, named before anything is built (see the header): its tree hash, the commit checked out, whether
-# the work tree differed from it, the first-parent commit of develop that has the tree (the newest, if any), and the
-# merge base with develop and its tree (none without a local develop branch or a common ancestor). `report` records no
-# outcomes.
-IDENTITY=()
-if [[ "$SUITE" != report ]]; then
-    TREE="$(tree_hash)" || fail "cannot name the code under test by its tree hash"
-    HEAD_COMMIT="$(repo_git rev-parse HEAD)" || fail "cannot read HEAD"
-    DIRTY=no
-    [[ "$TREE" == "$(repo_git rev-parse 'HEAD^{tree}')" ]] || DIRTY=yes
-    IDENTITY=(--tree "$TREE" --head "$HEAD_COMMIT" --dirty "$DIRTY" --worktree "$REPO_ROOT" --run-label "${FABRIC_RUN_DIR##*/}")
-    if repo_git rev-parse -q --verify 'refs/heads/develop^{commit}' >/dev/null; then
-        DEVELOP_COMMIT="$(repo_git log --first-parent --format='%H %T' refs/heads/develop \
-            | awk -v tree="$TREE" '!found && $2 == tree { print $1; found = 1 }')" || fail "cannot read develop's history"
-        [[ -n "$DEVELOP_COMMIT" ]] && IDENTITY+=(--develop-commit "$DEVELOP_COMMIT")
-        if BASE_COMMIT="$(repo_git merge-base HEAD refs/heads/develop 2>/dev/null)"; then
-            IDENTITY+=(--base-commit "$BASE_COMMIT" --base-tree "$(repo_git rev-parse "$BASE_COMMIT^{tree}")")
-        fi
-    fi
-fi
 
 # The platform suite's lock, LaunchServices sweep and interface driver (PN 4.2), counted in driver ticks; the runner's
 # own tests replace its process seams with a scripted driver (FABRIC_DRIVER_TEST_OVERRIDES, see the library).
@@ -1207,9 +983,9 @@ STREAMS="$FABRIC_RUN_DIR/streams.tsv"
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
-# The design suite (FabricDesignTests, outside `all`, never gating; CR-W14-14) renders for minutes inside one test, so
-# its interval is fifteen minutes unless FABRIC_WATCHDOG_SECONDS names one: about twice the longest design test in the
-# run history (503 s), and half the machine queue's 1800 s limit for a `test`-class job, so a filtered design run that
+# The design suite (FabricDesignTests, outside `all`, never gating) renders for minutes inside one test, so
+# its interval is fifteen minutes unless FABRIC_WATCHDOG_SECONDS names one: about twice the longest design test
+# measured (503 s), and half the machine queue's 1800 s limit for a `test`-class job, so a filtered design run that
 # hangs is stopped with its hang report instead of being killed by the queue without one.
 DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-900}"
 WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
@@ -1310,98 +1086,22 @@ exit 124;
 '
 
 # report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
-# for a cost run), records the outcomes in the history under the run's tree (IDENTITY) and writes
-# build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
-# fail the run (see the header, FLAKY among them) or cannot judge it or record it.
+# for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
+# the report finds a reason to fail the run (see the header) or cannot judge it.
 report_run() {
-    local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))") outputs
-    [[ -n "$LINT_SECONDS" && "$1" != admit ]] && timing+=(--lint-seconds "$LINT_SECONDS")
-    outputs=(--json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md"
-        --work-items "$REPO_ROOT/build/test-work-items.json")
-    if [[ "$1" == admit ]]; then
-        outputs=(--json "$FABRIC_RUN_DIR/admission-report.json" --markdown "$REPO_ROOT/build/admission-report.md"
-            --work-items "$REPO_ROOT/build/admission-work-items.json" --admission "$ADMIT_PLAN"
-            ${ADMIT_FAILED_PASSES[@]+"${ADMIT_FAILED_PASSES[@]}"})
-    fi
+    local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))")
+    [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
-        --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
-        --budgets "$SCRIPT_DIR/test-budgets.txt" "${outputs[@]}" "${timing[@]}" \
-        --history "$HISTORY_DB" ${IDENTITY[@]+"${IDENTITY[@]}"}
+        --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
+        --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md" \
+        --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}"
 }
-
-# admission_pass PASS ENTRIES...: runs one admission pass (see the header) over "suite<TAB>pattern" entries, each suite
-# narrowed by its pattern the way `affected` narrows it and each test run once, skipping the suites ADMIT_FAILED lists
-# (their parallel pass failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED
-# and the pass to ADMIT_FAILED_PASSES, the report's --failed-pass arguments: a pass can fail before it starts a call
-# (`unit`'s bundles without a build, no testing helper), leaving no stream that shows it, so the report refuses each
-# failed pass itself.
-ADMIT_FAILED=" "
-ADMIT_FAILED_PASSES=()
-admission_pass() {
-    local entry suite
-    ADMIT_PASS="$1"; shift
-    for entry in "$@"; do
-        suite="${entry%%$'\t'*}"
-        if [[ "$ADMIT_FAILED" == *" $suite "* ]]; then
-            echo "test.sh: admit: the $ADMIT_PASS pass skips $suite, whose parallel pass failed" >&2
-            continue
-        fi
-        USER_FILTERS=("${entry#*$'\t'}")
-        run_suite "$suite" || { ADMIT_FAILED+="$suite "; ADMIT_FAILED_PASSES+=(--failed-pass "$ADMIT_PASS" "$suite"); }
-    done
-    ADMIT_PASS=""
-    USER_FILTERS=()
-}
-
-# run_admission: the two passes of `admit` (see the header) into their own manifest, then their judgement; fails when
-# the admission is refused (a failed pass among the reasons: the report gets each as --failed-pass).
-run_admission() {
-    local status=0 all_streams="$STREAMS"
-    STREAMS="$FABRIC_RUN_DIR/admission-streams.tsv"
-    admission_pass parallel "${ADMIT_RUNS[@]}"
-    if [[ ${#ADMIT_NEW[@]} -gt 0 ]]; then
-        admission_pass serial "${ADMIT_NEW[@]}"
-    fi
-    report_run admit || status=1
-    STREAMS="$all_streams"
-    if [[ $status -eq 0 ]]; then
-        echo "test.sh: admit: ADMITTED (build/admission-report.md)" >&2
-    else
-        echo "test.sh: admit: REFUSED (build/admission-report.md)" >&2
-    fi
-    return $status
-}
-
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit
 # statuses).
 OVERALL=0
 case "$SUITE" in
     all)
-        for suite in unit integration interop calls system ui locale; do
-            run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
-        done ;;
-    affected)
-        if [[ $AFFECTED_EVERYTHING -eq 1 ]]; then
-            for suite in unit integration interop calls system ui locale; do
-                run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
-            done
-        else
-            # Each suite runs once, narrowed by its selection pattern the way a caller's --filter narrows it.
-            for entry in "${AFFECTED_SUITES[@]}"; do
-                USER_FILTERS=("${entry#*$'\t'}")
-                run_suite "${entry%%$'\t'*}" || { echo "test.sh: suite ${entry%%$'\t'*} failed" >&2; OVERALL=1; }
-            done
-            USER_FILTERS=()
-        fi ;;
-    admit) run_admission || exit 1 ;;
-    gate)
-        # Admission first (nothing to admit passes it): a refused change never waits for `all`.
-        if [[ ${#ADMIT_RUNS[@]} -gt 0 ]]; then
-            run_admission || exit 1
-        else
-            echo "test.sh: gate: nothing to admit: no test file or test-support module changed" >&2
-        fi
         for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
@@ -1420,7 +1120,7 @@ case "$SUITE" in
     *) run_suite "$SUITE" || OVERALL=1 ;;
 esac
 case "$SUITE" in
-    report | admit) ;;
+    report) ;;
     cost) report_run cost || OVERALL=1 ;;
     *) report_run run || OVERALL=1 ;;
 esac

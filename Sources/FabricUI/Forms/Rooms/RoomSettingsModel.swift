@@ -4,6 +4,7 @@ package import FabricPresentation
 package import FabricCore
 package import FabricSync
 package import Foundation
+internal import SwiftUI
 
 /// Who may join a room: the room's rule as `m.room.join_rules` states it (W12.2, R052; the headless `JoinAccessRule`),
 /// restricted rooms with their allow list and a rule this build does not offer as written, so the form never shows or
@@ -237,15 +238,28 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private let capabilities: LiveCapabilities
     /// Bounds each change.
     private let runner: AttemptRunner<RoomSettingOutcome>
-    /// The settings as last read.
-    private var current: RoomSettings
+    /// The settings as last read, with this form's applied changes that no reading has shown yet laid over them.
+    private var current: RoomSettings {
+        didSet {
+            guard current != oldValue else {
+                return
+            }
+            shownRegistrar.withMutation(of: self, keyPath: \.settingsShown) {}
+        }
+    }
+    /// Observation of `settingsShown`, which changes with the state's or alone (a reading while a result or a question
+    /// shows).
+    private let shownRegistrar = ObservationRegistrar()
     /// The changes still to make.
     private var queue: [RoomSettingChange] = []
     /// The results so far.
     private var results: [RoomSettingResult] = []
-    /// How many readings of the room's settings `update` took, so an applied change is shown only when no newer
-    /// reading arrived while it was out (that reading is the room as the store knows it).
-    private var readings = 0
+    /// The changes this form applied that no reading has shown yet, each with the settings it was applied to: a change
+    /// is recorded when the inbox takes it, and the store holds it only once the server's answer is synced, so a reading
+    /// taken meanwhile (one that began before the save, or one the sync has not reached) still holds the value before
+    /// it. Such a reading keeps the change laid over it; a reading that holds the change, or another value someone else
+    /// set, ends it (`laid(over:)`).
+    private var unseen: [(change: RoomSettingChange, before: RoomSettings)] = []
     /// The changes of the latest save, fixed when it was asked for and kept while the guest and encryption questions are
     /// open: a reading that arrives meanwhile (another member's change) never turns into a change of this save, and
     /// every save sets them, so a declined question's changes never reach a later save.
@@ -287,11 +301,12 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner.runningTasks
     }
 
-    /// The settings as last read, with every change this form saved since applied to them (unless a newer reading came
-    /// while it was out): what the Settings tab shows and its edits start from, so a saved name shows at once and the
-    /// next edit starts from it.
+    /// The settings as last read, with every change this form saved since applied to them until a reading shows it, or
+    /// shows another value someone else set: what the Settings tab shows and its edits start from, so a saved name shows
+    /// at once and the next edit starts from it. Observable: a reading redraws the tab whatever the form's state.
     package var settingsShown: RoomSettings {
-        current
+        shownRegistrar.access(self, keyPath: \.settingsShown)
+        return current
     }
 
     /// The rules the form's picker lists for a room whose rule is `current`: the version's rules that need no list of
@@ -345,13 +360,28 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         return changes
     }
 
-    /// Shows the settings the room has now, unless the form is saving.
+    /// Shows the settings the room has now, with this form's changes no reading has shown yet laid over them; the form
+    /// moves only while it edits, and the Settings tab redraws in every state (`settingsShown` is observable).
     package func update(_ settings: RoomSettings) {
-        current = settings
-        readings += 1
+        current = laid(over: settings)
         if case .editing = state {
-            move(to: .editing(settings))
+            move(to: .editing(current))
         }
+    }
+
+    /// `reading` with the unseen changes still unseen in it laid over it: a change whose field `reading` holds at its
+    /// value is seen, one whose field holds another value than before it was overtaken by someone else's change, and
+    /// both end; one whose field still holds the value before it stays and is laid over.
+    private func laid(over reading: RoomSettings) -> RoomSettings {
+        var shown = reading
+        unseen = unseen.filter { entry in
+            guard reading.applying(entry.change) != reading, reading.agrees(with: entry.before, on: entry.change) else {
+                return false
+            }
+            shown = shown.applying(entry.change)
+            return true
+        }
+        return shown
     }
 
     /// Saves `draft` and `photo`: the changes they differ by from `settingsShown` now, fixed now, after a confirmation
@@ -452,7 +482,6 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         move(to: .saving(done: results, remaining: queue.count + 1))
         let editor = editor
         let room = room
-        let readingsBefore = readings
         runner.start(limit: Self.limit, operation: { await editor.apply(change, in: room) }) { [weak self] end in
             let outcome: RoomSettingOutcome? =
                 switch end {
@@ -462,7 +491,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
             guard let self else {
                 return
             }
-            if case .applied? = outcome, readings == readingsBefore {
+            if case .applied? = outcome, current.applying(change) != current {
+                unseen.append((change, current))
                 current = current.applying(change)
             }
             results.append(RoomSettingResult(change: change, outcome: outcome))
@@ -482,6 +512,20 @@ extension RoomSettings {
         case .enableEncryption: with(encrypted: true)
         case .guests(let guests): with(guests: guests)
         case .photo, .removePhoto: self
+        }
+    }
+
+    /// Whether these settings and `other` hold the same value in the field `change` sets; a photo change sets none of
+    /// them.
+    package func agrees(with other: RoomSettings, on change: RoomSettingChange) -> Bool {
+        switch change {
+        case .name: name == other.name
+        case .topic: topic == other.topic
+        case .joinRule: joinRule == other.joinRule
+        case .history: history == other.history
+        case .enableEncryption: encrypted == other.encrypted
+        case .guests: guests == other.guests
+        case .photo, .removePhoto: true
         }
     }
 }

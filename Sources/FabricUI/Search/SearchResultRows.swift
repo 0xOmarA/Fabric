@@ -106,7 +106,7 @@ nonisolated package enum SearchRowMetrics {
         case .document: documentRow
         case .message(let card): cardHeight(card, width: width)
         case .skeleton: cardTop + contextHeight + senderGap + avatar + 8 + cardBottom + cardGap
-        case .empty: 190
+        case .empty: SearchEmptyRowView.titleTop + 24 + 6 + 3 * 22 + 40
         case .unavailable: 96
         case .serverRow: serverRowTop + serverRow
         case .serverFootnote: 7 + 15 + 7
@@ -738,25 +738,34 @@ final class SearchSkeletonRowView: SearchRowView {
     }
 }
 
-/// The empty state of a tab (3.6.6), as Slack's "Nothing turned up" (`gallery-2026-11/01-desktop-app/slack-product-search`):
-/// no symbol; the title in 17 pt Bold `nameText` and "Check the spelling or try a new search." in 15 pt `bodyText`,
-/// centred, 100 pt from the top.
-final class SearchEmptyRowView: SearchRowView {
+/// The empty state of a tab (3.6.6), as Slack's "Nothing turned up" (`states/070`, `gallery-2026-11/01-desktop-app/
+/// slack-product-search`): no symbol; "Nothing turned up" in 17 pt Bold `nameText` and "You may want to try using
+/// different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt
+/// wide so it wraps as Slack's does, both centred, the title's top `titleTop` under the row's. Slack's "Give feedback"
+/// sentence is Slack's own feature and is left out.
+package final class SearchEmptyRowView: SearchRowView {
+    /// The title's top in the row.
+    package static let titleTop: CGFloat = 48
+    /// The hint's widest line, Slack's 456 pt (`states/070`).
+    package static let hintWidth: CGFloat = 460
     /// The title.
-    private let title = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
+    package let title = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
     /// The hint.
-    private let hint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard))
+    package let hint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
 
     /// The empty state of `tab`.
-    init(tab: SearchTab) {
+    package init(tab: SearchTab) {
         super.init(frame: .zero)
         title.stringValue = SearchWords.empty(tab)
         title.textColor = FabricColor.color(.nameText)
         title.alignment = .center
-        hint.stringValue = L10n.searchNoResultsHint()
-        hint.textColor = FabricColor.color(.bodyText)
-        hint.alignment = .center
-        hint.maximumNumberOfLines = 3
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.minimumLineHeight = 22
+        paragraph.maximumLineHeight = 22
+        hint.attributedStringValue = NSAttributedString(
+            string: L10n.searchNoResultsHint(),
+            attributes: [.font: hint.font as Any, .paragraphStyle: paragraph, .foregroundColor: FabricColor.color(.bodyText)])
         for view in [title, hint] as [NSView] {
             addSubview(view)
         }
@@ -771,10 +780,13 @@ final class SearchEmptyRowView: SearchRowView {
     }
 
     /// Centres the state.
-    override func layout() {
+    override package func layout() {
         super.layout()
-        title.frame = CGRect(x: 18, y: 100, width: max(bounds.width - 36, 0), height: 24)
-        hint.frame = CGRect(x: 18, y: title.frame.maxY + 2, width: max(bounds.width - 36, 0), height: 22)
+        let width = min(max(bounds.width - 36, 0), Self.hintWidth)
+        let x = ((bounds.width - width) / 2).rounded()
+        title.frame = CGRect(x: 18, y: Self.titleTop, width: max(bounds.width - 36, 0), height: 24)
+        let height = hint.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        hint.frame = CGRect(x: x, y: title.frame.maxY + 6, width: width, height: height)
     }
 }
 
@@ -832,15 +844,15 @@ package final class SearchOutlinedButton: NSButton {
 }
 
 /// The server search row (3.6.4): an outlined row button 34 pt tall, full width minus 28 pt, radius 9, 12 pt below the
-/// last card; while searching, a small spinner and "Searching the Server…"; after a failure, the sentence with an
+/// last card; while searching, Slack's 16 pt arc spinner (`SlackSpinnerView`) and "Searching the Server…"; after a failure, the sentence with an
 /// outline `exclamationmark.triangle` and an outlined Try Again; with nothing more found, the sentence alone.
 package final class SearchServerRowView: SearchRowView {
     /// The row button ("Search Older Messages on the Server").
     package let button: SearchOutlinedButton
     /// Try Again after a failure.
     package let retry: SearchOutlinedButton
-    /// The spinner while searching.
-    private let spinner = NSProgressIndicator()
+    /// The spinner while searching: Slack's arc, never the system's.
+    package let spinner = SlackSpinnerView(side: 16)
     /// The sentence of the searching, failed and finished states.
     private let sentence = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The failure's triangle.
@@ -849,13 +861,10 @@ package final class SearchServerRowView: SearchRowView {
     package private(set) var state = SearchServerRow.offered(enabled: true)
 
     /// A row whose buttons send `action` to `target`.
-    init(target: AnyObject?, action: Selector?) {
+    package init(target: AnyObject?, action: Selector?) {
         button = SearchOutlinedButton(title: L10n.searchOnServer(), symbol: .magnifyingglass, radius: 9, target: target, action: action)
         retry = SearchOutlinedButton(title: L10n.searchTryAgain(), symbol: nil, radius: 9, target: target, action: action)
         super.init(frame: .zero)
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.isDisplayedWhenStopped = false
         triangle.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
         triangle.contentTintColor = FabricColor.color(.metaText)
         sentence.textColor = FabricColor.color(.metaText)
@@ -870,19 +879,19 @@ package final class SearchServerRowView: SearchRowView {
     }
 
     /// Shows `state`.
-    func show(_ state: SearchServerRow) {
+    package func show(_ state: SearchServerRow) {
         self.state = state
         button.isHidden = true
         retry.isHidden = true
         triangle.isHidden = true
         sentence.isHidden = true
-        spinner.stopAnimation(nil)
+        spinner.isHidden = true
         switch state {
         case .offered(let enabled):
             button.isHidden = false
             button.isEnabled = enabled
         case .searching:
-            spinner.startAnimation(nil)
+            spinner.isHidden = false
             sentence.isHidden = false
             sentence.stringValue = SearchWords.serverRow(state)
         case .failed:
@@ -905,7 +914,6 @@ package final class SearchServerRowView: SearchRowView {
         for view in [button, retry, spinner, sentence, triangle] as [NSView] {
             view.isHidden = true
         }
-        spinner.stopAnimation(nil)
     }
 
     /// Places the button or the state's parts.

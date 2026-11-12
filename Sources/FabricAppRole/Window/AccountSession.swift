@@ -38,6 +38,9 @@ package final class AccountSession {
     package private(set) var creationOffer: RoomCreationOffer
     /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
     private var access: AccountAccess
+    /// Whether Forward… has a conversation to send to (DESIGN.md 3.8.5): one live answer for the account, made with the
+    /// first timeline the session shows and read by every timeline after it; it goes when the followers stop.
+    private var forwarding: ForwardReachModel?
     /// How the account signed in on this Mac, from its registry row as the window last read it: the surface's row when the
     /// session opened, then the row of every `accountsChanged`, so a guest's upgrade, which registers a password and
     /// records it in the same update as the access (`RegistryAccessStatement`), shows here while the session stays open.
@@ -249,8 +252,8 @@ package final class AccountSession {
 
     /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
     /// releasing its decrypted file; a file still being fetched opens none), the call window and ring mirror (never
-    /// again) and the suggestions of every composer the session made (the shown room's, the thread card's and the edits
-    /// in place made from them), so the account's departure closes them all.
+    /// again) and the suggestions and emoji pickers of every composer the session made (the shown room's, the thread
+    /// card's and the edits in place made from them), so the account's departure closes them all.
     private func ownWindows() {
         let viewing = viewing
         let calls = calls
@@ -441,17 +444,35 @@ package final class AccountSession {
     /// The account left (signed out or removed, 3.19): the session's own followers stop at once, whoever still holds the
     /// session, so nothing reads from a surface whose inbox is closed: the verification flows, the health banner, the
     /// server notices, the receipt choice, the presence of the list's people and the Show When I'm Online choice, the
-    /// own name and the stored server facts. Nothing starts them again.
+    /// own name, the stored server facts and the shown conversation's typing line, whose `TypingModel` goes with it, so
+    /// its listeners stop reading the account's typing and memberships; the account's Forward… reach is let go, and no
+    /// timeline made later gets one. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
         tasks.cancelAll()
         shownTyping?.end()
+        shownTyping = nil
+        forwarding = nil
         verifications.stop()
         health.stop()
         serverNotices.stop()
         receiptChoice.stop()
         ownProfileListening = nil
         settings.stopFollowing()
+    }
+
+    /// The account's Forward… reach, made at its first use and kept for every timeline after it; none once the
+    /// followers stopped.
+    private func forwardReach() -> ForwardReachModel? {
+        guard !stopped else {
+            return nil
+        }
+        if let forwarding {
+            return forwarding
+        }
+        let made = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler)
+        forwarding = made
+        return made
     }
 
     /// The tasks of the session's own followers still running (tests check it returns to zero once they stopped).
@@ -645,7 +666,7 @@ package final class AccountSession {
             return
         }
         let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor,
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             churn: services.churn(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
@@ -712,7 +733,8 @@ package final class AccountSession {
     /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
     package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
         let thread = ThreadSelection.thread(root: root)
-        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: .liveEnd)
+        let model = TimelineModel(
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd)
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1006,14 +1028,14 @@ package struct SessionServices {
         conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
     }
 
-    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and whose echoes follow
-    /// their uploads on the process's transfer board.
-    func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
+    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as
+    /// `forwarding` answers, and whose echoes follow their uploads on the process's transfer board.
+    func context(for surface: AccountSurface, capabilities: LiveCapabilities, forwarding: ForwardReachModel?) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
-            clock: echoClock)
+            clock: echoClock, forwarding: forwarding)
     }
 }
 

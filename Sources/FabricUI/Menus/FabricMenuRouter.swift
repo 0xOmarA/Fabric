@@ -8,7 +8,12 @@ internal import os
 /// editing the shell.
 ///
 /// An action no responder has registered for is not answered here: AppKit finds no target, so the item is visible and
-/// disabled (and `validateMenuItem(_:)` says false if asked directly). A later registration for an action replaces an
+/// disabled (and `validateMenuItem(_:)` says false if asked directly). While a sheet or alert is up on the window
+/// (`windowUnderSheet`), every item that acts on the window is disabled, whoever answers it, and only the Fabric, Window
+/// and Help menus' items (`FabricMenuAction.appWide`) and the items the sheet itself stands for (`sheetOwnActions`: the
+/// details sheet's View › Hide Details ⌥⌘I, which closes it, 3.13) keep their responders' answer (3.29.2's "Under a
+/// sheet"): the sheet is the key window, but AppKit still searches the main window's responder chain and its delegate
+/// after the sheet's, so nothing else would disable them. A later registration for an action replaces an
 /// earlier one until it is withdrawn, so a surface package can take over an action the shell answered before it was
 /// built. A registered responder that adopts `NSMenuItemValidation` decides its items' enabled state; one that adopts
 /// `FabricMenuVisibility` decides whether its gated items are drawn.
@@ -42,6 +47,12 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
 
     /// What the window does when it is minimised, brought back or covered: the ring mirrors follow it (DESIGN.md 3.25.3).
     package var moved: @MainActor () -> Void = {}
+    /// Whether a sheet or alert is up on the window, which disables every item but the app-wide ones and the sheet's own
+    /// (3.29.2).
+    package var windowUnderSheet: @MainActor () -> Bool = { false }
+    /// The window's items the sheet up on it stands for, which keep their responders' answer under it: the details
+    /// sheet's View › Hide Details ⌥⌘I closes the sheet (3.13: "⌥⌘I toggles it"); none under any other sheet or alert.
+    package var sheetOwnActions: @MainActor () -> Set<FabricMenuAction> = { [] }
 
     /// The window is closing.
     package func windowWillClose(_ notification: Notification) {
@@ -139,19 +150,26 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
         perform(action, sender: sender)
     }
 
-    /// The enabled state of a Fabric item: false with no registered responder; otherwise the responder's own validation,
-    /// or true when it has none. Items of other actions are enabled (AppKit asks only for the router's own targets).
+    /// The enabled state of a Fabric item: false with no registered responder, and false under a sheet on the window
+    /// unless the item is app-wide or the sheet's own; otherwise the responder's own validation, or true when it has
+    /// none. Items of other actions are enabled (AppKit asks only for the router's own targets).
     package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let selector = menuItem.action, let action = FabricMenuAction(selector: selector), action.routing == .registered else {
             return true
         }
-        guard let responder = responder(for: action) else {
+        guard let responder = responder(for: action), isAnsweredUnderSheet(action) || !windowUnderSheet() else {
             return false
         }
         guard let validation = responder as? any NSMenuItemValidation else {
             return true
         }
         return validation.validateMenuItem(menuItem)
+    }
+
+    /// Whether `action`'s item keeps its responder's answer while a sheet is up on the window: an app-wide item, or one
+    /// the sheet stands for.
+    private func isAnsweredUnderSheet(_ action: FabricMenuAction) -> Bool {
+        FabricMenuAction.appWide.contains(action) || sheetOwnActions().contains(action)
     }
 
     // MARK: The actions, each handed to its registered responder

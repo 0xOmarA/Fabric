@@ -591,7 +591,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .callSelfView: [200, 125]
         case .popoverList: [300, 420, 36, 28, 20]
         case .sentencePopover: [280, 14]
-        case .reactionPicker: [344, 420, 32, 36, 8, 28, 40]
+        case .reactionPicker: [361, 480, 41, 37, 33, 9, 22, 52]
         case .searchConversationRow: [46, 32]
         case .searchResultAvatar: [28]
         case .searchFileTile: [96]

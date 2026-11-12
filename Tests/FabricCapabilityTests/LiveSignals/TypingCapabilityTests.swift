@@ -49,7 +49,8 @@ struct TypingCapabilityTests {
     }
 
     /// Bob starts typing from nio: tuwunel serves him in the room's `m.typing`, and the typing line under Alice's
-    /// composer names him ("Bob is typing…", by his name in the room). He stops, and the line goes.
+    /// composer names him ("Bob is typing…", by his name in the room), which VoiceOver reads as "Bob is typing". He
+    /// stops, and the line goes.
     @Test func typingFromNioShowsInTheComposerStrip() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -65,6 +66,7 @@ struct TypingCapabilityTests {
             try await bob.setTyping(true, in: room)
             try await app.settle("Bob in Alice's typing line") { (try? app.typingLine()) != nil }
             let shown = try app.typingLine()
+            let spoken = try app.spokenTypingLine()
             let typingAtTuwunel = try await scenario.server.served(room, as: alice).typing
             try await bob.setTyping(false, in: room)
             try await app.settle("Alice's typing line empty again") { (try? app.typingLine()) == nil }
@@ -73,6 +75,7 @@ struct TypingCapabilityTests {
             // Assert
             #expect(typingAtTuwunel == [bob.user])
             #expect(shown.map(Self.withoutIsolates) == "\(bobsName) is typing…")
+            #expect(spoken.map(Self.withoutIsolates) == "\(bobsName) is typing")
             #expect(try app.typingLine() == nil)
             #expect(stoppedAtTuwunel.isEmpty)
         }

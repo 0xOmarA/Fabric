@@ -316,6 +316,11 @@ package final class WebRTCCallEngine {
         await sessions[session]?.local.setMute(track, state)
     }
 
+    /// Sends one keypad tone as DTMF in the session's audio (`MediaSession.send(_:)`).
+    package func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
+        sessions[session]?.send(tone)
+    }
+
     /// Shares the content `selection` names in the session's screen track (the restart from the picker in a call
     /// placed by sharing): the capture switches to it and the track sends again, with no renegotiation. A session
     /// ended while the capture started stops it again, so no capture outlives its session.

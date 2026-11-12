@@ -25,19 +25,19 @@ package final class TimelineRowView: NSTableRowView {
     /// A media row's box.
     private let media = MediaBoxView()
     /// The gap row's button.
-    private let gapButton = NSButton()
+    private let gapButton = KeyStopButton()
     /// The gap row's progress.
     private let spinner = GapSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
-    private let fixButton = NSButton()
+    private let fixButton = KeyStopButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5).
     private let failureLine = NSAccessibilityElement()
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
-    private let deleteButton = NSButton()
+    private let deleteButton = KeyStopButton()
     /// The failure glyph in the avatar column, which opens the fix menu: VoiceOver's Options button.
-    private let glyphButton = NSButton()
+    private let glyphButton = KeyStopButton()
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
@@ -717,8 +717,7 @@ package final class TimelineRowView: NSTableRowView {
         if let fixes = fixMenu {
             return fixes
         }
-        let actions = TimelineRowAction.available(
-            for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
+        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
         let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
@@ -745,7 +744,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        var actions = TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
+        var actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true

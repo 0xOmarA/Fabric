@@ -1,7 +1,7 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
-internal import FabricAccount
+package import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
@@ -201,7 +201,7 @@ extension MainWindowController {
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
             time: parts.time,
-            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals),
+            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in
                 guard let pasteboard = self?.pane.pasteboard else {
@@ -212,7 +212,7 @@ extension MainWindowController {
             },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
-            departures: process.departures, guestUpgrades: process.guestUpgrades, guestRemoval: process.guestRemoval)
+            departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
     }
 
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
@@ -315,6 +315,8 @@ extension MainWindowController {
                 return
             }
             self.refreshShell()
+            // The footer leaves the list's offline to the network path's own line while the path is gone (3.20.2).
+            self.windowHealth.refresh()
         }
     }
 }
@@ -354,6 +356,8 @@ package struct WindowProcessParts {
     package let agentApps: AgentAppsReader?
     /// The approval sheet's reader and writer, when the process can write grants (Settings › Agents, AA 4.4, 4.5).
     package let agentApprovals: AgentApprovals?
+    /// The activity log's reader, when the process can read it (Settings › Agents, AA 11).
+    package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
@@ -372,19 +376,23 @@ package struct WindowProcessParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet, which a guest's Account Information opens.
     package let guestUpgrades: GuestUpgradeSlot
+    /// Runs one upgrade attempt of a guest (the process runtime's `GuestUpgrade`); nil where the process offers none.
+    package let upgradeGuest: ((AccountKey, Passphrase, any UIAResponder) async -> GuestUpgradeOutcome)?
     /// The tasks Settings' writes run in.
     package let tasks = ModelTasks()
 
     /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
-        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
+        agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
         departures: AccountDepartureSlot = AccountDepartureSlot(),
-        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot()
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(),
+        upgradeGuest: ((AccountKey, Passphrase, any UIAResponder) async -> GuestUpgradeOutcome)? = nil
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
@@ -393,6 +401,7 @@ package struct WindowProcessParts {
         self.devicePreferences = devicePreferences
         self.agentApps = agentApps
         self.agentApprovals = agentApprovals
+        self.agentActivity = agentActivity
         self.accounts = accounts
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
@@ -401,5 +410,6 @@ package struct WindowProcessParts {
         self.guestRemoval = guestRemoval
         self.departures = departures
         self.guestUpgrades = guestUpgrades
+        self.upgradeGuest = upgradeGuest
     }
 }

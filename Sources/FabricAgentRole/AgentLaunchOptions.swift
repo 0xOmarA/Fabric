@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricPlatform
 package import Foundation
 
 /// The agent role's launch settings: the clocks the composition root chose, and the test-suite settings the role
@@ -15,7 +16,8 @@ package import Foundation
 /// | Environment value | Effect |
 /// |-------------------|--------|
 /// | `FABRIC_DATA_ROOT=<folder>` | the data root and cache root of the run, so a suite never touches the owner's channel root |
-/// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), so a suite's items never mix with the channel's |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), so a suite never reaches the login keychain |
+/// | `FABRIC_AGENT_LABEL=<label>` | with `FABRIC_DATA_ROOT`, the agent's own job is that launchd job (`AgentJobChoice`), which it removes when dormant, never the bundle's Login Items entry |
 /// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC's gate `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and its report figure `AgentBundleGuiReportTests/dataJobFootprintReport`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
@@ -36,6 +38,8 @@ package struct AgentLaunchOptions: Sendable {
     package let keychain: AgentKeychainChoice
     /// Which data migrations the accounts register.
     package let dataJob: AgentDataJob
+    /// The agent's own background item.
+    package let agentJob: AgentJobChoice
 
     /// The production options on `time`: the channel's root and namespace, this build's data migrations.
     package static func production(time: TimeSource) -> AgentLaunchOptions {
@@ -43,11 +47,12 @@ package struct AgentLaunchOptions: Sendable {
     }
 
     /// Options from their parts.
-    package init(time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob) {
+    package init(time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob, agentJob: AgentJobChoice = .bundleItem) {
         self.time = time
         self.root = root
         self.keychain = keychain
         self.dataJob = dataJob
+        self.agentJob = agentJob
     }
 
     /// The options of a process of `bundle` started with `environment`, on `time`: production unless the bundle was
@@ -67,7 +72,12 @@ package struct AgentLaunchOptions: Sendable {
             case .some, .none: .channel
             }
         let dataJob: AgentDataJob = environment["FABRIC_DATA_JOB"] == "footprint" ? .footprintFixture : .released
-        return AgentLaunchOptions(time: time, root: root, keychain: keychain, dataJob: dataJob)
+        let agentJob: AgentJobChoice =
+            switch root {
+            case .folder(let folder): .suite(environment: environment, root: folder)
+            case .channel: .bundleItem
+            }
+        return AgentLaunchOptions(time: time, root: root, keychain: keychain, dataJob: dataJob, agentJob: agentJob)
     }
 
     /// The data root's paths.
@@ -85,6 +95,15 @@ package struct AgentLaunchOptions: Sendable {
         switch keychain {
         case .channel: .channel(BuildIdentity.channel)
         case .testRun(let run): .testRun(run)
+        }
+    }
+
+    /// The namespace of the process signals: the channel's, or one of the suite's own data root
+    /// (`DistributedProcessSignals.namespace(root:)`), the same the app role on that root uses.
+    package var signalNamespace: String {
+        switch root {
+        case .channel: DistributedProcessSignals.namespace(root: nil)
+        case .folder(let folder): DistributedProcessSignals.namespace(root: folder)
         }
     }
 }

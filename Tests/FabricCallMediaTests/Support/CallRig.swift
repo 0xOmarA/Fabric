@@ -57,12 +57,16 @@ struct CallRig {
     /// The power-activity reason of this rig's engine, unique so `pmset` finds only its assertions.
     let powerReason: String
 
-    /// Runs `body` against a fresh peer and stack; the caller's test needs the `.scratchDirectory` trait.
-    static func run<T: Sendable>(_ body: @Sendable (CallRig) async throws -> T) async throws -> T {
+    /// Runs `body` against a fresh peer and stack; the caller's test needs the `.scratchDirectory` trait. The engine's
+    /// capture follows `captureAccess`: receive-only audio by default, or under `.syntheticMicrophone` (a suite bundle's
+    /// policy) a sending audio track that records the silent device's tone, never a microphone.
+    static func run<T: Sendable>(
+        captureAccess: CaptureAccessPolicy = .neverRequest, _ body: @Sendable (CallRig) async throws -> T
+    ) async throws -> T {
         let peer = try LinePeer.launch(user: peerUser, folder: try TestScratch.newFolder(named: "call-peer"))
         let rig: CallRig
         do {
-            rig = try await make(peer: peer)
+            rig = try await make(peer: peer, captureAccess: captureAccess)
         } catch {
             await peer.stop()
             throw error
@@ -104,7 +108,7 @@ struct CallRig {
     }
 
     /// The stack over `peer`.
-    private static func make(peer: LinePeer) async throws -> CallRig {
+    private static func make(peer: LinePeer, captureAccess: CaptureAccessPolicy) async throws -> CallRig {
         guard let fabric = try? UserId(fabricUser), let room = try? RoomId(roomText) else {
             throw CallRigFailure.malformed("rig identifiers")
         }
@@ -112,7 +116,7 @@ struct CallRig {
         let callTime = ManualTimeSource()
         let engineTime = ManualTimeSource()
         let engine = await WebRTCCallEngine(
-            configuration: CallMediaConfiguration(captureAccess: .neverRequest, audio: .silent, powerActivityReason: reason),
+            configuration: CallMediaConfiguration(captureAccess: captureAccess, audio: .silent, powerActivityReason: reason),
             time: engineTime.timeSource)
         let sender = PipeSignalSender(peer: peer, ownUser: fabricUser)
         let registry = CallSessionRegistry(

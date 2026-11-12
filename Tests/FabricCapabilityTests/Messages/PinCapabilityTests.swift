@@ -49,8 +49,8 @@ struct PinCapabilityTests {
         }
     }
 
-    /// Bob pins Alice's message from nio: her open room marks the row pinned, and, since her power does not reach the
-    /// pinned list's level, offers her neither Pin nor Unpin on it.
+    /// Bob pins Alice's message from nio (the state event sent by nio's own client with his session): her open room marks
+    /// the row pinned, and, since her power does not reach the pinned list's level, offers her neither Pin nor Unpin on it.
     @Test func pinFromNioMarksTheRowPinned() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -67,7 +67,7 @@ struct PinCapabilityTests {
             let message = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
 
             // Act
-            _ = try await scenario.server.pin([message], in: room, as: bob.account)
+            _ = try await bob.pin([message], in: room)
             try await app.settle("Alice's message pinned in her timeline") { Self.pinned(message, in: app) }
 
             // Assert

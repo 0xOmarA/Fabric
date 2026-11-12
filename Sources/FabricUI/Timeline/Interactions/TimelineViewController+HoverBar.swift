@@ -206,7 +206,7 @@ extension TimelineViewController {
         guard let item = displayed.first(where: { $0.id == id }) else {
             return nil
         }
-        let actions = TimelineRowAction.available(for: item, capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
+        let actions = TimelineRowAction.available(for: item, in: rowContext)
         let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) } ?? NSMenu()
         addReceipts(to: menu, for: item)
         return menu.items.isEmpty ? nil : menu
@@ -256,6 +256,31 @@ extension TimelineViewController {
             return
         }
         perform(choice.action, on: choice.item)
+    }
+
+    /// Return or Space on the selected message (3.8.5): Return on a thread root opens its thread in the thread card,
+    /// Space on a media message opens it in its viewer; false for any other row, so Space types into the composer.
+    func selectionKey(_ key: TranscriptKey) -> Bool {
+        guard let model, displayed.indices.contains(table.selectedRow) else {
+            return false
+        }
+        let item = displayed[table.selectedRow]
+        switch key {
+        case .return:
+            guard let header = TimelineRowHeader.header(of: item.content), case .root = header.thread,
+                model.key.thread != .thread(root: header.event)
+            else {
+                return false
+            }
+            environment.actions.interact(.openThread, on: item, in: model.key, anchor: nil)
+            return true
+        case .space:
+            guard case .media = item.content else {
+                return false
+            }
+            environment.actions.openRow(item, in: model.key)
+            return true
+        }
     }
 
     /// Hands a row's interaction to the app with this timeline; Show Original first scrolls to the original when this

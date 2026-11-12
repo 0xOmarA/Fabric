@@ -83,6 +83,11 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.operations.append(.setMute(track, mute)) }
     }
 
+    /// Records a tone sent.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
+        state.withLock { $0.operations.append(.sendTone(tone)) }
+    }
+
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
 
@@ -129,6 +134,8 @@ enum EngineOperation: Sendable, Equatable {
     case removeVideo(MediaStreamID)
     /// A local track muted or unmuted.
     case setMute(LocalTrackKind, MuteState)
+    /// `sendTone`.
+    case sendTone(DialTone)
 }
 
 /// A signalling path that accepts every send and reports nothing.

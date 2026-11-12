@@ -245,6 +245,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onTyping = { [weak self] event in
             self?.environment.typing(event) ?? .notHandled
         }
+        table.onSelectionKey = { [weak self] key in
+            self?.selectionKey(key) ?? false
+        }
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
         }
@@ -406,7 +409,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
-            thread: model.key.thread, today: today,
+            forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence)
         guard let width = layoutWidth else {
@@ -454,6 +457,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
+            _ = model.forwardReach
             _ = model.intro?.state
             _ = environment.textLayout.style
             let rows: [TimelineItem] =

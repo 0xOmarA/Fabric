@@ -13,8 +13,7 @@ use strict;
 use warnings;
 use Lint::SwiftText;
 
-# The packages that may own L20 debt (lint --debt-owner): the rewrites, report moves and deletions of the
-# measurement suites (docs/PLAN, run-17 packages).
+# The names that may own L20 debt: the rewrites, report moves and deletions of the measurement suites.
 my @OWNERS = qw(C-AGENT I-HARNESS I-PAGINATION-REPAIR I-QUIRKS LK-STREAMING P-BENCH-REPORT P-LATENCY-UI
     P-STORE-COUNTS S-IDLE-RESIDUE S-PORT-REST S-REAL-PROCESS U-APP-SCENE U-NOTIFY U-PRES U-RT-STORE U-SEARCH-STORE
     U-SYNC-ENGINE U-SYNC-MODEL U-SYNC-RECEIPTS-ADMIN U-WORK);
@@ -71,22 +70,22 @@ return {
                 my $name = $1;
                 next unless measurement_suite($name);
                 $seen{$name} = 1;
-                $add->($line, $name, "suite $name is named for a budget, soak, footprint or long run; gating tests assert exact counts (docs/TESTING.md rules 3 and 4), and measurements go to a *ReportTests suite or FabricBench");
+                $add->($line, $name, "suite $name is named for a budget, soak, footprint or long run; gating tests assert exact counts, and measurements go to a *ReportTests suite or FabricBench");
             }
             while ($code->[$index] =~ /$FOOTPRINT/g) {
                 my $name = $1;
                 next if $seen{$name}++;
-                $add->($line, $name, "$name reads a footprint, the heap or rusage in test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench");
+                $add->($line, $name, "$name reads a footprint, the heap or rusage in test code; assert an exact count instead, or report the reading from a *ReportTests suite or FabricBench");
             }
             while ($full->[$index] =~ /$TOOL/g) {
                 my $name = $1;
                 next if $seen{$name}++;
-                $add->($line, $name, "$name measures a process from test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench");
+                $add->($line, $name, "$name measures a process from test code; assert an exact count instead, or report the reading from a *ReportTests suite or FabricBench");
             }
             while ($code->[$index] =~ /$STOPWATCH/g) {
                 my $name = $1 // $2;
                 next if $seen{$name}++;
-                $add->($line, $name, "$name times test code; assert a deterministic work count instead (docs/TESTING.md rule 4), or report the time from a *ReportTests suite or FabricBench");
+                $add->($line, $name, "$name times test code; assert a deterministic work count instead, or report the time from a *ReportTests suite or FabricBench");
             }
         }
         return (\@findings);

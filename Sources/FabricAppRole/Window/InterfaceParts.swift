@@ -44,6 +44,9 @@ package struct InterfaceParts {
     package let webSessions: any WebAuthSessionStarting
     /// Asks the questions of the window's commands.
     package let prompts: any WindowPrompting
+    /// Where the window's sheets begin and which window holds them: AppKit's in the running app, a stand-in queue in a
+    /// test, which the window reads to know a sheet is up (DESIGN.md 3.29.2's "Under a sheet").
+    package let sheets: any WindowSheets
     /// The window's own settings (the text size).
     package let preferences: any WindowPreferences
     /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7): one choice for every box of every window
@@ -93,11 +96,12 @@ package struct InterfaceParts {
         poster: any AccessibilityPosting = SystemAccessibilityPoster(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
-        screen: WindowScreenPlacement = .process
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
     ) {
         self.screen = screen
         self.sounds = sounds
         self.capture = capture
+        self.sheets = sheets
         self.agentHelperPath = agentHelperPath
         self.displayOptions = displayOptions
         self.echoClock = echoClock ?? InstantEchoClock(clock: clock)
@@ -113,9 +117,9 @@ package struct InterfaceParts {
         self.webSessions = webSessions
         self.prompts = prompts
         self.preferences = preferences
-        formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
-            preferences.formattingBarShown = shown
-        }
+        formatting = ComposerFormattingPreference(
+            shown: preferences.formattingBarShown, skinTone: EmojiSkinTone(rawValue: preferences.emojiSkinTone) ?? .none,
+            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue })
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone

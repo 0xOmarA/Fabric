@@ -25,6 +25,12 @@ package final class MemoryKeychain: Sendable {
     /// An empty, unlocked keychain.
     package init() {}
 
+    /// Every item the Keychain holds now, whatever the lock (what a test asserts is left after a sign-out, not a Keychain
+    /// call).
+    package var items: Set<MemoryKeychainItem> {
+        state.withLock { Set($0.items.keys) }
+    }
+
     /// Writes an item as login left it, whatever the lock and the caller (test set-up, not a Keychain call).
     package func place(_ item: MemoryKeychainItem, bytes: [UInt8]) {
         state.withLock { $0.items[item] = SecretBytes(bytes) }
