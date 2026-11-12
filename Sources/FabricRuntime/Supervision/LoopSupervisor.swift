@@ -11,7 +11,7 @@ internal import os
 /// `SupervisionEnd.ownershipLost`, which tears the account's runtime down. A loop that returns has stopped on the
 /// runtime's request (a yield, a quit), so supervision ends normally. A loop that obeys a stop of its own rather than
 /// cancellation (the sync engine's `SyncStopSwitch`) is supervised with that stop: one requested before or during a
-/// restart backoff ends supervision at once, with no further run, since that run would only return (CR-W13-176). A
+/// restart backoff ends supervision at once, with no further run, since that run would only return. A
 /// restart trigger (the watchdog of the sync loop) cancels the running instance and starts a new one at once, logged
 /// at `fault`.
 ///
@@ -149,7 +149,7 @@ package enum SupervisionEnd: Error, Sendable, Equatable {
 /// The stop of a loop that ends on its own switch rather than by cancellation (the sync engine's `SyncStopSwitch`,
 /// DC 6.3 step 5): the supervisor's wait between two runs ends when it is requested, so a yield or a quit that comes
 /// while a failed run's backoff is waited out (the session ended at a retirement, say) ends the supervision at once
-/// rather than after the backoff (CR-W13-176).
+/// rather than after the backoff.
 package protocol SupervisionStop: Sendable {
     /// Waits `delay` on `clock` or until the stop is requested, whichever comes first: `signalled` (at once when it
     /// already is), `deadline`, or `cancelled` when the calling task was cancelled.

@@ -45,7 +45,7 @@ package struct SyncLoop: SupervisedLoop {
 }
 
 /// The sync loop's supervisor waits out a restart backoff on the lease's stop, so a yield or a quit requested after a
-/// run exited (`sessionEnded` once the registry retired the account, say) ends the supervision at once (CR-W13-176).
+/// run exited (`sessionEnded` once the registry retired the account, say) ends the supervision at once.
 extension SyncStopSwitch: SupervisionStop {}
 
 /// How the lease's sync engine stopped, for the teardown.

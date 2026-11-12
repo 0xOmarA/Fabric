@@ -9,7 +9,7 @@ import Synchronization
 import Testing
 
 /// A lease end that comes while the sync loop's supervisor waits out a restart backoff ends the lease at once (backbone
-/// 6.4, 3.3; DC 6.3 step 5; CR-W13-176). The sync loop stops on the lease's `SyncStopSwitch`, not by cancellation, so its
+/// 6.4, 3.3; DC 6.3 step 5). The sync loop stops on the lease's `SyncStopSwitch`, not by cancellation, so its
 /// supervisor waits between two runs on that stop: a yield or a quit requested before or during the wait ends the
 /// supervision with no further run, where the wait used to last the whole backoff (a guest's owner retired by its upgrade
 /// onto another device held the guest store's lock, against the new device's salvage and the app's quit, until the clock

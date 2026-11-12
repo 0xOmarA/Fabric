@@ -148,8 +148,8 @@ struct VerifiedGuest: Sendable {
     /// Throws, naming the guest's ownership states on its app, unless the guest's owner there released the guest store
     /// once the rig settled after the upgrade (its last state `observing`): an owner still yielding would hold the
     /// store's lock against the new device's salvage, and the app's quit would wait for it at the rig's teardown. Before
-    /// it throws, the rig's clocks pass the sync loop's first restart backoff, the wait such a yield was found in
-    /// (CR-W13-176), so the teardown ends the hosts and the failure is reported rather than left to the runner's
+    /// it throws, the rig's clocks pass the sync loop's first restart backoff, the wait such a yield was found in,
+    /// so the teardown ends the hosts and the failure is reported rather than left to the runner's
     /// watchdog.
     func requireGuestReleased(in guests: GuestSystem) async throws {
         let states = app.events(named: "ownership").compactMap { OwnershipEvent($0) }.filter { $0.account == guest.key }

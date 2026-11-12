@@ -58,7 +58,7 @@ package final class SyncStopSwitch: Sendable {
 
     /// Waits `delay` on `clock` or until a stop is requested, whichever comes first, as one tracked race
     /// (`OpenedClock.wait(for:or:since:)`); `.cancelled` when the calling task was cancelled. The engine's backoffs
-    /// wait here, and so does its supervisor's restart backoff (FabricRuntime's `SupervisionStop`, CR-W13-176).
+    /// wait here, and so does its supervisor's restart backoff (FabricRuntime's `SupervisionStop`).
     package func sleep(for delay: Duration, on clock: OpenedClock) async -> TimedWake {
         let generation = requested.generation
         if case .stopping = current {
