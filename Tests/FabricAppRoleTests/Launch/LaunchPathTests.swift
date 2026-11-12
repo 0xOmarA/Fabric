@@ -9,6 +9,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -62,6 +63,58 @@ struct LaunchPathTests {
         #expect((order.0 ?? Int.max) < (order.1 ?? Int.min))
         #expect(requestsAfter >= 1)
         #expect(end == .quit)
+    }
+
+    /// A window no display shows (hidden, minimized, covered, on another Space) gets no display refresh. The launch waits
+    /// `AppComposition.firstFrameDeadline` for one and then starts the runtime without it: before the deadline nothing
+    /// starts and no request leaves, at the deadline the runtime starts and requests leave, and no refresh ever ran. The
+    /// engine never depends on the window being visible.
+    @Test func aWindowNoDisplayShowsStartsTheRuntimeAtTheDeadline() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        scene.frames.covered = true
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        _ = await scene.rest()
+        let startedBeforeTheDeadline = scene.milestones.index(of: "runtimeStarted") != nil
+        let requestsBeforeTheDeadline = scene.serverRequests.count
+        await scene.time.advance(by: AppComposition.firstFrameDeadline)
+        await scene.settle { scene.milestones.index(of: "runtimeStarted") != nil && !scene.serverRequests.isEmpty }
+        let refreshes = scene.frames.sources.map(\.refreshes)
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(!startedBeforeTheDeadline)
+        #expect(requestsBeforeTheDeadline == 0)
+        #expect(scene.milestones.index(of: "runtimeStarted") != nil)
+        #expect(refreshes.allSatisfy { $0 == 0 })
+        #expect(end == .quit)
+    }
+
+    /// A quit while the launch still waits for its first frame ends the run at once, without a refresh and without
+    /// waiting for the launch's deadline (the clock does not move): the runtime is never started and no request leaves.
+    @Test func aQuitBeforeAnyRefreshEndsTheRunAtOnceWithoutStartingTheRuntime() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        scene.frames.covered = true
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        _ = await scene.rest()
+        let clockBefore = scene.time.continuous.now
+
+        // Act
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(end == .quit)
+        #expect(scene.time.continuous.now == clockBefore)
+        #expect(scene.milestones.index(of: "runtimeStarted") == nil)
+        #expect(scene.serverRequests.isEmpty)
+        #expect(scene.frames.sources.allSatisfy { $0.refreshes == 0 })
     }
 
     /// ES-B1: a launch on just over two pages of cached rooms (and, as a reference, on just over one page) draws its

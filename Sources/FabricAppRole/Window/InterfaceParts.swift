@@ -157,21 +157,21 @@ package struct InterfaceParts {
     }
 }
 
-/// Makes the frame source of a window's view (ES 1.8.3).
+/// Makes the frame source of a window (ES 1.8.3).
 @MainActor
 package protocol FrameSourceMaking: AnyObject {
-    /// A paused frame source over `view`.
-    func makeSource(for view: NSView) -> any FrameSource
+    /// A paused frame source over `window`.
+    func makeSource(for window: NSWindow) -> any FrameSource
 }
 
-/// The display link of the window's content view.
+/// The display link of the window.
 package final class DisplayLinkFrames: FrameSourceMaking {
     /// The factory.
     package init() {}
 
-    /// `DisplayLinkFrameSource` over `view`.
-    package func makeSource(for view: NSView) -> any FrameSource {
-        DisplayLinkFrameSource(view: view)
+    /// `DisplayLinkFrameSource` over `window`.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        DisplayLinkFrameSource(window: window)
     }
 }
 

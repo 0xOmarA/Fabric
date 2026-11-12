@@ -12,7 +12,15 @@ internal import FabricStrings
 /// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
 /// edge, so it covers the row's own top padding and the previous row's bottom, never text. Every cell is also an item of
 /// the message menu and a custom action of the row, so the bar is a shortcut, never the only way.
+///
+/// The bar is the card's floating-controls view of its glass (DESIGN.md 2.9.2, 5.5): it floats over the rows, outside
+/// the card's document view, and names the `floating-controls` region through its identifier, so its one glass shape
+/// sits in a glass host and never in the card's content.
 package final class TimelineHoverBar: NSView {
+    /// The bar's identifier: the `floating-controls` glass host (`fabric.design.<region>`) and the `hover-bar` part the
+    /// geometry check measures (`fabric.part.<part>`).
+    package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.floating-controls fabric.part.hover-bar")
+
     /// The cells' actions, in the bar's order.
     nonisolated package enum Cell: Hashable, Sendable {
         /// React with this recent emoji.
@@ -64,7 +72,7 @@ package final class TimelineHoverBar: NSView {
     /// An empty bar.
     package init() {
         super.init(frame: .zero)
-        identifier = NSUserInterfaceItemIdentifier("fabric.part.hover-bar")
+        identifier = Self.identifier
         glass.cornerRadius = Self.cornerRadius
         if #available(macOS 27.0, *) {
             glass.effectIsInteractive = true

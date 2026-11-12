@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricNotify
 import FabricRichText
+import FabricSQLite
 import FabricStore
 import FabricStrings
 import FabricSync
@@ -67,19 +68,25 @@ struct PosterFixture: Sendable {
     /// The census the reconciler meters its scans in (`notify.liveScanRows`, backbone 6.4), shared with the owners
     /// `reopened` builds, as one process's census is.
     let census: ResourceCensus
+    /// The test VFS world of the store's files when the fixture was made `observed`: its sync ledger shows what each
+    /// commit synced.
+    let world: SQLiteTestWorld?
 
-    /// A fresh store and center; the reconciler meters its scans in `census`.
+    /// A fresh store and center; the reconciler meters its scans in `census`, each pass waits in its record at
+    /// `recordGate` when one is given, before the record reaches the writer, and the store's files join a test VFS world
+    /// whose sync ledger the test reads when `observed`.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
         role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), recordGate: ClockFreeLatch? = nil, observed: Bool = false
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
+        let world = observed ? try TestStorage.world(at: root) : nil
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try await StoreTemplates.createAccountStore(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity, census: census)
+            time: TestTimeSource(), activity: activity, census: census, recordGate: recordGate, world: world)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a successor owner (a crash world's clone).
@@ -114,7 +121,8 @@ struct PosterFixture: Sendable {
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus
+        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus, recordGate: ClockFreeLatch? = nil,
+        world: SQLiteTestWorld? = nil
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -138,11 +146,12 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity)
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity,
+            records: recordGate.map { HeldRecordCommits(writer: writer, gate: $0) })
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
-            reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census)
+            reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census, world: world)
     }
 
     /// Runs `body` in one fenced write with `origin`, begun and received at the owner's continuous clock's reading, as
@@ -262,5 +271,23 @@ final class PosterKeys: SealingKeyProvider {
             return .unavailable(.locked)
         }
         return .available(key)
+    }
+}
+
+/// The reconciler's record commits held at a gate no clock opens before they reach the owner's writer: a pass held in
+/// its record, its adds made and not yet recorded, for as long as the test wants. The writer stays free meanwhile, so
+/// the test can commit what the user or the sync does while the pass is held.
+struct HeldRecordCommits: PassRecordCommitting {
+    /// The owner's writer.
+    let writer: FencedWriter
+    /// Where each record commit waits.
+    let gate: ClockFreeLatch
+
+    /// Waits at the gate, then commits through the writer as production does (`FencedWriter.commitRecord`).
+    func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) async throws(StoreFailure) -> Int {
+        await gate.pass()
+        return try await writer.commitRecord(origin, context: context, body)
     }
 }

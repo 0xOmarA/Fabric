@@ -44,8 +44,8 @@ struct NotificationSettingsView: View {
                 whatToNotify(snapshot)
                 PrefsGroupGap()
                 PrefsSection(NotificationCopy.keywords, description: NotificationCopy.keywordsDescription) {
-                    KeywordTokenField(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
-                        .frame(width: PreferencesRows.measure, height: 28)
+                    KeywordArea(keywords: snapshot.keywords, settled: model.state.pending == nil) { edits in model.applyKeywords(edits) }
+                        .frame(width: PreferencesRows.measure)
                     PrefsText(NotificationCopy.keywordsHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
                 }
                 if model.availability(of: .setRoomNotificationLevel) == .offered {
@@ -163,124 +163,152 @@ private struct ExceptionRow: View {
     }
 }
 
-/// The keywords' token field (3.24.5): one token per keyword content rule; a comma or Return adds the typed keyword,
-/// deleting a token removes its rule.
-struct KeywordTokenField: NSViewRepresentable {
+/// The keywords' area (3.24.5): Slack's plain bordered text area (`PrefsTextArea`, `preferences/003`'s "@noah"),
+/// never the system's token field. It shows the account's keyword content rules separated by commas; when the person
+/// leaves it or presses Return, each new word adds its rule and each word taken out removes its rule
+/// (`KeywordEdits`).
+struct KeywordArea: View {
     /// The keywords the account's rules hold, as last read.
     let keywords: [String]
-    /// Whether no change of the pane is in flight, so the last read holds every edit the field made.
+    /// Whether no change of the pane is in flight, so the last read holds every edit the area made.
     let settled: Bool
-    /// Applies the edits of one token change, in order.
+    /// Applies the edits of one commit, in order.
     let change: ([NotificationSettingChoice]) -> Void
+    /// The edits the area made and the words it shows.
+    @State private var edits: KeywordEdits
+    /// The typed text.
+    @State private var text: String
+    /// Whether the person is typing in the area.
+    @State private var editing = false
 
-    /// The field.
-    func makeNSView(context: Context) -> NSTokenField {
-        let field = NSTokenField(frame: .zero)
-        field.tokenizingCharacterSet = CharacterSet(charactersIn: ",")
-        field.controlSize = .large
-        field.delegate = context.coordinator
-        field.setVoiceOverLabel(NotificationCopy.keywords)
-        return field
+    /// An area over `keywords`.
+    init(keywords: [String], settled: Bool, change: @escaping ([NotificationSettingChoice]) -> Void) {
+        self.keywords = keywords
+        self.settled = settled
+        self.change = change
+        _edits = State(initialValue: KeywordEdits(keywords: keywords))
+        _text = State(initialValue: KeywordEdits.text(of: keywords))
     }
 
-    /// Shows the keywords unless the person is typing; the coordinator learns the account's keywords either way.
-    func updateNSView(_ field: NSTokenField, context: Context) {
-        context.coordinator.change = change
-        let editing = field.currentEditor() != nil
-        context.coordinator.follow(keywords, editing: editing, settled: settled)
-        if !editing {
-            field.objectValue = context.coordinator.shown
-        }
-    }
-
-    /// The coordinator that turns token edits into rule changes.
-    func makeCoordinator() -> Coordinator {
-        Coordinator(keywords: keywords, change: change)
-    }
-
-    /// Turns token edits into rule changes.
-    ///
-    /// The account's keywords are read again after each write lands, so a read can lag behind the field's own edits
-    /// that are still in flight. The coordinator keeps those edits until a read shows them (or, once nothing is in
-    /// flight and the person stopped typing, until the field shows the account's list again), so deleting a keyword
-    /// just added removes it and adding one just deleted adds it back.
-    @MainActor
-    final class Coordinator: NSObject, NSTokenFieldDelegate {
-        /// The edits of a token change.
-        var change: ([NotificationSettingChoice]) -> Void
-        /// The rules' keywords as the field knows them: the account's, with the field's own additions and removals.
-        private(set) var known: [String]
-        /// The tokens the field showed after the last change.
-        private(set) var shown: [String]
-        /// Keywords the field added that no read has shown yet.
-        private var added: [String] = []
-        /// Keywords the field removed that a read still shows.
-        private var removed: Set<String> = []
-
-        /// A coordinator over `keywords`.
-        init(keywords: [String], change: @escaping ([NotificationSettingChoice]) -> Void) {
-            known = keywords
-            shown = keywords
-            self.change = change
-        }
-
-        /// The account's keywords were read again. The field's own edits stay known until a read shows them; while the
-        /// person types, the field keeps its tokens, and a keyword that arrived from another device is known but not
-        /// shown, so no keystroke removes it.
-        func follow(_ keywords: [String], editing: Bool, settled: Bool) {
-            if settled, !editing {
-                added = []
-                removed = []
-            } else {
-                added.removeAll { keywords.contains($0) }
-                removed = removed.filter { keywords.contains($0) }
-            }
-            known = keywords.filter { !removed.contains($0) } + added
-            if !editing {
-                shown = known
-            }
-        }
-
-        /// New tokens add their keywords, every one of them (a paste of "deploy, outage" adds both).
-        func tokenField(_ tokenField: NSTokenField, shouldAdd tokens: [Any], at index: Int) -> [Any] {
-            change(added(tokens.compactMap { $0 as? String }))
-            return tokens
-        }
-
-        /// Tokens the person deleted remove their keywords, every one of them (two selected tokens and Delete remove
-        /// both); only tokens the field showed count, so a keyword it never showed is never removed.
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTokenField, let tokens = field.objectValue as? [String] else {
-                return
-            }
-            change(removed(now: tokens))
-        }
-
-        /// The additions of `tokens`: each new trimmed word once.
-        func added(_ tokens: [String]) -> [NotificationSettingChoice] {
-            var edits: [NotificationSettingChoice] = []
-            for word in tokens {
-                let trimmed = word.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty, !known.contains(trimmed) else {
-                    continue
+    /// The area.
+    var body: some View {
+        PrefsTextArea(NotificationCopy.keywords, text: $text, lines: 1, maxLines: 4, commit: commit) { editing = $0 }
+            .onChange(of: KeywordReading(keywords: keywords, settled: settled, editing: editing)) { _, reading in
+                edits.follow(reading.keywords, editing: reading.editing, settled: reading.settled)
+                if !reading.editing {
+                    text = KeywordEdits.text(of: edits.shown)
                 }
-                known.append(trimmed)
-                shown.append(trimmed)
-                removed.remove(trimmed)
-                added.append(trimmed)
-                edits.append(.addKeyword(trimmed))
             }
-            return edits
-        }
+    }
 
-        /// The removals the field's tokens `now` make: each known keyword the field showed and no longer does.
-        func removed(now tokens: [String]) -> [NotificationSettingChoice] {
-            let gone = shown.filter { !tokens.contains($0) && known.contains($0) }
-            shown = tokens
-            known.removeAll { gone.contains($0) }
-            added.removeAll { gone.contains($0) }
-            removed.formUnion(gone)
-            return gone.map(NotificationSettingChoice.removeKeyword)
+    /// Writes what the typed text adds and takes out, then shows the words as the area now knows them.
+    private func commit() {
+        let made = edits.commit(text)
+        if !made.isEmpty {
+            change(made)
         }
+        text = KeywordEdits.text(of: edits.shown)
+    }
+}
+
+/// What the keyword area reads from its pane: the account's keywords, whether the pane is settled, whether it types.
+private struct KeywordReading: Equatable {
+    /// The keywords as last read.
+    let keywords: [String]
+    /// Whether no change is in flight.
+    let settled: Bool
+    /// Whether the person types in the area.
+    let editing: Bool
+}
+
+/// Turns the keyword area's text into rule changes.
+///
+/// The account's keywords are read again after each write lands, so a read can lag behind the area's own edits
+/// that are still in flight. The edits keep those until a read shows them (or, once nothing is in flight and the
+/// person stopped typing, until the area shows the account's list again), so deleting a keyword just added removes it
+/// and adding one just deleted adds it back.
+@MainActor
+final class KeywordEdits {
+    /// The rules' keywords as the area knows them: the account's, with the area's own additions and removals.
+    private(set) var known: [String]
+    /// The keywords the area showed after the last change.
+    private(set) var shown: [String]
+    /// Keywords the area added that no read has shown yet.
+    private var added: [String] = []
+    /// Keywords the area removed that a read still shows.
+    private var removed: Set<String> = []
+
+    /// Edits over `keywords`.
+    init(keywords: [String]) {
+        known = keywords
+        shown = keywords
+    }
+
+    /// The area's text for `keywords`: the words separated by a comma and a space.
+    static func text(of keywords: [String]) -> String {
+        keywords.joined(separator: ", ")
+    }
+
+    /// The words of `text`: split at commas and new lines, trimmed, empty ones dropped, each once in its first place.
+    static func words(in text: String) -> [String] {
+        var words: [String] = []
+        for part in text.split(whereSeparator: { $0 == "," || $0.isNewline }) {
+            let word = part.trimmingCharacters(in: .whitespaces)
+            if !word.isEmpty, !words.contains(word) {
+                words.append(word)
+            }
+        }
+        return words
+    }
+
+    /// The account's keywords were read again. The area's own edits stay known until a read shows them; while the
+    /// person types, the area keeps its text, and a keyword that arrived from another device is known but not shown,
+    /// so no commit removes it.
+    func follow(_ keywords: [String], editing: Bool, settled: Bool) {
+        if settled, !editing {
+            added = []
+            removed = []
+        } else {
+            added.removeAll { keywords.contains($0) }
+            removed = removed.filter { keywords.contains($0) }
+        }
+        known = keywords.filter { !removed.contains($0) } + added
+        if !editing {
+            shown = known
+        }
+    }
+
+    /// The edits `text` makes: each shown word it no longer holds is removed, then each new word is added, in order.
+    func commit(_ text: String) -> [NotificationSettingChoice] {
+        let words = Self.words(in: text)
+        return removed(now: words.filter { shown.contains($0) }) + added(words)
+    }
+
+    /// The additions of `words`: each new trimmed word once (a paste of "deploy, outage" adds both).
+    func added(_ words: [String]) -> [NotificationSettingChoice] {
+        var edits: [NotificationSettingChoice] = []
+        for word in words {
+            let trimmed = word.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, !known.contains(trimmed) else {
+                continue
+            }
+            known.append(trimmed)
+            shown.append(trimmed)
+            removed.remove(trimmed)
+            added.append(trimmed)
+            edits.append(.addKeyword(trimmed))
+        }
+        return edits
+    }
+
+    /// The removals the area's words `now` make: each known keyword the area showed and no longer does (two words taken
+    /// out remove both); only words the area showed count, so a keyword it never showed is never removed.
+    func removed(now words: [String]) -> [NotificationSettingChoice] {
+        let gone = shown.filter { !words.contains($0) && known.contains($0) }
+        shown = words
+        known.removeAll { gone.contains($0) }
+        added.removeAll { gone.contains($0) }
+        removed.formUnion(gone)
+        return gone.map(NotificationSettingChoice.removeKeyword)
     }
 }

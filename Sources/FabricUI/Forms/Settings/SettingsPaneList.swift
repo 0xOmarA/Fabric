@@ -81,6 +81,12 @@ nonisolated package enum SettingsListMetrics {
     package static let badgeInset: CGFloat = 8
     /// The keyboard focus ring's width and its inset inside the selection.
     package static let focusRing: CGFloat = 2
+    /// Slack's focus look on Add Account…: the 1 pt `prefsNavFocusRing` line, inside a `prefsNavFocusHalo` halo of this
+    /// width that runs out to the pill's edge (`channel-management/032`: a 7 px halo round a 2 px line at 2x;
+    /// `channel-management/042`: 3 px and a fading pixel round a 1 px line at 1x).
+    package static let focusHalo: CGFloat = 3
+    /// The focus line's width.
+    package static let focusLine: CGFloat = 1
 }
 
 /// The Settings window's pane list (3.24): a view-based table drawn flat on the window's card surface, with no
@@ -542,9 +548,10 @@ final class SettingsPaneRowView: NSTableRowView {
         }
     }
 
-    /// Hover draws `prefsNavHover` behind an unselected row; the keyboard resting on Add Account… draws a 2 pt
-    /// `prefsNavFocusRing` ring on its pill, Slack's focus blue, since the row is never filled: the selection's dark
-    /// blue would be under 3:1 on the dark card.
+    /// Hover draws `prefsNavHover` behind an unselected row; the keyboard resting on Add Account… draws Slack's focus
+    /// look on its pill, since the row is never filled: a 1 pt `prefsNavFocusRing` line in a 3 pt `prefsNavFocusHalo`
+    /// halo that reaches the pill's edge, so it reads as focus and never as a second selection beside the chosen row's
+    /// fill (the selection's dark blue would also be under 3:1 on the dark card).
     override func drawBackground(in dirtyRect: NSRect) {
         let radius = SettingsListMetrics.selectionRadius
         if hovering, !isSelected, row != .separator {
@@ -552,13 +559,26 @@ final class SettingsPaneRowView: NSTableRowView {
             NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
         }
         if showsCommandRing {
-            let width = SettingsListMetrics.focusRing
-            let ring = NSBezierPath(
-                roundedRect: pill.insetBy(dx: width / 2, dy: width / 2), xRadius: max(radius - width / 2, 1), yRadius: max(radius - width / 2, 1))
-            ring.lineWidth = width
-            FabricColor.color(.prefsNavFocusRing).setStroke()
-            ring.stroke()
+            Self.drawFocusLook(round: pill)
         }
+    }
+
+    /// Slack's focus look round `box` (C69, `SlackFocus`): the halo from the box's edge `focusHalo` inwards, its outer
+    /// corners `focusHalo` rounder than the line's, then the 1 pt line just inside it at the selection's radius.
+    static func drawFocusLook(round box: NSRect) {
+        let radius = SettingsListMetrics.selectionRadius
+        let halo = SettingsListMetrics.focusHalo
+        let line = SettingsListMetrics.focusLine
+        let inner = box.insetBy(dx: halo, dy: halo)
+        let ring = NSBezierPath(roundedRect: box, xRadius: radius + halo, yRadius: radius + halo)
+        ring.append(NSBezierPath(roundedRect: inner, xRadius: radius, yRadius: radius))
+        ring.windingRule = .evenOdd
+        FabricColor.color(.prefsNavFocusHalo).setFill()
+        ring.fill()
+        let stroke = NSBezierPath(roundedRect: inner.insetBy(dx: line / 2, dy: line / 2), xRadius: radius - line / 2, yRadius: radius - line / 2)
+        stroke.lineWidth = line
+        FabricColor.color(.prefsNavFocusRing).setStroke()
+        stroke.stroke()
     }
 
     /// No separators between rows.
@@ -931,8 +951,9 @@ final class SettingsSeparatorCell: NSTableCellView {
     }
 }
 
-/// A pane row's badge: the Agents count as a capsule in `accent` with white digits, the Privacy & Security dot as an
-/// 8 pt `accent` dot; on the chosen row both turn `prefsNavSelectedText`.
+/// A pane row's badge, in Slack's own blues and never the system accent: the Agents count as a capsule in
+/// `prefsNavSelected` with white digits (4.5:1 in both modes), the Privacy & security dot as an 8 pt `securityMark`
+/// dot. On the chosen row both turn `prefsNavSelectedText`.
 final class SettingsBadgeView: NSView {
     /// The digits.
     private let digits = NSTextField(labelWithString: "")
@@ -996,7 +1017,12 @@ final class SettingsBadgeView: NSView {
 
     /// The capsule or the dot.
     override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor = state == .key ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.accent)
+        let fill: NSColor =
+            switch (state, badge) {
+            case (.key, _): FabricColor.color(.prefsNavSelectedText)
+            case (_, .count): FabricColor.color(.prefsNavSelected)
+            default: FabricColor.color(.securityMark)
+            }
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }

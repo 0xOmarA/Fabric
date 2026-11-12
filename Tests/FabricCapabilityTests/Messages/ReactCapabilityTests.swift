@@ -15,9 +15,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReactCapabilityTests {
-    /// Alice takes React on Bob's message's row and picks the first quick reaction: tuwunel holds her `m.reaction`, an
-    /// `m.annotation` of Bob's message with that key, nio delivers it to Bob, and the row shows the key's pill counting
-    /// one, hers, under the event tuwunel gave her reaction.
+    /// Alice takes React on Bob's message's row and picks the first reaction the picker offers her (she has no recent
+    /// emoji yet, so Slack's ✅ first): tuwunel holds her `m.reaction`, an `m.annotation` of Bob's message with that key,
+    /// nio delivers it to Bob, and the row shows the key's pill counting one, hers, under the event tuwunel gave her
+    /// reaction.
     @Test func reactFromTheRowReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -29,7 +30,7 @@ struct ReactCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(message)) != nil }
-            let key = try #require(MainWindowController.quickReactions.first)
+            let key = try #require(RecentReactions.list(of: []).first)
             app.prompts.reaction = key
 
             // Act
@@ -41,7 +42,7 @@ struct ReactCapabilityTests {
             // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
             let atNio = try await bob.messageEvents(in: room).filter { $0.type == "m.reaction" }
-            #expect(app.prompts.reactionChoices == [MainWindowController.quickReactions])
+            #expect(app.prompts.reactionChoices == [RecentReactions.list(of: [])])
             #expect(atTuwunel.map(\.sender) == [alice.userID])
             #expect(atTuwunel.map(\.relation) == [CapabilityRelation(type: "m.annotation", event: message, key: key)])
             #expect(atNio.map(\.event) == atTuwunel.map(\.event))

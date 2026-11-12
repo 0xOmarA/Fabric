@@ -21,7 +21,9 @@ struct ScrollRunTests {
         let frames = HandFrames()
         let meter = FrameMeter(base: frames, pace: .fixed(try RefreshPeriod(milliseconds: 10)))
         let scrollView = ScrollRunTests.scrollView(at: 5_000)
-        let scheduler = FrameScheduler(source: meter.makeSource(for: scrollView))
+        let window = NSWindow(contentRect: scrollView.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let scheduler = FrameScheduler(source: meter.makeSource(for: window))
         let run = ScrollRun(scheduler: scheduler, meter: meter, scrollView: scrollView, speed: 1_000, duration: .milliseconds(50))
         let source = try #require(frames.sources.last)
         let activity = Activity.tracked()
@@ -49,8 +51,9 @@ struct ScrollRunTests {
         // Arrange
         let frames = HandFrames()
         let meter = FrameMeter(base: frames, pace: .fixed(try RefreshPeriod(milliseconds: 16)))
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
-        let scheduler = FrameScheduler(source: meter.makeSource(for: view))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let scheduler = FrameScheduler(source: meter.makeSource(for: window))
         let dates = RefreshDates(meter: meter, scheduler: scheduler, count: 3)
         let source = try #require(frames.sources.last)
 
