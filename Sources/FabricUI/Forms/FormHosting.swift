@@ -102,12 +102,15 @@ package enum FormHosting {
     }
 
     /// Browse Public Rooms in a sheet of its own, listing the server's rooms as it opens; the address band's Open hands
-    /// the room it names to `open`, and its close button and Escape call `close`.
+    /// the room it names to `open`, a world-readable row's View hands its room to `preview` (no View without it), and its
+    /// close button and Escape call `close`.
     package static func directory(
-        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, createAccount: (() -> Void)? = nil, close: @escaping () -> Void
+        _ model: DirectoryModel, server: String = "", open: ((RoomLink) -> Void)? = nil, preview: ((PublicRoomSummary) -> Void)? = nil,
+        createAccount: (() -> Void)? = nil, close: @escaping () -> Void
     ) -> NSViewController {
         let page = DirectoryPageController(model: model, server: server, placement: .window(CGSize(width: 820, height: 640)))
         page.openRoom = open
+        page.openPreview = preview
         page.createAccount = createAccount
         page.close = close
         return page

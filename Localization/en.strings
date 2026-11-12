@@ -3127,3 +3127,24 @@
 
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
+
+/* The room preview sheet: its title for VoiceOver and the window list. */
+"roomPreviewTitle" = "Conversation Preview";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after joining. */
+"roomPreviewJoinToSee" = "Join to see messages";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after asking to join. */
+"roomPreviewAskToSee" = "Ask to join to see messages";
+
+/* The room preview sheet: the line when the room's messages could not be read. */
+"roomPreviewMessagesUnavailable" = "Messages from this room aren't available right now";
+
+/* The room preview sheet: the line when the server knows no such room. */
+"roomPreviewNotFound" = "This conversation can't be found";
+
+/* The room preview sheet: the line when the server refuses to show the room. */
+"roomPreviewNotAllowed" = "You can't preview this conversation";
+
+/* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
+"roomPreviewRecentMessages" = "Recent messages";

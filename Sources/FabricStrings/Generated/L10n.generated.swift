@@ -2870,6 +2870,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The setup window's primary footer button on most pages.
     case setupContinue
 
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    case roomPreviewTitle
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    case roomPreviewJoinToSee
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    case roomPreviewAskToSee
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    case roomPreviewMessagesUnavailable
+
+    /// The room preview sheet: the line when the server knows no such room.
+    case roomPreviewNotFound
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    case roomPreviewNotAllowed
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    case roomPreviewRecentMessages
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -7052,6 +7073,34 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .roomPreviewTitle:
+            L10nTemplate(segments: [
+                .literal("Conversation Preview"),
+            ])
+        case .roomPreviewJoinToSee:
+            L10nTemplate(segments: [
+                .literal("Join to see messages"),
+            ])
+        case .roomPreviewAskToSee:
+            L10nTemplate(segments: [
+                .literal("Ask to join to see messages"),
+            ])
+        case .roomPreviewMessagesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Messages from this room aren't available right now"),
+            ])
+        case .roomPreviewNotFound:
+            L10nTemplate(segments: [
+                .literal("This conversation can't be found"),
+            ])
+        case .roomPreviewNotAllowed:
+            L10nTemplate(segments: [
+                .literal("You can't preview this conversation"),
+            ])
+        case .roomPreviewRecentMessages:
+            L10nTemplate(segments: [
+                .literal("Recent messages"),
             ])
         }
     }
@@ -14986,5 +15035,61 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewTitle, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewJoinToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewJoinToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewAskToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewAskToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewMessagesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewMessagesUnavailable, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server knows no such room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotFound, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotAllowed, arguments: [])
+    }
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewRecentMessages, arguments: [])
     }
 }
