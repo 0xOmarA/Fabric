@@ -205,7 +205,7 @@ struct AgentAppSection: View {
 /// apps did (Time, App, Account, Action, Conversation, Result), newest first, Show More for older rows, Clear
 /// History… at the footer's leading edge, whose alert asks first, and Done. Each row is one VoiceOver element that
 /// reads every column with its heading.
-struct AgentActivitySheet: View {
+package struct AgentActivitySheet: View {
     /// The pane's model.
     let model: AgentsPaneModel
     /// The person's locale, for the times.
@@ -220,8 +220,13 @@ struct AgentActivitySheet: View {
     /// The most the table grows before it scrolls.
     static let tableHeight: CGFloat = 340
 
+    /// The sheet of `model`'s activity facts.
+    package init(model: AgentsPaneModel) {
+        self.model = model
+    }
+
     /// The sheet.
-    var body: some View {
+    package var body: some View {
         let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
         PrefsSheet(
             AgentActivityCopy.title, width: Self.width,

@@ -188,7 +188,7 @@ nonisolated package enum AgentActivityWords {
         case .pending: words = L10n.agentsResultWaiting()
         case .failed(let code): words = L10n.agentsResultFailed(code: code)
         case .refused(let code): words = refusal(code)
-        case .counted: return L10n.agentsResultTimes(count: times)
+        case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
         case .approval: words = L10n.agentsResultDone()
         case .historyReset, .none: words = L10n.agentsEventOther()
         }
