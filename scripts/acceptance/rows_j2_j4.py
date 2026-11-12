@@ -493,10 +493,22 @@ def key_material(keys: Dict[str, Any]) -> List[Tuple[str, bytes, str]]:
 def private_bundle(t: Row) -> None:
     """Gives the row's own bundle copy OSLogPreferences that keep debug entries and show private values of the
     subsystem, as a developer's Mac with private data enabled shows them, and signs the copy again. It changes nothing
-    on the Mac: the preferences live in this copy's Info.plist and apply to its processes alone."""
+    on the Mac: the preferences live in this copy's Info.plist and apply to its processes alone.
+
+    Then shows that it took: the copy's executable, given a refused role argument, logs that argument as a private
+    value and exits before any role code runs; the unified log must show the argument in clear."""
     info = t.bundle / "Contents" / "Info.plist"
     kit.run(["/usr/bin/plutil", "-replace", "OSLogPreferences", "-json", json.dumps(PRIVATE_LOGGING), str(info)])
     kit.run([str(kit.REPO / "scripts" / "bundle.sh"), "sign", str(t.bundle)], timeout=300)
+    canary = f"role-canary-{secrets.token_hex(4)}"
+    since = datetime.now()
+    kit.run([str(t.bundle / "Contents" / "MacOS" / "Fabric"), canary], check=False, timeout=60)
+    refused = t.wait("the refused role argument in the unified log",
+                     lambda: [e.get("eventMessage", "") for e in
+                              log_show(since, f'subsystem == "{SUBSYSTEM}" AND eventMessage CONTAINS "refused role argument"',
+                                       timeout=120) if e.get("eventMessage")], 60, interval=2)
+    t.check(any(canary in line for line in refused),
+            f"private values of the row's processes are shown: the copy logged its refused argument as “{refused[-1]}”")
 
 
 def send_from_app(t: Row, app: kit.App, room: str, author: matrix.User, text: str) -> str:
@@ -619,12 +631,17 @@ def j2(t: Row) -> None:
             leaks.append(f"export line {number}: {what} ({form}): {line[:200]}")
     pids = [app.pid, second.pid, *agents.pids]
     entries = [e for e in log_show(t.wall_start, pids_predicate(pids)) if "eventMessage" in e]
-    hidden = sum(e["eventMessage"].count("<private>") for e in entries)
-    shown_private = "private values shown" if hidden == 0 else f"{hidden} values still printed as <private>"
+    hidden = sum(e["eventMessage"].count("<private>") for e in entries if e.get("subsystem") == SUBSYSTEM)
+    shown_private = "private values shown" if hidden == 0 else f"{hidden} of Fabric's values still printed as <private>"
     for entry in entries:
         for what, form in scan.find(entry["eventMessage"]):
             leaks.append(f"unified log, pid {entry['processID']} [{entry.get('subsystem')}/{entry.get('category')}] "
                          f"{entry.get('messageType')}: {what} ({form}): {entry['eventMessage'][:200]}")
+    byte_runs = [e for e in entries if e.get("subsystem") == SUBSYSTEM
+                 and re.search(r"\[(\d{1,3}, ){15,}\d{1,3}\]", e["eventMessage"])]
+    for entry in byte_runs[:3]:
+        t.note(f"an entry prints a run of 16 or more byte values (key-shaped, not one of the known secrets): "
+               f"[{entry.get('category')}] {entry['eventMessage'][:220]}")
     t.note(f"{len(lines)} exported lines and {len(entries)} unified-log entries (debug and info included, {shown_private}) "
            f"of the app (pids {app.pid}, {second.pid}) and the agent (pids {sorted(agents.pids)}) scanned")
     elsewhere = [e for e in log_show(t.wall_start, f'eventMessage CONTAINS "{nonce}"')
