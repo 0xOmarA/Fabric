@@ -233,60 +233,6 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `--ignore-yields true`, on a `ProcessRig` (the escalation's `SIGTERM` hands the account to the app across a lock,
-    /// which only real processes hand over between the rig's settles): the agent owner never yields on the app's
-    /// request, so the app's escalation ends it once ten seconds of the rig's awake time passed (PN 1.3.3) and the app
-    /// owns with the next generation; the agent never yielded as requested (no `yielding(requested)` state among its
-    /// ownership events) and exits. An owner that ignores yields ignores their stand-in at its commit boundaries too
-    /// (`BoundaryYield.never`), so the agent imports and runs a command submitted through it while the app waits (its
-    /// listener forwards one `createRoom`): an agent that yielded at that commit would hand the account over before the
-    /// escalation, short of ten seconds. Replaces `ignoredYieldRequestsEndOnlyAtTheEscalation`, which jumped a
-    /// system-clock host.
-    ///
-    /// Every commit of the agent is liveness that moves the escalation ten seconds on, so the agent may commit nothing
-    /// after its import but what the test gives it; the agent's listener keeps the presence tuwunel refreshes in real
-    /// time from the agent, whose filter asks for none (`longpoll.excludes_presence`). At eleven seconds the app has
-    /// probed the agent once and found the headless role (its `holderProbe` events, written before the advance
-    /// answers): without that `SIGTERM` nothing ends the agent's lease and no clock moves while the test waits for the
-    /// app's `owning` event, so the test fails there and names the agent's commits instead.
-    @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRigClock() async throws {
-        try await ProcessRig.with { rig in
-            // Arrange
-            let agent = try await rig.launch(.agent, arguments: ["--ignore-yields", "true"])
-            let account = try await rig.signIn("ignoreline", through: agent)
-            let first = try await agent.waitForOwning(account.key)
-            try await rig.settle()
-
-            // Act
-            let app = try await rig.launch(.app)
-            _ = try await app.waitForState("observing", of: account.key)
-            try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
-            try await rig.settle()
-            let createdWhileWaiting = try await agent.listener.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/createRoom" }.count
-            let commitsBeforeTheClocksMoved = agent.commitSignals(of: account.key)
-            try await rig.advance(by: .seconds(9))
-            let ownedShortOfTheEscalation = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await rig.advance(by: .seconds(2))
-            let probes = app.probes(of: agent.pid)
-            try #require(
-                probes == ["headlessRole"],
-                """
-                at 11 s the app's escalation probed the agent \(probes), not once as the headless role, so no SIGTERM \
-                ends its lease; the agent posted \(agent.commitSignals(of: account.key) - commitsBeforeTheClocksMoved) \
-                commit signals while the clocks moved (the import's is one), and each commit moves the escalation
-                """)
-            let next = try await app.waitForOwning(account.key, after: first)
-            _ = try await agent.next(event: "exited") { _ in true }
-            let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
-
-            // Assert
-            #expect(createdWhileWaiting == 1)
-            #expect(!ownedShortOfTheEscalation)
-            #expect(next == first + 1)
-            #expect(requestedYields.isEmpty)
-        }
-    }
-
     /// `presenterFailure` `unavailable`: every add fails (an `addFailed` presenter event) and nothing reaches the
     /// center; once cleared, the reconciler's next timed pass on the rig's clock posts the message once. Replaces
     /// `presenterFailureFailsEveryAddUntilCleared`, which jumped a system-clock host.
@@ -512,16 +458,6 @@ struct LineStore: Sendable {
     /// The one-column rows of `query`, as text.
     func values(_ query: String) throws -> [String] {
         try DatabaseWriteLock.values(of: query, in: rig.root.appending(path: "accounts/\(account.rawValue)/store.sqlite", directoryHint: .notDirectory))
-    }
-}
-
-extension HostEndpoint {
-    /// How many `storeCommitted` signals of `account` the host posted so far: one per trailing-edge window of its
-    /// commits (`CommitSignalPoster`).
-    func commitSignals(of account: AccountKey) -> Int {
-        events(named: "signal").filter { event in
-            (try? event.data.decode(String.self, at: "signal")) == "storeCommitted" && (try? event.data.decode(AccountKey.self, at: "account")) == account
-        }.count
     }
 }
 

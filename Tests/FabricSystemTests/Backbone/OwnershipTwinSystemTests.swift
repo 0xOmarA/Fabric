@@ -13,6 +13,7 @@ import Testing
 /// | Case | Stand-ins it proves (`HostRig` / real) |
 /// |---|---|
 /// | `stoppedOwnerKeepsItsAccountAndIsNeverSignalledInProcessAsInProcesses` | `RigHost.pause()`, `resume()` / `SIGSTOP`, `SIGCONT`; `RigHolderProbe` / the process table (a stopped holder); signals held for a stopped host; stand-in pids / real pids in the lease's holder record |
+/// | `messageWhileTheOwnerIsStoppedIsAppliedOnlyOnceItIsContinuedInProcessAsInProcesses` | `RigHost.pause()` / `SIGSTOP` with news for the stopped owner: the server answers its long poll, and neither a stopped process nor a paused member (its clocks' wakeups held) applies the answer before it is continued |
 /// | `ignoredYieldsEndAtTheEscalationInProcessAsInProcesses` | `RigHolderProbe` / the process table (a running headless holder); `RigHost.signalTerminate()` / `SIGTERM` and the agent's exit |
 /// | `quitAndYieldCycleMovesTheAccountInProcessAsInProcesses` | `RigHost.quit()` / the end of standard input; the yield request over `RigSignalBus` / the relayed signal; the standby on `app.lock` |
 ///
@@ -59,6 +60,35 @@ struct OwnershipTwinSystemTests {
             #expect(outcome.afterGenerationIsNext, "\(outcome.kind)")
             #expect(outcome.holderAfter == .app, "\(outcome.kind)")
             #expect(outcome.commitAdvanced, "\(outcome.kind)")
+        }
+        #expect(inProcess.observed == processes.observed)
+    }
+
+    /// BB-A2's stop clause with news for the stopped owner: the agent owns and is stopped; an app launched on the root
+    /// waits for `owner.lock`; bob then posts into the account's room. The server answers the stopped agent's parked long
+    /// poll, but a stopped process reads nothing: the store is not written while it is stopped (its commit counter and
+    /// ownership row stay as they were) and holds no placement of bob's message. Once the agent is continued it yields
+    /// as asked, the app owns with the next generation, and the store holds bob's message exactly once.
+    @Test func messageWhileTheOwnerIsStoppedIsAppliedOnlyOnceItIsContinuedInProcessAsInProcesses() async throws {
+        // Arrange
+        let scenario = MessageWhileStoppedScenario()
+
+        // Act
+        let inProcess = try await HostRig.with(named: "twin-message-while-stopped") { rig in
+            IdleServer.answer(rig.server)
+            return try await scenario.run(on: InProcessTwin(rig: rig))
+        }
+        let processes = try await ProcessRig.with { rig in
+            try await scenario.run(on: ProcessTwin(rig: rig))
+        }
+
+        // Assert
+        for outcome in [inProcess, processes] {
+            #expect(outcome.unchangedWhileStopped, "\(outcome.kind)")
+            #expect(outcome.placedWhileStopped == 0, "\(outcome.kind)")
+            #expect(outcome.nextOffset == 1, "\(outcome.kind)")
+            #expect(outcome.agentYields == ["requested"], "\(outcome.kind)")
+            #expect(outcome.placedAfter == 1, "\(outcome.kind)")
         }
         #expect(inProcess.observed == processes.observed)
     }
@@ -221,6 +251,70 @@ struct StoppedOwnerOutcome: Sendable {
 
     /// A field of the observation.
     subscript<Value>(dynamicMember path: KeyPath<StoppedOwnerObservation, Value>) -> Value {
+        observed[keyPath: path]
+    }
+}
+
+/// The steps of the message-while-stopped twin.
+struct MessageWhileStoppedScenario: Sendable {
+    /// Runs the scenario on `rig`.
+    func run<Rig: TwinRig>(on rig: Rig) async throws -> MessageWhileStoppedOutcome {
+        let bob = try await rig.user("bob")
+        let alice = try await rig.user("alice")
+        let room = try await rig.room(createdBy: bob, joining: [alice])
+        let agent = try await rig.launch(.agent, arguments: [])
+        let account = try await rig.signIn(alice, through: agent)
+        let first = try await agent.waitForOwning(account)
+        try await rig.settle()
+        try await rig.stop(agent, owning: account)
+        let app = try await rig.launch(.app, arguments: [])
+        try await rig.settle()
+        let before = try await StoreHolding.read(account, through: app)
+        let message = try await rig.post("while the owner is stopped", to: room, as: bob)
+        let whileStopped = try await StoreHolding.read(account, through: app)
+        let placedWhileStopped = try await Self.placements(of: message, account: account, through: app)
+        try await rig.resume(agent)
+        let next = try await app.waitForOwning(account, after: first)
+        try await agent.waitForLeaseEnd(account, generation: first)
+        try await rig.settle()
+        let placedAfter = try await Self.placements(of: message, account: account, through: app)
+        return MessageWhileStoppedOutcome(
+            kind: rig.kind,
+            observed: MessageWhileStoppedObservation(
+                unchangedWhileStopped: whileStopped == before, placedWhileStopped: placedWhileStopped, nextOffset: next - first,
+                agentYields: agent.yieldReasons(of: account), placedAfter: placedAfter))
+    }
+
+    /// How many times `account`'s store placed `event`, read through `host`; 0 when it holds no row of it.
+    private static func placements(of event: EventId, account: AccountKey, through host: some HostEndpoint) async throws -> Int64 {
+        try await host.eventStates([event], account: account).first { $0.event == event.rawValue }?.placements ?? 0
+    }
+}
+
+/// What the message-while-stopped twin observed, in terms both rigs share.
+struct MessageWhileStoppedObservation: Sendable, Equatable {
+    /// Whether the store's commit counter and ownership row stood as before bob's post while the agent was stopped.
+    let unchangedWhileStopped: Bool
+    /// How many times the store placed bob's message while the agent was stopped.
+    let placedWhileStopped: Int64
+    /// The app's generation, less the agent's.
+    let nextOffset: Int64
+    /// The reasons of the agent's yields.
+    let agentYields: [String]
+    /// How many times the store placed bob's message at the end.
+    let placedAfter: Int64
+}
+
+/// The message-while-stopped twin's observation on one rig.
+@dynamicMemberLookup
+struct MessageWhileStoppedOutcome: Sendable {
+    /// The rig.
+    let kind: TwinKind
+    /// What it observed.
+    let observed: MessageWhileStoppedObservation
+
+    /// A field of the observation.
+    subscript<Value>(dynamicMember path: KeyPath<MessageWhileStoppedObservation, Value>) -> Value {
         observed[keyPath: path]
     }
 }

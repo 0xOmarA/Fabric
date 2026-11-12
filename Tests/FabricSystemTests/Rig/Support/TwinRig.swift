@@ -89,6 +89,10 @@ protocol TwinRig: Sendable {
     /// Posts a text message with `body` to `room` as `sender`, and returns once `owner`, the account's owner, has the
     /// answer of its long poll that carries it and the rig settled.
     func deliver(_ body: String, to room: RoomId, as sender: User, owner: Host) async throws -> EventId
+
+    /// Posts a text message with `body` to `room` as `sender` and settles the rig, whether or not a host reads it: a
+    /// stopped owner's long poll is answered and the answer waits for it.
+    func post(_ body: String, to room: RoomId, as sender: User) async throws -> EventId
 }
 
 /// The rig a twin step ran on.
@@ -218,6 +222,11 @@ struct InProcessTwin: TwinRig {
     /// The post at the in-process server, then a settle: the owner's long poll is answered at the post and the settle
     /// waits until it applied the answer.
     func deliver(_ body: String, to room: RoomId, as sender: ModelAccount, owner: RigHost) async throws -> EventId {
+        try await post(body, to: room, as: sender)
+    }
+
+    /// The post at the in-process server, then a settle; a paused member's answer waits in its answer hold.
+    func post(_ body: String, to room: RoomId, as sender: ModelAccount) async throws -> EventId {
         let transaction = body.replacingOccurrences(of: " ", with: "-")
         let sent = try await RigClient(server: rig.server, account: sender).call(
             .put, "rooms/\(RigPath.segment(room.rawValue))/send/m.room.message/\(RigPath.segment(transaction))",
@@ -334,6 +343,13 @@ struct ProcessTwin: TwinRig {
         let poll = try await owner.parkedPoll()
         let event = try await rig.post(body, to: room, as: sender, transaction: body.replacingOccurrences(of: " ", with: "-"))
         try await owner.waitForAnswer(to: poll)
+        try await rig.settle()
+        return event
+    }
+
+    /// The post at tuwunel, then a settle; a stopped host's listener holds the answer of its long poll.
+    func post(_ body: String, to room: RoomId, as sender: TestAccount) async throws -> EventId {
+        let event = try await rig.post(body, to: room, as: sender, transaction: body.replacingOccurrences(of: " ", with: "-"))
         try await rig.settle()
         return event
     }

@@ -205,8 +205,10 @@ final class RigHost: HostEndpoint {
         bus.pause(identity.pid)
     }
 
-    /// The rig's `SIGCONT`: the wakeups held while it was stopped are delivered one at a time in the order they became
-    /// due (`ManualTimeSource.releaseWakeups()`), then held signals in order, then a `SIGTERM` that came while paused.
+    /// The rig's `SIGCONT`. A `SIGTERM` that came while paused goes first, as the kernel delivers a pending signal when it
+    /// continues a process, before the process reads a timer, a socket or a notification: the member's stop path runs
+    /// until the member settles. Then the wakeups held while it was stopped are delivered one at a time in the order they
+    /// became due (`ManualTimeSource.releaseWakeups()`), then held signals in order.
     func resume() async throws {
         let pendingTerminate = try life.withLock { life throws(RigFailure) -> Bool in
             guard case .paused = life.phase else {
@@ -217,11 +219,12 @@ final class RigHost: HostEndpoint {
             return life.pendingTerminate
         }
         timeline.stimulus()
-        await time.releaseWakeups()
-        bus.resume(identity.pid)
         if pendingTerminate {
             signalTerminate()
+            try await settle()
         }
+        await time.releaseWakeups()
+        bus.resume(identity.pid)
     }
 
     /// Abandons the member: it stands for a process that died here (`sever()`), and its run is then brought as far
