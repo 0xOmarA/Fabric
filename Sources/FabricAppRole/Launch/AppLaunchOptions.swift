@@ -14,6 +14,7 @@ package import Foundation
 /// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
+/// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
@@ -51,6 +52,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let call: SuiteCallChoice
     /// The Mac's devices in the shipping app, silent stand-ins in a suite bundle.
     package let devices: AppDevices
+    /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
+    package let attendance: PerfAttendance
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -61,7 +64,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
-        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices
+        selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
+        attendance: PerfAttendance = .unattended
     ) {
         self.root = root
         self.keychain = keychain
@@ -72,6 +76,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.signIn = signIn
         self.call = call
         self.devices = devices
+        self.attendance = attendance
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -116,9 +121,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .some(let room): .voice(room: room)
             case .none: .none
             }
+        let attendance: PerfAttendance =
+            switch scenario {
+            case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
+            case .scenario, .none: .unattended
+            }
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance)
     }
 
     /// The data root's paths.
@@ -206,6 +216,19 @@ nonisolated package enum PerfScenarioChoice: Sendable, Equatable {
     case none
     /// The scenario of this name over the data root at `root`, whose results are written beside it.
     case scenario(name: String, root: URL)
+}
+
+/// Whether the owner is at the Mac for a bench scenario that takes the focus: `app.idleCPU` brings the app to the front,
+/// floats a window over it and sends it to the Dock, which no unattended run may do (the owner works on another display
+/// and keeps the focus). Only the launcher the owner starts by hand passes `--perf-owner-present`.
+nonisolated package enum PerfAttendance: Sendable, Equatable {
+    /// Nobody said the owner is there: a scenario that would take the focus refuses to run on screen.
+    case unattended
+    /// The owner is at the Mac.
+    case ownerPresent
+
+    /// The argument that says the owner is at the Mac.
+    package static let ownerPresentArgument = "--perf-owner-present"
 }
 
 /// The sign-in a suite bundle's form starts by itself (ES-S1), so the `gui` check needs the owner only in the system

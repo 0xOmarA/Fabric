@@ -41,7 +41,9 @@ extension TimelineRowHandling {
 /// The hover bar's cells for one row (DESIGN.md C51): absent where the row does not offer the action (owner decision 15),
 /// disabled while the room's facts are unknown or the message has no event ID yet.
 nonisolated package enum HoverBarCells {
-    /// The cells of `item` in `context`, the first three of `recents` as its emoji.
+    /// The cells of `item` in `context`, the first three of `recents` (`RecentReactions.list`) the row offers as its
+    /// emoji: a key the account gave and may not take back is left out (C49), matched as the relations index groups
+    /// keys, so "❤" and "❤️" are one.
     package static func cells(for item: TimelineItem, context: TimelineRowContext, recents: [String] = []) -> (cells: [TimelineHoverBar.Cell], disabled: Set<TimelineHoverBar.Cell>) {
         guard offersBar(item) else {
             return ([], [])
@@ -56,8 +58,8 @@ nonisolated package enum HoverBarCells {
         if actions.contains(.react), gating.adding != .denied, sent {
             let leftOut = Set(reactions.filter { reaction in
                 if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
-            }.map(\.key))
-            for key in recents.filter({ !leftOut.contains($0) }).prefix(3) {
+            }.map { ReactionKey.grouping($0.key) })
+            for key in recents.filter({ !leftOut.contains(ReactionKey.grouping($0)) }).prefix(3) {
                 cells.append(.emoji(key))
                 if gating.adding == .unknown {
                     disabled.insert(.emoji(key))
@@ -91,6 +93,15 @@ nonisolated package enum HoverBarCells {
         }
         cells.append(.more)
         return (cells, disabled)
+    }
+
+    /// The emoji of `cells` the account already gave on `item`, which the bar draws pressed and a click takes back
+    /// (C51), matched as the relations index groups keys.
+    package static func given(_ cells: [TimelineHoverBar.Cell], on item: TimelineItem) -> Set<String> {
+        let own = Set((TimelineRowHeader.header(of: item.content)?.reactions ?? []).filter { $0.own != .none }.map { ReactionKey.grouping($0.key) })
+        return Set(cells.compactMap { cell in
+            if case .emoji(let key) = cell, own.contains(ReactionKey.grouping(key)) { key } else { nil }
+        })
     }
 
     /// Whether `item`'s row has a hover bar: messages, media, locations, polls and placeholders of messages do; system

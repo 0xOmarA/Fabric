@@ -275,113 +275,37 @@ package struct PrefsButtonStyle: ButtonStyle {
     }
 }
 
-/// The text size slider row (C69, 3.24, [D36]): an `NSSlider` over `TranscriptScale`'s seven steps with a tick mark on
-/// each and values only on the ticks, a small "A" at its leading end and a large one at its trailing end (`metaText`,
-/// 11 and 17 pt). VoiceOver reads the label and the step's words.
-package struct PrefsSliderRow: View {
-    /// The slider's accessibility label ("Text size").
+/// The text size row (C69, 3.24.9, [D36]): Slack's select (`PrefsSelectButton`, as Slack's Appearance draws its Font
+/// choice, `preferences/027`) over `TranscriptScale`'s seven steps, each named by its body size ("15 pt (default)"),
+/// with no line of its own since the section title names it; Slack draws all of its preference controls and has no
+/// system slider. VoiceOver reads the label and the chosen step.
+package struct PrefsTextSizeRow: View {
+    /// The select's accessibility label ("Text size").
     let label: String
     /// The chosen step.
     @Binding var scale: TranscriptScale
-    /// The words VoiceOver reads for a step ("14 points, default").
-    let valueDescription: (TranscriptScale) -> String
+    /// A step's name in the select.
+    let itemTitle: (TranscriptScale) -> String
 
-    /// A slider for `scale`, labelled `label`.
-    package init(_ label: String, scale: Binding<TranscriptScale>, valueDescription: @escaping (TranscriptScale) -> String) {
+    /// A select for `scale`, labelled `label`, naming each step with `itemTitle`.
+    package init(_ label: String, scale: Binding<TranscriptScale>, itemTitle: @escaping (TranscriptScale) -> String) {
         self.label = label
         _scale = scale
-        self.valueDescription = valueDescription
+        self.itemTitle = itemTitle
     }
-
-    /// The sizes of the small and the large "A" (3.24).
-    package static let letterSizes: [CGFloat] = [11, 17]
 
     /// The row.
     package var body: some View {
-        HStack(spacing: 8) {
-            letter(Self.letterSizes[0])
-            StepSlider(steps: TranscriptScale.allCases.count, step: scale.rawValue, label: label, valueDescription: valueDescription(scale)) { step in
-                if let chosen = TranscriptScale(rawValue: step) {
-                    scale = chosen
-                }
-            }
-            .frame(maxWidth: .infinity)
-            letter(Self.letterSizes[1])
-        }
-        .frame(maxWidth: PreferencesRows.measure)
-        .padding(.bottom, 10)
-    }
-
-    /// An "A" at `size` in `metaText`, hidden from VoiceOver (the slider reads the value).
-    private func letter(_ size: CGFloat) -> some View {
-        PrefsLetter(size: size).accessibilityHidden(true)
-    }
-}
-
-/// The slider row's "A" at one size in `metaText`.
-struct PrefsLetter: View {
-    /// The point size.
-    let size: CGFloat
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
-    /// The letter.
-    var body: some View {
-        Text(verbatim: "A").font(Font(FabricFont.font(size: size, weight: .regular, design: .standard)))
-            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)))
-    }
-}
-
-/// An `NSSlider` with a tick mark on each of `steps` whole values and values only on the ticks, in SwiftUI.
-struct StepSlider: NSViewRepresentable {
-    /// The number of steps.
-    let steps: Int
-    /// The chosen step, from 0.
-    let step: Int
-    /// The accessibility label.
-    let label: String
-    /// The chosen step's words for VoiceOver.
-    let valueDescription: String
-    /// Reports a new step.
-    let changed: (Int) -> Void
-
-    /// The slider.
-    func makeNSView(context: Context) -> NSSlider {
-        let slider = NSSlider(value: 0, minValue: 0, maxValue: Double(max(1, steps - 1)), target: context.coordinator, action: #selector(Coordinator.moved(_:)))
-        slider.numberOfTickMarks = steps
-        slider.allowsTickMarkValuesOnly = true
-        slider.controlSize = .regular
-        return slider
-    }
-
-    /// Updates the value, the label and the value's words.
-    func updateNSView(_ slider: NSSlider, context: Context) {
-        slider.integerValue = step
-        slider.setVoiceOverLabel(label)
-        slider.setAccessibilityValueDescription(valueDescription)
-        context.coordinator.changed = changed
-    }
-
-    /// The coordinator that reports moves.
-    func makeCoordinator() -> Coordinator {
-        Coordinator(changed: changed)
-    }
-
-    /// Reports the slider's new step.
-    @MainActor
-    final class Coordinator: NSObject {
-        /// Reports a step.
-        var changed: (Int) -> Void
-
-        /// A coordinator reporting to `changed`.
-        init(changed: @escaping (Int) -> Void) {
-            self.changed = changed
-        }
-
-        /// The person moved the slider.
-        @objc func moved(_ sender: NSSlider) {
-            changed(sender.integerValue)
-        }
+        SectionPopUpRow(
+            label: label, items: TranscriptScale.allCases.map(itemTitle),
+            selection: Binding(
+                get: { scale.rawValue },
+                set: { step in
+                    if let chosen = TranscriptScale(rawValue: step) {
+                        scale = chosen
+                    }
+                }),
+            help: nil)
     }
 }
 

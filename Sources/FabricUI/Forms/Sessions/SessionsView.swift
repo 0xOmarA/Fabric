@@ -42,7 +42,7 @@ nonisolated package enum SessionsCopy {
     /// The account page's link that lists the devices (`org.matrix.devices_list`).
     package static let showDevices = "Show Devices…"
     /// Under the list on an OAuth server whose page lists no device action.
-    package static let useManageAccount = "To sign out this device, use Manage Account… in Account Information."
+    package static let useManageAccount = "To sign out this device, use Manage Account… in Account information."
     /// Under the list on an OAuth server without an account page.
     package static let serverSignsOutNoDevices = "Your server doesn't let apps sign out other devices."
 

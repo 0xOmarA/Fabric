@@ -164,10 +164,11 @@ struct SettingsPaneListLookTests {
     }
 
     /// Up and Down choose the next or previous account or pane row at once, passing over the hairline and stopping on
-    /// Add Account…, which takes the keyboard's ring in `prefsNavFocusRing` and leaves the selection as it was; they
-    /// stay at either end. The ring as drawn stands at least 3:1 off the card, in dark as in light, where the
-    /// selection's dark blue would not. The keyboard's move draws a white ring inside the chosen pill, which a list not
-    /// moved by the keyboard and a window that is not key never draw.
+    /// Add Account…, which takes Slack's focus look (a 1 pt `prefsNavFocusRing` line inside a 3 pt `prefsNavFocusHalo`
+    /// halo) and leaves the selection as it was; they stay at either end. The line as drawn stands at least 3:1 off the
+    /// card, in dark as in light, where the selection's dark blue would not, and neither the line nor the halo is the
+    /// selection's blue, so the focus never reads as a second selection. The keyboard's move draws a white ring inside
+    /// the chosen pill, which a list not moved by the keyboard and a window that is not key never draw.
     @Test(arguments: [DesignAppearance.light, .dark])
     func upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing(in appearance: DesignAppearance) throws {
         // Arrange
@@ -176,10 +177,12 @@ struct SettingsPaneListLookTests {
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
         let ringPoint = { (row: Int) in CGPoint(x: 18.5, y: hosted.top(of: row) + 16) }
-        let commandRingPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
+        let commandRingPoint = { (row: Int) in CGPoint(x: 19.5, y: hosted.top(of: row) + 16) }
+        let commandHaloPoint = { (row: Int) in CGPoint(x: 17.5, y: hosted.top(of: row) + 16) }
         let addAccount = try hosted.row(.addAccount)
         let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
         let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
+        let focusHalo = FabricColor.resolved(.prefsNavFocusHalo, in: appearance).hex
         let card = FabricColor.resolved(.cardBackground, in: appearance)
         let before = try hosted.snapshot().colour(at: ringPoint(0))
 
@@ -188,6 +191,7 @@ struct SettingsPaneListLookTests {
         let onAddAccount = (pane: model.pane.row, rested: table.keyboardCommandRow)
         let addAccountImage = try hosted.snapshot()
         let commandRing = addAccountImage.colour(at: commandRingPoint(addAccount))
+        let commandHalo = addAccountImage.colour(at: commandHaloPoint(addAccount))
         let chosenRingWhileResting = addAccountImage.colour(at: ringPoint(0))
         table.keyDown(with: try Self.arrow(.downArrow))
         let afterDown = model.pane.row
@@ -210,6 +214,8 @@ struct SettingsPaneListLookTests {
         #expect(onAddAccount.rested == addAccount)
         #expect(Self.near(commandRing, focusBlue, within: 24), "\(String(commandRing, radix: 16))")
         #expect(SRGBValue(hex: commandRing).contrast(with: card) >= 3, "\(String(commandRing, radix: 16))")
+        #expect(Self.near(commandHalo, focusHalo, within: 8), "\(String(commandHalo, radix: 16))")
+        #expect(!Self.near(commandRing, blue, within: 8) && !Self.near(commandHalo, blue, within: 24), "the focus reads as the selection's blue")
         #expect(Self.near(chosenRingWhileResting, blue))
         #expect(afterDown == .pane(.notifications))
         #expect(backOnAddAccount.pane == .pane(.notifications))
@@ -277,7 +283,7 @@ struct SettingsPaneListLookTests {
         let hosted = Hosted(model: model, appearance: appearance) { added += 1 }
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
-        let ringPoint = { (row: Int) in CGPoint(x: 17, y: hosted.top(of: row) + 16) }
+        let ringPoint = { (row: Int) in CGPoint(x: 19.5, y: hosted.top(of: row) + 16) }
         let focusBlue = FabricColor.resolved(.prefsNavFocusRing, in: appearance).hex
         let card = FabricColor.resolved(.cardBackground, in: appearance).hex
         table.keyDown(with: try Self.arrow(.downArrow))
@@ -396,6 +402,36 @@ struct SettingsPaneListLookTests {
         #expect(Self.near(core, FabricColor.resolved(.prefsNavGlyph, in: appearance).hex), "\(String(core, radix: 16))")
     }
 
+    /// `settingsBadgesAreSlacksBlue` (3.24, Badges): on rows that are not chosen, the unverified-Mac dot is
+    /// `securityMark` and the Agents count's capsule `prefsNavSelected`, Slack's own blues, never the system accent, in
+    /// light and dark.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func settingsBadgesAreSlacksBlue(in appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .calls)
+        model.showBadges(SettingsBadges(pendingAgentRequests: 1, macUnverified: true))
+        let hosted = Hosted(model: model, appearance: appearance)
+        defer { hosted.window.close() }
+
+        // Act
+        let badges = Self.descendants(of: hosted.columns.list.table).filter { NSStringFromClass(type(of: $0)).contains("SettingsBadgeView") && $0.frame.width > 0 }
+        let dot = try #require(badges.first { $0.frame.width == 8 })
+        let capsule = try #require(badges.first { $0.frame.width > 8 })
+        let dotCentre = try PixelGrid(try GalleryRenderer.bitmap(of: dot)).colour(atPoint: CGPoint(x: 4, y: 4)).hex
+        let capsuleGrid = try PixelGrid(try GalleryRenderer.bitmap(of: capsule))
+        var capsuleInk: [UInt32] = []
+        for x in 0..<capsuleGrid.width {
+            for y in 0..<capsuleGrid.height where capsuleGrid[x: x, y: y].alpha > 0.99 {
+                capsuleInk.append(capsuleGrid.hex(x: x, y: y))
+            }
+        }
+        let capsuleBlue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+
+        // Assert
+        #expect(Self.near(dotCentre, FabricColor.resolved(.securityMark, in: appearance).hex, within: 3), "\(String(dotCentre, radix: 16))")
+        #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
+    }
+
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
     /// order and never the hairline; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
     /// and keeps the selection.
@@ -420,7 +456,7 @@ struct SettingsPaneListLookTests {
         #expect(
             labels == [
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
-                "Messages & Media", "Calls", "Privacy & Security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
+                "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
             ])
         #expect(rows.allSatisfy { $0.accessibilityRole() == .row })
         #expect(selected == ["Agents, 1 request waiting"])

@@ -28,15 +28,15 @@ struct SignOutQuestionTests {
         #expect(unbacked.message == "Sign out of @ada:example.org?")
         #expect(unbacked.confirmTitle == "Sign Out")
         #expect(unbacked.detail.contains("This Mac has no key backup it can use, so 3 message keys on this Mac aren't backed up."))
-        #expect(unbacked.detail.contains("turn on key backup or export your keys in Privacy & Security"))
+        #expect(unbacked.detail.contains("turn on key backup or export your keys in Privacy & security"))
         #expect(waiting.detail.contains("1 message key on this Mac isn't in your key backup yet."))
-        #expect(waiting.detail.contains("wait for the backup or export your keys in Privacy & Security"))
+        #expect(waiting.detail.contains("wait for the backup or export your keys in Privacy & security"))
         #expect(backedUp.detail.contains("Every message key is in your key backup"))
         #expect(noKeys.detail.contains("This Mac holds no message keys"))
         #expect(unread.detail.contains("Fabric couldn't check whether your message keys are backed up."))
         #expect(![unbacked, waiting, noKeys, unread].contains { $0.detail.contains("recovery key") })
         #expect(noRecovery.detail.contains("no recovery key is set up, so only another signed-in device can unlock the backup"))
-        #expect(noRecovery.detail.contains("set up recovery in Privacy & Security"))
+        #expect(noRecovery.detail.contains("set up recovery in Privacy & security"))
         #expect([unbacked, waiting, backedUp, noRecovery, noKeys, unread].allSatisfy { $0.destructive })
     }
 
