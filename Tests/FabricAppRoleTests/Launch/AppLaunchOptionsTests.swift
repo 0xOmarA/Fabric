@@ -112,6 +112,43 @@ struct AppLaunchOptionsTests {
         #expect(production.selfTest == .none)
     }
 
+    /// A suite bundle reads `--self-test delivered-notifications` and `--self-test remove-notifications` as the
+    /// notification self-tests the acceptance runner reads and empties Notification Center with, and a production bundle
+    /// ignores both.
+    @Test func suiteBundleReadsTheNotificationSelfTestsAndProductionIgnoresThem() {
+        // Arrange
+        let names = ["delivered-notifications", "remove-notifications"]
+
+        // Act
+        let suite = names.map { AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded).selfTest }
+        let production = names.map {
+            AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(suite == [.deliveredNotifications, .removeNotifications])
+        #expect(production == [.none, .none])
+    }
+
+    /// `FABRIC_SUITE_INPUT=attending` makes a suite bundle read the person as at the Mac (no idle time at any reading);
+    /// another value, none, or a production bundle reads the session's input.
+    @Test func suiteBundleReadsTheAttendingInputAndProductionIgnoresIt() {
+        // Arrange
+        let attending = ["FABRIC_SUITE_INPUT": "attending"]
+
+        // Act
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
+        let other = AppLaunchOptions.suite(arguments: ["Fabric"], environment: ["FABRIC_SUITE_INPUT": "present"], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
+
+        // Assert
+        #expect(suite.input == .attending)
+        #expect(suite.input.source.idleNow() == .zero)
+        #expect(other.input == .system)
+        #expect(production.input == .system)
+    }
+
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
     @Test(arguments: [BenchmarkSupport.included, .excluded])
     func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) {
