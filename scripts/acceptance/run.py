@@ -4,7 +4,8 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                              [--record] [--list]
 
   --only ROW...   the rows to run (default: every automated row)
-  --instance N    the instance number, 1 to 40 (default 1); runs with different numbers never meet
+  --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
+                  number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
   --keep          keep the instance's folder (data root, server logs, bundle copy) for a failed row's evidence
   --hidden        launch every window hidden: no display shows it and its display link never fires, as when the screen

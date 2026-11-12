@@ -3,12 +3,12 @@ process id, the agent's launchd job, the unified log, and the clean-up of everyt
 
 One run holds one instance number (`--instance`) for its whole life. Everything an instance starts is named by that
 number, so runs with different numbers never meet: its folder `/private/tmp/fabric-acceptance/<n>/`, its server ports
-`18600 + 10 n ...`, its agent's launchd label `app.fabric.acceptance.<n>.agent`, its bundle identifier
-`app.fabric.mac.acceptance.<n>`, its data root and keychain file inside the folder, and its signal namespace (the app
-scopes it by data root). That identifier holds no notification permission, so those rows post nothing on the owner's
-screen and never ask (a suite bundle never asks for permission). Rows that need notification permission run on the
-authorised identity `app.fabric.mac.dev`, one run at a time machine-wide, announced loudly, still on the instance's own
-data root and launchd job.
+`18600 + 10 n ...`, its windows' place on the built-in display (slot `n % 48`, `App.place`), its agent's launchd label
+`app.fabric.acceptance.<n>.agent`, its bundle identifier `app.fabric.mac.acceptance.<n>`, its data root and keychain
+file inside the folder, and its signal namespace (the app scopes it by data root). That identifier holds no notification
+permission, so those rows post nothing on the owner's screen and never ask (a suite bundle never asks for permission).
+Rows that need notification permission run on the authorised identity `app.fabric.mac.dev`, one run at a time
+machine-wide, announced loudly, still on the instance's own data root and launchd job.
 
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
@@ -47,6 +47,9 @@ PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
 REGISTRATION_TOKEN = "fabric-acceptance"
+MAX_INSTANCE = 3054
+# The places for test windows on the built-in display, one per instance number modulo this (`axdrive place`).
+WINDOW_SLOTS = 48
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -79,8 +82,10 @@ class Instance:
     """One instance number, held for the run through a machine-wide lock."""
 
     def __init__(self, number: int):
-        if not 1 <= number <= 40:
-            raise SetupError("--instance must be between 1 and 40")
+        # The bound is the ports: a row's servers take 18600 + 10 n to 18609 + 10 n, which must stay below the
+        # ephemeral range (49152 up, where outgoing connections take their local ports).
+        if not 1 <= number <= MAX_INSTANCE:
+            raise SetupError(f"--instance must be between 1 and {MAX_INSTANCE}")
         self.number = number
         self.folder = SCRATCH / str(number)
         self.label = f"app.fabric.acceptance.{number}.agent"
@@ -376,9 +381,12 @@ class Server:
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
-    def __init__(self, row: "Row", pid: int):
+    def __init__(self, row: "Row", pid: int, launched: bool = False):
         self.row = row
         self.pid = pid
+        self.launched = launched
+        self.placed = 0.0
+        self.shown = ""
 
     def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
         result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
@@ -386,7 +394,22 @@ class App:
             raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
         return result
 
+    def place(self) -> str:
+        """Puts the windows at the instance's slot on the built-in display and raises them over the other test windows
+        without activating the app (`axdrive place`), so a display shows them and their frames keep coming while
+        other instances' windows open over them; returns what the driver saw (`visible <percent>%`). Only for a process
+        the row launched with its windows shown, never a browser or sheet another process draws."""
+        self.placed = time.monotonic()
+        result = self.ax("place", str(self.row.instance.number % WINDOW_SLOTS), str(WINDOW_SLOTS), "--raise", check=False)
+        seen = (result.stdout.strip() or result.stderr.strip()).splitlines()[-1:] or [""]
+        if seen[0].startswith("visible") and seen[0].split()[1] == "0%" and seen[0] != self.shown:
+            self.row.note(f"the window of pid {self.pid} was {seen[0]} after it was placed and raised")
+        self.shown = seen[0]
+        return seen[0]
+
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
+        if self.launched and time.monotonic() - self.placed > 1.0:
+            self.place()
         result = self.ax("tree", str(depth), check=False)
         if result.returncode != 0:
             return []
@@ -537,7 +560,7 @@ class Row:
         if not agent:
             command += ["--arg", "--no-agent-registration"]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        app = App(self, pid)
+        app = App(self, pid, launched=not hidden)
         self.apps.append(app)
         if not hidden:
             self.wait("the app's first window", lambda: app.tree(1), 30)
