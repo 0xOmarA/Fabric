@@ -7,7 +7,8 @@ internal import FabricTextLayout
 
 /// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar 18 pt above
 /// the hovered row's top and 18 pt inside the card's trailing edge (8 pt inside the row when the row is the first under
-/// the header), keeps it while the pointer is over the row or the bar, and hands the bar's cells and the rows'
+/// the header), its emoji the first three of the window's recent reactions (the account's `m.recent_emoji`, then Slack's
+/// defaults), keeps it while the pointer is over the row or the bar, and hands the bar's cells and the rows'
 /// interactions to the app with the timeline they came from.
 extension TimelineViewController {
     /// Adds the bar above the scroll view, hidden.
@@ -28,7 +29,7 @@ extension TimelineViewController {
             guard let item = row.item, inlineEdit?.item != item.id else {
                 return
             }
-            let shown = HoverBarCells.cells(for: item, context: rowContext)
+            let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
             guard !shown.cells.isEmpty else {
                 hideHoverBar()
                 return
@@ -37,8 +38,7 @@ extension TimelineViewController {
                 shown.setHovering(false)
             }
             hoveredItem = item.id
-            let selected = Set((TimelineRowHeader.header(of: item.content)?.reactions ?? []).filter { $0.own != .none }.map(\.key))
-            hoverBar.show(shown.cells, disabled: shown.disabled, selected: selected)
+            hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
             hoverBar.isHidden = false
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id, !pointerIsOverHoverBar(row.exitPoint) {

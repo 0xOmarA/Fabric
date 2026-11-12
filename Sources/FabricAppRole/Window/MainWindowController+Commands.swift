@@ -21,7 +21,7 @@ internal import os
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
-/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it, or its last message while no row is selected (DESIGN.md 3.29.4; the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the quick reactions |
+/// | Reply, Reply in Thread, React | the selected row of the card with focus offers it, or its last message while no row is selected (DESIGN.md 3.29.4; the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the picker, the account's recent reactions first |
 /// | Back, Forward | the history has a room that way and the account is not locked | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way and the account is not locked | that room, focus kept in the list |
 /// | Space 1 to 9 | the rail has that many spaces and the account is not locked | the list filtered to the space |
@@ -38,10 +38,6 @@ internal import os
 /// the Fabric, Window and Help menus' and, under the details sheet, Hide Details, which closes it (DESIGN.md 3.29.2's
 /// "Under a sheet", `FabricMenuRouter.windowUnderSheet` and `sheetOwnActions`), whatever this table says.
 extension MainWindowController: MenuCommandHandling {
-    /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
-    /// an emoji presentation sequence ends with U+FE0F (`ReactionKey.outgoing`, `m.reaction`'s schema).
-    package static let quickReactions = ["👍", "❤", "😂", "😮", "😢", "🎉"].map(ReactionKey.outgoing)
-
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
         switch command {
@@ -239,16 +235,17 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`
-    /// (the control the request came from) or else to the message's row where a card shows it, then toggles it
-    /// (`RoomActions.toggleReaction`): a key the user already gave is taken back, any other is sent as an annotation,
-    /// qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
+    /// (the control the request came from) or else to the message's row where a card shows it, its Frequently Used the
+    /// window's recent reactions (the account's `m.recent_emoji`, then Slack's defaults, as the hover bar's emoji), then
+    /// toggles it (`RoomActions.toggleReaction`): a key the user already gave is taken back, any other is sent as an
+    /// annotation, qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
     func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
         let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
-        session.ui.chooseReaction(from: Self.quickReactions, anchor: from, on: window) { [weak self] choice in
+        session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
                 return
             }

@@ -139,7 +139,14 @@ struct AXNode: TreeNode {
     func descendants(maxDepth: Int = 12, limit: Int = 4000, within deadline: Deadline) -> TreeWalk<AXNode> {
         TreeWalk(root: self, rootInclusion: .excluded, maxDepth: maxDepth, limit: limit, deadline: deadline)
     }
+}
 
+/// `AXNode` shows texts: its title, label, value and help (`ownTexts`).
+extension AXNode: TextNode {}
+
+/// The searches over the texts of an element and its descendants. `AXNode` is the one conformance the driver uses; the
+/// protocol lets the texts' order and their duplicates be tested over a tree a test builds.
+extension TextNode {
     /// The texts of this element and its descendants, in tree order, without duplicates; read only while `deadline` has
     /// not passed, this element's own texts included.
     func allTexts(maxDepth: Int = 6, within deadline: Deadline) -> [String] {

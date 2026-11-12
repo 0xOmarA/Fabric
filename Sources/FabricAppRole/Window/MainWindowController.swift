@@ -183,6 +183,14 @@ package final class MainWindowController: NSWindowController {
     package let inlineImages = WindowInlineImages()
     /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
     package let peoplePhotos = WindowPeoplePhotos()
+    /// The reactions the hover bars of the conversation and the thread card and the reaction picker offer first: the
+    /// shown account's `m.recent_emoji`, then Slack's one-click defaults (DESIGN.md C50, C51).
+    package let recentReactions = RecentReactions()
+    /// The follower of the shown account's `m.recent_emoji`, which fills `recentReactions`.
+    package private(set) var recentEmoji: AccountRecentEmoji?
+    /// Whether the launch's first frame is drawn: the recent emoji are read only after it, so their read never delays
+    /// the launch (ES 1.9, ES-B1's fixed list of statements before the first frame).
+    private var launchFrameShown = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -277,7 +285,7 @@ package final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
-        scheduler = FrameScheduler(source: parts.frames.makeSource(for: content))
+        scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
         let poster = parts.poster
@@ -289,6 +297,7 @@ package final class MainWindowController: NSWindowController {
         let actions = TimelineActionRelay()
         let media = mediaInterest
         let people = peoplePhotos
+        let reactions = recentReactions
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
@@ -296,7 +305,7 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), options: parts.displayOptions))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -314,7 +323,7 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    options: parts.displayOptions))
+                    reactions: reactions, options: parts.displayOptions))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -567,6 +576,7 @@ package final class MainWindowController: NSWindowController {
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
         peoplePhotos.use(session.avatars)
+        followRecentEmoji(of: session)
         sidebar.show(session.sidebar)
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
@@ -607,6 +617,40 @@ package final class MainWindowController: NSWindowController {
             return
         }
         leaving.composing.releaseAll()
+        stopRecentEmoji()
+    }
+
+    /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown
+    /// account's recent emoji are read and followed from now on, and every account shown later at once.
+    package func launchFrameDrawn() {
+        launchFrameShown = true
+        if let session {
+            followRecentEmoji(of: session)
+        }
+    }
+
+    /// Follows the recent emoji of `session`'s account into `recentReactions`, unless the window already follows that
+    /// account's or has not drawn the launch's first frame yet: the hover bars and the picker offer the account's own
+    /// reactions first, never another account's.
+    private func followRecentEmoji(of session: AccountSession) {
+        guard launchFrameShown, recentEmoji?.account != session.surface.key else {
+            return
+        }
+        stopRecentEmoji()
+        let reactions = recentReactions
+        let follower = AccountRecentEmoji(account: session.surface.key, readers: session.surface.readers, feed: session.surface.feed) { recent in
+            reactions.recent = recent
+        }
+        recentEmoji = follower
+        follower.start()
+    }
+
+    /// Stops following the shown account's recent emoji; until another account's are read the bars and the picker offer
+    /// Slack's defaults alone.
+    private func stopRecentEmoji() {
+        recentEmoji?.stop()
+        recentEmoji = nil
+        recentReactions.recent = []
     }
 
     /// The window closed: every composer of every open account went away, so each account's announced typing is stopped,

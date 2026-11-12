@@ -106,6 +106,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var threadRoot: TimelineItem? {
         didSet { requestFrame() }
     }
+    /// The viewport height the rows will have once they show, when the container sizes this timeline to its rows (the
+    /// thread card, whose list is as tall as the opening root alone until the replies come): a first screen is laid out
+    /// at the larger of this and the viewport now, so the replies the grown card shows are typeset before they show.
+    /// Zero for a timeline that keeps its height (the conversation).
+    package var firstScreenHeight: CGFloat = 0 {
+        didSet {
+            if firstScreenHeight != oldValue, showsNoWindowRow, model != nil {
+                requestFrame()
+            }
+        }
+    }
     /// The tasks the controller owns: layout and preparation jobs, media states, counted in the environment's census (the
     /// window's, over the process's activity), so on a manual clock a layout job a frame started keeps the clock's rest
     /// waiting until it handed its rows back, whichever task built the window.
@@ -461,20 +472,32 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Whether the rows of the first screen have their lines when nothing is shown yet (a cold room shows after one
-    /// read and the off-main layout of its visible rows, ES 1.8.5); always true once rows are shown.
+    /// Whether the rows of the first screen have their lines while no row of the model's window is shown yet (a cold
+    /// room shows after one read and the off-main layout of its visible rows, ES 1.8.5; a thread card's replies after
+    /// the same, though the root it was opened from shows meanwhile, ES-B20); always true once the window's rows show.
     private func firstScreenIsPrepared(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> Bool {
-        guard displayed.isEmpty else {
+        guard showsNoWindowRow else {
             return true
         }
         return environment.textLayout.unprepared(firstScreen(of: target, width: width, model: model), in: model.key, width: width).isEmpty
     }
 
-    /// The rows a first display shows: from the live end upwards until the viewport is filled.
+    /// Whether no row of the model's window is shown: nothing is, or a thread card shows only the root it was opened
+    /// from while the thread's window is read (DESIGN.md 3.9, "the root when held"). The window's first rows then show
+    /// as a cold room's do, their first screen typeset first, never as rows added to a shown list.
+    var showsNoWindowRow: Bool {
+        guard let root = threadRoot else {
+            return displayed.isEmpty
+        }
+        return displayed.allSatisfy { $0.id == root.id }
+    }
+
+    /// The rows a first display shows: from the live end upwards until the viewport (or the taller one the container
+    /// gives the rows once they show, `firstScreenHeight`) is filled.
     private func firstScreen(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
         var filled: CGFloat = 0
         var rows: [TimelineItem] = []
-        let viewport = max(scrollView.contentSize.height, 1)
+        let viewport = max(scrollView.contentSize.height, firstScreenHeight, 1)
         for item in target.reversed() {
             guard filled < viewport else {
                 break
@@ -501,8 +524,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
     }
 
-    /// Measures the rows of `target` without a height, and the first screen's lines when nothing is shown or the
-    /// `restyled` rows' lines after a restyle, off the main actor; the next frame applies.
+    /// Measures the rows of `target` without a height, and the first screen's lines while no row of the window is shown
+    /// or the `restyled` rows' lines after a restyle, off the main actor; the next frame applies.
     private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restyled: [TimelineItem]) {
         guard case .idle = layoutJob else {
             return
@@ -517,7 +540,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             guard let self else {
                 return
             }
-            if self.displayed.isEmpty {
+            if self.showsNoWindowRow {
                 let first = self.firstScreen(of: target, width: width, model: model)
                 await layout.prepare(layout.unprepared(first, in: key, width: width), in: key)
             } else if !restyled.isEmpty {
@@ -956,6 +979,9 @@ package struct TimelineEnvironment {
     /// The people's pictures the rows show (C28), when pictures are shown; without it every person keeps the default
     /// avatar.
     package let people: TimelinePeoplePhotos?
+    /// The reactions the hover bar offers first (C51): the shown account's recent emoji, then Slack's one-click
+    /// defaults; the window shares one with its picker, so the bar's emoji are the first of the picker's Frequently Used.
+    package let reactions: RecentReactions
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
@@ -966,11 +992,13 @@ package struct TimelineEnvironment {
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
+        reactions: RecentReactions = RecentReactions(),
         options: DisplayOptionsSource = .shared
     ) {
         self.census = census
         self.today = today
         self.people = people
+        self.reactions = reactions
         self.options = options
         self.scheduler = scheduler
         self.textLayout = textLayout

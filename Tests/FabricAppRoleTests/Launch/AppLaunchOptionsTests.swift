@@ -13,7 +13,7 @@ struct AppLaunchOptionsTests {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
-            "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org",
+            "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org", "FABRIC_WINDOW_SCREEN": "builtin",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -106,6 +106,28 @@ struct AppLaunchOptionsTests {
             #expect(options.scenario == .none)
             #expect(options.root == .folder(URL(filePath: "/Users/someone/root", directoryHint: .isDirectory)))
         }
+    }
+
+    /// ES-B11: the owner is at the Mac only when a bench scenario's launch says so with `--perf-owner-present`; without
+    /// it, without a scenario, or in a production bundle, nobody is (`app.idleCPU` then refuses to take the focus).
+    @Test func ownerIsAtTheMacOnlyWhenABenchScenarioSaysSo() {
+        // Arrange
+        let scenario = ["Fabric", "--perf-scenario", "app.idleCPU", "--perf-root", "/Users/someone/seeded"]
+
+        // Act
+        let present = AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .included)
+        let unsaid = AppLaunchOptions.suite(arguments: scenario, environment: [:], benchmarks: .included)
+        let noScenario = AppLaunchOptions.suite(arguments: ["Fabric", "--perf-owner-present"], environment: [:], benchmarks: .included)
+        let noBench = AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(
+            bundle: Bundle(for: BundleMarker.self), arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .included)
+
+        // Assert
+        #expect(present.attendance == .ownerPresent)
+        #expect(unsaid.attendance == .unattended)
+        #expect(noScenario.attendance == .unattended)
+        #expect(noBench.attendance == .unattended)
+        #expect(production.attendance == .unattended)
     }
 
     /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a

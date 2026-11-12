@@ -182,7 +182,7 @@ nonisolated package enum TimelineRowLines {
     // MARK: Message rows
 
     /// The row tint (DESIGN C40): the root of the thread open beside the conversation takes Slack's yellow highlight
-    /// across the row, with no bar (`gallery-2026-11/…channel-thread`); hovered or selected, it draws `rowHover` over the
+    /// across the row, its 3 pt `threadRootBar` drawn by the row view (`TimelineRowView`); hovered or selected, it draws `rowHover` over the
     /// tint, which is opaque in light mode and covers the row view's own hover fill (3.8.1). A message that mentions the
     /// account's user takes no tint: Slack lets the yellow pill carry the mention on a plain row (`messages/023`, `024`),
     /// and the highlight badge says it where no pill does (`badges`).

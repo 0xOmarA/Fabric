@@ -375,7 +375,7 @@ struct RoomFormBehaviourTests {
         let afterReturning = titles()
 
         // Assert
-        #expect(before.contains("People in a Space") && before.contains("Only Invited People"))
+        #expect(before.contains("People in a space") && before.contains("Only invited people"))
         #expect(afterInvite == before)
         #expect(draftAfterInvite == .invite)
         #expect(saveAfterInvite == true)
