@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "07af08e67b554abbbc3b50d9b6f5a50cf351b845f8c3997c5d641a677067ac82"
+    package static let baseDigest = "8202af44fc48c9ee00a89acf6e4ab4c09192f3f42d200c624832a4f782041dc3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -874,6 +874,48 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar.
     case threadMentionsYou
+
+    /// Person menu item that removes the person from the conversation, offered where the user's power level allows it.
+    case detailsRemovePerson
+
+    /// Person menu item that bans the person from the conversation, offered where the user's power level allows it.
+    case detailsBanPerson
+
+    /// Person menu item that lifts a person's ban, offered where the user's power level allows it.
+    case detailsUnbanPerson
+
+    /// The question before removing a person from the conversation.
+    case moderationRemoveQuestion
+
+    /// What removing a person does.
+    case moderationRemoveDetail
+
+    /// The button that removes a person from the conversation.
+    case moderationRemoveConfirm
+
+    /// The question before banning a person from the conversation.
+    case moderationBanQuestion
+
+    /// What banning a person does.
+    case moderationBanDetail
+
+    /// The button that bans a person from the conversation.
+    case moderationBanConfirm
+
+    /// The question before lifting a person's ban.
+    case moderationUnbanQuestion
+
+    /// What lifting a ban does.
+    case moderationUnbanDetail
+
+    /// The button that lifts a person's ban.
+    case moderationUnbanConfirm
+
+    /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
+    case moderationReasonPlaceholder
+
+    /// Message menu item that reports another person's message to the server's administrators.
+    case messageMenuReport
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -4102,6 +4144,68 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadMentionsYou:
             L10nTemplate(segments: [
                 .literal("Mentions you"),
+            ])
+        case .detailsRemovePerson:
+            L10nTemplate(segments: [
+                .literal("Remove from Conversation…"),
+            ])
+        case .detailsBanPerson:
+            L10nTemplate(segments: [
+                .literal("Ban from Conversation…"),
+            ])
+        case .detailsUnbanPerson:
+            L10nTemplate(segments: [
+                .literal("Unban…"),
+            ])
+        case .moderationRemoveQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" from this conversation?"),
+            ])
+        case .moderationRemoveDetail:
+            L10nTemplate(segments: [
+                .literal("They can join again if the conversation lets them. Everyone in it sees that they were removed."),
+            ])
+        case .moderationRemoveConfirm:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .moderationBanQuestion:
+            L10nTemplate(segments: [
+                .literal("Ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" from this conversation?"),
+            ])
+        case .moderationBanDetail:
+            L10nTemplate(segments: [
+                .literal("They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned."),
+            ])
+        case .moderationBanConfirm:
+            L10nTemplate(segments: [
+                .literal("Ban"),
+            ])
+        case .moderationUnbanQuestion:
+            L10nTemplate(segments: [
+                .literal("Unban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .moderationUnbanDetail:
+            L10nTemplate(segments: [
+                .literal("They can join this conversation again if it lets them. They aren't invited."),
+            ])
+        case .moderationUnbanConfirm:
+            L10nTemplate(segments: [
+                .literal("Unban"),
+            ])
+        case .moderationReasonPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Reason (optional)"),
+            ])
+        case .messageMenuReport:
+            L10nTemplate(segments: [
+                .literal("Report Message…"),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -9461,6 +9565,121 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadMentionsYou(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadMentionsYou, arguments: [])
+    }
+
+    /// Person menu item that removes the person from the conversation, offered where the user's power level allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRemovePerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRemovePerson, arguments: [])
+    }
+
+    /// Person menu item that bans the person from the conversation, offered where the user's power level allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsBanPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsBanPerson, arguments: [])
+    }
+
+    /// Person menu item that lifts a person's ban, offered where the user's power level allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnbanPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnbanPerson, arguments: [])
+    }
+
+    /// The question before removing a person from the conversation.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRemoveQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveQuestion, arguments: [.user(name)])
+    }
+
+    /// What removing a person does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRemoveDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveDetail, arguments: [])
+    }
+
+    /// The button that removes a person from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationRemoveConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationRemoveConfirm, arguments: [])
+    }
+
+    /// The question before banning a person from the conversation.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationBanQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanQuestion, arguments: [.user(name)])
+    }
+
+    /// What banning a person does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationBanDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanDetail, arguments: [])
+    }
+
+    /// The button that bans a person from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationBanConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationBanConfirm, arguments: [])
+    }
+
+    /// The question before lifting a person's ban.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationUnbanQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationUnbanQuestion, arguments: [.user(name)])
+    }
+
+    /// What lifting a ban does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationUnbanDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationUnbanDetail, arguments: [])
+    }
+
+    /// The button that lifts a person's ban.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationUnbanConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationUnbanConfirm, arguments: [])
+    }
+
+    /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationReasonPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationReasonPlaceholder, arguments: [])
+    }
+
+    /// Message menu item that reports another person's message to the server's administrators.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuReport(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuReport, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.

@@ -918,6 +918,51 @@
 /* Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar. */
 "threadMentionsYou" = "Mentions you";
 
+/* Person menu item that removes the person from the conversation, offered where the user's power level allows it. */
+"detailsRemovePerson" = "Remove from Conversation…";
+
+/* Person menu item that bans the person from the conversation, offered where the user's power level allows it. */
+"detailsBanPerson" = "Ban from Conversation…";
+
+/* Person menu item that lifts a person's ban, offered where the user's power level allows it. */
+"detailsUnbanPerson" = "Unban…";
+
+/* The question before removing a person from the conversation. */
+/* @args name:user */
+"moderationRemoveQuestion" = "Remove %1$@ from this conversation?";
+
+/* What removing a person does. */
+"moderationRemoveDetail" = "They can join again if the conversation lets them. Everyone in it sees that they were removed.";
+
+/* The button that removes a person from the conversation. */
+"moderationRemoveConfirm" = "Remove";
+
+/* The question before banning a person from the conversation. */
+/* @args name:user */
+"moderationBanQuestion" = "Ban %1$@ from this conversation?";
+
+/* What banning a person does. */
+"moderationBanDetail" = "They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned.";
+
+/* The button that bans a person from the conversation. */
+"moderationBanConfirm" = "Ban";
+
+/* The question before lifting a person's ban. */
+/* @args name:user */
+"moderationUnbanQuestion" = "Unban %1$@?";
+
+/* What lifting a ban does. */
+"moderationUnbanDetail" = "They can join this conversation again if it lets them. They aren't invited.";
+
+/* The button that lifts a person's ban. */
+"moderationUnbanConfirm" = "Unban";
+
+/* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
+"moderationReasonPlaceholder" = "Reason (optional)";
+
+/* Message menu item that reports another person's message to the server's administrators. */
+"messageMenuReport" = "Report Message…";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 

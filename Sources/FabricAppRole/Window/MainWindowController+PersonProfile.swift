@@ -55,6 +55,9 @@ extension MainWindowController {
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
         followPanelPresence(of: user, in: session)
+        if let room {
+            readMembership(of: user, in: room, session: session)
+        }
         let ticket = details.ticket
         let readers = session.surface.readers
         session.ui.spawn { [weak self, weak session] _ in

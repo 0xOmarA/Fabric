@@ -44,6 +44,10 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
     @discardableResult
     func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with a field for an optional reason (Remove…, Ban…, Report…) and calls `answer` once
+    /// with the reason typed, empty for none.
+    @discardableResult
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -123,6 +127,14 @@ extension WindowPrompting {
         confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
     }
 
+    /// Asks the question without a field (askers that draw none): no reason.
+    @discardableResult
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        confirm(question, on: window) { choice in
+            answer(choice == .confirmed ? .confirmed(reason: "") : .cancelled)
+        }
+    }
+
     /// Chooses no day (askers that draw no calendar).
     @discardableResult
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
@@ -192,6 +204,14 @@ nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
     /// The user chose none.
+    case cancelled
+}
+
+/// The answer to a question asked with a reason field.
+nonisolated package enum ReasonAnswer: Sendable, Equatable {
+    /// Confirmed, with the reason typed (empty for none).
+    case confirmed(reason: String)
+    /// Cancelled.
     case cancelled
 }
 

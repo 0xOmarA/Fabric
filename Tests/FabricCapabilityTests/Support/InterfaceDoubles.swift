@@ -178,6 +178,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var dateLimits: [Date] = []
     /// The calendar each Jump to Date… calendar was drawn in, in order.
     private(set) var dateCalendars: [Calendar] = []
+    /// The answer to questions asked with a reason field (Remove…, Ban…, Unban…, Report…).
+    var reasonAnswer = ReasonAnswer.cancelled
+    /// The questions asked with a reason field, in order.
+    private(set) var reasonQuestions: [Confirmation] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -210,6 +214,13 @@ final class ScriptedPrompts: WindowPrompting {
         } else {
             answer(.cancelled)
         }
+        return .gone
+    }
+
+    /// Records the question and answers `reasonAnswer`.
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        reasonQuestions.append(question)
+        answer(reasonAnswer)
         return .gone
     }
 

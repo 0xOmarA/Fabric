@@ -68,6 +68,9 @@ package final class WindowDetails {
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
     /// The Shared Conversations page's list, while the page is pushed.
     var shared: SharedConversationsFeed?
+    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
+    /// follow.
+    var memberships: [UserId: Membership] = [:]
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.

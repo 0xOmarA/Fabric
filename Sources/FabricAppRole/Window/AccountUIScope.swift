@@ -306,6 +306,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks `question` with a reason field on `window` for the account (Remove…, Ban…, Report…); as `confirm`.
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askWithReason(question, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
         ask(.question) { [prompts] answered in

@@ -254,6 +254,7 @@ extension MainWindowController {
         details.personPage = page.profile
         sheet.push(page)
         readTimeZone(of: user, in: session)
+        readMembership(of: user, in: room, session: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }
@@ -282,6 +283,13 @@ extension MainWindowController {
         if !items.isEmpty {
             menu.addItem(.separator())
             items.forEach(menu.addItem)
+        }
+        if let room {
+            let moderation = moderationItems(of: user, name: name, in: room, session: session)
+            if !moderation.isEmpty {
+                menu.addItem(.separator())
+                moderation.forEach(menu.addItem)
+            }
         }
         return menu
     }
