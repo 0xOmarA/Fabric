@@ -14,17 +14,29 @@ internal import Foundation
 /// ```
 package protocol PublicLogValue: CustomStringConvertible {}
 
+/// A count or an index.
 extension Int: PublicLogValue {}
+/// A small number.
 extension Int16: PublicLogValue {}
+/// A status code or a number.
 extension Int32: PublicLogValue {}
+/// A count, a nid or a sequence number.
 extension Int64: PublicLogValue {}
+/// A count.
 extension UInt: PublicLogValue {}
+/// A small number.
 extension UInt16: PublicLogValue {}
+/// A number.
 extension UInt32: PublicLogValue {}
+/// A count or a Fabric-made number.
 extension UInt64: PublicLogValue {}
+/// A measurement.
 extension Double: PublicLogValue {}
+/// A measurement.
 extension Float: PublicLogValue {}
+/// A flag.
 extension Bool: PublicLogValue {}
+/// A duration.
 extension Duration: PublicLogValue {}
 /// A literal written in Fabric's own source.
 extension StaticString: PublicLogValue {}
@@ -63,6 +75,11 @@ package enum LogCases {
         return builder.segments
     }
 
+    /// The text of `value` with its hidden parts in full: what a `LogTap` hears of `\(cases: value)`.
+    package static func fullText(of value: Any?) -> String {
+        RenderedLogMessage(segments(of: value)).fullText
+    }
+
     /// The text of `value` as the unified log shows it to a reader without the private data (`<private>`,
     /// `<mask.hash>`): what an export holds.
     package static func publicText(of value: Any?) -> String {
@@ -92,21 +109,24 @@ private struct LogCasesBuilder {
     /// Appends `value` by the rules of `LogCases`.
     mutating func add(_ value: Any, depth: Int) {
         guard depth < LogCases.depthLimit else {
-            text("…")
+            text("...")
             return
         }
         if addKnown(value) {
             return
         }
+        /// The value as reflection sees it.
         let mirror = Mirror(reflecting: value)
         switch mirror.displayStyle {
         case .enum:
             addCase(value, mirror: mirror, depth: depth)
         case .optional:
-            if let some = mirror.children.first {
-                add(some.value, depth: depth + 1)
-            } else {
+            /// The wrapped value, none for `nil`.
+            let wrapped = mirror.children.map(\.value)
+            if wrapped.isEmpty {
                 text("nil")
+            } else {
+                add(wrapped[0], depth: depth + 1)
             }
         case .tuple:
             text("(")
