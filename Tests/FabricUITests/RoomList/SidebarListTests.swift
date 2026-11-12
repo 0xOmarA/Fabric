@@ -414,7 +414,7 @@ struct SidebarListTests {
     /// C34's compact row at 260 pt, Slack's (sidebar/039 at 1x): the selection pill inset 8 pt with radius 6 over the
     /// row's full 28 pt, the glyph centred in the 20 pt column from x 20, the name's text 8 pt after it at x 48 (its
     /// label's 2 pt cell padding before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct
-    /// conversation's 20 pt avatar in the same column. C33's header in dark: the caret centred at x 30, the name's text
+    /// conversation's 20 pt avatar in the same column. C33's header, in light as in dark: the caret centred at x 30, the name's text
     /// at x 48, 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
     /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each. The standard row with no preview: 68 pt, its 36 pt
     /// avatar at (16, 16) and its name and count centred on the avatar; 73 pt with one preview line.
@@ -469,8 +469,8 @@ struct SidebarListTests {
 
     /// In a right-to-left language the list pane mirrors (DESIGN.md 3.0, 3.3.3): at 260 pt the compact row's glyph is
     /// centred 30 pt from the right edge with the name's text ending 48 pt from it and the count pill starting 16 pt from
-    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret (dark) is centred 30 pt
-    /// from the right edge with its name ending 48 pt from it (in light, 13 pt and 20 pt), a collapsed caret pointing left, toward the name; the list
+    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret is centred 30 pt from the
+    /// right edge with its name ending 48 pt from it, in light as in dark, a collapsed caret pointing left, toward the name; the list
     /// header's name ends 20 pt from the right edge with its chevron after it to the left, and New Message starts 12 pt
     /// from the left edge with Filter 4 pt after it.
     @Test func sidebarMirrorsForRightToLeft() throws {
@@ -513,8 +513,8 @@ struct SidebarListTests {
         #expect(abs(section.chevronFrame.midX - (260 - 30)) <= 0.5, "\(section.chevronFrame)")
         #expect(abs(section.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(section.titleFrame)")
         #expect(section.caretPointsAhead && caret == .pointsLeft, "\(caret)")
-        #expect(abs(lightSection.chevronFrame.midX - (260 - 13)) <= 0.5, "\(lightSection.chevronFrame)")
-        #expect(abs(lightSection.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(lightSection.titleFrame)")
+        #expect(abs(lightSection.chevronFrame.midX - (260 - 30)) <= 0.5, "\(lightSection.chevronFrame)")
+        #expect(abs(lightSection.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(lightSection.titleFrame)")
         #expect(abs(header.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(header.titleFrame)")
         #expect(header.chevronFrame.maxX < header.titleFrame.minX, "\(header.chevronFrame) \(header.titleFrame)")
         #expect(header.newMessage.frame.minX == 12, "\(header.newMessage.frame)")
@@ -605,46 +605,82 @@ struct SidebarListTests {
             ])
     }
 
-    /// In light the section headers take the owner's light capture (owner-01; DESIGN.md 3.4.3): the name in 15 pt Bold
-    /// `listTextUnread` from x 20, flush with the rows' glyph column, and no caret at rest; the caret shows centred at
-    /// x 13, before the name, while the header is hovered or holds the keyboard cursor, and always on a collapsed
-    /// section. Dark keeps the owner's dark capture: the caret at x 30 at rest and the Regular name at x 48. The header
-    /// reads no field of the pointer events it is handed, so one move event stands in for entering and leaving.
-    @Test func lightSectionHeadersTakeTheOwnersLightCapture() throws {
+    /// The section headers take one treatment in light and dark (DESIGN.md 3.4.3, C33; F01 of the W14.15 review): in
+    /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 30 and the name's text starts
+    /// at x 48 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
+    /// Only the colours are the appearance's own. A light form that hides the caret at rest, moves it, or draws the name
+    /// Bold fails. The header reads no field of the pointer events it is handed, so one move event stands in for
+    /// entering and leaving.
+    @Test func sectionHeadersLookTheSameInLightAndDark() throws {
         // Arrange
-        let make = { (collapsed: Bool, name: NSAppearance.Name) -> SidebarSectionHeaderView in
+        let make = { (header: SidebarHeader, name: NSAppearance.Name) -> SidebarSectionHeaderView in
             let view = SidebarSectionHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 28))
             view.appearance = NSAppearance(named: name)
-            view.configure(SidebarHeader(section: .rooms, collapsed: collapsed, first: true, count: 2))
+            view.configure(header)
             view.layoutSubtreeIfNeeded()
             return view
         }
         let pointer = try #require(
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
-        let light = make(false, .aqua), collapsed = make(true, .aqua), dark = make(false, .darkAqua)
+        let expanded = SidebarHeader(section: .rooms, collapsed: false, first: true, count: 2)
+        let collapsedUnread = SidebarHeader(section: .rooms, collapsed: true, first: true, count: 2, unread: true)
+        let regular = FabricFont.font(.listRow, list: .medium)
+        let bold = FabricFont.font(.listSection, list: .medium)
 
         // Act
-        let atRest = light.caretShown
-        light.mouseEntered(with: pointer)
-        light.layoutSubtreeIfNeeded()
-        let hovered = (light.caretShown, light.chevronFrame.midX)
-        light.mouseExited(with: pointer)
-        let left = light.caretShown
-        light.keyboardFocused = true
-        let focused = light.caretShown
+        var drawn: [(DesignAppearance, look: [HeaderLook], unread: HeaderLook)] = []
+        for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
+            let view = make(expanded, name)
+            let atRest = HeaderLook(view)
+            view.mouseEntered(with: pointer)
+            view.layoutSubtreeIfNeeded()
+            let hovered = HeaderLook(view)
+            view.mouseExited(with: pointer)
+            view.keyboardFocused = true
+            view.layoutSubtreeIfNeeded()
+            let focused = HeaderLook(view)
+            drawn.append((design, [atRest, hovered, focused], HeaderLook(make(collapsedUnread, name))))
+        }
 
         // Assert
-        #expect(light.titleFont == FabricFont.font(.listSection, list: .medium))
-        #expect(light.titleColor == FabricColor.resolved(.listTextUnread, in: .light).color)
-        #expect(abs(light.titleFrame.minX + 2 - 20) <= 0.5)
-        #expect(!atRest && !left)
-        #expect(hovered.0 && abs(hovered.1 - 13) <= 0.5)
-        #expect(focused)
-        #expect(collapsed.caretShown && collapsed.caretPointsAhead && abs(collapsed.chevronFrame.midX - 13) <= 0.5)
-        #expect(dark.caretShown && abs(dark.chevronFrame.midX - 30) <= 0.5)
-        #expect(abs(dark.titleFrame.minX + 2 - 48) <= 0.5)
-        #expect(dark.titleFont == FabricFont.font(.listRow, list: .medium))
+        for (design, looks, unread) in drawn {
+            for look in looks {
+                #expect(look.caret && abs(look.caretMidX - 30) <= 0.5, "\(design): \(look)")
+                #expect(abs(look.titleMinX + 2 - 48) <= 0.5, "\(design): \(look)")
+                #expect(look.font == regular, "\(design): \(look)")
+                #expect(look.colour == FabricColor.resolved(.listText, in: design).color, "\(design): \(look)")
+            }
+            #expect(unread.caret && abs(unread.caretMidX - 30) <= 0.5 && unread.font == bold, "\(design): \(unread)")
+            #expect(unread.colour == FabricColor.resolved(.listTextUnread, in: design).color, "\(design): \(unread)")
+        }
+        #expect(drawn[0].look.map(\.geometry) == drawn[1].look.map(\.geometry))
+    }
+
+    /// What a section header draws (tests): whether its caret shows and where, the name's start, font and colour.
+    struct HeaderLook: CustomStringConvertible {
+        let caret: Bool
+        let caretMidX: CGFloat
+        let titleMinX: CGFloat
+        let font: NSFont?
+        let colour: NSColor?
+
+        @MainActor init(_ view: SidebarSectionHeaderView) {
+            caret = view.caretShown
+            caretMidX = view.chevronFrame.midX
+            titleMinX = view.titleFrame.minX
+            font = view.titleFont
+            colour = view.titleColor
+        }
+
+        /// Everything but the colour, which is the appearance's own.
+        var geometry: [String] {
+            ["\(caret)", "\(caretMidX)", "\(titleMinX)", font?.fontName ?? "none", "\(font?.pointSize ?? 0)"]
+        }
+
+        var description: String {
+            "caret \(caret) at \(caretMidX), name at \(titleMinX) in \(font?.fontName ?? "none") \(font?.pointSize ?? 0)"
+        }
     }
 
     /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036

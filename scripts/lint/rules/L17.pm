@@ -3,7 +3,7 @@
 # `RunLoop.run(until:)`) or waits with a real timeout (`.wait(timeout:)`). Tests drive time through a
 # ManualTimeSource they advance. The patterns are Lint::RealTime's; each finding carries its file and the class of
 # the call as its symbol, so scripts/allow/L17.txt and the migration debt scripts/debt/L17.txt lift one class in one
-# file, and `lint.sh --gate` refuses a debt entry develop does not have.
+# file.
 package Lint::Rule::L17;
 
 use strict;
@@ -15,12 +15,11 @@ my @CHECKS = (@Lint::RealTime::SWIFT_CHECKS, @Lint::RealTime::TEST_ONLY_CHECKS);
 # message($symbol): the message of a finding of one class of call.
 sub message {
     my ($symbol) = @_;
-    return "real time in test code ($symbol); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2)";
+    return "real time in test code ($symbol); drive time through a ManualTimeSource the test advances";
 }
 
 # The run-17 packages that own this rule's migration debt: each debt reason starts with one of them and a colon
-# (`path:<class>#<n>  # <OWNER>: what`), so `scripts/lint.sh --debt-owner <OWNER>` lists what a package still has to
-# convert.
+# (`path:<class>#<n>  # <OWNER>: what`).
 our @OWNERS = qw(
     C-AGENT C-APP C-NET C-RT-B C-SYNC CR-JOBS CR-PARITY I-E2EE I-FIXTURES I-GUEST I-HARNESS
     I-PAGINATION-REPAIR I-QUIRKS I-SEND-DOCS I-SYNC-ENGINE I-VERIFICATION LK-STREAMING P-LATENCY-UI

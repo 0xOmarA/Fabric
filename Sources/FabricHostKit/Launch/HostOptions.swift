@@ -18,7 +18,7 @@ internal import Foundation
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
 ///            --runtime immediate|held --registrations current|next|fixtures --ignore-yields true|false
-///            --machine-slept <milliseconds> --seeded-fault <name>
+///            --machine-slept <milliseconds> --seeded-fault <name> --locale <identifier>
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -27,7 +27,9 @@ internal import Foundation
 /// boot session and a runtime that starts at once (`held` waits for a `start` line, so a test can inspect the root
 /// after the files opened and before any account is acquired) and this build's kinds and handlers (`next` stands in for
 /// the release after it, so a host of each is a newer and an older build on one root, BB-A30; `fixtures` registers the
-/// fixture kinds of `FabricAgentAccessFixtures` after this build's, agent access 7, CR-W12-113).
+/// fixture kinds of `FabricAgentAccessFixtures` after this build's, agent access 7, CR-W12-113). `--locale` (`tr_TR`,
+/// `ar_EG`, `en_US_POSIX`) runs the host in that locale and language, as a Mac set to them runs the app (`HostLocale`,
+/// BB-A18); without it the host keeps the locale it was started with.
 ///
 /// `--clock manual` puts every clock of the host on one manual time source that moves only through `advanceClock`
 /// (backbone 3.7; docs/TESTING.md 2); `--clock-epoch` is the machine clock's reading, in nanoseconds since boot, at
@@ -74,6 +76,8 @@ struct HostOptions: Sendable {
     /// The fault a generic test is shown failing on, `nil` (the default) for none (`--seeded-fault`, agent access 17.5;
     /// its cases are `SeededFault`'s, in `SeededFaults.swift`).
     let seededFault: SeededFault?
+    /// The locale the host runs in, or `nil` for the one it was started with.
+    let locale: HostLocale?
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -104,7 +108,8 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), role: role, access: agentAccess))
+            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), role: role, access: agentAccess),
+            locale: try values.take("locale").map(HostLocale.init(parsing:)))
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }

@@ -142,7 +142,7 @@ final class AutocompleteController {
         }
         let commands = results.first?.title.hasPrefix("/") == true
         let placement = SuggestionPlacement(caret: anchor(), composer: composerFrame(), rows: results.count, commands: commands)
-        popup.show(results.map(\.title), selected: selection, at: placement)
+        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement)
     }
 
     /// Moves the selection, wrapping around.

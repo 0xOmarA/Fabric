@@ -109,6 +109,24 @@ package final class RailTileButton: KeyStopButton {
     }
     /// The space's name, which the tile's label leads with.
     private var spaceName = ""
+    /// The display options' contrast the tile's colours resolve at: under Increase Contrast every rail role takes its
+    /// increased-contrast value and the selected tab tile gains its 1 pt inner edge (C31), which no offscreen
+    /// appearance reports (2.6, 5.4). The rail gives its tiles the window's options.
+    package var contrast = ContrastSetting.standard {
+        didSet {
+            guard contrast != oldValue else {
+                return
+            }
+            avatar?.contrast = contrast
+            markPill?.removeFromSuperview()
+            markPill = nil
+            if case .space = kind {
+                applyMark()
+            } else {
+                refresh()
+            }
+        }
+    }
 
     /// A tile of `kind`.
     package init(kind: RailTileKind) {
@@ -320,7 +338,7 @@ package final class RailTileButton: KeyStopButton {
             setAccessibilityLabel([spaceName, L10n.a11yUnreadQuiet()].joined(separator: ", "))
         case .mentions(let count):
             if markPill == nil {
-                let pill = CountPillView(style: .rail, count: count)
+                let pill = CountPillView(style: .rail, count: count, contrast: contrast)
                 addSubview(pill)
                 markPill = pill
             }
@@ -369,32 +387,37 @@ package final class RailTileButton: KeyStopButton {
         refresh()
     }
 
-    /// The fill, glyph and ring of the tile's kind and state, resolved in the tile's appearance.
+    /// The colour of the theme's `role` at the tile's contrast.
+    private func roleColour(_ role: ThemeColourRole) -> NSColor {
+        FabricColor.color(.theme(role), contrast: contrast)
+    }
+
+    /// The fill, glyph and ring of the tile's kind and state, resolved in the tile's appearance and contrast.
     private func refresh() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             switch kind {
             case .tab(let tab):
                 image = tab.glyph(selected: isChosen)
-                contentTintColor = FabricColor.color(.railGlyph)
-                layer?.backgroundColor = isChosen ? FabricColor.color(.railTileSelected).cgColor : nil
+                contentTintColor = roleColour(.railGlyph)
+                layer?.backgroundColor = isChosen ? roleColour(.railTileSelected).cgColor : nil
                 ring.strokeColor = nil
             case .account:
                 image = nil
-                layer?.backgroundColor = FabricColor.color(.accountTile).cgColor
-                letter.textColor = FabricColor.color(.accountTileText)
+                layer?.backgroundColor = roleColour(.accountTile).cgColor
+                letter.textColor = roleColour(.accountTileText)
                 ring.strokeColor = nil
             case .space:
                 image = nil
                 layer?.backgroundColor = nil
-                face.backgroundColor = spaceFace == .photo ? nil : FabricColor.color(.accountTile).cgColor
-                letter.textColor = FabricColor.color(.accountTileText)
-                ring.strokeColor = isChosen ? FabricColor.color(.railRing).cgColor : nil
-                markDot.fillColor = FabricColor.color(.railDot).cgColor
+                face.backgroundColor = spaceFace == .photo ? nil : roleColour(.accountTile).cgColor
+                letter.textColor = roleColour(.accountTileText)
+                ring.strokeColor = isChosen ? roleColour(.railRing).cgColor : nil
+                markDot.fillColor = roleColour(.railDot).cgColor
                 markDot.isHidden = markDotFrame == nil
             case .create:
                 image = FabricSymbol.image(SymbolUse(.plus, 16))
-                contentTintColor = FabricColor.color(.railGlyph)
-                layer?.backgroundColor = FabricColor.color(.railCreateFill).cgColor
+                contentTintColor = roleColour(.railGlyph)
+                layer?.backgroundColor = roleColour(.railCreateFill).cgColor
                 ring.strokeColor = nil
             case .profile:
                 image = nil
@@ -402,6 +425,21 @@ package final class RailTileButton: KeyStopButton {
                 ring.strokeColor = nil
             }
         }
+        applySelectedEdge()
+    }
+
+    /// The selected tab tile's 1 pt inner edge under Increase Contrast (C31: `railTileSelected` and a 1 pt `railGlyph`
+    /// inner edge): the theme's `railTileSelectedEdge`, which draws only in the increased-contrast appearances and
+    /// takes `railGlyph`'s value there. No other tile, and no tile at standard contrast, has an edge.
+    private func applySelectedEdge() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        guard case .tab = kind, isChosen, FabricTheme.current.colour(.railTileSelectedEdge).value(in: appearance) != nil else {
+            layer?.borderWidth = 0
+            layer?.borderColor = nil
+            return
+        }
+        layer?.borderWidth = 1
+        layer?.borderColor = FabricColor.resolved(ThemeColourRole.railTileSelectedEdge, in: appearance).color.cgColor
     }
 }
 
@@ -446,8 +484,9 @@ nonisolated package enum SpaceTileInitials {
 ///
 /// ```swift
 /// let rail = RailView()
+/// rail.attach(field: field, options: options)
 /// rail.show(account: RailAccount(user: "@noor:example.org", server: "example.org", displayName: "Noor", locale: .current))
-/// rail.showSpaces(region.view)
+/// rail.showSpaces(spaces)
 /// rail.onTab = { tab in list.show(tab) }
 /// ```
 package final class RailView: NSView {
@@ -497,6 +536,20 @@ package final class RailView: NSView {
     package var createMenu: () -> NSMenu? = { nil }
     /// The profile menu, opened from the own avatar.
     package var profileMenu: () -> NSMenu? = { nil }
+    /// The display options' contrast the rail draws at, from the options `attach(field:options:)` gives it: every tile,
+    /// the tab labels and the hosted space tiles follow it (C31, 2.9.9).
+    package private(set) var contrast = ContrastSetting.standard {
+        didSet {
+            guard contrast != oldValue else {
+                return
+            }
+            applyContrast()
+        }
+    }
+    /// The registration with the attached display options.
+    private var optionsRegistration: DisplayOptionsRegistration?
+    /// The space region whose tiles follow the rail's contrast, while the space column hosts its view.
+    private weak var spaceTiles: SpacesRailViewController?
 
     /// An empty rail.
     package init() {
@@ -541,14 +594,34 @@ package final class RailView: NSView {
         views.gather(super.accessibilityChildren())
     }
 
-    /// Draws the space column's fades from `field`'s painter, redrawn when `options` change.
+    /// Draws the space column's fades from `field`'s painter, redrawn when `options` change, and follows `options`'
+    /// contrast in every tile and label.
     package func attach(field: FieldView, options: DisplayOptionsSource) {
         spaceColumn.attach(field: field, options: options)
+        optionsRegistration?.cancel()
+        optionsRegistration = options.observe { [weak self] changed in
+            self?.contrast = changed.contrast
+        }
+        contrast = options.options.contrast
     }
 
     /// Rails are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Cancels the display options' observation.
+    isolated deinit {
+        optionsRegistration?.cancel()
+    }
+
+    /// Gives every tile, the hosted space tiles included, the rail's contrast, and colours the labels again.
+    private func applyContrast() {
+        for tile in [accountTile, createTile, profileTile] + tabTiles {
+            tile.contrast = contrast
+        }
+        spaceTiles?.contrast = contrast
+        refreshColours()
     }
 
     /// The rail's coordinates run from its top, as 3.3.4 states its places.
@@ -575,9 +648,18 @@ package final class RailView: NSView {
         profileTile.show(presence: mark)
     }
 
+    /// Hosts `spaces`' region, the session's space tiles, in the space column, its tiles at the rail's contrast now and
+    /// at every change of the window's options.
+    package func showSpaces(_ spaces: SpacesRailViewController) {
+        showSpaces(spaces.view)
+        spaceTiles = spaces
+        spaces.contrast = contrast
+    }
+
     /// Hosts `region`, the session's space tiles, in the space column, sized to whole tile pitches so no tile is cut at
     /// rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
     package func showSpaces(_ region: NSView?) {
+        spaceTiles = nil
         let had = showsSpaceColumn
         spaceColumn.show(region)
         if showsSpaceColumn != had {
@@ -633,13 +715,18 @@ package final class RailView: NSView {
         refreshColours()
     }
 
-    /// The labels' colours in the rail's appearance.
+    /// The labels' colours in the rail's appearance and contrast.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             for label in tabLabels {
-                label.textColor = FabricColor.color(.railLabel)
+                label.textColor = FabricColor.color(.theme(.railLabel), contrast: contrast)
             }
         }
+    }
+
+    /// The tab labels' colours as drawn, in the tabs' order (tests read them back).
+    package var tabLabelColours: [NSColor?] {
+        tabLabels.map(\.textColor)
     }
 
     /// While the window shows the page of a store that cannot open, the rail shows only the account tile, so another

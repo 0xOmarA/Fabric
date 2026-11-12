@@ -50,7 +50,7 @@ enum Tooling {
     /// `FABRIC_SCRATCH_PATH` is dropped: when the suite runs under `scripts/test.sh --scratch-path`, the outer
     /// `swift test` holds that build folder's lock, so a child that ran SwiftPM there would wait forever. Every
     /// `GIT_*` variable is dropped and ``gitIsolation`` set, so neither a scratch repository's git calls nor the git
-    /// that `lint.sh`, `test.sh` or `affected.py` runs read the machine's git configuration.
+    /// that `lint.sh` or `test.sh` runs read the machine's git configuration.
     static func childEnvironment(inheriting base: [String: String]) -> [String: String] {
         base.filter { $0.key != "FABRIC_SCRATCH_PATH" && !$0.key.hasPrefix("GIT_") }
             .merging(gitIsolation) { _, new in new }
@@ -257,5 +257,40 @@ actor ProcessOnce<Value: Sendable> {
         let started = Task { try await compute() }
         computation = started
         return try await started.value
+    }
+}
+
+/// The files of this repository's work tree.
+enum RepositoryFiles {
+    /// Every file of the work tree that git does not ignore, committed or not (`git ls-files --cached --others
+    /// --exclude-standard`, less files deleted from the work tree), so the result depends on the files alone.
+    static func tracked() async throws -> [String] {
+        try await trackedOnce.value()
+    }
+
+    /// The one listing of tracked files per process.
+    private static let trackedOnce = ProcessOnce<[String]> {
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/git"),
+            arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"])
+        let root = Tooling.repositoryRoot
+        return Set(result.standardOutput.split(separator: "\n").map(String.init))
+            .filter { FileManager.default.fileExists(atPath: root.appending(path: $0).path(percentEncoded: false)) }.sorted()
+    }
+}
+
+/// The suites of scripts/test.sh's `run_suite` and the test targets each names with `--filter`.
+enum RunnerSuites {
+    /// Target -> suite for every `<suite>) swift_test <label> ... --filter <Target>Tests` line of `run_suite`.
+    static func targetsNamedInRunSuite() throws -> [String: String] {
+        let text = try String(contentsOf: Tooling.script("test.sh"), encoding: .utf8)
+        let line = #/^\s*([a-z]+)\)\s*swift_test\s+\S+\s+(.*)$/#.anchorsMatchLineEndings()
+        var named: [String: String] = [:]
+        for match in text.matches(of: line) {
+            for target in match.output.2.matches(of: #/--filter\s+(Fabric[A-Za-z]+Tests)\b/#) {
+                named[String(target.output.1)] = String(match.output.1)
+            }
+        }
+        return named
     }
 }

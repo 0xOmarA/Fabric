@@ -90,15 +90,20 @@ enum GlassEmulation {
         frameView.needsDisplay = true
         frameView.displayIfNeeded()
         let systemGlass = glassViews(in: frameView, excluding: contentView)
-        let platters = (contentGlass + systemGlass).map { glass in
+        var platters: [Platter] = []
+        for glass in contentGlass + systemGlass {
             let inToolbar = systemGlass.contains(glass)
             let leaves = !inToolbar && isDark(glass) != dark
-            return Platter(
-                glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: parts(of: glass, inToolbar: inToolbar, leaves: leaves, scale: scale),
-                inToolbar: inToolbar, coveredByContent: holdsListPane(glass))
+            platters.append(
+                Platter(
+                    glass: glass, rect: glass.convert(glass.bounds, to: nil), parts: try parts(of: glass, inToolbar: inToolbar, leaves: leaves, scale: scale),
+                    inToolbar: inToolbar, coveredByContent: holdsListPane(glass)))
         }
-        let bezels = bezelButtons.map { button in
-            BezelPlatter(button: button, rect: button.convert(button.bounds, to: nil), parts: bezelParts(of: button, leaves: isDark(button) != dark, scale: scale))
+        var bezels: [BezelPlatter] = []
+        for button in bezelButtons {
+            bezels.append(
+                BezelPlatter(
+                    button: button, rect: button.convert(button.bounds, to: nil), parts: try bezelParts(of: button, leaves: isDark(button) != dark, scale: scale)))
         }
         var covers: [Cover] = []
         for overlay in overlays {
@@ -237,14 +242,14 @@ enum GlassEmulation {
 
     /// The glyph and words of a glass bezel button: the whole button, or, when its appearance differs from the window's,
     /// its image and text subviews one by one, without the bezel's offscreen fallback.
-    static func bezelParts(of button: NSButton, leaves: Bool, scale: Int) -> [PlatterPart] {
+    /// A piece that cannot be snapshotted fails the render, so a bezel never shows its platter without its glyph.
+    static func bezelParts(of button: NSButton, leaves: Bool, scale: Int) throws(RenderFailure) -> [PlatterPart] {
         let pieces: [NSView] = leaves ? button.subviews.filter { !$0.isHidden && ($0 is NSImageView || $0 is NSTextField) } : [button]
-        return pieces.compactMap { piece in
-            guard piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
-                return nil
-            }
-            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil))
+        var parts: [PlatterPart] = []
+        for piece in pieces where piece.bounds.width > 0 && piece.bounds.height > 0 {
+            parts.append(PlatterPart(image: try WindowRenderer.snapshot(piece, scale: scale), rect: piece.convert(piece.bounds, to: nil)))
         }
+        return parts
     }
 
     /// Whether `view` draws in a dark appearance: a view under one that sets its own appearance (the call window and
@@ -313,8 +318,9 @@ enum GlassEmulation {
     /// whole content view. In the toolbar a button's symbol is drawn from its image, centred in the button, because the
     /// system's toolbar buttons draw through hosted layers that an offscreen snapshot leaves empty; a disabled one
     /// draws at 42 percent, as the system dims it (3.3.2). The search field is snapshotted whole (its glyph and its
-    /// placeholder).
-    private static func parts(of glass: NSGlassEffectView, inToolbar: Bool, leaves: Bool, scale: Int) -> [PlatterPart] {
+    /// placeholder). A piece that cannot be snapshotted fails the render, so a platter never shows without its content
+    /// (the message box beside the profile panel drew as an empty rounded rectangle while its snapshot was refused).
+    private static func parts(of glass: NSGlassEffectView, inToolbar: Bool, leaves: Bool, scale: Int) throws(RenderFailure) -> [PlatterPart] {
         var pieces: [NSView] = []
         var glyphs: [NSButton] = []
         func collect(_ view: NSView) {
@@ -344,11 +350,9 @@ enum GlassEmulation {
             }
         }
         let strength = holder.map(disabledStrength(of:)) ?? 1
-        let snapshots: [PlatterPart] = pieces.compactMap { piece in
-            guard !piece.isHiddenOrHasHiddenAncestor, piece.bounds.width > 0, let rep = try? WindowRenderer.snapshot(piece, scale: scale) else {
-                return nil
-            }
-            return PlatterPart(image: rep, rect: piece.convert(piece.bounds, to: nil), strength: strength)
+        var snapshots: [PlatterPart] = []
+        for piece in pieces where !piece.isHiddenOrHasHiddenAncestor && piece.bounds.width > 0 && piece.bounds.height > 0 {
+            snapshots.append(PlatterPart(image: try WindowRenderer.snapshot(piece, scale: scale), rect: piece.convert(piece.bounds, to: nil), strength: strength))
         }
         let symbols: [PlatterPart] = glyphs.compactMap { button in
             guard !button.isHiddenOrHasHiddenAncestor, button.bounds.width > 0 else {
