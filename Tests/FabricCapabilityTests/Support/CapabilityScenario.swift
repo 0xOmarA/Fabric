@@ -35,7 +35,15 @@ final class CapabilityScenario {
     /// Runs `body` in a new scenario for the test `test` of `file` (the calling test's own by default, which names the
     /// tenant), then ends it.
     static func run(test: String = #function, file: String = #fileID, _ body: (CapabilityScenario) async throws -> Void) async throws {
-        let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file))
+        try await run(test: test, file: file, configuration: .standard, body)
+    }
+
+    /// Runs `body` in a new scenario on a tenant of `configuration`'s shared server (a server that signs in through the
+    /// stand-in identity provider, for one), then ends it.
+    static func run(
+        test: String = #function, file: String = #fileID, configuration: ServerConfiguration, _ body: (CapabilityScenario) async throws -> Void
+    ) async throws {
+        let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration))
         let outcome: Result<Void, any Error>
         do {
             try await body(scenario)
@@ -84,6 +92,14 @@ final class CapabilityScenario {
         on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
     ) async throws -> CapabilityApp {
         let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display)
+        apps.append(app)
+        return app
+    }
+
+    /// Launches the app as it ships on `mac` (a Mac of its own by default) whose system browser sheet is `sheet`, which the
+    /// test ends as the person in it would (`TestSheet`).
+    func launchApp(on mac: CapabilityMac? = nil, sheet: TestSheet) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: mac, browser: sheet)
         apps.append(app)
         return app
     }
