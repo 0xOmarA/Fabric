@@ -134,7 +134,7 @@ nonisolated package struct AccountSurface: Sendable {
         let environment = process.environment
         let custody = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
         let verdict = await custody.check(account.key, deadline: .launch)
-        Log.launch.info("launch custody check: \(String(describing: verdict), privacy: .public)")
+        Log.launch.info("launch custody check: \(verdict.caseName, privacy: .public)")
         let accounts = process.runtime.accounts
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
             return .unavailable

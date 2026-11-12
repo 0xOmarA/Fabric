@@ -132,7 +132,7 @@ while an MCP client runs it.
 | Local push evaluation and counts over decrypted content; server counts as hints (PN 1.6, DC 11) | Law 17 (C4, C42). |
 | Search as a blind-token FTS5 projection in the account store (DC 14) | One store, one key, same transactions; encrypted rooms searchable (C95, C96). |
 | AppKit for custom and high-volume surfaces, SwiftUI only for standard-control forms; `NSTextView` composer (ES 1.8) | Law 18: native input methods and accessibility (C102, C103). |
-| WebRTC M154 binary framework is the only third-party code, constructed only in the UI role (BB 1.4, ES 1.6) | Owner decision; the agent role stays small (C80). |
+| WebRTC M154 binary framework carries calls and is constructed only in the UI role (BB 1.4, ES 1.6). It is the only third-party code in the app today; that was the previous lead's choice, not a rule: trusted dependencies are allowed (docs/REQUIREMENTS.md, Owner decisions) | The agent role stays small (C80). |
 | An always-on MCP server in the agent role, with a stdio helper over an XPC Mach service, approval in Fabric's own sheet of the client app the agent measures from the kernel's parent record, typed tool definitions whose schemas come from Swift types, durable commands for every write, a long-poll event tool beside every push route, and an activity log (AA) | Requirement 10: agents use Fabric while the app is closed, later tools are trivial to add and test, and nothing reaches Fabric's data without the user's approval. |
 | Tests only against tuwunel, matrix-nio, vodozemac and aiortc (and the official MCP Python SDK for agent access); weaker oracles labelled (BB 11, each document's section 4) | Requirement 5 and the owner's test-peer decision. |
 

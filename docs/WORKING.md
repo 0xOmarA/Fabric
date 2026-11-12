@@ -32,7 +32,8 @@ def b9(t):
 
 These come from the owner's requirements.
 
-- Swift only. No JavaScript or HTML interface. The only third-party code in the app is Google's WebRTC framework.
+- Swift only. No JavaScript or HTML interface.
+- Dependencies are allowed, under the rules in `docs/DEPENDENCIES.md`: look first for an Apple system framework, then for a trusted, established package that passes every gate there. Where one gives equal function and guarantees, use it; do not rebuild it. Propose a new dependency in your report with the evidence for each gate, and add it only when your brief says so. Nothing made by Element goes into the app's code; Element servers such as Synapse may be used in tests.
 - Type safety throughout: enums instead of flags and sentinel values, typed errors, no force unwraps.
 - Logging goes through `os.Logger` under the app's subsystem. User content is private in logs; secrets and message text are never logged.
 - Unsafe code lives only in the approved files that `docs/REQUIREMENTS.md` names.
