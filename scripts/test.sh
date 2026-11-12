@@ -81,8 +81,8 @@
 # test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
 # each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
 # missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a call that
-# exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each case of a parameterized one) over its class ceiling
-# or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each
+# case of a parameterized one) over its class ceiling or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
 # the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
 # scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
 # <run>/test-report.json.
@@ -142,8 +142,8 @@
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
 # and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
 # <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
-# waits as hang work items. The run fails, and nothing retries. SIGUSR1 to the watchdog (the parent of `swift test`) fires it at once: someone looking at a stuck run ends
-# it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
+# waits as hang work items. The run fails, and nothing retries. SIGUSR1 to the watchdog (the parent of `swift test`)
+# fires it at once: someone looking at a stuck run ends it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
 # wait on no clock.
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
@@ -159,7 +159,8 @@
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
 # on a server quirk names its profiles as cases of its own, so a run with the
 # variable set is refused before anything starts rather than run under a profile its tests no longer expect.
-# Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
+# Exported to every tool the run starts: SDKROOT, the macOS SDK of the selected developer directory whatever SDKROOT
+# the caller had (section 1), and TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
 # .build/test-tmp/run-XXXXXXXX of this run, which is deleted when the run ends (lint, swift build, swift test and
 # the report never write the per-user temporary folder). Every tool inherits descriptor 9, the run folder's lock, so a
 # later run keeps the folder while any of them lives, even after this runner was killed.
@@ -504,9 +505,10 @@ unit_bundles() {
 
 # testing_helper_setup: sets TESTING_HELPER and HELPER_ENVIRONMENT, what `swift test` launches a Swift Testing bundle
 # with (seen in a prototype on Swift 6.4): SwiftPM's swiftpm-testing-helper beside the toolchain's `swift` (or
-# FABRIC_TESTING_HELPER), with the platform's testing frameworks and the build's products on the dynamic loader's
-# paths. They go through /usr/bin/env in the command, since the protected perl of the watchdog would drop DYLD_*
-# variables from its own environment. Fails, saying why, when they cannot be found.
+# FABRIC_TESTING_HELPER), with the testing frameworks of the macOS platform of the run's SDK (SDKROOT, see section 1)
+# and the build's products on the dynamic loader's paths. They go through /usr/bin/env in the command, since the
+# protected perl of the watchdog would drop DYLD_* variables from its own environment. Fails, saying why, when they
+# cannot be found.
 testing_helper_setup() {
     local swift platform sdk
     if [[ -n "${FABRIC_TESTING_HELPER:-}" ]]; then
@@ -516,11 +518,11 @@ testing_helper_setup() {
         TESTING_HELPER="$(dirname "$swift")/../libexec/swift/pm/swiftpm-testing-helper"
     fi
     [[ -x "$TESTING_HELPER" ]] || { echo "test.sh: no swiftpm-testing-helper at $TESTING_HELPER" >&2; return 1; }
-    platform="$(xcrun --show-sdk-platform-path 2>/dev/null)" && sdk="$(xcrun --show-sdk-path 2>/dev/null)" \
-        || { echo "test.sh: xcrun names no macOS platform; run unit with FABRIC_UNIT_BUNDLE_WIDTH=1" >&2; return 1; }
+    platform="$(xcrun --sdk "$SDKROOT" --show-sdk-platform-path 2>/dev/null)" \
+        || { echo "test.sh: xcrun names no platform for the SDK $SDKROOT" >&2; return 1; }
     HELPER_ENVIRONMENT=(
         "DYLD_FRAMEWORK_PATH=$platform/Developer/Library/Frameworks:$platform/Developer/Library/PrivateFrameworks"
-        "DYLD_LIBRARY_PATH=$BIN_PATH:$platform/Developer/usr/lib" "SDKROOT=$sdk"
+        "DYLD_LIBRARY_PATH=$BIN_PATH:$platform/Developer/usr/lib" "SDKROOT=$SDKROOT"
     )
 }
 
@@ -812,6 +814,15 @@ export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
 # it checks source files over the whole tree, so a suite run (a one-test --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
+
+# The run builds and tests against the macOS SDK of the selected developer directory (`xcode-select -p`), the one
+# `swift build` uses when nothing names one, and exports it as SDKROOT for everything it starts. An inherited SDKROOT
+# is not used: /usr/bin/python3 and the other Command Line Tools shims export the Command Line Tools' SDK, which can be
+# newer than the selected Xcode's, and xcrun names no platform for it; and without any SDKROOT xcrun's own default can
+# be that same SDK. Either left the unit suite unable to find the testing frameworks of its bundles.
+SDKROOT="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-path 2>/dev/null)" && [[ -d "$SDKROOT" ]] \
+    || fail "xcrun names no macOS SDK of the selected developer directory ($(xcode-select -p 2>/dev/null))"
+export SDKROOT
 
 for tool in swift git jq curl shasum unzip awk sed find; do
     command -v "$tool" >/dev/null 2>&1 || fail "required tool $tool is missing from PATH"

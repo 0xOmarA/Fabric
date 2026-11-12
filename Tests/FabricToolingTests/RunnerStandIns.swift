@@ -51,7 +51,8 @@ import Foundation
 /// cached dump names the test targets (`UnitBundles`): the runner then launches each unit bundle through the stand-in `swiftpm-testing-helper` (`FABRIC_TESTING_HELPER`), which records one line per
 /// call in `helperLog` (`<bundle><TAB><arguments>`, one write each, as the bundles run at once), writes the event stream it is asked
 /// for (the file `FAKE_HELPER_EVENTS_<bundle>` names, otherwise a run without tests) and exits with
-/// `FAKE_HELPER_STATUS_<bundle>` (default 0). For a meeting of two bundles, the one whose `FAKE_HELPER_SIGNALS_<bundle>`
+/// `FAKE_HELPER_STATUS_<bundle>` (default 0); with `HELPER_SDK_LOG` set it also records there, one line per call, the
+/// bundle and the `SDKROOT` it was started with. For a meeting of two bundles, the one whose `FAKE_HELPER_SIGNALS_<bundle>`
 /// names a FIFO writes a line into it and the one whose `FAKE_HELPER_AWAITS_<bundle>` names it reads that line, both
 /// before writing their streams: a FIFO's opening waits for the other end, so both return only when both run at once.
 /// A bundle whose `FAKE_HELPER_ENDS_BUNDLE_<bundle>` names the runner's path ends its bundle as a kill would, before it
@@ -319,6 +320,9 @@ struct RunnerStandIns {
                 previous="$argument"
             done
             perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_LOG" "$bundle" "$*"
+            if [[ -n "${HELPER_SDK_LOG-}" ]]; then
+                perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_SDK_LOG" "$bundle" "${SDKROOT-unset}"
+            fi
             signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
             events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"
             if [[ -n "${!ends-}" ]]; then

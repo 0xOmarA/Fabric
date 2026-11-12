@@ -120,6 +120,35 @@ struct RunnerUnitBundleTests {
             "test.sh: NOTICE unit leaves out bundles of no test target of Package.swift: RecorderGoneTests\n"))
     }
 
+    /// Each bundle's test process gets the macOS SDK of the selected developer directory, the one `swift build` uses
+    /// when nothing names one, whatever SDKROOT the run inherited: none at all (a shell where xcrun's own default is
+    /// the Command Line Tools' SDK), or the Command Line Tools' SDK that `/usr/bin/python3` exports, which can be newer
+    /// than the selected Xcode's and for which xcrun names no platform.
+    @Test(arguments: [nil, "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"])
+    func everyBundleGetsTheSelectedDeveloperDirectorysSDKWhateverSDKRootTheRunInherited(inherited: String?) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: ["RecorderAlphaTests", "RecorderBetaTests"])
+        let sdkLog = repository.scratch.appending(path: "helper-sdk.log")
+        let environment = UnitBundles.environment(of: repository, bin: bin, width: 2)
+            .merging(["HELPER_SDK_LOG": sdkLog.path(percentEncoded: false)]) { _, new in new }
+        var base = ProcessInfo.processInfo.environment.filter { $0.key != "SDKROOT" }
+        let selected = try await Tooling.run(
+            URL(filePath: "/usr/bin/xcrun"), arguments: ["--sdk", "macosx", "--show-sdk-path"], inheriting: base)
+        if let inherited { base["SDKROOT"] = inherited }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment, inheriting: base)
+        let given = try repository.lines(of: sdkLog).map { $0.components(separatedBy: "\t") }
+
+        // Assert
+        #expect(selected.status == 0)
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(given.map(\.[0]).sorted() == ["RecorderAlphaTests", "RecorderBetaTests"])
+        #expect(given.allSatisfy { $0.last == selected.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) })
+    }
+
     /// A unit test target of Package.swift without a bundle in the build folder fails the run before any bundle starts,
     /// naming it, since its tests would otherwise not run; so does a package whose test targets cannot be read.
     @Test(arguments: [MissingTargets.bundleMissing, .manifestMissing])
