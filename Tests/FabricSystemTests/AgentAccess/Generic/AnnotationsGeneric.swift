@@ -9,10 +9,10 @@ import Testing
 /// nothing. A new scenario file adds its cases here with no edit.
 ///
 /// The function takes `toolCase` and `era` first and becomes one generated test of each suite; `test` and `file`
-/// default to the generated test's, which names its tenant and its rig report. Each call builds its own `ProcessRig`,
-/// scratch scope (the generated suite's `.scratchDirectory`) and `ServerFarm` tenant, so the generated suites run side
-/// by side without `.serialized`; each case holds one of the generic cases' slots while it runs (the generated suite's
-/// `.genericCaseSlot`, its reason at `GenericCaseSlots`).
+/// default to the generated test's, which names its tenant and its rig report.
+/// Each call leases a started world of `GenericWorlds` that never ran its case, alone while it holds one of the generic
+/// cases' slots (the generated suite's `.genericCaseSlot`, its reason at `GenericCaseSlots`), so the generated suites
+/// run side by side without `.serialized`.
 enum AnnotationsGeneric {
     /// The case's call does what its listed hints say.
     static func annotationsTellTheTruth(
