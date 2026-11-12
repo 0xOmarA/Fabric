@@ -242,6 +242,7 @@ nonisolated extension NavigationRecord {
     }
 }
 
+/// A delivered notification as the suite report writes it.
 nonisolated extension DeliveredContentEntry {
     /// The report object of one delivered notification.
     var json: JSONValue {

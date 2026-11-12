@@ -93,7 +93,7 @@ struct LaunchAndRegistrationTests {
     @Test func coldLaunchKeepsTheSuiteRunsDataRootAndAgentJob() {
         // Arrange
         let environment = [
-            "FABRIC_DATA_ROOT": "/private/tmp/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
+            "FABRIC_DATA_ROOT": "/Users/someone/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
             "FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone",
         ]
         let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: environment)
@@ -104,7 +104,7 @@ struct LaunchAndRegistrationTests {
         // Assert
         #expect(
             open.environment == [
-                "FABRIC_DATA_ROOT": "/private/tmp/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
+                "FABRIC_DATA_ROOT": "/Users/someone/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
                 "FABRIC_WINDOW_SCREEN": "builtin",
             ])
     }
