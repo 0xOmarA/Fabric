@@ -35,7 +35,7 @@ nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
 /// into view and leaves the selection alone.
 package final class UnreadMentionsCapsule: NSGlassEffectView {
     /// The button over the capsule: it takes the click, focus and VoiceOver.
-    package let button = NSButton(title: "", target: nil, action: nil)
+    package let button = KeyStopButton(title: "", target: nil, action: nil)
     /// The words.
     private let title = NSTextField(labelWithString: L10n.listUnreadMentions())
     /// The arrow before the words.

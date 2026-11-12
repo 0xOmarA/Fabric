@@ -1,8 +1,10 @@
 package import AppKit
 
 /// Ask to Join's popover on a directory or space browser row (DESIGN.md 3.16.2, [C66]): 300 pt wide, [C60]'s request
-/// field (placeholder "Add a message (optional)", two lines) and Send Request, a 28 pt button in `primaryGreen`. Return
-/// sends and Escape closes it; nothing is sent until Send Request.
+/// field (placeholder "Add a message (optional)", two lines) and Send Request, the dialog's 36 pt button with 15 pt Bold
+/// words in `primaryGreen`, as the same action in the Ask to Join sheet. It shows in Slack's popover card
+/// (`CardPopover`: 8 pt corners, a 1 pt edge, the card's fill and shadow, no arrow). Return sends and Escape closes it;
+/// nothing is sent until Send Request.
 ///
 /// ```swift
 /// let ask = AskToJoinPopoverController { message in model.knock(room, message: message) }
@@ -15,6 +17,8 @@ package final class AskToJoinPopoverController: NSViewController {
     package let messageBox = FormTextBox(placeholder: FormsCopy.requestPlaceholder, lines: 2)
     /// Closes the popover.
     package var dismiss: (() -> Void)?
+    /// Send Request, once the view is loaded.
+    package private(set) var sendButton: FormButton?
 
     /// A popover that hands its message to `send`.
     package init(send: @escaping (String) -> Void) {
@@ -27,11 +31,12 @@ package final class AskToJoinPopoverController: NSViewController {
         nil
     }
 
-    /// The field over Send Request, 16 pt in from the popover's edges.
+    /// The field over Send Request, 16 pt in from the card's edges.
     override package func loadView() {
         let root = NSView()
         root.translatesAutoresizingMaskIntoConstraints = false
-        let button = FormKit.button(FormsCopy.sendRequest, style: .green)
+        let button = FormKit.dialogButton(FormsCopy.sendRequest, style: .green)
+        sendButton = button
         button.target = self
         button.action = #selector(sendPressed)
         button.keyEquivalent = "\r"
@@ -68,16 +73,14 @@ package final class AskToJoinPopoverController: NSViewController {
     }
 }
 
-/// Shows a form's popover ([C66]) under the control that opened it: a transient `NSPopover`, which Escape and a click
-/// outside close.
+/// Shows a form's popover ([C66]) under the control that opened it, in Slack's popover card (`CardPopover`), which
+/// Escape and a click outside close.
 @MainActor
 package enum FormPopovers {
-    /// Shows `content` in a popover whose arrow points at `anchor`; the content's `dismiss` closes it.
+    /// Shows `content` in a card under `anchor`, leading edges aligned; the content's `dismiss` closes it.
     package static func show(_ content: AskToJoinPopoverController, from anchor: NSView) {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = content
-        content.dismiss = { [weak popover] in popover?.performClose(nil) }
-        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        let card = CardPopover(content: content)
+        content.dismiss = { [weak card] in card?.close() }
+        card.show(relativeTo: anchor.bounds, of: anchor, placement: .below)
     }
 }

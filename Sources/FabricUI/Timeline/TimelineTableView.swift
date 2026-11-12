@@ -10,6 +10,9 @@ package import AppKit
 package final class TimelineTableView: NSTableView {
     /// Takes a typed key event while the table holds keyboard focus; returns whether it consumed it.
     package var onTyping: (NSEvent) -> TypingDisposition = { _ in .notHandled }
+    /// Takes Return or Space on the selected message (DESIGN.md 3.8.5, 3.29.8): Return opens a thread root's thread,
+    /// Space a media message in its viewer; answers whether the key did something, and Space otherwise types.
+    package var onSelectionKey: (TranscriptKey) -> Bool = { _ in false }
     /// Told when the table gains or loses keyboard focus.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Whether the table is the window's first responder, tracked from its own responder calls.
@@ -43,8 +46,26 @@ package final class TimelineTableView: NSTableView {
         nil
     }
 
-    /// Hands printable keys without command or control modifiers to `onTyping`.
+    /// With a message selected, Return and Space go to `onSelectionKey` and Escape clears the selection (3.8.5); then
+    /// printable keys without command or control modifiers go to `onTyping`.
     package override func keyDown(with event: NSEvent) {
+        if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            switch event.charactersIgnoringModifiers {
+            case "\r", "\u{3}":
+                if onSelectionKey(.return) {
+                    return
+                }
+            case " ":
+                if onSelectionKey(.space) {
+                    return
+                }
+            case "\u{1b}":
+                deselectAll(nil)
+                return
+            default:
+                break
+            }
+        }
         let modifiers = event.modifierFlags.intersection([.command, .control, .function])
         if modifiers.isEmpty, let characters = event.characters, !characters.isEmpty,
             characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
@@ -109,6 +130,14 @@ package final class TimelineTableView: NSTableView {
     package override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
         responder is MessageTextView || super.validateProposedFirstResponder(responder, for: event)
     }
+}
+
+/// A key the transcript gives the selected message.
+nonisolated package enum TranscriptKey: Sendable, Equatable {
+    /// Return: open a thread root's thread.
+    case `return`
+    /// Space: open a media message in its viewer.
+    case space
 }
 
 /// Whether a forwarded key event was consumed.

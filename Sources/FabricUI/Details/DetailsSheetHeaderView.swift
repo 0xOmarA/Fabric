@@ -315,8 +315,43 @@ package final class DetailsSheetHeaderView: NSView {
     }
 }
 
+/// The two sizes of a details pill: the sheet header's (28 pt, radius 4, its words in 13 pt Bold, as Slack's channel
+/// details pills, `channel-header/039`) and the profile's buttons (30 pt, radius 8, 15 pt Bold, as Slack's profile pane's
+/// Message, `people/027`).
+nonisolated package enum DetailsPillSize: Sendable, Hashable {
+    /// The sheet header's pills and the members' ⋯.
+    case header
+    /// The profile's buttons.
+    case profile
+
+    /// The pill's height.
+    package var height: CGFloat {
+        switch self {
+        case .header: DetailsMetrics.pillHeight
+        case .profile: DetailsMetrics.profileButtonHeight
+        }
+    }
+
+    /// The pill's corner radius.
+    package var radius: CGFloat {
+        switch self {
+        case .header: DetailsMetrics.pillRadius
+        case .profile: DetailsMetrics.profileButtonRadius
+        }
+    }
+
+    /// The words' font.
+    @MainActor var font: NSFont {
+        switch self {
+        case .header: DetailsType.link
+        case .profile: DetailsType.profileButton
+        }
+    }
+}
+
 /// An outlined pill of the sheet's pills row and the profile's buttons row (3.13.2, 3.13.3), as Slack's outlined buttons:
-/// 28 pt tall, radius 4, `cardBackground` with a 1 pt `controlEdge`, a leading symbol, an optional 13 pt Bold title and
+/// its `DetailsPillSize`'s height and radius (28 pt and 4 in the sheet, 30 pt and 8 on the profile), `cardBackground`
+/// with a 1 pt `controlEdge`, a leading symbol, an optional Bold title (13 pt in the sheet, 15 pt on the profile) and
 /// an optional 9 pt `chevron.down`; a symbol alone sits in a 40 pt pill. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
 /// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
 package final class DetailsPillButton: NSButton {
@@ -340,10 +375,12 @@ package final class DetailsPillButton: NSButton {
     private let chevron: Bool
     /// Whether the pill draws its own fill and edge; a split button's segment does not.
     private let outlined: Bool
+    /// The pill's size: the sheet header's or the profile's.
+    package let size: DetailsPillSize
     /// The symbol's view.
     private let glyph = NSImageView()
     /// The title's view.
-    private let words = detailsLabel("", font: DetailsType.link)
+    package let words: NSTextField
     /// The chevron's view.
     private let chevronGlyph = NSImageView()
     /// The edge.
@@ -353,18 +390,21 @@ package final class DetailsPillButton: NSButton {
         didSet { needsLayout = true }
     }
 
-    /// A pill with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's segment.
-    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true) {
+    /// A pill of `size` with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's
+    /// segment.
+    package init(symbol: SymbolName, title: String?, chevron: Bool = false, outlined: Bool = true, size: DetailsPillSize = .header) {
         self.symbol = symbol
         label = title
         self.chevron = chevron
         self.outlined = outlined
-        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
+        self.size = size
+        words = detailsLabel("", font: size.font)
+        super.init(frame: CGRect(x: 0, y: 0, width: size.height, height: size.height))
         isBordered = false
         self.title = ""
         wantsLayer = true
         layer?.addSublayer(edge)
-        layer?.cornerRadius = outlined ? DetailsMetrics.pillRadius : 0
+        layer?.cornerRadius = outlined ? size.radius : 0
         layer?.cornerCurve = .continuous
         chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
         for view in [glyph, words, chevronGlyph] {
@@ -382,7 +422,7 @@ package final class DetailsPillButton: NSButton {
     /// chevron, 14 pt; 40 pt with a symbol alone, 28 pt for a split button's segment.
     package var fittingWidth: CGFloat {
         guard let label, !label.isEmpty else {
-            return outlined ? Self.symbolWidth : DetailsMetrics.pillHeight
+            return outlined ? Self.symbolWidth : size.height
         }
         words.stringValue = label
         words.sizeToFit()
@@ -430,7 +470,7 @@ package final class DetailsPillButton: NSButton {
         let hover = hovered && isEnabled
         if outlined {
             layer?.backgroundColor = FabricColor.resolved(hover ? .rowHover : .cardBackground, in: appearance).color.cgColor
-            edge.place(in: bounds, radius: DetailsMetrics.pillRadius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+            edge.place(in: bounds, radius: size.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         } else {
             layer?.backgroundColor = hover ? FabricColor.resolved(.rowHover, in: appearance).color.cgColor : nil
         }

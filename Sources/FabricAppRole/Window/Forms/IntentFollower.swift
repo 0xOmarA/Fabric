@@ -253,13 +253,15 @@ nonisolated package struct OwnDeparture: CommandEffect {
     }
 }
 
-/// The user's own forget of a held room (Forget is offered only over one): `sync.membership` deletes the succeeded
-/// intent in the transaction that records the server's answer, and ends the room's hold there (DC 10.5). So the forget
-/// took effect once the store holds neither its intent nor the room's hold, however late the follower reads: the
-/// import's tombstone, which would tell an imported intent from one still in the inbox, is pruned by a later import
-/// pass. While the intent is stored its state decides, so a hold that ends otherwise (a membership that brings the
-/// room back) does not end a forget the server has not answered; an imported forget gone while the room is still held
-/// was withdrawn.
+/// The user's own forget of a conversation the account is no longer in (Forget is offered only over one): `sync.membership`
+/// deletes the succeeded intent in the transaction that records the server's answer, and there ends the room's hold and
+/// schedules the room's history for deletion (DC 10.5, DC 16 "Forgotten rooms"). While the intent is stored its state
+/// decides, so a hold that ends otherwise (a membership that brings the room back) does not end a forget the server has
+/// not answered. Without a row, the hold alone is evidence only for a room that was held when the forget was
+/// submitted: a room the account left on another device, or opened from a link or a search, has no hold before the
+/// forget as after it, and a forget still waiting in the command inbox has no intent row either. For such a room the
+/// forget took effect once the settlement's mark for the room's history is stored, or once the intent was seen
+/// (imported) and is gone with the room not held; until then it has not ended.
 nonisolated package struct RoomForgotten: CommandEffect {
     /// The room forgotten.
     package let room: RoomId
@@ -267,24 +269,61 @@ nonisolated package struct RoomForgotten: CommandEffect {
     package let user: UserId
     /// The forget's intent.
     package let intent: IntentID
+    /// Whether the room was held when the forget was submitted.
+    package let start: ForgetStart
 
-    /// The forget of `room` by the account of `user`, recorded as `intent`.
-    package init(room: RoomId, user: UserId, intent: IntentID) {
+    /// The forget of `room` by the account of `user`, recorded as `intent` over a room `start` says was held or not.
+    package init(room: RoomId, user: UserId, intent: IntentID, start: ForgetStart) {
         self.room = room
         self.user = user
         self.intent = intent
+        self.start = start
     }
 
-    /// Whether the store holds neither the forget's intent nor the room's hold.
-    package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) else {
-            return false
+    /// Whether `room`'s hold, read in `snapshot`, makes a forget of it start held.
+    package static func start(of room: RoomId, user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ForgetStart {
+        if case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) {
+            return .notHeld
         }
+        return .held
+    }
+
+    /// Whether the store holds no row of the forget's intent and shows its settlement: the room's hold gone for a room
+    /// that was held, the mark scheduling the room's history for deletion for one that was not.
+    package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         if case .found = try IntentRecords.header(of: intent, in: snapshot) {
             return false
         }
-        return true
+        switch start {
+        case .held:
+            if case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) {
+                return true
+            }
+            return false
+        case .notHeld:
+            return try ForgottenRooms.isScheduled(room, in: snapshot)
+        }
     }
+
+    /// An imported forget gone from the store took effect when the room is not held, and was withdrawn while it still
+    /// is; one not yet imported may still wait in the inbox.
+    package func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        guard case .imported = reading else {
+            return .notEnded
+        }
+        guard case .notHeld = try RoomFacts(account: user).hold(of: room, in: snapshot) else {
+            return .withdrawn
+        }
+        return .settled
+    }
+}
+
+/// Whether the room a forget names was held when the forget was submitted.
+nonisolated package enum ForgetStart: Sendable, Equatable {
+    /// The room list held it (removed or banned).
+    case held
+    /// It had no hold (left on another device, or opened from a link or a search).
+    case notHeld
 }
 
 /// An invitation the account sent: the invitee's member event in the store states `invite`, or `join` for an invitee

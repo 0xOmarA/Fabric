@@ -350,7 +350,8 @@ struct FormsRenders {
     }
 
     /// Ask to Join's popover on a directory or space row (3.16.2): 300 pt, the request field and Send Request, empty and
-    /// with a message typed, light and dark (the popover's content, drawn in a window of its own).
+    /// with a message typed, light and dark, drawn in its popover card (`CardPopover`: Slack's card with its corners, edge,
+    /// fill and shadow, no arrow) in a window of its own, the card's shadow margin round it.
     @Test func askToJoinPopoverRenders() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "forms")
@@ -360,10 +361,12 @@ struct FormsRenders {
         for appearance in RenderSet.a.appearances {
             for (state, message) in [("ask-popover", ""), ("ask-popover-typed", "Hi, I climb on weekends")] {
                 let ask = AskToJoinPopoverController { _ in }
-                let window = FormsRenderFixtures.sheetWindow(ask)
+                let popover = CardPopover(content: ask)
+                let window = FormsRenderFixtures.cardWindow(popover)
                 ask.messageBox.text = message
                 ask.messageBox.showEditingLook(!message.isEmpty)
-                let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
+                let size = DesignSize(width: Int(popover.size.width), height: Int(popover.size.height))
+                let key = try RenderKey(surface: "s16", state: state, appearance: appearance, size: size)
                 outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), message.isEmpty ? ["Add a message", "Send Request"] : ["Hi, I climb", "Send Request"]))
             }
         }
@@ -371,7 +374,7 @@ struct FormsRenders {
         // Assert
         #expect(outputs.count == 4)
         for (output, words) in outputs {
-            #expect(output.sidecar.render.size.width == 300, "\(output.sidecar.render)")
+            #expect(output.sidecar.render.size.width == 300 + 2 * Int(CardPopoverFrame.margin), "\(output.sidecar.render)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
                 #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
@@ -386,6 +389,24 @@ enum FormsRenderFixtures {
     /// The room ID `raw`.
     static func room(_ raw: String) -> RoomId {
         try! RoomId(raw)
+    }
+
+    /// A window holding `popover`'s card as the screen shows it over the page that opened it (the directory's
+    /// `cardBackground`), its shadow's margin round it: no titlebar and no window controls.
+    static func cardWindow(_ popover: CardPopover) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: popover.size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.removeFromSuperview()
+        }
+        let page = FixtureWindows.swatch(frame: CGRect(origin: .zero, size: popover.size), colour: FabricColor.color(.cardBackground))
+        popover.frame.frame = page.bounds
+        popover.frame.autoresizingMask = [.width, .height]
+        page.addSubview(popover.frame)
+        window.contentView = page
+        return window
     }
 
     /// A window presenting `controller` as a sheet presents it: no titlebar and no window controls, the sheet's own

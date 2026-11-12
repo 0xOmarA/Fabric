@@ -108,3 +108,75 @@ struct ProfileCardTests {
             ])
     }
 }
+
+/// Slack's popover card (`people/024`, `search/048`), which holds the profile card and Ask to Join's request: its own
+/// white card with 8 pt corners, a 1 pt `hairline` edge, the card's fill and the soft card shadow, with no arrow and no
+/// system popover material; closing it, as a click outside it does, reaches its owner once.
+@MainActor
+struct CardPopoverTests {
+    /// The card's frame draws Slack's card round the content, light and dark: the content at its own size inside the
+    /// shadow's margin, the 8 pt clip and fill, the edge and the shadow; no `NSPopover` and no visual effect view.
+    @Test func cardPopoverIsSlacksCardWithNoArrow() throws {
+        for appearance in [DesignAppearance.light, .dark] {
+            // Arrange
+            let card = ProfileCardTests.card()
+            let ask = AskToJoinPopoverController { _ in }
+
+            // Act
+            let popover = CardPopover(content: card)
+            let askPopover = CardPopover(content: ask)
+            popover.frame.appearance = NSAppearance(named: appearance.isDark ? .darkAqua : .aqua)
+            popover.frame.layoutSubtreeIfNeeded()
+            let surface = popover.frame.card
+
+            // Assert
+            let margin = CardPopoverFrame.margin
+            #expect(popover.size == CGSize(width: 340 + 2 * margin, height: card.preferredContentSize.height + 2 * margin))
+            #expect(surface.frame == popover.frame.bounds.insetBy(dx: margin, dy: margin))
+            #expect(surface.layer?.cornerRadius == 8 && surface.layer?.masksToBounds == true)
+            #expect(surface.layer?.backgroundColor?.components == FabricColor.resolved(.cardBackground, in: appearance).color.cgColor.components)
+            #expect(popover.frame.layer?.shadowOpacity ?? 0 > 0)
+            #expect(surface.subviews.contains { $0 === card.view })
+            #expect(askPopover.size.width == 300 + 2 * margin)
+            #expect(Self.effectViews(in: popover.frame).isEmpty)
+        }
+    }
+
+    /// Closing the card, as a click outside it or Escape does, tells its owner once; closing it again tells nothing.
+    @Test func closingTellsTheOwnerOnce() {
+        // Arrange
+        let popover = CardPopover(content: ProfileCardTests.card())
+        var closings = 0
+        popover.onClose = { closings += 1 }
+
+        // Act
+        popover.close()
+        popover.close()
+
+        // Assert
+        #expect(closings == 1)
+        #expect(popover.isClosed)
+        #expect(popover.panel == nil)
+    }
+
+    /// Ask to Join's Send Request is the dialog's 36 pt button with its words in 15 pt Bold, as the same action in the
+    /// Ask to Join sheet, not the 28 pt form button.
+    @Test func askToJoinSendsWithTheSheetsButton() throws {
+        // Arrange
+        let ask = AskToJoinPopoverController { _ in }
+
+        // Act
+        ask.view.layoutSubtreeIfNeeded()
+        let button = try #require(ask.sendButton)
+
+        // Assert
+        #expect(button.frame.height == FormKit.dialogButtonHeight)
+        #expect(FormKit.dialogButtonHeight == 36)
+        #expect(button.titleFont.pointSize == 15)
+    }
+
+    /// The visual effect views under `view`.
+    static func effectViews(in view: NSView) -> [NSView] {
+        view.subviews.flatMap { sub in ((sub is NSVisualEffectView) ? [sub] : []) + effectViews(in: sub) }
+    }
+}

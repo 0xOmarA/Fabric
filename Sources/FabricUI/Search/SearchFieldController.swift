@@ -634,20 +634,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     }
 
     /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
-    /// one conversation, in the band field's placeholder ink (`railLabel`), Slack's light words on its aubergine field in
-    /// both appearances: the field takes the window's appearance, whose light secondary ink is dark on the band.
+    /// one conversation, in the band field's secondary ink (`BandSearchField.secondaryInk`: `railLabel`, slightly
+    /// translucent in light), Slack's light words on its aubergine field in both appearances: the field takes the
+    /// window's appearance, whose light secondary ink is dark on the band.
     private func applyScopeLabel() {
         let text = field.stringValue
         scopeLabel.isHidden = text.isEmpty
         guard !text.isEmpty else {
             return
         }
-        scopeLabel.textColor = ink(.theme(.railLabel))
+        let secondary = BandSearchField.secondaryInk(in: DesignAppearance(field.effectiveAppearance))
+        scopeLabel.textColor = secondary
         if let scopeName {
             let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
             if scopeName.isPrivate {
                 let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: ink(.theme(.railLabel)),
+                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: secondary,
                 ]
                 scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
             } else {

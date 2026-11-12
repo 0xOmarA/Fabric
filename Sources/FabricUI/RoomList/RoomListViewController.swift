@@ -161,6 +161,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.onStepKey = { [weak self] step in
             self?.step(step) ?? false
         }
+        table.onOpenKey = { [weak self] in
+            self?.openUnderCursor() ?? false
+        }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
@@ -430,6 +433,22 @@ package final class RoomListViewController: NSViewController, FrameClient {
             // Selecting lays the rows out again, which may drop rows above the one reached (the row selected before,
             // listed only while selected): scroll to where the reached row is now.
             table.scrollRowToVisible(rows.firstIndex { $0.id == reached } ?? target)
+        }
+        return true
+    }
+
+    /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor and keeps focus in the
+    /// list, or collapses or expands the section whose header has the cursor; false with no cursor.
+    package func openUnderCursor() -> Bool {
+        let index = cursorIndex
+        guard rows.indices.contains(index) else {
+            return false
+        }
+        switch rows[index] {
+        case .header(let header):
+            toggle(header.section)
+        case .room(let item, _):
+            environment.open(item.id, .keyboard)
         }
         return true
     }

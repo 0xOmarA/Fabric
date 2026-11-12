@@ -191,7 +191,7 @@ package final class ToolbarBandView: NSView {
 
 /// A plain glyph button of the band (Slack's title-bar arrows and Help): no bezel and no glass, the glyph in
 /// `railGlyph` centred in a 28 pt square at the size it was made, drawn at 42 percent while disabled.
-package final class BandGlyphButton: NSButton {
+package final class BandGlyphButton: KeyStopButton {
     /// A button showing the template image `glyph`, labelled `label`.
     package init(glyph: NSImage?, label: String) {
         super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
@@ -264,6 +264,21 @@ package final class BandSearchField: NSSearchField {
         return tinted
     }
 
+    /// `image` in `colour` with the colour's alpha kept: the ink filled with the opaque colour, then drawn at the
+    /// colour's alpha, so what is under the image shows through, as it does through Slack's cross on the band field.
+    /// `tinted` mixes a translucent colour with the image's own ink instead, which turns translucent white into an
+    /// opaque grey.
+    package static func translucentTinted(_ image: NSImage, _ colour: NSColor) -> NSImage {
+        let opaque = tinted(image, colour.withAlphaComponent(1))
+        let alpha = colour.alphaComponent
+        let shown = NSImage(size: image.size, flipped: false) { rect in
+            opaque.draw(in: rect, from: .zero, operation: .sourceOver, fraction: alpha)
+            return true
+        }
+        shown.accessibilityDescription = image.accessibilityDescription
+        return shown
+    }
+
     /// The placeholder, kept to draw in the field's colours.
     private var placeholder = ""
 
@@ -311,9 +326,26 @@ package final class BandSearchField: NSSearchField {
         applyColours()
     }
 
-    /// The clear button's ink: the query's `railGlyph`, fixed for the field's appearance, so the cross is light on the
-    /// aubergine field in both appearances as Slack's is (the system's cross follows the window's light appearance and
-    /// drew dark on the band).
+    /// The opacity of the field's secondary marks in light, the scope words and the clear cross: Slack's are white at
+    /// about 88 percent over its aubergine field (the gallery's search: the cross and the words peak at #E7DFEC and
+    /// #EFE0F5 over #754776), never solid white.
+    package static let secondaryOpacity: CGFloat = 0.88
+
+    /// The ink of the field's secondary marks, the scope words and the clear cross, fixed for `appearance`: `railLabel`,
+    /// light on the aubergine field in both appearances as Slack's is, slightly translucent in standard light as
+    /// Slack's (`secondaryOpacity`); dark's `railLabel` is already #FBEFFF at 90 percent, and Increase Contrast keeps it
+    /// solid.
+    package static func secondaryInk(in appearance: DesignAppearance) -> NSColor {
+        let label = FabricColor.resolved(.railLabel, in: appearance).color
+        guard !appearance.isDark, !appearance.isHighContrast else {
+            return label
+        }
+        return label.withAlphaComponent(label.alphaComponent * secondaryOpacity)
+    }
+
+    /// The clear button's ink: `secondaryInk`, fixed for the field's appearance and drawn with its alpha
+    /// (`translucentTinted`), so the cross is light on the aubergine field in both appearances and lets the field show
+    /// through as Slack's does (the system's cross follows the window's light appearance and drew dark on the band).
     package private(set) var clearInk: NSColor = .clear
 
     /// The direction changed: the magnifier, the text and the clear button take the mirrored places.
@@ -331,7 +363,7 @@ package final class BandSearchField: NSSearchField {
     }
 
     /// The query and placeholder colours in the field's appearance, aligned to its leading edge, and the clear button's
-    /// cross in the query's ink.
+    /// cross in the secondary ink.
     private func applyColours() {
         alignment = textAlignment
         let paragraph = NSMutableParagraphStyle()
@@ -341,10 +373,10 @@ package final class BandSearchField: NSSearchField {
             placeholderAttributedString = NSAttributedString(
                 string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel), .paragraphStyle: paragraph])
         }
-        clearInk = FabricColor.resolved(.railGlyph, in: DesignAppearance(effectiveAppearance)).color
+        clearInk = Self.secondaryInk(in: DesignAppearance(effectiveAppearance))
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = FabricSymbol.image(Self.clearGlyph) {
-            clear.image = Self.tinted(symbol, clearInk)
-            clear.alternateImage = Self.tinted(symbol, clearInk.withAlphaComponent(0.7))
+            clear.image = Self.translucentTinted(symbol, clearInk)
+            clear.alternateImage = Self.translucentTinted(symbol, clearInk.withAlphaComponent(0.7))
             clear.imageScaling = .scaleNone
         }
         needsDisplay = true

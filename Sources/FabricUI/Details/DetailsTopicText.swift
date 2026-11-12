@@ -1,12 +1,15 @@
 internal import FabricCore
 package import FabricProtocol
 internal import FabricRichText
+internal import FabricStrings
 internal import Foundation
 
 /// The words of a room's topic as the About tab shows them (3.13.2), with the bold and italic runs of its `text/html`
 /// rendering (`m.room.topic`'s `m.topic`, spec v1.15), as Slack's topic card sets "on track" in bold
-/// (`channel-header/039`). A topic without an HTML rendering, or one whose HTML holds no words, is its plain text with
-/// no runs. The HTML goes through the one content pipeline (`RichContent`), off the main actor, inside the details read.
+/// (`channel-header/039`). A spoiler's words stay hidden behind the word the conversation list's previews show for one.
+/// A topic without an HTML rendering, or one whose HTML holds no words, is its plain text with no runs; whitespace
+/// before the words is cut and the runs move with them. The HTML goes through the one content pipeline (`RichContent`),
+/// off the main actor, inside the details read.
 ///
 /// ```swift
 /// let shown = DetailsTopicText.text(of: RoomTopicContent(json: view))   // "Launch Oct 14 on track", bold 14..<22
@@ -18,17 +21,28 @@ nonisolated package enum DetailsTopicText {
         guard let html = content.richTopic?.text?.first(where: { $0.mimeType == "text/html" })?.body else {
             return (plain, [])
         }
-        var builder = Builder()
+        var builder = Builder(spoiler: L10n.a11ySpoiler())
         builder.blocks(RichContent.document(html: html).blocks)
         let text = builder.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, builder.text.hasPrefix(text) else {
-            return text.isEmpty ? (plain, []) : (text, [])
+        guard !text.isEmpty else {
+            return (plain, [])
         }
-        return (text, builder.emphasis.filter { $0.location + $0.length <= (text as NSString).length })
+        // The runs are counted in the untrimmed words: they move back by the whitespace cut from the front and are cut to
+        // the words that remain, so a rendering that starts with whitespace keeps its bold and italic.
+        let leading = (String(builder.text.prefix { $0.isWhitespace || $0.isNewline }) as NSString).length
+        let length = (text as NSString).length
+        let emphasis = builder.emphasis.compactMap { run -> DetailsEmphasis? in
+            let start = max(run.location - leading, 0)
+            let end = min(run.location + run.length - leading, length)
+            return end > start ? DetailsEmphasis(location: start, length: end - start, bold: run.bold, italic: run.italic) : nil
+        }
+        return (text, emphasis)
     }
 
     /// Collects the words and their runs, in UTF-16 offsets.
     private struct Builder {
+        /// The word a spoiler shows in place of its hidden words, as the conversation list's previews show it.
+        let spoiler: String
         /// The words so far.
         var text = ""
         /// The bold and italic runs so far.
@@ -66,8 +80,11 @@ nonisolated package enum DetailsTopicText {
                     self.inlines(children, bold: true, italic: italic)
                 case .styled(.italic, let children):
                     self.inlines(children, bold: bold, italic: true)
+                case .spoiler:
+                    // A spoiler stays hidden: its word stands in for its text, as in the conversation list's previews.
+                    append(spoiler, bold: false, italic: false)
                 case .styled(_, let children), .link(_, let children), .mention(_, let children, _), .colored(_, let children),
-                    .spoiler(_, let children), .maths(_, let children):
+                    .maths(_, let children):
                     self.inlines(children, bold: bold, italic: italic)
                 case .inlineImage(_, let alt, _):
                     append(alt.revealForDisplay(), bold: bold, italic: italic)
