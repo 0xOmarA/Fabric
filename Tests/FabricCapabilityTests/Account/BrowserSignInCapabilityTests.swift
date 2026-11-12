@@ -228,10 +228,11 @@ struct BrowserSignInCapabilityTests {
         }
     }
 
-    /// The person quits Fabric while the sheet is open (it closes with the app): the app quits. The browser's
-    /// callback, which the dead attempt never received, arrives with the next launch on the same Mac; it is never
-    /// exchanged, the sign-in page shows, and signing in from there works. Nothing of the first attempt is kept, so this
-    /// is the one way a sign-in "resumes" after a quit: from the start.
+    /// The person quits Fabric while the sheet is open (it closes with the app): the app quits. On the next launch on the
+    /// same Mac the sign-in page shows; the browser's callback, which the dead attempt never received, arrives while the
+    /// server's methods are shown (a browser outside the app handing it over late) and is never exchanged, although its
+    /// login token is still good at the server; signing in from the methods page works. Nothing of the first attempt is
+    /// kept, so a sign-in "resumes" after a quit only from the start.
     @Test func quittingWithTheSheetOpenQuitsAndTheNextLaunchSignsInAfresh() async throws {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered)
@@ -250,18 +251,19 @@ struct BrowserSignInCapabilityTests {
             try await first.quit()
             let sheet = TestSheet()
             let app = try await scenario.launchApp(on: mac, sheet: sheet)
-            _ = try await app.signInFlow()
+            let methods = try await app.continueToMethods()
             let mark = try await app.listener.logMark()
             await app.open(urls: [orphan])
-            try await app.settle("the sign-in page after the orphan callback") { app.composition.signIn != nil }
+            try await app.settle("the orphan callback handled") { app.methodsShown(by: methods) != nil }
+            let rested = app.methodsShown(by: methods)
             let orphanLogins = try await app.listener.log(since: mark).filter { $0.path == Self.loginPath }.count
-            let methods = try await app.continueToMethods()
             try await app.press("Google", on: methods, sheet: sheet)
             let callback = try await StandInBrowser().run(try sheet.openAddress(), choosing: .account(ada)).callback()
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
 
             // Assert
+            #expect(rested == MethodsShown(notice: nil))
             #expect(orphanLogins == 0)
             #expect(sheet.opened.count == 1)
             #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
