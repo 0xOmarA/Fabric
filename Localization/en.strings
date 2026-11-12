@@ -1427,6 +1427,63 @@
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
+/* Timeline row of an encrypted message whose key the sender's device has not shared yet. */
+"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared the key to this message yet.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
+"timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
+
+/* Timeline row of an encrypted message sent before the user joined. */
+"timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
+
+/* Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified. */
+"timelineUndecryptableWithheldUnverified" = "The sender's device didn't share this message because this Mac isn't verified.";
+
+/* Timeline row of an encrypted message whose sender's device blocked this Mac. */
+"timelineUndecryptableWithheldBlocked" = "The sender's device blocked this Mac from reading their messages.";
+
+/* Timeline row of an encrypted message whose sender's device chose not to share the key with the user. */
+"timelineUndecryptableWithheldUnauthorised" = "The sender's device didn't share this message with you.";
+
+/* Timeline row of an encrypted message whose key the asked device no longer has. */
+"timelineUndecryptableWithheldUnavailable" = "The key to this message is no longer available.";
+
+/* Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac. */
+"timelineUndecryptableWithheldNoSecureConnection" = "The sender's device couldn't set up a secure connection with this Mac.";
+
+/* Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history. */
+"timelineUndecryptableHistoryNotShared" = "Sent before you joined, and this conversation doesn't share earlier messages.";
+
+/* Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know. */
+"timelineUndecryptableWithheld" = "The sender's device didn't share the key to this message.";
+
+/* Timeline row of an encrypted message whose key is being fetched from the key backup. */
+"timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
+
+/* Timeline row of an encrypted message whose key backup copy cannot be used. */
+"timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+
+/* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
+"timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
+
+/* Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show. */
+"timelineUndecryptableReplayed" = "This message reuses another message's key, so Fabric won't show it.";
+
+/* Timeline row of an encrypted message whose ciphertext or contents failed validation. */
+"timelineUndecryptableDamaged" = "This message is damaged and can't be read.";
+
+/* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
+"timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
+
+/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
+"timelineEncryptionSettings" = "Encryption Settings…";
+
+/* Help of Encryption Settings… on a message this Mac cannot decrypt. */
+"timelineEncryptionSettingsHelp" = "Open Privacy & Security to verify this Mac or enter your recovery key.";
+
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
 

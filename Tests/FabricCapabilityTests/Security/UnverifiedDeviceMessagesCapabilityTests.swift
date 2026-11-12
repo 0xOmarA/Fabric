@@ -48,7 +48,7 @@ struct UnverifiedDeviceMessagesCapabilityTests {
             collapsedView.layoutSubtreeIfNeeded()
             let collapsedLabel = collapsedView.accessibilityLabel() ?? ""
             let collapsedActions = app.offeredActions(on: fromPhone)
-            let showMessage = try #require(collapsedView.showMessageControl)
+            let showMessage = try #require(collapsedView.inlineActionControl)
             let atTuwunel = try await scenario.server.history(of: room, as: laptop.account).filter { [fromLaptop, fromPhone].contains($0.event) }
             await app.act { showMessage.performClick(nil) }
             try await app.settle("the phone's message shown") {

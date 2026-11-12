@@ -478,6 +478,9 @@ package final class MainWindowController: NSWindowController {
         pane.needsFullAccount = { [weak self] action in
             self?.explainNeedsFullAccount(action)
         }
+        pane.openEncryptionSettings = { [weak self] in
+            self?.openSettings(.privacyAndSecurity, focus: .thisMac)
+        }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {
                 return []

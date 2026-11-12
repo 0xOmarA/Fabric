@@ -74,7 +74,7 @@ struct UnverifiedDeviceRowTests {
         let texts = drawing.lines.map { $0.text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
         #expect(texts.contains("Hidden: sent from a device Alice hasn't verified."))
         #expect(!texts.contains { $0.contains("secret plan") })
-        let control = try #require(drawing.showMessage)
+        let control = try #require(drawing.inlineAction)
         #expect(control.action == .showMessage)
         #expect(control.title == "Show Message")
         let sentence = try #require(drawing.lines.first { $0.text.contains("Hidden") })

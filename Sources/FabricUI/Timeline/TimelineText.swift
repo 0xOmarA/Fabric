@@ -30,7 +30,7 @@ nonisolated package enum TimelineText {
         case .collapsedRun(let run): RunSentence.text(of: run)
         case .redacted: L10n.timelineRedacted()
         case .awaitingDecryption: L10n.timelineAwaitingDecryption()
-        case .undecryptable: L10n.timelineUndecryptable()
+        case .undecryptable(_, let reason): UndecryptableText.sentence(of: reason)
         case .unsupported: L10n.timelineUnsupported()
         case .fromUnverifiedDevice(let header): L10n.timelineFromUnverifiedDevice(name: sender(header.senderLabel))
         case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)

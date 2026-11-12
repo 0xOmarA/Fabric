@@ -102,6 +102,13 @@ package enum IdentityBindingStore {
         }
     }
 
+    /// Records `instant` as `device_since`, when this device started receiving, unless one is recorded: the time of the
+    /// store's first sync batch, from which `UTDClassifier` tells a message sent before this device from one whose key
+    /// has not arrived (EI 1.20). Later calls change nothing.
+    static func recordDeviceSince(_ instant: ServerInstant, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(DeviceSinceStatement.record, instant.milliseconds, effect: .bookkeeping)
+    }
+
     /// Throws unless the binding row exists.
     private static func requireBinding(in txn: borrowing WriteTransaction) throws(StoreFailure) {
         guard case .bound = try binding(in: txn) else {
@@ -309,6 +316,21 @@ private enum BootSessionStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET boot_session = ?, gate = ? WHERE id = 1" }
+
+    /// `account`, the owner of `identity_binding`.
+    var module: SchemaModuleID { IdentityBindingStore.accountModule }
+}
+
+/// Records `device_since` once.
+private enum DeviceSinceStatement: StoreStatement {
+    /// The instant in milliseconds, kept when one is recorded.
+    case record
+
+    /// The milliseconds.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_binding SET device_since = ? WHERE id = 1 AND device_since IS NULL" }
 
     /// `account`, the owner of `identity_binding`.
     var module: SchemaModuleID { IdentityBindingStore.accountModule }
