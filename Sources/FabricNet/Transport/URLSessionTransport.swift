@@ -95,12 +95,17 @@ package final class URLSessionTransport: HTTPTransport {
         }
     }
 
+    /// The `Accept-Language` of every request: any language, so no request carries the user's (C105).
+    static let acceptLanguage = "*"
+
     /// The session's limit on one task's whole life (ES 1.3.3): no total deadline in practice. A request without a
     /// backstop (`TransportBackstop.none`) gets it as its idle interval too, since URLSession has no "no limit".
     private static let resourceLimit: Duration = .seconds(7 * 24 * 3_600)
 
     /// The configuration of ES 1.3.3: ephemeral, no cache, cookies or credential storage, no implicit waiting,
-    /// TLS 1.2 or later, a 7-day resource limit (no total deadline), system proxies untouched.
+    /// TLS 1.2 or later, a 7-day resource limit (no total deadline), system proxies untouched, and `Accept-Language: *`:
+    /// left unset, URLSession sends the user's preferred languages (`tr-TR,tr;q=0.9` on a Mac set to Turkish), so every
+    /// request's bytes would depend on the Mac's language (BB-A18, C105).
     private static func configuration(maximumConnections: Int, userAgent: String) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -112,7 +117,7 @@ package final class URLSessionTransport: HTTPTransport {
         configuration.httpMaximumConnectionsPerHost = maximumConnections
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
         configuration.timeoutIntervalForResource = resourceLimit.secondsValue
-        configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
+        configuration.httpAdditionalHeaders = ["User-Agent": userAgent, "Accept-Language": acceptLanguage]
         return configuration
     }
 }

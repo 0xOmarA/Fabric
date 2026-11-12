@@ -39,7 +39,7 @@ sub check {
         my ($word, $value) = $tag ? @$tag : (undef, undef);
         my $kind = defined $word ? $tags->{$word} : undef;
         if (!defined $kind || ($kind == 2) != defined $value) {
-            $add->($entry, "allowlist entry $entry->{key} carries no tag of $rule; start its reason with one of $names (docs/TESTING.md section 3)");
+            $add->($entry, "allowlist entry $entry->{key} carries no tag of $rule; start its reason with one of $names");
             next;
         }
         $visit->($entry, $word, $value, $add) if $visit;

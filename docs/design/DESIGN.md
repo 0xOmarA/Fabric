@@ -20280,12 +20280,10 @@ Known render artefacts. The critic is given this list and never fails a render f
 - SwiftUI forms render, but their accessibility tree is empty in process (ES E8); lint ES4 and the optional ES-S7
   cover them. The design process is the exception: it turns the enhanced interface on (step 6), so its SwiftUI
   elements exist, and a check that must press a SwiftUI control in process lives there: Settings › Agents' card rows
-  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`). The design suite is outside `all`, `gate`
-  and the daily health run, so those tests sit in a first-level folder of their own, `Tests/FabricDesignTests/Press`,
-  whose entry in `scripts/area-map.json` names `FabricUI/Forms/Settings` and `FabricAppRole/Settings`. A change to the
-  pane or to the Settings composition that answers its press therefore makes `scripts/test.sh affected` (the merge
-  train's run) run them, and a row that loses its action fails before it lands (FabricToolingTests'
-  `agentsPaneOrSettingsCompositionChangeRunsThePanePressTests`). A change elsewhere does not run them.
+  and Review… are pressed as VoiceOver presses them (`AgentsPanePressTests`). The design suite is outside `all`, so
+  those tests sit in a first-level folder of their own, `Tests/FabricDesignTests/Press`, and run with
+  `scripts/test.sh design -- --filter AgentsPanePressTests` after a change to the pane or to the Settings composition
+  that answers its press.
   AppKit controls inside SwiftUI (a `PrefsCheckboxRow`'s checkbox, an `NSViewRepresentable`'s view) are views, which
   any process reads from the view tree, as `AgentApprovalSheetTests` reads the approval sheet's icon and file question.
 - Not artefacts: the field and the list frost are drawn by Fabric in `draw(_:)` and render exactly, so pixel checks

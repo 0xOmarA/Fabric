@@ -1,2 +1,0 @@
-L46 docs/architecture/00-backbone.md:22: change record CR-W13-173 repeats the id of the record on line 8; give one of them the next id that no record has, and renumber its citations (BB 10.6)
-L46 docs/architecture/00-backbone.md:23: change record CR-W13-173 repeats the id of the record on line 8; give one of them the next id that no record has, and renumber its citations (BB 10.6)
