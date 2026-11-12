@@ -65,6 +65,19 @@ class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
 
+LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
+
+
+class WindowsUnreachable(Exception):
+    """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
+
+
+def windows_unreachable() -> bool:
+    """Whether the driver can reach no window now: the session's screen is locked, and the outside driver (Accessibility
+    from another process, `axdrive`) is given no windows while it is, hidden or not."""
+    return screen_locked()
+
+
 def run(command: List[str], check: bool = True, timeout: float = 120, env: Optional[Dict[str, str]] = None,
         cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env,
@@ -416,7 +429,11 @@ class App:
         result = self.ax("tree", str(depth), check=False)
         if result.returncode != 0:
             return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        nodes = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        # A locked session answers with the application element in place of every window.
+        if nodes and nodes[0].get("role") == "AXApplication" and windows_unreachable():
+            self.row.blind = True
+        return nodes
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
@@ -511,6 +528,8 @@ class Row:
         self.started = time.monotonic()
         self.wall_start = datetime.now()
         self.watches: List[LogWatch] = []
+        # Whether a read found the windows unreachable (`windows_unreachable`) during the row.
+        self.blind = False
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -558,6 +577,8 @@ class Row:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read."""
+        if windows_unreachable():
+            raise WindowsUnreachable()
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
