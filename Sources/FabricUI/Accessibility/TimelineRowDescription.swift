@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricE2EE
 internal import FabricStrings
 internal import FabricWork
 package import FabricSync
@@ -70,6 +71,12 @@ package struct TimelineRowDescription {
             parts.append(words.line)
         }
         parts.append(text(of: item.content, context: context))
+        // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
+        // row's own text already says it.
+        if case .fromUnverifiedDevice = item.content {
+        } else if let warning = authenticityWarning(of: header) {
+            parts.append(warning)
+        }
         switch header.edit {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
         case .unedited: break
@@ -114,6 +121,21 @@ package struct TimelineRowDescription {
             case .waiting: return words
             case .sent, .blocked, .failed: return nil
             }
+        }
+    }
+
+    /// The words of the shield the name row draws for `header`'s authenticity (`TimelineRowLines.shield`), or nil where
+    /// it draws none.
+    package static func authenticityWarning(of header: EventHeader) -> String? {
+        let name = SenderText.text(of: header.senderLabel)
+        switch header.authenticity {
+        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
+        case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
+        case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
+        case .decrypted(.deletedDevice): return L10n.a11yAuthenticityDeletedDevice()
+        case .decrypted(.otherUsersDevice(let owner)): return L10n.a11yAuthenticityOtherUsersDevice(owner: UserText(owner.rawValue))
+        case .decrypted(.senderIdentityChanged): return L10n.a11yAuthenticityIdentityChanged(name: name)
         }
     }
 

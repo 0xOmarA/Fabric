@@ -1478,6 +1478,28 @@
 /* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
 "timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
 
+/* VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked. */
+/* @args name:user */
+"a11yAuthenticityIdentityless" = "%1$@ doesn't use verification, so Fabric can't confirm this message came from them.";
+
+/* VoiceOver's warning on a shown message from a device its sender has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedDevice" = "Sent from a device %1$@ hasn't verified.";
+
+/* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
+"a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+
+/* VoiceOver's warning on a message sent from a device that has since been removed. */
+"a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
+
+/* VoiceOver's warning on a message encrypted by another person's device (a bridge). */
+/* @args owner:user */
+"a11yAuthenticityOtherUsersDevice" = "Encrypted by a device of %1$@, not of the sender.";
+
+/* VoiceOver's warning on a message whose sender's identity has changed since. */
+/* @args name:user */
+"a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
+
 /* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
 "timelineEncryptionSettings" = "Encryption Settings…";
 

@@ -1385,6 +1385,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
     case timelineUndecryptableUnsupported
 
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    case a11yAuthenticityIdentityless
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    case a11yAuthenticityUnverifiedDevice
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    case a11yAuthenticityUnconfirmedKey
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    case a11yAuthenticityDeletedDevice
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    case a11yAuthenticityOtherUsersDevice
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    case a11yAuthenticityIdentityChanged
+
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     case timelineEncryptionSettings
 
@@ -4883,6 +4901,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableUnsupported:
             L10nTemplate(segments: [
                 .literal("This message uses encryption Fabric doesn't support."),
+            ])
+        case .a11yAuthenticityIdentityless:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't use verification, so Fabric can't confirm this message came from them."),
+            ])
+        case .a11yAuthenticityUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .a11yAuthenticityUnconfirmedKey:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
+            ])
+        case .a11yAuthenticityDeletedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device that has since been removed."),
+            ])
+        case .a11yAuthenticityOtherUsersDevice:
+            L10nTemplate(segments: [
+                .literal("Encrypted by a device of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", not of the sender."),
+            ])
+        case .a11yAuthenticityIdentityChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity has changed since this message was sent."),
             ])
         case .timelineEncryptionSettings:
             L10nTemplate(segments: [
@@ -10980,6 +11028,58 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableUnsupported, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityless(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityless, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnconfirmedKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnconfirmedKey, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityDeletedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityDeletedDevice, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    ///
+    /// - Parameters:
+    ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner)])
+    }
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityChanged(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
     }
 
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.

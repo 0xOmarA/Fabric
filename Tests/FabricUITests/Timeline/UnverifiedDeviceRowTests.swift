@@ -101,4 +101,29 @@ struct UnverifiedDeviceRowTests {
             #expect(words.style == .state)
         }
     }
+
+    /// VoiceOver hears the name row's shield as words after the message: every warning authenticity has its sentence,
+    /// trusted ones add nothing.
+    @Test func voiceOverSaysTheShieldsWarning() throws {
+        // Arrange
+        let cases: [(MessageAuthenticity, String?)] = [
+            (.verified, nil), (.crossSignedUnverifiedUser, nil),
+            (.senderIdentityChanged, "Alice's identity has changed since this message was sent."),
+            (.identitylessDevice, "Alice doesn't use verification, so Fabric can't confirm this message came from them."),
+        ]
+
+        for (authenticity, warning) in cases {
+            // Act
+            let label = TimelineRowDescription(item: try Self.row(Self.signed, authenticity), context: Self.context).label
+                .filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+
+            // Assert
+            #expect(label.contains("the secret plan"))
+            if let warning {
+                #expect(label.hasSuffix(warning), "\(authenticity)")
+            } else {
+                #expect(label.hasSuffix("the secret plan"), "\(authenticity)")
+            }
+        }
+    }
 }
