@@ -424,7 +424,8 @@ struct MenuRulesCompositionTests {
         #expect(readings.count == 30)
         let fullServerItems: Set<FabricMenuAction> = [.jumpToDate, .toggleAlerts, .togglePin, .toggleLowPriority]
         let roomItems: Set<FabricMenuAction> = [.reply, .replyInThread, .tapback, .editLastMessage, .startVoiceCall, .startVideoCall, .shareMyScreen]
-        let messageRoomItems: Set<String> = [L10n.actionReply(), L10n.actionReplyInThread(), L10n.actionsMenuAddReaction()]
+        let messageRoomItems = Set(MessageMenu.groups(of: [.react, .reply, .replyInThread]).joined().map(\.title))
+        #expect(messageRoomItems.count == 3)
         for (label, reading) in readings.sorted(by: { $0.key < $1.key }) {
             #expect(reading.hasMessageMenu, "\(label): no message menu")
             if label.hasPrefix("full") {
