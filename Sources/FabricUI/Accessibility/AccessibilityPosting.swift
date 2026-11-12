@@ -9,18 +9,20 @@ internal import SwiftUI
 package protocol AccessibilityPosting: AnyObject {
     /// Posts `notification` for `element`.
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol)
-    /// Asks the screen reader to speak `text` (`announcementRequested` with high priority).
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol)
-    /// Asks the screen reader to speak `text` when it is done with what it says now, a polite live region's update
-    /// (`announcementRequested` with low priority, which never interrupts).
-    func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol)
+    /// Asks the screen reader to speak `text` (`announcementRequested`) at `priority`.
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol)
 }
 
-extension AccessibilityPosting {
-    /// A poster that knows no priorities announces politely as it announces anything else.
-    package func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol) {
-        announce(text, from: element)
-    }
+/// How urgently VoiceOver speaks an announcement: DESIGN.md 3.32.6's Priority column. A medium announcement waits for
+/// what VoiceOver is saying; a high one interrupts it, which 3.32.6 keeps for health problems, notices and locks.
+nonisolated package enum VoiceOverPriority: Sendable, Hashable, CaseIterable {
+    /// Spoken when nothing else is (someone typing).
+    case low
+    /// Spoken after what VoiceOver is saying (new messages, a view, scope or filter change, search result counts, a
+    /// toast, an error line).
+    case medium
+    /// Spoken at once (a tier-2 or tier-3 health problem, a server notice, a lock).
+    case high
 }
 
 /// Posts to the system's accessibility clients.
@@ -34,20 +36,21 @@ package final class SystemAccessibilityPoster: AccessibilityPosting {
     }
 
     /// An announcement request through the Accessibility framework's safe API, which posts `announcementRequested`
-    /// for the application.
-    package func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
-        AccessibilityNotification.Announcement(text).post()
-    }
-
-    /// The same request with the low speech priority, so VoiceOver finishes what it says first.
-    package func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol) {
-        var words = AttributedString(text)
-        words.accessibilitySpeechAnnouncementPriority = .low
-        AccessibilityNotification.Announcement(words).post()
+    /// for the application, its text carrying `priority` as its speech announcement priority.
+    package func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
+        var spoken = AttributedString(text)
+        spoken[AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.self] =
+            switch priority {
+            case .low: .low
+            case .medium: .default
+            case .high: .high
+            }
+        AccessibilityNotification.Announcement(spoken).post()
     }
 }
 
-/// Whether a screen reader runs, read when a message arrives (ES 1.8.9: announcements only while VoiceOver runs).
+/// Whether a screen reader runs, read before an announcement (ES 1.8.9, DESIGN.md 3.32.6: announcements only while
+/// VoiceOver runs): new messages, someone typing, a view, scope or filter change, search result counts.
 package protocol ScreenReaderStatus: AnyObject {
     /// Whether VoiceOver runs now.
     var state: ScreenReaderState { get }
