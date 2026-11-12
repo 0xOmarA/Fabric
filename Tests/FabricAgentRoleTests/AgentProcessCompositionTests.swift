@@ -68,21 +68,25 @@ struct AgentProcessCompositionTests {
 /// An `AgentSystem` of test doubles over a fresh data root: nothing reaches the login Keychain, the wire, UserNotifications,
 /// launchd or the Mach service.
 enum TestAgentSystem {
-    /// The system of a root named `name`, whose agent-access listener start is counted in `starts`.
-    static func make(named name: String, starts: StartCount) throws -> AgentSystem {
+    /// The system of a root named `name`, whose agent-access listener start is counted in `starts`, on `clock`, with
+    /// `platformSignals` as the other processes' signals and `logs` as its view of the unified log.
+    static func make(
+        named name: String, starts: StartCount, clock: ManualTimeSource = ManualTimeSource(), platformSignals: any ProcessSignals = SilentSignals(),
+        logs: any ProcessLogSource = OSLogExporter(subsystem: "app.fabric.tests.unread")
+    ) throws -> AgentSystem {
         let root = try TestScratch.newFolder(named: name)
-        let time = ManualTimeSource().timeSource
+        let time = clock.timeSource
         let options = AgentLaunchOptions(time: time, root: .folder(root), keychain: .testRun("agent-process-\(name)"), dataJob: .released)
         let build = BuildStamp(bytes: Array(repeating: 7, count: 16))
         return AgentSystem(
             options: options, builds: StillBuild(build), own: BundlePath(root.appending(path: "Fabric.app")), appVersion: "test",
-            presenter: FixedPermissionPresenter(.alertsOff), responses: IgnoredResponses(), platformSignals: SilentSignals(),
+            presenter: FixedPermissionPresenter(.alertsOff), responses: IgnoredResponses(), platformSignals: platformSignals,
             systemEvents: QuietSystemEvents(),
             episodes: AgentEpisodeSystem(
                 keychain: OneItemKeychain(), transport: SystemEpisodeTransport(appVersion: "test"), inputIdle: IdleForAMinute(), host: StillHost(),
                 activity: NoActivityAssertions()),
             registration: RecordingRegistration(), launcher: NoLaunches(), access: AgentAccessEndpoint(listener: SilentListener()) { starts.started() },
-            exit: CountingExit())
+            exit: CountingExit(), logs: logs)
     }
 }
 

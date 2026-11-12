@@ -483,6 +483,14 @@ package final class AppComposition {
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
+            agentActivity: AgentActivityReader(
+                agentStore: process.agentStore, paths: process.system.paths, sealing: CustodianAccessSealing(custodian: environment.custodian),
+                conversationName: { [locale = parts.locale] account, room in
+                    guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+                        return nil
+                    }
+                    return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
+                }),
             accounts: { await process.listedAccounts() },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
@@ -776,7 +784,7 @@ package final class AppComposition {
                     case .quitRequested:
                         Log.launch.notice("the agent passed on a request to quit Fabric")
                         self.parts.activator.requestQuit()
-                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
                     }

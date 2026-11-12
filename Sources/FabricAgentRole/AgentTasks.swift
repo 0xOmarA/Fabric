@@ -87,7 +87,7 @@ package struct StandingSignals: Sendable {
             case .accountsChanged, .agentStatusChanged:
                 events.send(.standingMayHaveChanged)
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested, .agentAccessChanged, .quitRequested:
+                .logExportRequested, .agentAccessChanged, .logExportWritten, .quitRequested:
                 break
             }
         }
@@ -97,9 +97,9 @@ package struct StandingSignals: Sendable {
 /// A child the role runs beside its lifecycle for as long as the lifecycle runs, under its tracked task's label.
 package struct AgentCompanion: Sendable {
     /// The tracked task's label (`agent.<name>`), which a hang report shows.
-    let label: String
+    package let label: String
     /// The child's work.
-    let work: @Sendable () async -> Void
+    package let work: @Sendable () async -> Void
 
     /// A companion labelled `label` that runs `work`.
     package init(_ label: String, work: @escaping @Sendable () async -> Void) {

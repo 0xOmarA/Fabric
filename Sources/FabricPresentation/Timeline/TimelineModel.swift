@@ -50,6 +50,9 @@ package final class TimelineModel: Observable {
     /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
     /// send or moderate (owner decision 15).
     package let roomCapabilities: RoomCapabilitiesModel
+    /// The account's answer to whether Forward… has a conversation to send to (`TimelineContext.forwarding`); none where
+    /// the context follows none.
+    private let forwarding: ForwardReachModel?
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
@@ -149,6 +152,7 @@ package final class TimelineModel: Observable {
         capabilities = context.capabilities
         roomCapabilities = RoomCapabilitiesModel(
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
+        forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
@@ -364,6 +368,12 @@ package final class TimelineModel: Observable {
     package var freshness: StreamFreshness {
         registrar.access(self, keyPath: \.freshness)
         return storedFreshness
+    }
+
+    /// Whether Forward… has a conversation to send to (DESIGN.md 3.8.5), which decides whether the rows offer it: the
+    /// account's answer, observed through its model; unknown where the context follows none.
+    package var forwardReach: ForwardReach {
+        forwarding?.current ?? .unknown
     }
 
     /// The cache key of this timeline.
@@ -1339,16 +1349,22 @@ package struct TimelineContext {
     package let uploads: any UploadProgressSource
     /// The clock a new echo is stamped with: the system's wall clock unless a test gives its own.
     package let clock: any EchoClock
+    /// Whether Forward… has a conversation to send to (DESIGN.md 3.8.5): the account's one live answer, which every
+    /// timeline of the account reads, so opening a room reads nothing more for it (ES-B3); with none, the rows offer
+    /// Forward…, as an unknown answer hides nothing.
+    package let forwarding: ForwardReachModel?
 
-    /// A context from its parts; a full account's unless `capabilities` says otherwise, and with no live upload counts
-    /// (the echoes show the figures their rows record) unless `uploads` gives the process's board.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise, with no live upload counts (the
+    /// echoes show the figures their rows record) unless `uploads` gives the process's board, and no Forward… reach
+    /// unless `forwarding` gives the account's.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
         formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress(),
-        clock: any EchoClock = SystemEchoClock()
+        clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil
     ) {
         self.clock = clock
+        self.forwarding = forwarding
         self.capabilities = capabilities
         self.uploads = uploads
         self.account = account

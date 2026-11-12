@@ -49,8 +49,9 @@ package final class DirectoryPageController: NSViewController {
     /// Opens a guest's Create an Account sheet (the guest captions' Create Account…); nil while nothing can open it,
     /// and the button is absent.
     package var createAccount: (() -> Void)?
-    /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
-    package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
+    /// Shows Ask to Join's popover under a row's button, through the window's presentation (`showPopover`): a popover on
+    /// screen, recorded off screen for a composition's test to answer.
+    package var showAsk: (AskToJoinPopoverController, NSView) -> Void
     /// Closes the page.
     package var close: (() -> Void)?
     /// The search field.
@@ -70,11 +71,13 @@ package final class DirectoryPageController: NSViewController {
     /// The band's Open, enabled once the field names a room.
     package let openButton = FormKit.button(FormsCopy.open, style: .outlined)
 
-    /// A page over `model` for an account of `server`, placed as `placement` says.
-    package init(model: DirectoryModel, server: String, placement: DirectoryPlacement = .page) {
+    /// A page over `model` for an account of `server`, placed as `placement` says, its popovers shown through
+    /// `presentation`.
+    package init(model: DirectoryModel, server: String, placement: DirectoryPlacement = .page, presentation: SurfacePresentation = .onScreen) {
         self.model = model
         self.server = server
         self.placement = placement
+        showAsk = { content, anchor in presentation.showPopover(content, from: anchor) }
         super.init(nibName: nil, bundle: nil)
     }
 

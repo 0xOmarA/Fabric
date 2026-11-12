@@ -327,7 +327,7 @@ struct SettingsWindowCompositionTests {
         // Assert
         #expect(snapshot.clients.map(\.decision) == [.approved])
         #expect(snapshot.grants.count == 1)
-        #expect(rows == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))
+        #expect(rows.withoutDetails == .listed([AgentAppRow(id: AgentRequestFixture.identity.key.hex, name: "Claude Code", status: AgentsCopy.canRead)]))
     }
 
     /// Review… while no agent has published its catalog says "Fabric's agent hasn't started yet."; once the agent has
@@ -378,11 +378,11 @@ struct SettingsWindowCompositionTests {
         sendAndRead.understood = true
         agents.perform(.allow(AgentRequestFixture.code, sendAndRead))
         let client = AgentRequestFixture.identity.key.hex
-        await open.scene.settle { agents.facts.apps == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]) }
+        await open.scene.settle { agents.facts.apps.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]) }
         _ = try await open.scene.settled(throwing: { try await AgentRequestFixture.publish(in: process, joining: true) })
         let widenedRow = AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.newAbilities, newAbilities: true)
         agents.perform(.reread)
-        await open.scene.settle { agents.facts.apps == .listed([widenedRow]) }
+        await open.scene.settle { agents.facts.apps.withoutDetails == .listed([widenedRow]) }
         let beforeReview = try await open.scene.settled(throwing: { try await AgentAccessRegistry.open(process.system.paths, profile: .app).snapshot() })
 
         // Act
@@ -401,7 +401,7 @@ struct SettingsWindowCompositionTests {
         var extended = try #require(agents.facts.approval?.initialChoice)
         extended.understood = true
         agents.perform(.allow(client, extended))
-        await open.scene.settle { agents.facts.approval == nil && agents.facts.apps != .listed([widenedRow]) && agents.facts.apps != .reading }
+        await open.scene.settle { agents.facts.approval == nil && agents.facts.apps.withoutDetails != .listed([widenedRow]) && agents.facts.apps != .reading }
         let afterAllow = agents.facts
         let consented = try await open.scene.settled(throwing: { try await Self.consentedClasses(in: process, of: AgentRequestFixture.identity.key) })
         await open.close()
@@ -411,10 +411,10 @@ struct SettingsWindowCompositionTests {
         #expect(reviewSheet?.subject == .newAbilities)
         #expect(reviewSheet?.code == client)
         #expect(afterDeny.approvalFailed == false)
-        #expect(afterDeny.apps == .listed([widenedRow]))
+        #expect(afterDeny.apps.withoutDetails == .listed([widenedRow]))
         #expect(rowsAfterDeny == beforeReview)
         #expect(afterAllow.approvalFailed == false)
-        #expect(afterAllow.apps == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
+        #expect(afterAllow.apps.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
         #expect(consented == [[.read, .converse, .membership]])
     }
 

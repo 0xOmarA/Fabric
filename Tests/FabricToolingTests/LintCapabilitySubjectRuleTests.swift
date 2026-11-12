@@ -3,7 +3,8 @@ import Foundation
 import Testing
 
 /// Lint L42 (capability subjects; PLAN W15.2): in the capability tests and the harness's capability folder, building a
-/// type that a production target declares is a finding named by the type, unless `scripts/allow/L42.txt` lists it with
+/// type that a production target declares is a finding named by the type, and so is a closure assigned to a property
+/// (a seam of what the composition built, replaced), named by the property, unless `scripts/allow/L42.txt` lists it with
 /// a tag; each case has its fixture with its exact findings.
 @Suite(.scratchDirectory)
 struct LintCapabilitySubjectRuleTests {
@@ -46,7 +47,7 @@ struct LintCapabilitySubjectRuleTests {
         let names = Set(Self.fixtures.map(\.testDescription))
 
         // Act
-        let missing = ["L42/bad-helper", "L42/bad-subject", "L42/bad-untagged-entry", "L42/good"].filter { !names.contains($0) }
+        let missing = ["L42/bad-helper", "L42/bad-replaced-seam", "L42/bad-subject", "L42/bad-untagged-entry", "L42/good"].filter { !names.contains($0) }
 
         // Assert
         #expect(missing.isEmpty)

@@ -891,6 +891,11 @@ struct ChosenFile: FileChoosing {
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         chosen(nil)
     }
+
+    /// No picture.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
 }
 
 /// Frame sources the test drives by hand, one per window, standing in for the display link.
@@ -1089,6 +1094,20 @@ final class ScriptedPrompts: WindowPrompting {
         }
         let person = person
         return hold("person", on: window) { _ in answer(person) }
+    }
+
+    /// The conversation Forward…'s chooser picks; nil cancels it.
+    var conversation: RoomId?
+    /// The conversations Forward…'s chooser offered, in order.
+    private(set) var conversationChoices: [[ConversationChoice]] = []
+
+    /// Records the offer and answers with `conversation`.
+    func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void)
+        -> ShownPrompt
+    {
+        conversationChoices.append(choices)
+        answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
+        return .gone
     }
 
     /// Records the message, held open while `holds`.
@@ -1359,6 +1378,8 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Sends no tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {}
 
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}

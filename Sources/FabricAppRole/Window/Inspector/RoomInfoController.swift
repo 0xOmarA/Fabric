@@ -35,14 +35,15 @@ package final class RoomInfoController: NSViewController {
     /// Explore Space, shown for spaces only.
     package let exploreButton = NSButton(title: AppCopy.exploreSpace, target: nil, action: nil)
 
-    /// The information of `room` with `settings` below the offered `buttons`, which do `actions`.
-    package init(room: RoomId, buttons: Set<RoomInfoButton>, settings: RoomInfoSettings, actions: RoomInfoActions) {
+    /// The information of `room` with `settings` below the offered `buttons`, which do `actions`; the form's Choose
+    /// Photo… asks `chooser` for a picture.
+    package init(room: RoomId, buttons: Set<RoomInfoButton>, settings: RoomInfoSettings, actions: RoomInfoActions, chooser: any FileChoosing) {
         self.room = room
         self.buttons = buttons
         self.settings = settings
         form =
             switch settings {
-            case .form(let model): FormHosting.roomSettings(model)
+            case .form(let model): FormHosting.roomSettings(model, chooser: chooser)
             case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
             }
         self.actions = actions

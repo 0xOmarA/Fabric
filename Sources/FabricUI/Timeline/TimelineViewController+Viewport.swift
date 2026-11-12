@@ -238,8 +238,7 @@ extension TimelineViewController: TimelineRowHandling {
         guard let row = messageItemsRow else {
             return false
         }
-        return TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
-            .contains(action)
+        return TimelineRowAction.available(for: displayed[row], in: rowContext).contains(action)
     }
 
     /// Performs `action` on the row the message items act on when it offers it.

@@ -48,6 +48,27 @@ extension CapabilityApp {
         await act { _ = handler() }
     }
 
+    /// The names of the hover bar's cells (C51) on the row of `event` in the conversation, as VoiceOver reads them: the
+    /// pointer enters the row and the bar shows its cells; a disabled cell is listed in `disabled`.
+    func hoverCells(on event: EventId) async throws -> (names: [String], disabled: [String]) {
+        let row = try rowView(of: event, in: .conversation)
+        let timeline = try window.timeline
+        await act { timeline.hoverChanged(row, hovering: true) }
+        let buttons = timeline.hoverBar.cellButtons
+        let names = buttons.map { $0.accessibilityLabel() ?? "" }
+        return (names, buttons.filter { !$0.isEnabled }.map { $0.accessibilityLabel() ?? "" })
+    }
+
+    /// Points at the row of `event` in the conversation and clicks the hover bar's cell `name`, as a user does; a cell
+    /// the bar does not show, or shows disabled, fails the test there.
+    func pressHoverCell(_ name: String, on event: EventId) async throws {
+        let shown = try await hoverCells(on: event)
+        guard let button = try window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == name }), button.isEnabled else {
+            throw MessageActionFailure.notOffered(name, offered: shown.names.filter { !shown.disabled.contains($0) })
+        }
+        await act { button.performClick(nil) }
+    }
+
     /// The row view the table draws for `event` in `place`.
     func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline

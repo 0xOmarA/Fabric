@@ -38,6 +38,8 @@ package enum ProcessSignal: Sendable, Hashable {
     /// The app wrote agent access's registry module: a grant, a client, a step answer or a control request (agent
     /// access 4.3, 4.4; CR-W12-50, appended by W12.7d), so the agent re-reads its grants at once.
     case agentAccessChanged
+    /// The agent wrote its log entries for the export the app requested (PN 1.14), so the app merges them at once.
+    case logExportWritten
     /// The headless role passes on a request to quit Fabric that reached it rather than the app (a script's, the
     /// Dock's or Activity Monitor's `quit`; both roles share the bundle identifier): the app quits as from its Quit menu
     /// item. The end of the session is never passed on: each role hears that itself.

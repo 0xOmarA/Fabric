@@ -252,7 +252,7 @@ package actor ProcessRuntime {
                 accountsChanged.notify()
             case .agentAccessChanged:
                 await coordinator.agentAccessChanged()
-            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested, .quitRequested:
+            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten, .quitRequested:
                 break
             }
         }

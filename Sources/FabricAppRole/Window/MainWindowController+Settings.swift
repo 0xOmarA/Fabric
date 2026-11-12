@@ -201,7 +201,7 @@ extension MainWindowController {
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
             time: parts.time,
-            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals),
+            agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in
                 guard let pasteboard = self?.pane.pasteboard else {
@@ -356,6 +356,8 @@ package struct WindowProcessParts {
     package let agentApps: AgentAppsReader?
     /// The approval sheet's reader and writer, when the process can write grants (Settings › Agents, AA 4.4, 4.5).
     package let agentApprovals: AgentApprovals?
+    /// The activity log's reader, when the process can read it (Settings › Agents, AA 11).
+    package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
@@ -382,7 +384,8 @@ package struct WindowProcessParts {
     /// Parts of their values.
     package init(
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
-        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
+        devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
+        agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
@@ -398,6 +401,7 @@ package struct WindowProcessParts {
         self.devicePreferences = devicePreferences
         self.agentApps = agentApps
         self.agentApprovals = agentApprovals
+        self.agentActivity = agentActivity
         self.accounts = accounts
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession

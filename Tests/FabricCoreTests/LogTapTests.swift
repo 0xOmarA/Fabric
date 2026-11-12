@@ -16,7 +16,8 @@ import os
 @Suite(.scratchDirectory)
 struct LogTapTests {
     /// One emission at each level, each with a public, a redacted, a hashed and an `.auto` value, reaches the tap once,
-    /// in order, with its level, its category and every value written out, the private ones included.
+    /// in order, with its level, its category and every value written out, the private ones included, and with the text
+    /// the unified log shows in clear, each hidden value as `<private>` or `<mask.hash>`.
     @Test func everyLevelReachesTheTapWithItsCategoryAndEveryValueInFull() async {
         // Arrange
         let nonce = UUID().uuidString
@@ -36,11 +37,16 @@ struct LogTapTests {
         // Assert
         #expect(
             records == [
-                LogRecord(level: .debug, category: .crypto, text: "debug \(nonce) \(secret) \(hashed) 7", origin: .outsideAnyCrashWorld),
-                LogRecord(level: .info, category: .crypto, text: "info \(nonce) \(secret)", origin: .outsideAnyCrashWorld),
-                LogRecord(level: .notice, category: .sync, text: "notice \(nonce) \(hashed)", origin: .outsideAnyCrashWorld),
-                LogRecord(level: .error, category: .store, text: "error \(nonce) \(secret)", origin: .outsideAnyCrashWorld),
-                LogRecord(level: .fault, category: .ownership, text: "fault \(nonce) true", origin: .outsideAnyCrashWorld),
+                LogRecord(
+                    level: .debug, category: .crypto, text: "debug \(nonce) \(secret) \(hashed) 7", publicText: "debug \(nonce) <private> <mask.hash> 7",
+                    origin: .outsideAnyCrashWorld),
+                LogRecord(
+                    level: .info, category: .crypto, text: "info \(nonce) \(secret)", publicText: "info \(nonce) <private>", origin: .outsideAnyCrashWorld),
+                LogRecord(
+                    level: .notice, category: .sync, text: "notice \(nonce) \(hashed)", publicText: "notice \(nonce) <mask.hash>", origin: .outsideAnyCrashWorld),
+                LogRecord(
+                    level: .error, category: .store, text: "error \(nonce) \(secret)", publicText: "error \(nonce) <private>", origin: .outsideAnyCrashWorld),
+                LogRecord(level: .fault, category: .ownership, text: "fault \(nonce) true", publicText: "fault \(nonce) true", origin: .outsideAnyCrashWorld),
             ])
     }
 

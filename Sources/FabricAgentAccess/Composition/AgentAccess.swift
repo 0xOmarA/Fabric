@@ -315,7 +315,7 @@ package actor AgentAccessService {
             case .accountsChanged:
                 await accountsChanged()
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested, .agentStatusChanged, .quitRequested:
+                .logExportRequested, .logExportWritten, .quitRequested, .agentStatusChanged:
                 break
             }
         }
