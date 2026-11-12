@@ -26,12 +26,17 @@ struct SeedPlan: Sendable {
     /// Photos, and as many voice messages, in room 0 instead of its text messages (ES-B14), with the photos' thumbnails
     /// in the account's media cache.
     let photosAndVoicesInFirstRoom: Int
+    /// Threads in room 0 after its messages (ES-B20): their roots are room 0's newest messages.
+    let threadsInFirstRoom: Int
+    /// Replies in each of room 0's threads.
+    let repliesPerThread: Int
 
     /// A plan of `rooms` rooms, `messagesPerRoom` messages each, the first `largeRooms` with `largeRoomMessages`,
-    /// `membersInFirstRoom` members in room 0, and `photosAndVoicesInFirstRoom` photos and voice messages in room 0.
+    /// `membersInFirstRoom` members in room 0, `photosAndVoicesInFirstRoom` photos and voice messages in room 0, and
+    /// `threadsInFirstRoom` threads of `repliesPerThread` replies in room 0.
     init(
         rooms: Int, messagesPerRoom: Int = 0, largeRooms: Int = 0, largeRoomMessages: Int = 0, membersInFirstRoom: Int = 0,
-        photosAndVoicesInFirstRoom: Int = 0
+        photosAndVoicesInFirstRoom: Int = 0, threadsInFirstRoom: Int = 0, repliesPerThread: Int = 0
     ) {
         self.rooms = rooms
         self.messagesPerRoom = messagesPerRoom
@@ -39,6 +44,8 @@ struct SeedPlan: Sendable {
         self.largeRoomMessages = largeRoomMessages
         self.membersInFirstRoom = membersInFirstRoom
         self.photosAndVoicesInFirstRoom = photosAndVoicesInFirstRoom
+        self.threadsInFirstRoom = threadsInFirstRoom
+        self.repliesPerThread = repliesPerThread
     }
 }
 
@@ -64,6 +71,41 @@ enum MixedMessage {
         let json = #"{"event_id":"$\#(local)-m\#(index)","type":"m.room.message","sender":"\#(sender)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
         guard case .valid(let event, let raw) = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room)) else {
             throw AgentRigError.tool("a seeded message did not decode")
+        }
+        return BatchEvent(event, raw: raw.bytes)
+    }
+}
+
+/// The threads of ES-B20: replies from another member, short and long in turn, each relating to its thread's root by
+/// `m.thread` with the reply fallback a client without threads reads.
+enum ThreadMessage {
+    /// The root of thread `thread` of `room`.
+    static func rootID(_ thread: Int, in room: RoomId) -> String {
+        "$\(room.rawValue.dropFirst().prefix { $0 != ":" })-root\(thread)"
+    }
+
+    /// The root of thread `thread` of `room` at `timestamp`: a text message from another member.
+    static func root(_ thread: Int, in room: RoomId, at timestamp: Int64) throws -> BatchEvent {
+        let json = #"{"event_id":"\#(rootID(thread, in: room))","type":"m.room.message","sender":"\#(MixedMessage.sender)","origin_server_ts":\#(timestamp),"content":{"msgtype":"m.text","body":"Thread \#(thread) starts here"}}"#
+        return try decoded(json, in: room)
+    }
+
+    /// Reply `index` of thread `thread` of `room` at `timestamp`.
+    static func reply(_ index: Int, of thread: Int, in room: RoomId, at timestamp: Int64) throws -> BatchEvent {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let root = rootID(thread, in: room)
+        let body =
+            index % 2 == 0
+            ? "Reply \(index)"
+            : "Reply \(index): a longer answer that wraps over several lines of the thread card, so its rows are measured at different heights."
+        let json = #"{"event_id":"$\#(local)-t\#(thread)r\#(index)","type":"m.room.message","sender":"\#(MixedMessage.sender)","origin_server_ts":\#(timestamp),"content":{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root)"}}}}"#
+        return try decoded(json, in: room)
+    }
+
+    /// The batch form of `json`.
+    private static func decoded(_ json: String, in room: RoomId) throws -> BatchEvent {
+        guard case .valid(let event, let raw) = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room)) else {
+            throw AgentRigError.tool("a seeded thread message did not decode")
         }
         return BatchEvent(event, raw: raw.bytes)
     }

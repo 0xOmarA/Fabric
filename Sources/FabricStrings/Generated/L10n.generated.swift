@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "c517e48a22778abf1a27bed915c2bf4b12b7de392efd39a64364ed69cdabfd8a"
+    package static let baseDigest = "15310cdb5930f1942cec4b2b6c49370eef22dd108c87a70a6bbb055141a5a3a5"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2786,7 +2786,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The space tile's menu item that opens the space's details.
     case menuSpaceDetails
 
-    /// The name the Settings window's modal header shows, as Slack's shows Preferences (the app menu's Settings…).
+    /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
 
     /// The Settings window's close button, its accessibility label and tooltip.
@@ -6908,7 +6908,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
-                .literal("Settings"),
+                .literal("Preferences"),
             ])
         case .settingsClose:
             L10nTemplate(segments: [
@@ -6940,7 +6940,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsPaneMessagesAndMedia:
             L10nTemplate(segments: [
-                .literal("Messages & Media"),
+                .literal("Messages & media"),
             ])
         case .settingsPaneCalls:
             L10nTemplate(segments: [
@@ -6948,7 +6948,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsPanePrivacyAndSecurity:
             L10nTemplate(segments: [
-                .literal("Privacy & Security"),
+                .literal("Privacy & security"),
             ])
         case .settingsPaneAgents:
             L10nTemplate(segments: [
@@ -14693,7 +14693,7 @@ package enum L10n {
         resolver.render(.menuSpaceDetails, arguments: [])
     }
 
-    /// The name the Settings window's modal header shows, as Slack's shows Preferences (the app menu's Settings…).
+    /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

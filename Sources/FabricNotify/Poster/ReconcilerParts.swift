@@ -34,12 +34,16 @@ package struct ReconcilerParts: Sendable {
     package let health: (any PosterHealthSink)?
     /// The assertion held for each pass, so the agent is not napped inside one (PN 1.2.4).
     package let activity: any ActivityAssertions
+    /// Where a pass commits its record: the owner's writer, without a sync of the commit's own (a test puts a gate in
+    /// front of it to hold a pass in its record).
+    package let records: any PassRecordCommitting
 
-    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
+    /// records are committed through `writer` unless `records` is given.
     package init(
         account: AccountKey, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, ledger: NotificationLedger, writer: FencedWriter,
         readers: ReaderPool, feed: ChangeFeed, renderer: NotificationTextRenderer, build: BuildStamp, list: DeliveredListMode,
-        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions()
+        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil
     ) {
         self.account = account
         self.presenter = presenter
@@ -53,6 +57,31 @@ package struct ReconcilerParts: Sendable {
         self.list = list
         self.health = health
         self.activity = activity
+        self.records = records ?? writer
+    }
+}
+
+/// Where a reconciler pass commits its record (PN 1.8.3 step 6): one write transaction of the reconciler's job, whose
+/// body returns the adds it recorded. The owner's `FencedWriter` is the one production committer, and it commits the
+/// record without a sync of its own (`CommitFlush.deferred`).
+package protocol PassRecordCommitting: Sendable {
+    /// Runs `body` in one write transaction of `origin` stamped with `context`, and returns what it returned.
+    func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) async throws(StoreFailure) -> Int
+}
+
+/// The owner's writer commits a pass's record as one fenced write that makes no sync of its own (PN 1.8.3, 1.15;
+/// BB-A23): the record holds the writer, which the sync's batches commit through, for its writes alone, never for an
+/// `F_FULLFSYNC` that a loaded disk stretches (attack X2: p95 92 ms). A power cut before a later commit synced the log
+/// loses the record whole, and the adds it recorded are found again from the delivered list without a second sounding
+/// add (PN 1.8.4).
+extension FencedWriter: PassRecordCommitting {
+    /// One fenced write with a deferred flush.
+    package func commitRecord(
+        _ origin: CommitOrigin, context: CommitContext, _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Int
+    ) throws(StoreFailure) -> Int {
+        try write(origin, context: context, flush: .deferred, body).value
     }
 }
 

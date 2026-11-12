@@ -78,13 +78,13 @@ struct StoreFixture {
 }
 
 extension FencedWriter {
-    /// Inserts one probe item in its own transaction, marking the room's timeline.
+    /// Inserts one probe item in its own transaction committed with `flush`, marking the room's timeline.
     @discardableResult
-    func insertProbe(room: String = "!probe:example.org", label: String, amount: Int64 = 1) async throws
+    func insertProbe(room: String = "!probe:example.org", label: String, amount: Int64 = 1, flush: CommitFlush = .durable) async throws
         -> CommitRecord
     {
         let scope = DirtyScope.room(try RoomId(room))
-        return try write(.commandImport(StoreFixture.trace), context: StoreFixture.context) { txn throws(StoreFailure) in
+        return try write(.commandImport(StoreFixture.trace), context: StoreFixture.context, flush: flush) { txn throws(StoreFailure) in
             try txn.execute(ProbeInsert.item, Parameters(room, label, amount), effect: .changes([.timeline: [scope]]))
         }.record
     }

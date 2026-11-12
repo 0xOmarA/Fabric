@@ -15,9 +15,17 @@ internal import os
 /// 4. delivered rows of `L` that `D` lacks are dismissals;
 /// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`), whose payloads alone are opened, each
 ///    only at the revision `L` read (see `PresentedSnapshot`);
-/// 6. one write transaction records the adds, dismissals and rejections.
+/// 6. one write transaction records the adds, dismissals and rejections, committed without a sync of its own
+///    (`ReconcilerParts.records`, `CommitFlush.deferred`).
 ///
 /// Each pass runs under the parts' activity assertion (PN 1.2.4: the agent is never napped inside a pass).
+///
+/// Passes never overlap, record included, so no pass plans while an earlier pass's adds are unrecorded. The record, the
+/// poster's only commit, makes no sync of its own (PN 1.8.3, 1.15): a slow disk (attack X2's parallel writers, BB-A23)
+/// stretches the power-safe commit of the sync batch that decided the adds, not the record, so the record holds neither
+/// the owner's writer nor the next pass for an fsync. A power cut that loses a record leaves its adds' rows pending,
+/// which the next instance inherits as stale and records from the delivered list without a second add, or adds
+/// quietly (1.8.4).
 ///
 /// Because it lists before it reads and adds only rows that were in `L`, a removal of step 3 can never remove a
 /// notification it just posted (attack R1-IC-04), and a ring re-alert, a decision of the ledger, is added by the
@@ -184,7 +192,8 @@ package actor PresentationReconciler {
         }
     }
 
-    /// One pass (PN 1.8.3). Passes never overlap: a pass that starts while another runs waits for it.
+    /// One pass (PN 1.8.3), returning once its record has committed. Passes never overlap: a pass that starts while
+    /// another runs, its record commit included, waits for it.
     @discardableResult
     package func pass() async throws(StoreFailure) -> PassOutcome {
         try await pass(kind: .regular)
@@ -332,7 +341,8 @@ package actor PresentationReconciler {
         return results
     }
 
-    /// Records a pass in one transaction.
+    /// Records a pass in one transaction, through the parts' record committer: the owner's writer, without a sync of
+    /// the commit's own (`CommitFlush.deferred`).
     private func write(_ record: ReconcilerRecord) async throws(StoreFailure) -> Int {
         guard !record.isEmpty else {
             return 0
@@ -341,9 +351,11 @@ package actor PresentationReconciler {
         let build = parts.build
         let instant = time.continuousNow
         work.recordCommitted()
-        return try await parts.writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
-            txn throws(StoreFailure) in try record.write(ledger: ledger, build: build, in: &txn)
-        }.value
+        return try await parts.records.commitRecord(
+            .job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
+        ) { txn throws(StoreFailure) in
+            try record.write(ledger: ledger, build: build, in: &txn)
+        }
     }
 
     /// What follows a pass that completed.

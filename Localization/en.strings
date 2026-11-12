@@ -3027,8 +3027,8 @@
 /* The space tile's menu item that opens the space's details. */
 "menuSpaceDetails" = "Space Details…";
 
-/* The name the Settings window's modal header shows, as Slack's shows Preferences (the app menu's Settings…). */
-"settingsWindowTitle" = "Settings";
+/* The name the Settings window's modal header shows: Preferences, as Slack's does. */
+"settingsWindowTitle" = "Preferences";
 
 /* The Settings window's close button, its accessibility label and tooltip. */
 "settingsClose" = "Close";
@@ -3052,13 +3052,13 @@
 "settingsPaneAppearance" = "Appearance";
 
 /* The Settings pane list's row and pane title for messages and media. */
-"settingsPaneMessagesAndMedia" = "Messages & Media";
+"settingsPaneMessagesAndMedia" = "Messages & media";
 
 /* The Settings pane list's row and pane title for calls. */
 "settingsPaneCalls" = "Calls";
 
 /* The Settings pane list's row and pane title for privacy and security. */
-"settingsPanePrivacyAndSecurity" = "Privacy & Security";
+"settingsPanePrivacyAndSecurity" = "Privacy & security";
 
 /* The Settings pane list's row and pane title for agent access. */
 "settingsPaneAgents" = "Agents";

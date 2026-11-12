@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -11,18 +12,22 @@ import Testing
 
 /// Message actions, reactions, replies and threads (DESIGN.md 3.9, C49 to C54) rendered over the design corpus through
 /// `DesignScene`: design-review around its thread root with the reaction pills and the replies bar; the hover bar over a
-/// hovered message; the thread card open beside the conversation; and the live end with the rich reply's context and
-/// quote; each in light and dark.
+/// hovered message, its emoji the account's recent emoji (row 11's `m.recent_emoji`); the thread card open beside the
+/// conversation, its root tinted with its bar; and the live end with the rich reply's context and quote; each in light
+/// and dark.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActionsRenders {
     /// The corpus parts the renders seed: design-review's relations (the thread, the reactions, the edits and the rich
-    /// reply) and its files.
-    nonisolated static let parts: [CorpusPart] = [.designReview(.relations)]
+    /// reply) and row 11's account data, whose `m.recent_emoji` the hover bar's emoji come from.
+    nonisolated static let parts: [CorpusPart] = [.designReview(.relations), .row(.accountData)]
 
     /// The conversation around the thread root, then the hover bar over the message with reactions, then the thread card
     /// open, light and dark: the pills, the replies bar and the hover bar's cells are drawn where the renders show them,
-    /// and the thread card's timeline shows the root and its four replies.
+    /// and the thread card's timeline shows the root and its four replies. The hover bar's sidecar shows the first three
+    /// of the account's stored `m.recent_emoji` (not Slack's defaults), a separator's room after them, then Add Reaction,
+    /// Reply in Thread, Forward, Reply and More, and its glass in a glass host (GlassAudit reports nothing of it); the
+    /// thread card's sidecar shows the open root's 3 pt bar at its row's leading edge in `threadRootBar`.
     @Test func actionsRenderReactionsRepliesHoverBarAndThreadCard() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "actions")
@@ -36,6 +41,7 @@ struct ActionsRenders {
             let reacted = try #require(Self.reactedMessage(in: manifest))
             await scene.show(room, at: .around(root), in: session)
             let window = try #require(scene.composition.window)
+            let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
@@ -78,19 +84,57 @@ struct ActionsRenders {
                 outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
             }
             _ = try DesignAudits.write(outputs, surface: "s9-actions", context: .other, into: folder)
-            return ActionsRun(outputs: outputs, threadRows: threadRows)
+            return ActionsRun(outputs: outputs, threadRows: threadRows, storedRecentEmoji: stored)
         }
 
         // Assert
         #expect(run.value.outputs.count == 8)
         #expect(run.value.threadRows >= 5)
+        let stored = run.value.storedRecentEmoji
+        #expect(stored.count >= 3, "row 11 stores \(stored)")
+        let oneClick = Array(RecentReactions.list(of: stored).prefix(3))
+        #expect(oneClick == Array(stored.prefix(3)).map(ReactionKey.outgoing), "\(oneClick)")
         for output in run.value.outputs {
+            let sidecar = output.sidecar
             #expect(FileManager.default.fileExists(atPath: output.png.path))
-            let parts = Set(output.sidecar.views.filter { $0.visibility == .shown }.compactMap(\.part))
-            #expect(parts.contains(.repliesBar) || output.sidecar.render.state != "reactions-and-replies", "\(output.sidecar.render)")
-            if output.sidecar.render.state == "hover-bar" {
-                #expect(parts.contains(.hoverBar), "\(output.sidecar.render)")
+            let parts = Set(sidecar.views.filter { $0.visibility == .shown }.compactMap(\.part))
+            #expect(parts.contains(.repliesBar) || sidecar.render.state != "reactions-and-replies", "\(sidecar.render)")
+            if sidecar.render.state == "hover-bar" {
+                #expect(parts.contains(.hoverBar), "\(sidecar.render)")
+                Self.expectHoverBar(in: sidecar, emoji: oneClick)
             }
+            if sidecar.render.state == "thread-card" {
+                Self.expectThreadRootBar(in: sidecar)
+            }
+        }
+    }
+
+    /// The hover bar of `sidecar` (C51): `emoji` first, then Slack's five action cells, the separator's 9 pt after the
+    /// emoji, and one glass shape that names the `floating-controls` host, of which GlassAudit reports nothing.
+    static func expectHoverBar(in sidecar: RenderSidecar, emoji: [String]) {
+        let cells = MessageActionsSidecar.hoverCells(in: sidecar)
+        let bar = MessageActionsSidecar.hoverBar(in: sidecar)
+        let glass = MessageActionsSidecar.hoverGlass(in: sidecar)
+        #expect(MessageActionsSidecar.hoverEmoji(in: sidecar) == emoji, "\(sidecar.render)")
+        #expect(cells.count == emoji.count + 5, "\(sidecar.render)")
+        let separator = emoji.isEmpty ? 0 : TimelineHoverBar.separatorSpace * 2 + 1
+        #expect(bar?.frame.width == Double(TimelineHoverBar.inset * 2 + CGFloat(cells.count) * TimelineHoverBar.cellSide + separator), "\(sidecar.render)")
+        #expect(glass.count == 1, "\(sidecar.render)")
+        #expect(glass.allSatisfy { sidecar.nearestRegion(of: $0)?.region == .floatingControls }, "\(sidecar.render)")
+        #expect(MessageActionsSidecar.hoverGlassFindings(in: sidecar).isEmpty, "\(MessageActionsSidecar.hoverGlassFindings(in: sidecar))")
+    }
+
+    /// The open thread root of `sidecar` (C40, G19): one 3 pt bar the row's height at its row's leading edge, in
+    /// `threadRootBar` resolved in the render's appearance.
+    static func expectThreadRootBar(in sidecar: RenderSidecar) {
+        let bars = MessageActionsSidecar.threadRootBars(in: sidecar)
+        #expect(bars.count == 1, "\(sidecar.render)")
+        let appearance: FabricUI.DesignAppearance = sidecar.render.appearance == .dark ? .dark : .light
+        let expected = ColourPalettes.srgb(FabricColor.resolved(.threadRootBar, in: appearance))
+        for (bar, row) in bars {
+            #expect(row?.className.hasSuffix("TimelineRowView") == true, "\(String(describing: row?.className))")
+            #expect(bar.frame.width == 3 && bar.frame.x == row?.frame.x && bar.frame.height == row?.frame.height, "\(bar.frame)")
+            #expect(bar.colours.contains { $0.slot == .background && $0.colour == expected }, "\(bar.colours) \(expected)")
         }
     }
 
@@ -130,5 +174,7 @@ struct ActionsRun {
     let outputs: [RenderOutput]
     /// The rows the thread card's timeline showed.
     let threadRows: Int
+    /// The account's `m.recent_emoji` as the store held it, most recent first.
+    let storedRecentEmoji: [String]
 }
 

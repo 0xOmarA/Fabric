@@ -7,7 +7,7 @@ internal import FabricStrings
 nonisolated package enum SettingsCopy {
     /// The window's title while an account row is chosen.
     package static var accounts: String { L10n.settingsAccounts() }
-    /// The name the window's modal header shows, as Slack's shows "Preferences": the app menu's Settings….
+    /// The name the window's modal header shows: "Preferences", as Slack's does (`preferences/003`).
     package static var windowTitle: String { L10n.settingsWindowTitle() }
     /// The modal header's close ×.
     package static var close: String { L10n.settingsClose() }
@@ -67,9 +67,9 @@ nonisolated package enum SettingsCopy {
     /// An account tab's title (3.24.2).
     package static func tab(_ tab: AccountSettingsTab) -> String {
         switch tab {
-        case .accountInformation: "Account Information"
+        case .accountInformation: "Account information"
         case .devices: "Devices"
-        case .serverSettings: "Server Settings"
+        case .serverSettings: "Server settings"
         }
     }
 

@@ -40,7 +40,11 @@ struct SendStatesRenders {
     /// failed send is deleted first, so the conversation shows only this run's three; the menus are opened from the hover
     /// bar's row after the thread card closes, the hover bar's ⋮ opening each as Slack's card drawn in the window (C65).
     /// Slack's emoji picker from the hover bar's Add Reaction (C50) and Slack's "Delete message" modal for Noor's message
-    /// (C68) are rendered as the app shows them, each drawn in the window.
+    /// (C68) are rendered as the app shows them, each drawn in the window: the picker's Frequently Used is what the app
+    /// offered from the hover bar's Add Reaction (the scene's prompts record the app's offer, and the picker shows it as
+    /// the app's prompts do), the account's stored recent emoji then Slack's defaults, and starts with the bar's three
+    /// emoji; the modal's Cancel and Delete are Lato Bold 15 and no run of the modal is in another face;
+    /// GlassAudit reports nothing of the hover bar's glass under either menu.
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "send-states")
@@ -133,12 +137,23 @@ struct SendStatesRenders {
                 ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(true)
             }
             try await scene.settle("the hover bar over the message") { !window.timeline.hoverBar.isHidden }
+            let barEmoji = window.timeline.hoverBar.cells.compactMap { cell -> String? in if case .emoji(let key) = cell { key } else { nil } }
+            let stored = try await session.surface.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
+            let asked = scene.prompts.reactionChoices.count
+            await scene.operate("scene.addReaction") {
+                if let add = window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == L10n.actionsAddReaction() }) {
+                    window.timeline.hoverCellChosen(.addReaction, anchor: add)
+                }
+            }
+            try await scene.settle("the reactions the app offered") { scene.prompts.reactionChoices.count > asked }
+            let offered = try #require(scene.prompts.reactionChoices.last)
             await scene.operate("scene.openEmojiPicker") {
                 if let add = window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == L10n.actionsAddReaction() }) {
-                    EmojiPicker.show(from: add, frequentlyUsed: ["👍", "🎉", "👀", "✅", "🙌", "😂"]) { _ in }
+                    EmojiPicker.show(from: add, frequentlyUsed: offered) { _ in }
                 }
             }
             let picker = try #require(EmojiPicker.showing(in: scene.window))
+            let frequentlyUsed = picker.view.shownSections.first.map { section in section.emoji.map(\.key) } ?? []
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance)), into: folder))
@@ -162,13 +177,35 @@ struct SendStatesRenders {
                 modal.close(confirmed: false)
             }
             _ = try DesignAudits.write(outputs, surface: "s8-send-states", context: .other, into: folder)
-            return SendStatesRun(outputs: outputs, lines: lines, menus: menus)
+            return SendStatesRun(
+                outputs: outputs, lines: lines, menus: menus,
+                reactions: OfferedReactions(stored: stored, bar: barEmoji, offered: offered, frequentlyUsed: frequentlyUsed))
         }
 
         // Assert
         #expect(run.value.outputs.count == 6 * RenderSet.a.appearances.count)
         for output in run.value.outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+        let reactions = run.value.reactions
+        #expect(reactions.offered == RecentReactions.list(of: reactions.stored), "\(reactions)")
+        #expect(reactions.frequentlyUsed == reactions.offered, "\(reactions)")
+        #expect(reactions.bar.count == 3 && Array(reactions.offered.prefix(3)) == reactions.bar, "\(reactions)")
+        for output in run.value.outputs where ["menu-own", "menu-others"].contains(output.sidecar.render.state) {
+            #expect(MessageActionsSidecar.hoverGlass(in: output.sidecar).count == 1, "\(output.sidecar.render)")
+            #expect(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar).isEmpty, "\(MessageActionsSidecar.hoverGlassFindings(in: output.sidecar))")
+        }
+        let modals = run.value.outputs.filter { $0.sidecar.render.state == "delete-modal" }
+        #expect(modals.count == RenderSet.a.appearances.count)
+        for output in modals {
+            let views = MessageActionsSidecar.deleteModal(in: output.sidecar)
+            let runs = views.flatMap(\.textRuns)
+            let buttons = runs.filter { [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].contains($0.text) }
+            #expect(buttons.map(\.text).sorted() == [L10n.deleteModalCancel(), L10n.deleteModalConfirm()].sorted(), "\(runs.map(\.text))")
+            #expect(buttons.allSatisfy { $0.font == "Lato-Bold" && $0.size == 15 }, "\(buttons.map { ($0.text, $0.font, $0.size) })")
+            let ids = Set(views.map(\.id))
+            let faces = FontAudit.findings(in: output.sidecar).filter { $0.view.map(ids.contains) == true }
+            #expect(faces.isEmpty, "\(faces)")
         }
         for lines in run.value.lines {
             let shown = lines.map(Self.withoutIsolates)
@@ -397,4 +434,23 @@ struct SendStatesRun {
     let lines: [[String]]
     /// The menus opened, Noor's message's then another person's.
     let menus: [MenuRun]
+    /// The reactions the hover bar and the picker offered.
+    let reactions: OfferedReactions
+}
+
+/// The reactions a scene's hover bar and emoji picker offered (DESIGN.md C50, C51).
+struct OfferedReactions: CustomStringConvertible {
+    /// The account's `m.recent_emoji` as the store held it, most recent first.
+    let stored: [String]
+    /// The hover bar's emoji, leading to trailing.
+    let bar: [String]
+    /// What the app offered the picker from the bar's Add Reaction.
+    let offered: [String]
+    /// The picker's Frequently Used section.
+    let frequentlyUsed: [String]
+
+    /// The four lists, for a failure's message.
+    var description: String {
+        "stored \(stored), bar \(bar), offered \(offered), frequently used \(frequentlyUsed)"
+    }
 }

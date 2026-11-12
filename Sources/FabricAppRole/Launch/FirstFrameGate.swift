@@ -10,6 +10,10 @@ package import FabricPresentation
 /// Nothing that touches the network, decrypts, prompts for the Keychain or creates a WebRTC factory runs before it
 /// fires: the runtime starts only when it has (C83).
 ///
+/// A window that is hidden, minimized, covered or on another Space gets no display refresh at all, so the launch never
+/// waits for one without a bound: `fireWithoutFrame()` fires the gate when the launch's deadline passed or the app is
+/// quitting during its launch. Neither the engine's start nor a quit depends on the window being visible.
+///
 /// ```swift
 /// let gate = FirstFrameGate(scheduler: scheduler, readiness: { session.firstFrameReadiness }) { rooms in startRuntime() }
 /// gate.arm()
@@ -48,6 +52,20 @@ package final class FirstFrameGate: FrameClient {
             return
         }
         scheduler.requestFrame(for: self)
+    }
+
+    /// Fires now, without a display refresh, with the rooms the window shows at this moment (zero while its list is
+    /// still loading); does nothing once the gate fired.
+    package func fireWithoutFrame() {
+        guard case .waiting = state else {
+            return
+        }
+        state = .fired
+        interval.end()
+        switch readiness() {
+        case .waiting: fired(0)
+        case .shown(let rooms): fired(rooms)
+        }
     }
 
     /// One frame: fires when the window shows its launch content, otherwise asks again.

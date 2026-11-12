@@ -387,8 +387,9 @@ struct WindowCommandsTests {
 
     /// Conversation › Add Reaction acts on the selected message, or on the last one while none is selected (DESIGN.md
     /// 3.29.4): with no conversation shown it is disabled; with one shown and nothing selected it is enabled and reacts
-    /// to the last message; with the first message selected it reacts to that one. The quick reactions are offered each
-    /// time, and each choice is recorded as exactly one `m.reaction` annotation with that key.
+    /// to the last message; with the first message selected it reacts to that one. Each time the picker offers the
+    /// window's recent reactions, the account's stored `m.recent_emoji` then Slack's defaults (C50), and each choice is
+    /// recorded as exactly one `m.reaction` annotation with that key.
     @Test func reactActsOnTheSelectedMessageOrTheLastOneAndRecordsOneAnnotationEach() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 2)
@@ -399,8 +400,11 @@ struct WindowCommandsTests {
         let before = try await bench.commandKinds()
 
         // Act
+        let readers = bench.open.session.surface.readers
+        let storedBefore = try await readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
         bench.window.perform(.react)
         _ = await bench.scene.rest()
+        let storedBetween = try await readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
         bench.open.selectFirstMessage()
         let enabledWithSelection = bench.window.canPerform(.react)
         bench.window.perform(.react)
@@ -413,7 +417,8 @@ struct WindowCommandsTests {
         #expect(enabledWithoutRoom == false)
         #expect(enabledWithoutSelection)
         #expect(enabledWithSelection)
-        #expect(bench.scene.prompts.reactionChoices == [MainWindowController.quickReactions, MainWindowController.quickReactions])
+        #expect(bench.scene.prompts.reactionChoices == [RecentReactions.list(of: storedBefore), RecentReactions.list(of: storedBetween)])
+        #expect(bench.scene.prompts.reactionChoices.first.map { Array($0.suffix(RecentReactions.defaults.count)) } == RecentReactions.list(of: []))
         #expect(rest == .resting)
         #expect(kinds == before + [SendRoomEventCommand.kind.rawValue, SendRoomEventCommand.kind.rawValue])
         #expect(sends.map(\.room) == [bench.open.rooms[0], bench.open.rooms[0]])

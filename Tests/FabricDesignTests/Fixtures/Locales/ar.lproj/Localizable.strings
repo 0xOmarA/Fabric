@@ -120,7 +120,7 @@
 "settingsPaneNotifications" = "الإشعارات";
 "settingsPanePrivacyAndSecurity" = "الخصوصية والأمن";
 "settingsPaneStorage" = "التخزين";
-"settingsWindowTitle" = "الإعدادات";
+"settingsWindowTitle" = "التفضيلات";
 "setupContinue" = "متابعة";
 "setupServerBody" = "استخدم معرّف Matrix الخاص بك أو عنوان خادمك.";
 "setupServerPlaceholder" = "@you:example.org أو example.org";
