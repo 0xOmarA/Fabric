@@ -78,9 +78,9 @@ nonisolated package enum TypingLine {
 /// tail-truncated. The composer's strip places it on its leading side and keeps the strip's height whether or not it
 /// shows; it never shows under the thread card's composer, since `m.typing` names no thread.
 ///
-/// VoiceOver reads it as one static text whose value is the spoken line ("Ben Ortiz is typing"), and a change of who is
-/// typing is announced politely, as a polite live region is, only while the conversation card holds focus
-/// (`hasFocus`).
+/// VoiceOver reads it as one static text whose value is the spoken line ("Ben Ortiz is typing"). A change of who is
+/// typing is announced by the window's `TypingAnnouncer` in those words (DESIGN.md 3.32.6: at low priority, within its
+/// cap, only while VoiceOver runs and the conversation has focus), never by the line itself.
 ///
 /// ```swift
 /// let line = TypingLineView()
@@ -105,11 +105,6 @@ package final class TypingLineView: NSView {
             rebuildDots()
         }
     }
-    /// Where a change is announced; none announces nothing.
-    package var poster: (any AccessibilityPosting)?
-    /// Whether the conversation card holds focus, when a change is announced; the composer's strip answers it (its window
-    /// is key and its first responder is in the card), and a line no strip holds announces nothing.
-    package var hasFocus: () -> Bool = { false }
 
     /// An empty line.
     package override init(frame frameRect: NSRect) {
@@ -118,7 +113,7 @@ package final class TypingLineView: NSView {
         words.lineBreakMode = .byTruncatingTail
         words.font = FabricFont.font(.typingLine)
         words.textColor = FabricColor.color(.metaText)
-        words.setAccessibilityElement(false)
+        words.hideFromVoiceOver()
         addSubview(dots)
         addSubview(words)
         setAccessibilityElement(true)
@@ -141,10 +136,9 @@ package final class TypingLineView: NSView {
     /// The width the line needs: the dots, their gap and the words; zero while nobody types.
     package private(set) var preferredWidth: CGFloat = 0
 
-    /// Shows who of `members` is typing; a change of the spoken line is announced while the conversation has focus.
+    /// Shows who of `members` is typing, its value the line as VoiceOver says it.
     package func show(_ members: [TypingMember]) {
         let spoken = TypingLine.spoken(of: members)
-        let changed = spoken != accessibilityValue() as? String
         text = TypingLine.text(of: members)
         let drawn = TypingLine.attributedText(of: members) ?? NSAttributedString()
         words.attributedStringValue = drawn
@@ -152,9 +146,6 @@ package final class TypingLineView: NSView {
         isHidden = text == nil
         preferredWidth = text == nil ? 0 : dots.frame.width + Self.dotsGap + ceil(drawn.size().width) + 2
         needsLayout = true
-        if changed, let spoken, hasFocus() {
-            poster?.announcePolitely(spoken, from: self)
-        }
     }
 
     /// The dots at the leading side, centred on the words' line; the words after them.

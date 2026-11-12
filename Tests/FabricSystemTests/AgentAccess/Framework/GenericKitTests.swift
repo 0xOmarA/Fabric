@@ -65,14 +65,10 @@ struct GenericKitTests {
             }
         }
         #expect(bodies.map(\.name) == [
-            "AccountsGeneric",
             "AnnotationsGeneric",
-            "ArgumentsGeneric",
-            "AuditGeneric",
             "OperationStatusGeneric",
             "ResultSizeGeneric",
             "SchemasGeneric",
-            "TokensGeneric",
             "UntrustedTextGeneric",
         ])
         #expect(MCPOwner.allCases.map(OperationStatusGeneric.bodyFunction(of:)) == bodies.first { $0.name == "OperationStatusGeneric" }?.functions)

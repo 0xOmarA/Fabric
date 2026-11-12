@@ -25,13 +25,11 @@ enum RenderAccessibility {
         return problems.map { DesignFinding(audit: .accessibility, render: render, view: nil, problem: .accessibility($0)) }
     }
 
-    /// The type-name prefix of the window's traffic lights and their cells: the system's own widgets, which it labels
-    /// on screen (offscreen they answer no label), so they are not Fabric's controls to judge.
-    static let systemWidgetPrefix = "_NSTheme"
-
-    /// Whether `finding` is about one of the window's traffic lights.
+    /// Whether `finding` is about a part the system draws and names (the traffic lights, the toolbar's item viewers, a
+    /// scroller's parts): FabricUI's one filter, `AccessibilityAudit.isSystemPart`, which the VoiceOver sweep reads too,
+    /// so the matrix's findings and the sweep's agree.
     static func isSystemWidget(_ finding: AuditFinding) -> Bool {
-        (finding.path.last ?? "").hasPrefix(systemWidgetPrefix)
+        FabricUI.AccessibilityAudit.isSystemPart(finding)
     }
 
     /// Whether `button` shows a symbol and no title.
@@ -44,7 +42,7 @@ enum RenderAccessibility {
         var found: [NSButton] = []
         var pending = [root]
         while let view = pending.popLast() {
-            if let button = view as? NSButton, !NSStringFromClass(type(of: button)).hasPrefix(systemWidgetPrefix), !button.isHiddenOrHasHiddenAncestor,
+            if let button = view as? NSButton, !FabricUI.AccessibilityAudit.isSystemPart(named: NSStringFromClass(type(of: button))), !button.isHiddenOrHasHiddenAncestor,
                 isSymbolOnly(button), (button.toolTip ?? "").isEmpty
             {
                 found.append(button)
@@ -75,6 +73,7 @@ enum RenderAccessibility {
         case .missingLabel(let path, let role): "\(role) has no label at \(path.joined(separator: " > "))"
         case .unnamedAction(let path): "a custom action has no name at \(path.joined(separator: " > "))"
         case .labelNotOnCell(let path, let label): "the label \"\(label)\" is on the control, not on the cell VoiceOver reads, at \(path.joined(separator: " > "))"
+        case .roleNotOnCell(let path, let role): "the role \(role) is on the control, not on the cell VoiceOver reads, at \(path.joined(separator: " > "))"
         case .labelIsNotTitle(let path, let label, let title): "a control titled \"\(title)\" reads \"\(label)\" at \(path.joined(separator: " > "))"
         case .tooltipDoesNotStartWithLabel(let path, let label, let tooltip):
             "the tooltip \"\(tooltip)\" of a symbol-only control does not start with its label \"\(label)\" at \(path.joined(separator: " > "))"
@@ -84,7 +83,7 @@ enum RenderAccessibility {
         case .looseRadioButton(let path, let label): "the radio button \"\(label)\" is not in a named group at \(path.joined(separator: " > "))"
         case .unnamedList(let path, let role): "\(role) has no name at \(path.joined(separator: " > "))"
         case .unreachable(let path): "a control that shows is not reachable at \(path.joined(separator: " > "))"
-        case .keyInLabel(let path, let label): "the control reads its key in \"\(label)\" at \(path.joined(separator: " > "))"
+        case .keyInLabel(let path, let label): "the control's label ends in its key, \"\(label)\", at \(path.joined(separator: " > "))"
         }
     }
 }

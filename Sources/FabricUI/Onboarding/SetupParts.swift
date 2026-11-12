@@ -275,7 +275,7 @@ enum SetupNoticeRow {
         let side = SetupSpinner.statusSide
         let spinner = spins ? SetupSpinner(side: side, colour: .metaText, contrast: host.contrast, motion: host.motion) : nil
         let label = SetupLabel(SetupText.plain(text, font: SetupText.lineFont, colour: .metaText, alignment: .left, lineHeight: SetupText.lineHeight), lines: 2)
-        label.setAccessibilityRole(.staticText)
+        label.setVoiceOverRole(.staticText)
         let indent: CGFloat = spinner == nil ? 0 : side + 6
         let textWidth = host.rowWidth - indent
         let height = max(SetupText.lineHeight, label.height(forWidth: textWidth))
