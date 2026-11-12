@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricPresentation
 package import FabricMedia
 package import AppKit
@@ -243,6 +244,8 @@ nonisolated package enum AccountFormRow: Sendable, Hashable {
     case status
     /// Share my time zone.
     case timeZone
+    /// The email and phone list.
+    case contacts
 }
 
 /// A write of the form that failed: the row, why, what Try Again does (nothing when asking again gets the same
@@ -348,6 +351,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether each listed address has its remove button (the server lets the account remove addresses here).
+    package var removesContacts: Bool
     /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
     package var removalBlocked: Bool
     /// How the password changes (full accounts).
@@ -373,10 +378,12 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
-        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false
+        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
+        removesContacts: Bool = false
     ) {
         self.photo = photo
         self.photoUploading = photoUploading
+        self.removesContacts = removesContacts
         self.photoEditable = photoEditable
         self.photoManaged = photoManaged
         self.hasPhoto = hasPhoto
@@ -440,10 +447,26 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case deactivate
     /// Create Account… (a guest).
     case createAccount
+    /// A departure consent's destructive button: carries out `action`, erasing the user's messages when `erase` says so.
+    case confirmDeparture(AccountDepartureAction, erase: Bool)
+    /// The progress row's Cancel: removes the departure's intent before it can leave.
+    case cancelDeparture
+    /// An outcome's Cancel Request: removes a request still waiting on this Mac.
+    case cancelDepartureRequest
+    /// A departure consent's Cancel, close × or OK.
+    case closeDepartureSheet
+    /// Create an Account's Continue with the new password.
+    case submitUpgrade(password: String)
+    /// Create an Account's Cancel, close × or Done.
+    case closeUpgradeSheet
+    /// Create New Account… when the server does not upgrade guests: the sign-in for another account.
+    case createNewAccount
     /// Try Again on a failed read of the email and phone list.
     case readContacts
     /// Add Email Address… or Add Phone Number…: opens the add sheet.
     case addContact(ContactKind)
+    /// A listed address's remove button: asks first, then removes it from the account.
+    case removeContact(String)
     /// The add sheet's Continue on its first page: asks the server to validate the address.
     case submitContact(ContactEntry)
     /// Verify on the code page: the typed code.
@@ -513,6 +536,10 @@ package final class AccountFormModel: Observable {
     private var storedPhotoSheet: ProfilePhotoDraft?
     /// The picture of the account's photo, once it arrived.
     private var storedPhotoPicture: ProfilePhotoPicture?
+    /// A departure consent, while it shows.
+    private var storedDepartureSheet: DepartureSheetState?
+    /// A guest's Create an Account sheet, while it shows.
+    private var storedUpgradeSheet: GuestUpgradeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Asks for Choose Photo…'s picture.
@@ -620,6 +647,38 @@ package final class AccountFormModel: Observable {
             storedPhotoPicture = picture
         }
     }
+
+    /// The departure consent, while it shows.
+    package var departureSheet: DepartureSheetState? {
+        registrar.access(self, keyPath: \.departureSheet)
+        return storedDepartureSheet
+    }
+
+    /// Shows the departure consent in `state`, or closes it.
+    package func showDepartureSheet(_ state: DepartureSheetState?) {
+        guard state != storedDepartureSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.departureSheet) {
+            storedDepartureSheet = state
+        }
+    }
+
+    /// A guest's Create an Account sheet, while it shows.
+    package var upgradeSheet: GuestUpgradeSheetState? {
+        registrar.access(self, keyPath: \.upgradeSheet)
+        return storedUpgradeSheet
+    }
+
+    /// Shows Create an Account in `state`, or closes it.
+    package func showUpgradeSheet(_ state: GuestUpgradeSheetState?) {
+        guard state != storedUpgradeSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.upgradeSheet) {
+            storedUpgradeSheet = state
+        }
+    }
 }
 
 /// Account Information (3.24.2): profile, online status, time zone, email and phone, password, and the account-ending
@@ -667,13 +726,18 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
-                    PrefsListCard(rows: contacts.addresses, empty: contacts.line) { address in
+                    PrefsListCard(
+                        rows: contacts.addresses, empty: contacts.line,
+                        removal: facts.removesContacts
+                            ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
+                    ) { address in
                         PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
+                    failureLine(facts, .contacts)
                     AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
                 }
             }
@@ -696,6 +760,12 @@ struct AccountInformationTab: View {
             if let draft = model.photoSheet {
                 ProfilePhotoSheet(draft: draft) { model.perform($0) }
             }
+        }
+        .sheet(isPresented: Binding(get: { model.departureSheet != nil }, set: { if !$0 { model.perform(.closeDepartureSheet) } })) {
+            AccountDepartureSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.upgradeSheet != nil }, set: { if !$0 { model.perform(.closeUpgradeSheet) } })) {
+            GuestUpgradeSheet(model: model)
         }
     }
 

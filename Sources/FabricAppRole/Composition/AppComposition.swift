@@ -463,6 +463,12 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        // Account Information's Sign Out of All Devices…, Deactivate Account… and a guest's Create Account… open what the
+        // window presents (DESIGN 3.30.5, 3.22.11); the slots hold it weakly, and the composition keeps the window.
+        let departures = AccountDepartureSlot()
+        departures.register(window)
+        let upgrades = GuestUpgradeSlot()
+        upgrades.register(window)
         window.signedInUsers = {
             try? await process.signedInAccounts().map(\.userId)
         }
@@ -486,7 +492,11 @@ package final class AppComposition {
                 }
             },
             leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
-            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) })
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
+            departures: departures, guestUpgrades: upgrades,
+            upgradeGuest: { account, password, stages in
+                await process.runtime.guestUpgrade(authenticator: authenticator).attempt(account, password: password, responder: stages)
+            })
         let tile: any DockTileShowing =
             switch parts.presentation {
             case .onScreen: SystemDockTile()

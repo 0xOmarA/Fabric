@@ -1,0 +1,150 @@
+"""A small Matrix client-server API client over urllib: the acceptance runner's independent view of the server."""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from typing import Any, Dict, List, Optional
+
+
+class MatrixError(Exception):
+    """A request the server refused or never answered."""
+
+    def __init__(self, method: str, path: str, status: int, body: str):
+        super().__init__(f"{method} {path} -> {status}: {body[:300]}")
+        self.status = status
+        self.body = body
+
+
+def request(base: str, method: str, path: str, token: Optional[str] = None, body: Optional[dict] = None,
+            timeout: float = 30.0) -> Dict[str, Any]:
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + path, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            raw = response.read().decode() or "{}"
+            return json.loads(raw)
+    except urllib.error.HTTPError as error:
+        raise MatrixError(method, path, error.code, error.read().decode(errors="replace")) from None
+
+
+def quote(text: str) -> str:
+    return urllib.parse.quote(text, safe="")
+
+
+class User:
+    """One account on the server, signed in on one device of its own."""
+
+    def __init__(self, base: str, user_id: str, password: str, token: str, device_id: str):
+        self.base = base
+        self.user_id = user_id
+        self.password = password
+        self.token = token
+        self.device_id = device_id
+        self.localpart = user_id[1:].split(":")[0]
+
+    def call(self, method: str, path: str, body: Optional[dict] = None) -> Dict[str, Any]:
+        return request(self.base, method, path, self.token, body)
+
+    def whoami(self) -> Dict[str, Any]:
+        return self.call("GET", "/_matrix/client/v3/account/whoami")
+
+    def devices(self) -> List[Dict[str, Any]]:
+        return self.call("GET", "/_matrix/client/v3/devices").get("devices", [])
+
+    def create_room(self, name: str, invite: Optional[List[str]] = None, direct: bool = False,
+                    encrypted: bool = False) -> str:
+        body: Dict[str, Any] = {"name": name, "preset": "private_chat", "invite": invite or [], "is_direct": direct}
+        if encrypted:
+            body["initial_state"] = [{"type": "m.room.encryption", "state_key": "",
+                                      "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]
+        return self.call("POST", "/_matrix/client/v3/createRoom", body)["room_id"]
+
+    def invite(self, room: str, user_id: str) -> None:
+        self.call("POST", f"/_matrix/client/v3/rooms/{quote(room)}/invite", {"user_id": user_id})
+
+    def join(self, room: str) -> None:
+        self.call("POST", f"/_matrix/client/v3/join/{quote(room)}", {})
+
+    def send_text(self, room: str, text: str) -> str:
+        txn = uuid.uuid4().hex
+        return self.call("PUT", f"/_matrix/client/v3/rooms/{quote(room)}/send/m.room.message/{txn}",
+                         {"msgtype": "m.text", "body": text})["event_id"]
+
+    def messages(self, room: str, limit: int = 50) -> List[Dict[str, Any]]:
+        """The room's newest `limit` events, newest first."""
+        return self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/messages?dir=b&limit={limit}").get("chunk", [])
+
+    def texts(self, room: str, limit: int = 50) -> List[Dict[str, Any]]:
+        """The room's newest text messages, newest first, as {sender, body, event_id}."""
+        found = []
+        for event in self.messages(room, limit):
+            if event.get("type") == "m.room.message":
+                found.append({"sender": event.get("sender"), "body": event.get("content", {}).get("body"),
+                              "event_id": event.get("event_id")})
+        return found
+
+    def joined_members(self, room: str) -> List[str]:
+        return list(self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/joined_members").get("joined", {}).keys())
+
+    def membership(self, room: str, user_id: str) -> Optional[str]:
+        try:
+            state = self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/state/m.room.member/{quote(user_id)}")
+        except MatrixError as error:
+            if error.status == 404:
+                return None
+            raise
+        return state.get("membership")
+
+
+def register(base: str, localpart: str, password: str, token: str, device: str = "ACCEPTANCE") -> User:
+    """Registers `localpart` through user-interactive auth with the registration token, signed in on `device`."""
+    body: Dict[str, Any] = {"username": localpart, "password": password, "device_id": device,
+                            "initial_device_display_name": "acceptance runner", "inhibit_login": False}
+    session = None
+    for _ in range(4):
+        try:
+            answer = request(base, "POST", "/_matrix/client/v3/register", None, body)
+            return User(base, answer["user_id"], password, answer["access_token"], answer["device_id"])
+        except MatrixError as error:
+            if error.status != 401:
+                raise
+            flows = json.loads(error.body)
+            session = flows.get("session", session)
+            done = set(flows.get("completed", []))
+            stages = next((flow["stages"] for flow in flows.get("flows", [])), [])
+            stage = next((s for s in stages if s not in done), None)
+            if stage is None:
+                raise
+            auth: Dict[str, Any] = {"type": stage, "session": session}
+            if stage == "m.login.registration_token":
+                auth["token"] = token
+            body["auth"] = auth
+    raise MatrixError("POST", "/_matrix/client/v3/register", 0, "user-interactive auth did not finish")
+
+
+def login(base: str, user: str, password: str, device: str) -> User:
+    answer = request(base, "POST", "/_matrix/client/v3/login",
+                     body={"type": "m.login.password", "identifier": {"type": "m.id.user", "user": user},
+                           "password": password, "device_id": device})
+    return User(base, answer["user_id"], password, answer["access_token"], answer["device_id"])
+
+
+def wait_until_up(base: str, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    last: Optional[Exception] = None
+    while time.monotonic() < deadline:
+        try:
+            request(base, "GET", "/_matrix/client/versions", timeout=2)
+            return
+        except Exception as error:  # noqa: BLE001 - any failure means not up yet
+            last = error
+            time.sleep(0.2)
+    raise TimeoutError(f"{base} did not answer within {timeout} s: {last}")

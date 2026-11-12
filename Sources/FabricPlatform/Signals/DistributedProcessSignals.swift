@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricStore
-internal import Foundation
+package import Foundation
 internal import Synchronization
 internal import os
 
@@ -30,6 +30,21 @@ package final class DistributedProcessSignals: ProcessSignals {
     package init(namespace: String = BuildIdentity.bundleIdentifier) {
         format = SignalWireFormat(namespace: namespace)
         sender = .random()
+    }
+
+    /// The namespace of the roles running on `root`: the channel's (`BuildIdentity.bundleIdentifier`) on the channel's
+    /// data root (`nil`), and on a suite bundle's own data root the channel's followed by `.root.` and a digest of the
+    /// root's path, so suite runs on one Mac that share a bundle identifier never wake each other or the channel's roles.
+    package static func namespace(root: URL?) -> String {
+        guard let root else {
+            return BuildIdentity.bundleIdentifier
+        }
+        var digest: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in root.standardizedFileURL.path(percentEncoded: false).utf8 {
+            digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+        }
+        let hex = String(digest, radix: 16)
+        return BuildIdentity.bundleIdentifier + ".root." + String(repeating: "0", count: 16 - hex.count) + hex
     }
 
     /// Posts `signal` to every other Fabric process of the channel.

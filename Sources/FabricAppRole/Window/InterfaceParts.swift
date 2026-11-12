@@ -117,9 +117,9 @@ package struct InterfaceParts {
         self.webSessions = webSessions
         self.prompts = prompts
         self.preferences = preferences
-        formatting = ComposerFormattingPreference(shown: preferences.formattingBarShown) { shown in
-            preferences.formattingBarShown = shown
-        }
+        formatting = ComposerFormattingPreference(
+            shown: preferences.formattingBarShown, skinTone: EmojiSkinTone(rawValue: preferences.emojiSkinTone) ?? .none,
+            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue })
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone

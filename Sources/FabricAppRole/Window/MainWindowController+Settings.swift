@@ -1,7 +1,7 @@
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
-internal import FabricAccount
+package import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
@@ -212,7 +212,7 @@ extension MainWindowController {
             },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
-            departures: process.departures, guestUpgrades: process.guestUpgrades, guestRemoval: process.guestRemoval)
+            departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
     }
 
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
@@ -374,6 +374,8 @@ package struct WindowProcessParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet, which a guest's Account Information opens.
     package let guestUpgrades: GuestUpgradeSlot
+    /// Runs one upgrade attempt of a guest (the process runtime's `GuestUpgrade`); nil where the process offers none.
+    package let upgradeGuest: ((AccountKey, Passphrase, any UIAResponder) async -> GuestUpgradeOutcome)?
     /// The tasks Settings' writes run in.
     package let tasks = ModelTasks()
 
@@ -386,7 +388,8 @@ package struct WindowProcessParts {
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
         guestRemoval: @escaping (AccountKey) async -> GuestRemovalConfirmation = { _ in .guest(leaveConversations: .offered) },
         departures: AccountDepartureSlot = AccountDepartureSlot(),
-        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot()
+        guestUpgrades: GuestUpgradeSlot = GuestUpgradeSlot(),
+        upgradeGuest: ((AccountKey, Passphrase, any UIAResponder) async -> GuestUpgradeOutcome)? = nil
     ) {
         self.bannerActions = bannerActions
         self.damagedFiles = damagedFiles
@@ -403,5 +406,6 @@ package struct WindowProcessParts {
         self.guestRemoval = guestRemoval
         self.departures = departures
         self.guestUpgrades = guestUpgrades
+        self.upgradeGuest = upgradeGuest
     }
 }

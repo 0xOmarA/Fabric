@@ -473,7 +473,7 @@ package final class MainWindowController: NSWindowController {
             guard let self, composer === self.threadCard.composer else {
                 return nil
             }
-            return self.threadCard.timeline.model
+            return self.threadCard.composerTimeline
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)

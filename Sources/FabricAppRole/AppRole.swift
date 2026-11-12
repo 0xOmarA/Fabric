@@ -61,7 +61,7 @@ package enum AppRole {
             await RoleLockTaker(time: time).takeAppLock(paths)
         }
         let start = InstanceStartup.start(
-            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(),
+            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(namespace: options.signalNamespace),
             recording: recording
         ) { lock in
             InterfaceLaunch(lock: lock)
