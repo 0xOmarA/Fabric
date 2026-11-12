@@ -1,0 +1,560 @@
+"""D5: secret storage and the recovery key, key backup create and restore, export and import of keys.
+
+What checks it from outside the app:
+
+- the sender is a matrix-nio peer (vodozemac underneath) that writes in an encrypted room;
+- secret storage is judged by Tests/Peers/EI/checker.py and ssss_driver.py: the spec's secret-storage cipher and
+  recovery-key codec written from the spec text in Python (pycryptodome, pyca/cryptography), sharing no code with
+  Fabric. It reads the account data and published keys from the server with the user's own token, decodes the recovery
+  key the window showed, and opens every secret with it;
+- the key backup is read from the server (`/room_keys/version`, `/room_keys/keys`) and decrypted with vodozemac's
+  PkDecryption (Tests/Peers/EI/vodo_oracle.py) under the backup key taken out of secret storage with the recovery key;
+  each backed-up Megolm session is imported into vodozemac and must decrypt the sender's event as the server holds it;
+- restore is judged by the window of a second Mac on a fresh data folder, whose old messages are unreadable until the
+  recovery key is entered and then show their text, while the first Mac is not running and so cannot share keys;
+- the unified log of every process of the row's bundle copy is scanned for the recovery key, the secret-storage key,
+  the backup key, every backed-up session key, the export passphrase typed, the password and the message texts.
+
+Weak points: the secret-storage cipher and recovery-key codec are this repository's reading of the spec (level L3); a
+misreading Fabric shares would pass. The backup and Megolm checks are vodozemac's own code. Export and import cannot be
+driven at all: the suite bundle has no way to choose a file other than the system save and open panels.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import queue
+import re
+import secrets
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+
+PEERS = kit.REPO / "Tests" / "Peers"
+EI = PEERS / "EI"
+NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
+NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+RECOVERY_KEY = re.compile(rf"^[{BASE58}]{{4}}( [{BASE58}]{{1,4}}){{8,}}$")
+UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii").rstrip("=")
+
+
+def unb64(text: str) -> bytes:
+    return base64.b64decode(text + "=" * (-len(text) % 4))
+
+
+# MARK: The spec drivers of Tests/Peers/EI, each its own process speaking JSON lines
+
+
+class JsonTool:
+    """One EI driver (checker.py, ssss_driver.py, vodo_oracle.py) in the tools' Python environment. It stops with the
+    row: it adds itself to the row's watches, which `Row.clean` stops."""
+
+    def __init__(self, t: Row, script: Path):
+        if not NIO_PYTHON.exists():
+            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
+        self.name = script.stem
+        self.log_path = t.folder / f"{self.name}.stderr.log"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        self.process = subprocess.Popen([str(NIO_PYTHON), "-I", str(script)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
+                                        cwd=str(t.folder), start_new_session=True)
+        self.lines: "queue.Queue[str]" = queue.Queue()
+        self.next_id = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        t.watches.append(self)
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            self.lines.put(line)
+
+    def call(self, command: str, timeout: float = 120, **args: Any) -> Dict[str, Any]:
+        self.next_id += 1
+        identifier = self.next_id
+        assert self.process.stdin is not None
+        self.process.stdin.write(json.dumps({"id": identifier, "cmd": command, "args": args}) + "\n")
+        self.process.stdin.flush()
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            try:
+                answer = json.loads(self.lines.get(timeout=max(left, 0.01)))
+            except queue.Empty:
+                tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
+                raise Fail(f"{self.name} {command} did not answer within {timeout:g} s: {tail}") from None
+            if answer.get("id") == identifier:
+                break
+        if not answer.get("ok"):
+            raise Fail(f"{self.name} {command} failed: {answer.get('error')}")
+        return answer.get("result") or {}
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            try:
+                assert self.process.stdin is not None
+                self.process.stdin.close()
+                self.process.wait(5)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+
+
+# MARK: matrix-nio peers (copied from the D1 helper's rows_d1_d2.py, as the scout's note asks)
+
+
+class NioHost:
+    """One nio peer host process for the row; every peer of the row lives on it, and it stops with the row."""
+
+    def __init__(self, t: Row):
+        if not NIO_PYTHON.exists():
+            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
+        self.t = t
+        self.log_path = t.folder / "nio-host.stderr.log"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
+        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
+                                        cwd=str(t.folder), start_new_session=True)
+        self.answers: Dict[int, Dict[str, Any]] = {}
+        self.events: List[Dict[str, Any]] = []
+        self.lock = threading.Condition()
+        self.next_id = 0
+        self.count = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        t.watches.append(self)
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            with self.lock:
+                if "event" in message:
+                    self.events.append(message)
+                else:
+                    self.answers[message.get("id")] = message
+                self.lock.notify_all()
+
+    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        with self.lock:
+            self.next_id += 1
+            identifier = self.next_id
+        message["id"] = identifier
+        assert self.process.stdin is not None
+        self.process.stdin.write(json.dumps(message) + "\n")
+        self.process.stdin.flush()
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            while identifier not in self.answers:
+                left = deadline - time.monotonic()
+                if left <= 0 or self.process.poll() is not None:
+                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
+                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
+                self.lock.wait(min(left, 0.5))
+            answer = self.answers.pop(identifier)
+        if not answer.get("ok"):
+            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
+        return answer.get("result") or {}
+
+    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
+        self.count += 1
+        peer = NioPeer(self, f"p{self.count}", user)
+        self.request({"peer": peer.name, "cmd": "open_peer",
+                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
+        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
+                                   device_name=device_name)["device_id"]
+        peer.sync()
+        peer.call("ext_ei_verify_drain")
+        return peer
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            try:
+                assert self.process.stdin is not None
+                self.process.stdin.close()
+                self.process.wait(5)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+
+
+class NioPeer:
+    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extensions sync by themselves)."""
+
+    def __init__(self, host: NioHost, name: str, user: matrix.User):
+        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
+        self.device_id = ""
+
+    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
+        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+
+    def sync(self) -> None:
+        self.call("sync_once", timeout_ms=0)
+
+
+def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
+    """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
+    found: List[Dict[str, Any]] = []
+    token = None
+    for _ in range(10):
+        path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=100"
+        answer = user.call("GET", path + (f"&from={matrix.quote(token)}" if token else ""))
+        chunk = answer.get("chunk", [])
+        found += [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
+        token = answer.get("end")
+        if not chunk or not token:
+            break
+    return list(reversed(found))
+
+
+# MARK: The window
+
+
+def node_titled(app: kit.App, title: str, role: Optional[str] = None, within: str = "") -> Optional[Dict[str, Any]]:
+    """The first element whose title or description is exactly `title` (and of `role`), under the path `within`."""
+    for node in app.tree():
+        if role and node["role"] != role:
+            continue
+        if within and not node["path"].startswith(within + "/"):
+            continue
+        if title in (node.get("title"), node.get("description")):
+            return node
+    return None
+
+
+def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Optional[str] = None,
+                 within: str = "") -> Dict[str, Any]:
+    found = t.wait(f"“{title}” in the window", lambda: node_titled(app, title, role, within), timeout)
+    t.wait(f"“{title}” to be enabled", lambda: (node_titled(app, title, role, within) or {}).get("enabled"), timeout)
+    app.press(f"path={found['path']}")
+    return found
+
+
+def sheet_path(app: kit.App) -> Optional[str]:
+    """The path of the window's sheet (an input sheet of the Encryption card), if one shows."""
+    return next((n["path"] for n in app.tree() if n["role"] == "AXSheet"), None)
+
+
+def settings_window(app: kit.App) -> Optional[str]:
+    """The path of the Settings window: the window that holds the Encryption section."""
+    tree = app.tree()
+    for window in (n for n in tree if n["path"].count("/") == 0):
+        prefix = window["path"] + "/"
+        if any(n["path"].startswith(prefix) and "Back up message keys" in (n.get("title", "") + n.get("description", ""))
+               for n in tree):
+            return window["path"]
+    return None
+
+
+def open_encryption(t: Row, app: kit.App) -> str:
+    """Opens Settings › Privacy & security from the app's menu and waits for the Encryption section's groups to load.
+    Returns the Settings window's path."""
+    name = kit.plist_value(app.row.bundle, "CFBundleName")
+    app.menu(f"{name}/Settings…")
+
+    def pane_row() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] in ("AXRow", "AXCell", "AXButton", "AXRadioButton")
+                     and "Privacy & security" in (n.get("title", "") + " " + n.get("description", ""))), None)
+
+    found = t.wait("Settings to list Privacy & security", pane_row, 60)
+    if found["role"] in ("AXRow", "AXCell"):
+        app.select(f"path={found['path']}")
+    else:
+        app.press(f"path={found['path']}")
+    window = t.wait("the Encryption section with its Key backup checkbox", lambda: settings_window(app), 90)
+    t.wait("the Recovery group to finish loading",
+           lambda: not steps.shows(app, "Loading your recovery settings") and not steps.shows(app, "Checking your"), 120)
+    return window
+
+
+def answer_password_if_asked(t: Row, app: kit.App, user: matrix.User, before: List[str]) -> bool:
+    """When an operation parks for the account password (a sheet with a secure field that was not there before),
+    types the password and continues. Returns whether it was asked."""
+    fields = [n for n in app.tree() if n["subrole"] == "AXSecureTextField" and n["path"] not in before]
+    asked = next((n for n in fields if "password" in json.dumps(n).lower()), None)
+    if asked is None:
+        return False
+    app.set(f"path={asked['path']}", user.password)
+    window = asked["path"].split("/")[0]
+    press_titled(t, app, "Continue", 30, role="AXButton", within=window)
+    t.note("the operation asked for the account password in a sheet; the row typed it and pressed Continue")
+    return True
+
+
+def shown_recovery_key(app: kit.App) -> Optional[str]:
+    """The recovery key the status strip shows once: a static text in the key's base58 groups of four."""
+    for node in app.tree():
+        for key in ("value", "title", "description"):
+            text = (node.get(key) or "").strip()
+            if RECOVERY_KEY.match(text):
+                return text
+    return None
+
+
+def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
+    return [n for n in app.tree() if n["role"] == "AXRow"
+            and any(s in (n.get("description", "") + n.get("title", "")) for s in UNREADABLE)]
+
+
+def close_window(t: Row, app: kit.App, window: str) -> None:
+    button = next((n for n in app.tree() if n["path"].startswith(window + "/") and n["subrole"] == "AXCloseButton"), None)
+    if button:
+        app.press(f"path={button['path']}")
+        t.wait("the Settings window to close", lambda: settings_window(app) is None, 30)
+
+
+def log_leaks(t: Row, words: List[str]) -> List[str]:
+    """Unified log entries since the row began, from every process of the row's bundle copy and the bundle's subsystem,
+    that contain any of `words`."""
+    words = [w for w in words if w]
+    entries = t.log(f'processImagePath BEGINSWITH "{t.bundle}" OR subsystem == "{t.identity}"')
+    t.note(f"read {len(entries)} unified log entries of the row's bundle copy since the row began")
+    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
+            if any(w in e.get("eventMessage", "") for w in words)]
+
+
+# MARK: Outside checks
+
+
+def published_device_signed(user: matrix.User, device: str) -> bool:
+    """Whether the server shows `device` signed by the user's published self-signing key."""
+    answer = user.call("POST", "/_matrix/client/v3/keys/query", {"device_keys": {user.user_id: []}})
+    ssk = (answer.get("self_signing_keys") or {}).get(user.user_id, {}).get("keys", {})
+    ssk_ids = list(ssk.keys())
+    signatures = answer.get("device_keys", {}).get(user.user_id, {}).get(device, {}).get("signatures", {})
+    return any(k in signatures.get(user.user_id, {}) for k in ssk_ids)
+
+
+def backup_sessions(user: matrix.User, version: str) -> Dict[str, Dict[str, Any]]:
+    """The backed-up sessions of every room: {room: {session id: session data}}."""
+    answer = user.call("GET", f"/_matrix/client/v3/room_keys/keys?version={matrix.quote(version)}")
+    return {room: data.get("sessions", {}) for room, data in answer.get("rooms", {}).items()}
+
+
+def account_data(user: matrix.User, event_type: str) -> Optional[Dict[str, Any]]:
+    try:
+        return user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/"
+                                f"{matrix.quote(event_type)}")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return None
+        raise
+
+
+def open_secret(ssss: JsonTool, key: bytes, name: str, entry: Dict[str, Any]) -> Optional[bytes]:
+    """The secret `entry` (one `encrypted` value of a secret's account data) holds, decrypted with `key` by the spec
+    driver; None when its MAC fails."""
+    opened = ssss.call("decrypt_secret", key=b64(key), name=name, iv=entry["iv"], ciphertext=entry["ciphertext"],
+                       mac=entry["mac"])
+    if not opened.get("accepted"):
+        return None
+    return unb64(unb64(opened["plaintext"]).decode("ascii"))
+
+
+# MARK: The row
+
+
+@row("D5", "Secret storage and recovery key; key backup create and restore; export and import keys", unlocked=True)
+def d5(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    host = NioHost(t)
+    bobs = host.open(bob, device_name="bob's nio")
+    checker, ssss, vodo = JsonTool(t, EI / "checker.py"), JsonTool(t, EI / "ssss_driver.py"), JsonTool(t, EI / "vodo_oracle.py")
+    passphrase = "pass-" + secrets.token_hex(6)
+    texts: List[str] = []
+    key_material: List[str] = []
+
+    app = t.launch(agent=False)
+    mac = steps.sign_in(t, app, server, alice)
+    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
+
+    name = f"Backed up {secrets.token_hex(2)}"
+    room = bobs.call("create_room", name=name, invite=[alice.user_id], encrypted=True)["room_id"]
+    alice.join(room)
+    t.wait("bob's nio to know the Mac's device",
+           lambda: mac in bobs.call("ext_ei_nio_track", user=alice.user_id)["devices"], 90, interval=1)
+    first = f"before backup {secrets.token_hex(4)}"
+    texts.append(first)
+    first_id = bobs.call("send_text", room=room, body=first)["event_id"]
+    t.note(f"bob's nio created the encrypted “{name}”, alice joined over the API, and bob sent {first_id}")
+
+    # Secret storage: Set Up Recovery…, the key shown once, judged against the server's account data.
+    window = open_encryption(t, app)
+    fields_before = [n["path"] for n in app.tree() if n["subrole"] == "AXSecureTextField"]
+    press_titled(t, app, "Set Up Recovery…", 120, role="AXButton")
+    sheet = t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
+    t.check(steps.shows(app, "Set up recovery") and steps.shows(app, "Make a recovery key for me"),
+            "Set Up Recovery… opened the sheet “Set up recovery” offering “Make a recovery key for me”")
+    press_titled(t, app, "Continue", 30, role="AXButton", within=sheet)
+
+    def key_or_password() -> Optional[str]:
+        shown = shown_recovery_key(app)
+        if shown:
+            return shown
+        answer_password_if_asked(t, app, alice, fields_before)
+        return None
+
+    recovery_key = t.wait("the recovery key in the status strip", key_or_password, 180, interval=1)
+    key_material += [recovery_key, recovery_key.replace(" ", "")]
+    t.note(f"the window showed a recovery key in {len(recovery_key.split())} groups and "
+           f"“{'Recovery is set up.' if steps.shows(app, 'Recovery is set up.') else 'no result sentence'}”")
+    decoded = ssss.call("recovery_decode", text=recovery_key)
+    t.check(decoded.get("accepted"), f"the spec's recovery-key codec decodes the shown key (prefix 0x8B01, parity, "
+                                     f"35 bytes): {decoded.get('error', 'accepted')}")
+    default_key = unb64(decoded["key"])
+    key_material += [decoded["key"], b64(default_key) + "="]
+
+    checker.call("configure", base_url=server.url, user_id=alice.user_id, access_token=alice.token)
+
+    def judged() -> Optional[Dict[str, Any]]:
+        report = checker.call("check", keys=[decoded["key"]])
+        crossing = all(report["secrets"].get(f"m.cross_signing.{u}", {}).get("matches")
+                       for u in ("master", "self_signing", "user_signing"))
+        return report if report.get("default_key") and crossing else None
+
+    report = t.wait("secret storage on the server to hold the default key and the cross-signing secrets", judged, 120,
+                    interval=2)
+    description = account_data(alice, f"m.secret_storage.key.{report['default_key']}") or {}
+    t.check(description.get("algorithm") == "m.secret_storage.v1.aes-hmac-sha2"
+            and not [p for p in report["problems"] if "backup" not in p],
+            f"account data: m.secret_storage.default_key names {report['default_key']} "
+            f"({description.get('algorithm')}); the shown recovery key passes that key's check and opens "
+            f"m.cross_signing.master, .self_signing and .user_signing, each to the private key of the published public "
+            f"key (checker.py from the spec text); problems: {report['problems'] or 'none'}")
+    press_titled(t, app, "Done", 30, role="AXButton", within=window)
+
+    # Key backup: on, the server holds a version and the room's sessions, which open with the key from secret storage.
+    def version() -> Optional[Dict[str, Any]]:
+        try:
+            return alice.call("GET", "/_matrix/client/v3/room_keys/version")
+        except matrix.MatrixError as error:
+            if error.status == 404:
+                return None
+            raise
+
+    box = t.wait("the Back up message keys checkbox", lambda: node_titled(app, "Back up message keys", "AXCheckBox"), 60)
+    if version() is None:
+        t.check(str(box.get("value")) in ("0", ""), f"with no backup version on the server the checkbox is off "
+                                                    f"(value {box.get('value')!r})")
+        app.press(f"path={box['path']}")
+        t.note("no backup version after Set Up Recovery; the row turned on “Back up message keys”")
+    else:
+        t.note("Set Up Recovery created the backup version by itself")
+    backup = t.wait("a key backup version on the server", version, 120, interval=2)
+    t.wait("the checkbox to show the backup on",
+           lambda: str((node_titled(app, "Back up message keys", "AXCheckBox") or {}).get("value")) == "1", 60)
+
+    second = f"after backup {secrets.token_hex(4)}"
+    texts.append(second)
+    second_id = bobs.call("send_text", room=room, body=second)["event_id"]
+    sent = {e["event_id"]: e for e in events_of(alice, room, bob.user_id) if e["event_id"] in (first_id, second_id)}
+    t.check(len(sent) == 2 and all(e.get("type") == "m.room.encrypted" for e in sent.values()),
+            "the server holds both of bob's messages as m.room.encrypted")
+    wanted = {e["content"]["session_id"] for e in sent.values()}
+    stored = t.wait(f"the backup to hold the session(s) {sorted(wanted)} of “{name}”",
+                    lambda: (lambda s: s if wanted <= set(s.get(room, {})) else None)(backup_sessions(alice, backup["version"])),
+                    180, interval=2)
+    report = checker.call("check", keys=[decoded["key"]])
+    t.check(report.get("consistent") and (report.get("backup") or {}).get("signed_by_master")
+            and report["secrets"].get("m.megolm_backup.v1", {}).get("matches"),
+            f"backup version {backup['version']} ({backup.get('algorithm')}) is signed by the published master key and "
+            f"m.megolm_backup.v1 in secret storage opens with the recovery key to the private key of its public key "
+            f"(checker.py: consistent={report.get('consistent')}, problems {report.get('problems')})")
+
+    backup_entry = ((account_data(alice, "m.megolm_backup.v1") or {}).get("encrypted") or {}).get(report["default_key"])
+    backup_key = open_secret(ssss, default_key, "m.megolm_backup.v1", backup_entry or {}) if backup_entry else None
+    t.check(backup_key is not None and len(backup_key) == 32, "the backup key comes out of secret storage with the "
+                                                              "recovery key the window showed")
+    key_material += [b64(backup_key), b64(backup_key) + "="]
+    decryption = vodo.call("pk_decryption_new", secret=b64(backup_key))
+    t.check(decryption["public_key"] == backup["auth_data"].get("public_key"),
+            f"vodozemac derives the backup version's public key {decryption['public_key'][:12]}… from that key")
+    opened = 0
+    for event_id, event in sent.items():
+        content = event["content"]
+        data = stored[room][content["session_id"]]["session_data"]
+        plain = vodo.call("pk_decrypt", decryption=decryption["decryption"], ciphertext=data["ciphertext"],
+                          mac=data["mac"], ephemeral=data["ephemeral"])
+        t.check(plain.get("accepted"), f"vodozemac's PkDecryption opens the backed-up session {content['session_id'][:10]}… "
+                                       f"({plain.get('error', 'MAC good')})")
+        session = json.loads(unb64(plain["plaintext"]))
+        key_material.append(session.get("session_key", ""))
+        inbound = vodo.call("inbound_group_import", exported=session["session_key"])
+        message = vodo.call("inbound_group_decrypt", inbound=inbound["inbound"], body=content["ciphertext"])
+        body = json.loads(unb64(message["plaintext"])).get("content", {}).get("body") if message.get("accepted") else None
+        t.check(session.get("algorithm") == "m.megolm.v1.aes-sha2" and session.get("sender_key") == content["sender_key"]
+                and inbound.get("session_id") == content["session_id"] and body in (first, second),
+                f"{event_id}: the backed-up session ({session.get('algorithm')}, sender key of bob's nio) imported into "
+                f"vodozemac decrypts the event the server holds to “{body}”")
+        opened += 1
+    t.note(f"the backup holds {sum(len(s) for s in stored.values())} session(s); {opened} decrypt bob's events")
+
+    # Export and import: the sheets exist, but no file can be chosen without the system panel (see the defect file).
+    press_titled(t, app, "Export Keys…", 60, role="AXButton", within=window)
+    sheet = t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
+    secure = t.wait("the passphrase field of the export sheet", lambda: next(
+        (n for n in app.tree() if n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"), None), 30)
+    app.set(f"path={secure['path']}", passphrase)
+    choose = node_titled(app, "Choose File…", "AXButton", within=sheet)
+    proceed = node_titled(app, "Continue", "AXButton", within=sheet)
+    t.check(steps.shows(app, "Export message keys") and choose is not None and proceed is not None
+            and not proceed.get("enabled"),
+            "Export Keys… opens “Export message keys” with a passphrase field and “Choose File…”; with the passphrase "
+            "typed and no file chosen, Continue stays disabled")
+    press_titled(t, app, "Cancel", 30, role="AXButton", within=sheet)
+    t.wait("the export sheet to close", lambda: sheet_path(app) is None, 30)
+    close_window(t, app, window)
+    app.quit()
+
+    # Restore: a second Mac on a fresh data folder, the first not running; old messages unreadable until the key.
+    t.new_root()
+    second_mac = t.launch(agent=False)
+    new_device = steps.sign_in(t, second_mac, server, alice)
+    steps.wait_shows(t, second_mac, name, timeout=90)
+    second_mac.select(f"role=AXCell;label={name}")
+    second_mac.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    t.wait("the old messages to show as unreadable on the new Mac", lambda: len(unreadable_rows(second_mac)) >= 2, 90)
+    t.check(not any(steps.shows(second_mac, x) for x in (first, second)),
+            f"on the fresh data folder (device {new_device}) both old messages show as unreadable, their text not shown")
+    window = open_encryption(t, second_mac)
+    press_titled(t, second_mac, "Enter Recovery Key…", 120, within=window)
+    sheet = t.wait("the Enter recovery key sheet", lambda: sheet_path(second_mac), 30)
+    field = t.wait("the Recovery key field", lambda: next(
+        (n for n in second_mac.tree() if n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"), None), 30)
+    second_mac.set(f"path={field['path']}", recovery_key)
+    press_titled(t, second_mac, "Continue", 30, role="AXButton", within=sheet)
+    accepted = t.wait("the result of entering the recovery key", lambda: next(
+        (s for s in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
+                     "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, s)), None), 180)
+    t.check("accepted" in accepted, f"after Enter Recovery Key… the strip says “{accepted}…”")
+    signed = t.wait("the new Mac to be signed by the self-signing key on the server",
+                    lambda: published_device_signed(alice, new_device), 120, interval=2)
+    t.note(f"the server shows device {new_device} signed by alice's self-signing key: {bool(signed)}")
+    close_window(t, second_mac, window)
+    for text in (first, second):
+        took = steps.wait_shows(t, second_mac, text, timeout=180)
+        t.note(f"the new Mac's window shows “{text}” {took:.1f} s after the key was entered")
+    t.check(not unreadable_rows(second_mac), "no message of the room shows as unreadable any more")
+
+    leaks = log_leaks(t, key_material + texts + [passphrase, alice.password])
+    t.check(not leaks, f"the unified log of the row's bundle copy holds none of: the recovery key, the secret-storage "
+                       f"key, the backup key, the {opened} backed-up session keys, the export passphrase, the password "
+                       f"or the message texts" + (f": LEAKED {leaks[:3]}" if leaks else ""))
+
+    raise Fail("export and import of keys NOT CHECKED: the suite bundle chooses the file only through the system "
+               "save and open panels (PanelFileChooser), which the brief forbids driving; it needs a suite-only "
+               "file choice (see .build/acceptance-defects/d5.md)")
