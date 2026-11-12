@@ -1,3 +1,4 @@
+import CoreGraphics
 import FabricMedia
 import Foundation
 import Testing
@@ -20,6 +21,24 @@ struct ProfilePhotoRendererTests {
         #expect(rendered.height == 256)
         #expect(rendered.contentType == "image/jpeg")
         #expect(Array(rendered.bytes.prefix(3)) == [0xFF, 0xD8, 0xFF])
+    }
+
+    /// The Photo sheet's square is what the photo keeps: the left half of a 1024 × 512 picture becomes a 512 × 512
+    /// photo, and the whole picture's preview keeps its proportions.
+    @Test func croppedPictureKeepsTheSquareBehindTheCircle() throws {
+        // Arrange
+        let picture = Self.plainPicture(width: 1_024, height: 512)
+        let leftHalf = ProfilePhotoCrop(x: 0, y: 0, width: 0.5, height: 1)
+
+        // Act
+        let rendered = try ProfilePhotoRenderer.render(.data(picture), crop: leftHalf, limit: nil)
+        let preview = ProfilePhotoRenderer.preview(.data(picture), side: 256)
+
+        // Assert
+        #expect(rendered.width == 512)
+        #expect(rendered.height == 512)
+        #expect(preview?.width == 256)
+        #expect(preview?.height == 128)
     }
 
     /// A noisy picture whose first rendering is larger than the server's limit is rendered again until it fits.

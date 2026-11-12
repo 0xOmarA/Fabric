@@ -15,6 +15,8 @@ final class RecordingPoster: AccessibilityPosting {
     private(set) var posts: [PostedNotification] = []
     /// Each announcement's text, in order.
     private(set) var announcements: [String] = []
+    /// Each polite announcement's text (a live region's update, `announcePolitely`), in order.
+    private(set) var politeAnnouncements: [String] = []
     /// The reading of `stamp` at each announcement, in order; empty while no stamp is set.
     private(set) var announcedAt: [ContinuousClock.Instant] = []
     /// Reads the test's clock when an announcement is made, so a test sees when the announcer spoke rather than when
@@ -35,6 +37,11 @@ final class RecordingPoster: AccessibilityPosting {
         if let stamp {
             announcedAt.append(stamp())
         }
+    }
+
+    /// Records a polite announcement.
+    func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        politeAnnouncements.append(text)
     }
 }
 

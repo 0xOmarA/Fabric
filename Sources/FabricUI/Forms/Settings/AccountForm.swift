@@ -1,5 +1,7 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricPresentation
+package import FabricMedia
 package import AppKit
 package import Foundation
 package import SwiftUI
@@ -132,6 +134,18 @@ nonisolated package enum AccountFormCopy {
     package static let choosePhoto = "Choose Photo…"
     /// The photo menu's item while the account has a photo.
     package static let removePhoto = "Remove Photo"
+    /// The profile photo's VoiceOver action that opens the picture panel (3.24.2: "the action Choose Photo").
+    package static let choosePhotoAction = "Choose Photo"
+    /// The band across the photo's lower third on hover and focus.
+    package static let edit = "Edit"
+    /// The Photo sheet's title (3.24.2).
+    package static let photoSheetTitle = "Photo"
+    /// The Photo sheet's zoom slider, as VoiceOver names it.
+    package static let zoom = "Zoom"
+    /// The Photo sheet's picture, as VoiceOver names it; its arrow keys move it inside the circle.
+    package static let photoPosition = "Photo position"
+    /// The Photo sheet's Save.
+    package static let save = "Save"
     /// The help line of a server-managed photo.
     package static func photoManaged(_ server: String) -> String {
         "\(server) manages your photo."
@@ -230,6 +244,8 @@ nonisolated package enum AccountFormRow: Sendable, Hashable {
     case status
     /// Share my time zone.
     case timeZone
+    /// The email and phone list.
+    case contacts
 }
 
 /// A write of the form that failed: the row, why, what Try Again does (nothing when asking again gets the same
@@ -322,6 +338,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the menu offers Remove Photo: the account has a photo and its server removes profile fields (v1.16 or
     /// later, `deleteProfileField`).
     package var hasPhoto: Bool
+    /// The account's photo (`avatar_url`), which the 64 pt photo draws once its picture arrives; nil draws the monogram.
+    package var photo: MxcUri?
+    /// Whether a photo chosen in the Photo sheet is uploading (3.24.2: the photo at 50 percent under a spinner).
+    package var photoUploading: Bool
     /// Show when I'm online, once read.
     package var showOnline: Bool?
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
@@ -331,6 +351,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether each listed address has its remove button (the server lets the account remove addresses here).
+    package var removesContacts: Bool
     /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
     package var removalBlocked: Bool
     /// How the password changes (full accounts).
@@ -356,8 +378,12 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
-        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false
+        photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
+        removesContacts: Bool = false
     ) {
+        self.photo = photo
+        self.photoUploading = photoUploading
+        self.removesContacts = removesContacts
         self.photoEditable = photoEditable
         self.photoManaged = photoManaged
         self.hasPhoto = hasPhoto
@@ -390,8 +416,12 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
 nonisolated package enum AccountFormAction: Sendable, Hashable {
     /// Set the display name.
     case setName(String)
-    /// Choose Photo…: the picture file the open panel gave, which becomes the profile photo.
+    /// Choose Photo…'s open panel (`FileChoosing.choosePicture`) gave this picture file, which opens the Photo sheet.
     case choosePhoto(URL)
+    /// The Photo sheet's Save: the sheet's picture, cropped to the square behind its circle, becomes the profile photo.
+    case savePhoto(ProfilePhotoCrop)
+    /// The Photo sheet's Cancel: nothing is uploaded.
+    case closePhotoSheet
     /// Remove Photo.
     case removePhoto
     /// Set the status message; empty clears it.
@@ -417,10 +447,26 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case deactivate
     /// Create Account… (a guest).
     case createAccount
+    /// A departure consent's destructive button: carries out `action`, erasing the user's messages when `erase` says so.
+    case confirmDeparture(AccountDepartureAction, erase: Bool)
+    /// The progress row's Cancel: removes the departure's intent before it can leave.
+    case cancelDeparture
+    /// An outcome's Cancel Request: removes a request still waiting on this Mac.
+    case cancelDepartureRequest
+    /// A departure consent's Cancel, close × or OK.
+    case closeDepartureSheet
+    /// Create an Account's Continue with the new password.
+    case submitUpgrade(password: String)
+    /// Create an Account's Cancel, close × or Done.
+    case closeUpgradeSheet
+    /// Create New Account… when the server does not upgrade guests: the sign-in for another account.
+    case createNewAccount
     /// Try Again on a failed read of the email and phone list.
     case readContacts
     /// Add Email Address… or Add Phone Number…: opens the add sheet.
     case addContact(ContactKind)
+    /// A listed address's remove button: asks first, then removes it from the account.
+    case removeContact(String)
     /// The add sheet's Continue on its first page: asks the server to validate the address.
     case submitContact(ContactEntry)
     /// Verify on the code page: the typed code.
@@ -486,24 +532,32 @@ package final class AccountFormModel: Observable {
     private var storedPasswordSheet: PasswordSheetState?
     /// The add-address sheet, while it shows.
     private var storedContactSheet: ContactSheetState?
+    /// The Photo sheet, while it shows.
+    private var storedPhotoSheet: ProfilePhotoDraft?
+    /// The picture of the account's photo, once it arrived.
+    private var storedPhotoPicture: ProfilePhotoPicture?
+    /// A departure consent, while it shows.
+    private var storedDepartureSheet: DepartureSheetState?
+    /// A guest's Create an Account sheet, while it shows.
+    private var storedUpgradeSheet: GuestUpgradeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
-    /// Runs Choose Photo…'s open panel.
-    private let panels: FilePanels
+    /// Asks for Choose Photo…'s picture.
+    private let chooser: any FileChoosing
 
-    /// A form over `facts` whose open panel `panels` runs (AppKit's by default).
-    package init(facts: AccountFormFacts, panels: FilePanels = .system, perform: @escaping (AccountFormAction) -> Void) {
+    /// A form over `facts` whose Choose Photo… asks `chooser` (the system's open panel by default).
+    package init(facts: AccountFormFacts, chooser: any FileChoosing = PanelFileChooser(), perform: @escaping (AccountFormAction) -> Void) {
         storedFacts = facts
-        self.panels = panels
+        self.chooser = chooser
         self.perform = perform
     }
 
-    /// Choose Photo…: the system's open panel for one picture as a sheet on `window`, the Settings window the form is
-    /// in (`FilePanels`), so it shows where that window was placed; the chosen file becomes the photo, and a file that
-    /// is not a picture Fabric reads ends in the photo's failure line.
+    /// Choose Photo…: the system's open panel for one picture, which offers images only, as a sheet on `window`, the
+    /// Settings window the form is in (`FilePanels`), so it shows where that window was placed; the chosen file opens
+    /// the Photo sheet, and a file that is not a picture Fabric reads ends in the photo's failure line.
     package func choosePhoto(on window: NSWindow?) {
-        panels.choose(.openFile, on: window) { [perform] files in
-            if let file = files.first {
+        chooser.choosePicture(on: window) { [perform] file in
+            if let file {
                 perform(.choosePhoto(file))
             }
         }
@@ -556,6 +610,75 @@ package final class AccountFormModel: Observable {
             storedContactSheet = state
         }
     }
+
+    /// The Photo sheet's picture, while the sheet shows.
+    package var photoSheet: ProfilePhotoDraft? {
+        registrar.access(self, keyPath: \.photoSheet)
+        return storedPhotoSheet
+    }
+
+    /// Shows the Photo sheet for `draft`, or closes it.
+    package func showPhotoSheet(_ draft: ProfilePhotoDraft?) {
+        guard draft != storedPhotoSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.photoSheet) {
+            storedPhotoSheet = draft
+        }
+    }
+
+    /// The picture of the account's photo, once it arrived: the photo of `facts.photo` it shows, and its image.
+    package var photoPicture: ProfilePhotoPicture? {
+        registrar.access(self, keyPath: \.photoPicture)
+        return storedPhotoPicture
+    }
+
+    /// The picture the 64 pt photo draws now: the arrived picture of the facts' photo; nil while it draws the monogram.
+    package var drawnPhoto: CGImage? {
+        ProfilePhotoLook(facts: facts, picture: photoPicture).picture
+    }
+
+    /// Shows `picture` as the account's photo, or none.
+    package func showPhotoPicture(_ picture: ProfilePhotoPicture?) {
+        guard picture != storedPhotoPicture else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.photoPicture) {
+            storedPhotoPicture = picture
+        }
+    }
+
+    /// The departure consent, while it shows.
+    package var departureSheet: DepartureSheetState? {
+        registrar.access(self, keyPath: \.departureSheet)
+        return storedDepartureSheet
+    }
+
+    /// Shows the departure consent in `state`, or closes it.
+    package func showDepartureSheet(_ state: DepartureSheetState?) {
+        guard state != storedDepartureSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.departureSheet) {
+            storedDepartureSheet = state
+        }
+    }
+
+    /// A guest's Create an Account sheet, while it shows.
+    package var upgradeSheet: GuestUpgradeSheetState? {
+        registrar.access(self, keyPath: \.upgradeSheet)
+        return storedUpgradeSheet
+    }
+
+    /// Shows Create an Account in `state`, or closes it.
+    package func showUpgradeSheet(_ state: GuestUpgradeSheetState?) {
+        guard state != storedUpgradeSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.upgradeSheet) {
+            storedUpgradeSheet = state
+        }
+    }
 }
 
 /// Account Information (3.24.2): profile, online status, time zone, email and phone, password, and the account-ending
@@ -603,13 +726,18 @@ struct AccountInformationTab: View {
             if let contacts = facts.contacts {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.emailAndPhone) {
-                    PrefsListCard(rows: contacts.addresses, empty: contacts.line) { address in
+                    PrefsListCard(
+                        rows: contacts.addresses, empty: contacts.line,
+                        removal: facts.removesContacts
+                            ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
+                    ) { address in
                         PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
+                    failureLine(facts, .contacts)
                     AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
                 }
             }
@@ -627,6 +755,17 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.contactSheet != nil }, set: { if !$0 { model.perform(.closeContactSheet) } })) {
             AddContactSheet(model: model, server: facts.server)
+        }
+        .sheet(isPresented: Binding(get: { model.photoSheet != nil }, set: { if !$0 { model.perform(.closePhotoSheet) } })) {
+            if let draft = model.photoSheet {
+                ProfilePhotoSheet(draft: draft) { model.perform($0) }
+            }
+        }
+        .sheet(isPresented: Binding(get: { model.departureSheet != nil }, set: { if !$0 { model.perform(.closeDepartureSheet) } })) {
+            AccountDepartureSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.upgradeSheet != nil }, set: { if !$0 { model.perform(.closeUpgradeSheet) } })) {
+            GuestUpgradeSheet(model: model)
         }
     }
 
@@ -658,7 +797,7 @@ struct AccountInformationTab: View {
                 .frame(width: AccountFormLayout.fields, alignment: .leading)
                 if !facts.account.isGuest {
                     VStack(alignment: .leading, spacing: 6) {
-                        ProfilePhoto(model: model, facts: facts)
+                        ProfilePhoto(model: model, facts: facts, picture: model.photoPicture)
                         if facts.photoManaged {
                             PrefsText(AccountFormCopy.photoManaged(facts.server), role: .prefsHelp, colour: .fixed(.metaText))
                         }
@@ -874,50 +1013,43 @@ nonisolated enum AccountFormLayout {
     static let fields: CGFloat = 496 - 64 - 16
 }
 
-/// The 64 pt profile photo (3.24.2): the account's monogram on a rounded square. Where the server lets the photo be
-/// changed, a click opens its menu: Choose Photo…, which opens the system's open panel for one picture as a sheet on
-/// the window the photo is in, and Remove Photo while the account has a photo.
-private struct ProfilePhoto: View {
+/// The 64 pt profile photo (3.24.2) in the SwiftUI form: `ProfilePhotoButton`, the AppKit control that draws the photo
+/// (or the monogram), its hover and focus "Edit" band, its menu and its VoiceOver actions, over the form's facts and the
+/// photo's picture once it arrived.
+private struct ProfilePhoto: NSViewRepresentable {
     /// The form.
     let model: AccountFormModel
     /// The facts shown.
     let facts: AccountFormFacts
-    /// The window the photo is in, which Choose Photo…'s panel is a sheet on.
-    @State private var host = HostWindow()
+    /// The photo's picture, once it arrived.
+    let picture: ProfilePhotoPicture?
 
-    /// The photo's side.
-    private static let side: CGFloat = 64
-
-    /// The photo, with its menu where it can be changed.
-    var body: some View {
-        if facts.photoEditable {
-            Menu {
-                Button(AccountFormCopy.choosePhoto) {
-                    model.choosePhoto(on: host.window)
-                }
-                .accessibilityLabel(AccountFormCopy.choosePhoto)
-                if facts.hasPhoto {
-                    Button(AccountFormCopy.removePhoto) { model.perform(.removePhoto) }.accessibilityLabel(AccountFormCopy.removePhoto)
-                }
-            } label: {
-                picture
-            }
-            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
-            .accessibilityLabel(AccountFormCopy.profilePhoto)
-            .background(HostWindowReader(host: host))
-        } else {
-            picture
-        }
+    /// The control, its actions wired to the form.
+    func makeNSView(context: Context) -> ProfilePhotoButton {
+        let button = ProfilePhotoButton()
+        let model = model
+        button.onChoose = { [weak button] in model.choosePhoto(on: button.flatMap { FormKit.window(of: $0) }) }
+        button.onRemove = { model.perform(.removePhoto) }
+        return button
     }
 
-    /// The monogram on its rounded square.
-    private var picture: some View {
-        Image(
-            nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: facts.account.userId.rawValue), side: Self.side)
-        )
-        .resizable().frame(width: Self.side, height: Self.side)
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.side), style: .continuous))
-        .accessibilityLabel(AccountFormCopy.profilePhoto)
+    /// Shows the facts' photo.
+    func updateNSView(_ button: ProfilePhotoButton, context: Context) {
+        button.show(ProfilePhotoLook(facts: facts, picture: picture))
+    }
+
+    /// The photo's 64 pt square.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProfilePhotoButton, context: Context) -> CGSize? {
+        CGSize(width: ProfilePhotoButton.side, height: ProfilePhotoButton.side)
+    }
+}
+
+extension ProfilePhotoLook {
+    /// The look of an account form's photo: the picture when it is the facts' photo's, the menu where the server lets
+    /// the photo be changed, Remove Photo while there is one, and the upload's state.
+    package init(facts: AccountFormFacts, picture: ProfilePhotoPicture?) {
+        let shown = picture.flatMap { $0.photo == facts.photo ? $0.image : nil }
+        self.init(user: facts.account.userId, picture: shown, editable: facts.photoEditable, hasPhoto: facts.hasPhoto, uploading: facts.photoUploading)
     }
 }
 

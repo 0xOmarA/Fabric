@@ -202,7 +202,8 @@ package struct LogChannel: Sendable {
         let rendered = message.rendered()
         #if DEBUG
             if !taps.isEmpty {
-                let record = LogRecord(level: level, category: category, text: rendered.fullText, origin: LogOrigin.current)
+                let record = LogRecord(
+                    level: level, category: category, text: rendered.fullText, publicText: rendered.publicText, origin: LogOrigin.current)
                 for tap in taps {
                     tap.receive(record)
                 }
@@ -373,6 +374,18 @@ struct RenderedLogMessage: Sendable, Equatable {
     var fullText: String {
         segments.map(\.text).joined()
     }
+
+    /// The text as the unified log shows it to a reader without the private data: literals and public values in clear,
+    /// each redacted value as `<private>` and each hashed one as `<mask.hash>` (the hash itself is the log's own).
+    var publicText: String {
+        segments.map { segment in
+            switch segment.mask {
+            case .none: segment.text
+            case .redacted: "<private>"
+            case .hashed: "<mask.hash>"
+            }
+        }.joined()
+    }
 }
 
 /// A rendered message as the unified log takes it: the public text before the first hidden value, then each hidden value
@@ -525,6 +538,9 @@ struct HiddenLogValue: Sendable, Equatable {
         package let category: LogCategory
         /// The message with every value in full, private ones included.
         package let text: String
+        /// The message as the unified log shows it without its private data: what any reader of the log or of an
+        /// export sees in clear (`<private>` and `<mask.hash>` in place of hidden values).
+        package let publicText: String
         /// The crash world of the emitting task.
         package let origin: LogOrigin
     }

@@ -123,6 +123,8 @@ private struct UnusedEngine: CallMediaEngine {
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
     /// Mutes nothing.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Sends no tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {}
     /// Shares nothing.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) { throw .unknownSession }
     /// Applies nothing.

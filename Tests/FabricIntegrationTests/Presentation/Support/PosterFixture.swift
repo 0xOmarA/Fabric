@@ -146,7 +146,7 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity,
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, poster: .app, health: health, activity: activity,
             records: recordGate.map { HeldRecordCommits(writer: writer, gate: $0) })
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,

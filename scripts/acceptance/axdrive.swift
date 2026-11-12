@@ -1,0 +1,344 @@
+// The acceptance runner's driver: launches a bundle without activating it, and reads and operates one process's
+// windows and menus through Accessibility, by process id. It never posts input events and never changes the focus of
+// the person at the Mac. `scripts/acceptance.sh` compiles it once per checkout.
+//
+//   axdrive trusted                         prints yes or no: whether this process may use Accessibility (never prompts)
+//   axdrive locked                          prints yes or no: whether the login session's screen is locked
+//   axdrive launch <app> [--hide] [--env K=V]... [--arg A]...
+//                                           opens a new instance of <app> in the background (hidden with --hide)
+//                                           and prints its pid
+//   axdrive onscreen <pid>                  prints how many of the process's windows are on screen
+//   axdrive windows                         every on-screen window as a JSON line: owner pid and name, layer, bounds,
+//                                           and its Accessibility title. A sign-in sheet or browser window another
+//                                           process draws for the app is found by diffing this list around the action
+//                                           that opens it; every other command then drives it by that owner's pid
+//   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions
+//   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
+//   axdrive action <pid> <query> <action>   performs <action> on it
+//   axdrive set <pid> <query> <text>        sets its AXValue
+//   axdrive focus <pid> <query>             sets its AXFocused
+//   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
+//                                           AXSelectedRows of its table to it
+//   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"
+//
+// A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
+// description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
+// path (a path the tree printed) and nth (the n-th match, from 1). AppKit answers a press or a selection whose control
+// goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that answer is printed and
+// is not a failure, since every row checks the outcome from an independent side. Exit status: 0 done, 2 no windows,
+// 3 no match, 4 the action failed, 64 bad arguments.
+import AppKit
+import ApplicationServices
+import Foundation
+
+func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+
+func text(_ element: AXUIElement, _ name: String) -> String {
+    switch attribute(element, name) {
+    case let string as String: return string
+    case let number as NSNumber: return number.stringValue
+    default: return ""
+    }
+}
+
+func children(_ element: AXUIElement) -> [AXUIElement] {
+    let role = text(element, kAXRoleAttribute)
+    var found = (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    if found.isEmpty, role == "AXTable" || role == "AXOutline" || role == "AXList" {
+        found = (attribute(element, kAXRowsAttribute) as? [AXUIElement]) ?? []
+    }
+    return found
+}
+
+func actions(_ element: AXUIElement) -> [String] {
+    var names: CFArray?
+    return AXUIElementCopyActionNames(element, &names) == .success ? ((names as? [String]) ?? []) : []
+}
+
+func labels(_ element: AXUIElement) -> [String] {
+    [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute, kAXIdentifierAttribute]
+        .map { text(element, $0) }.filter { !$0.isEmpty }
+}
+
+func settable(_ element: AXUIElement, _ name: String) -> Bool {
+    var flag = DarwinBoolean(false)
+    return AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success && flag.boolValue
+}
+
+/// One element and its path from the application: `w<window>/<child>/<child>...`.
+struct Node {
+    let element: AXUIElement
+    let path: String
+    let depth: Int
+}
+
+func walk(_ windows: [AXUIElement], depth limit: Int, _ visit: (Node) -> Bool) {
+    var stack: [Node] = windows.enumerated().reversed().map { Node(element: $0.element, path: "w\($0.offset)", depth: 0) }
+    while let node = stack.popLast() {
+        guard visit(node) else {
+            return
+        }
+        guard node.depth < limit else {
+            continue
+        }
+        let kids = children(node.element)
+        for (index, kid) in kids.enumerated().reversed() {
+            stack.append(Node(element: kid, path: node.path + "/\(index)", depth: node.depth + 1))
+        }
+    }
+}
+
+struct Query {
+    var role: String?
+    var subrole: String?
+    var label: String?
+    var exact: String?
+    var identifier: String?
+    var path: String?
+    var nth = 1
+
+    init(_ source: String) {
+        for pair in source.split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else {
+                continue
+            }
+            switch parts[0] {
+            case "role": role = parts[1]
+            case "subrole": subrole = parts[1]
+            case "label": label = parts[1]
+            case "exact": exact = parts[1]
+            case "id": identifier = parts[1]
+            case "path": path = parts[1]
+            case "nth": nth = Int(parts[1]) ?? 1
+            default: break
+            }
+        }
+    }
+
+    func matches(_ node: Node) -> Bool {
+        let element = node.element
+        if let path, node.path != path { return false }
+        if let role, text(element, kAXRoleAttribute) != role { return false }
+        if let subrole, text(element, kAXSubroleAttribute) != subrole { return false }
+        if let identifier, text(element, kAXIdentifierAttribute) != identifier { return false }
+        if let exact, text(element, kAXTitleAttribute) != exact, text(element, kAXDescriptionAttribute) != exact { return false }
+        if let label, !labels(element).contains(where: { $0.localizedCaseInsensitiveContains(label) }) { return false }
+        return true
+    }
+}
+
+func json(_ value: Any) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else {
+        return "{}"
+    }
+    return String(decoding: data, as: UTF8.self)
+}
+
+func fail(_ status: Int32, _ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(status)
+}
+
+func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 5)
+    var found = (attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
+    for child in (attribute(application, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where text(child, kAXRoleAttribute) != "AXMenuBar" {
+        if !found.contains(where: { CFEqual($0, child) }) {
+            found.append(child)
+        }
+    }
+    guard !found.isEmpty else {
+        fail(2, "no windows")
+    }
+    return (application, found)
+}
+
+func find(_ pid: pid_t, _ source: String) -> AXUIElement {
+    let query = Query(source)
+    var seen = 0
+    var hit: AXUIElement?
+    walk(windows(of: pid).1, depth: 60) { node in
+        guard query.matches(node) else {
+            return true
+        }
+        seen += 1
+        if seen == query.nth {
+            hit = node.element
+            return false
+        }
+        return true
+    }
+    guard let hit else {
+        fail(3, "no element matches \(source)")
+    }
+    return hit
+}
+
+func report(_ result: AXError, _ what: String) -> Never {
+    if result == .failure, ["press", "select"].contains(what) {
+        print("\(what): answered kAXErrorFailure; the outcome is checked independently")
+        exit(0)
+    }
+    guard result == .success else {
+        fail(4, "\(what) failed: AXError \(result.rawValue)")
+    }
+    print("\(what): ok")
+    exit(0)
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard let command = arguments.first else {
+    fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu ...")
+}
+
+switch command {
+case "trusted":
+    print(AXIsProcessTrusted() ? "yes" : "no")
+case "locked":
+    let session = (CGSessionCopyCurrentDictionary() as? [String: Any]) ?? [:]
+    print(session["CGSSessionScreenIsLocked"] as? Bool == true ? "yes" : "no")
+case "launch":
+    guard arguments.count >= 2 else {
+        fail(64, "usage: axdrive launch <app> [--env K=V]... [--arg A]...")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    configuration.activates = false
+    configuration.addsToRecentItems = false
+    var environment: [String: String] = [:]
+    var launchArguments: [String] = []
+    var index = 2
+    if arguments.count > 2, arguments[2] == "--hide" {
+        configuration.hides = true
+        index = 3
+    }
+    while index + 1 < arguments.count {
+        switch arguments[index] {
+        case "--env":
+            let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+            if pair.count == 2 { environment[pair[0]] = pair[1] }
+        case "--arg":
+            launchArguments.append(arguments[index + 1])
+        default:
+            fail(64, "unknown launch option \(arguments[index])")
+        }
+        index += 2
+    }
+    configuration.environment = environment
+    configuration.arguments = launchArguments
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var outcome: Result<pid_t, any Error> = .failure(CocoaError(.featureUnsupported))
+    NSWorkspace.shared.openApplication(at: URL(filePath: arguments[1]), configuration: configuration) { application, error in
+        if let application {
+            outcome = .success(application.processIdentifier)
+        } else if let error {
+            outcome = .failure(error)
+        }
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 60) == .success else {
+        fail(4, "the launch did not finish within 60 s")
+    }
+    switch outcome {
+    case .success(let pid): print(pid)
+    case .failure(let error): fail(4, "launch failed: \(error)")
+    }
+case "tree":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive tree <pid> [depth]")
+    }
+    let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
+    walk(windows(of: pid).1, depth: limit) { node in
+        let element = node.element
+        let entry: [String: Any] = [
+            "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
+            "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
+            "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
+            "identifier": text(element, kAXIdentifierAttribute), "enabled": text(element, kAXEnabledAttribute) != "0",
+            "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
+            "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
+        ]
+        print(json(entry))
+        return true
+    }
+case "press", "action", "set", "focus", "select":
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive \(command) <pid> <query> ...")
+    }
+    let element = find(pid, arguments[2])
+    switch command {
+    case "press":
+        report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
+    case "action":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
+        report(AXUIElementPerformAction(element, arguments[3] as CFString), arguments[3])
+    case "set":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive set <pid> <query> <text>") }
+        report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, arguments[3] as CFString), "set")
+    case "focus":
+        report(AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue), "focus")
+    default:
+        var row: AXUIElement? = element
+        while let current = row, text(current, kAXRoleAttribute) != "AXRow" {
+            row = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        var table: AXUIElement? = row
+        while let current = table, !["AXTable", "AXOutline", "AXList"].contains(text(current, kAXRoleAttribute)) {
+            table = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        guard let row, let table else { fail(3, "the match is in no table row") }
+        report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
+    }
+case "windows":
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    var titles: [pid_t: [String]] = [:]
+    for entry in list {
+        guard let owner = (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init), titles[owner] == nil else { continue }
+        let application = AXUIElementCreateApplication(owner)
+        AXUIElementSetMessagingTimeout(application, 1)
+        titles[owner] = ((attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? []).map { text($0, kAXTitleAttribute) }
+    }
+    for entry in list {
+        let owner = (entry[kCGWindowOwnerPID as String] as? Int) ?? 0
+        let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        print(json([
+            "pid": owner, "owner": entry[kCGWindowOwnerName as String] as? String ?? "", "layer": entry[kCGWindowLayer as String] as? Int ?? 0,
+            "x": bounds["X"] ?? 0, "y": bounds["Y"] ?? 0, "width": bounds["Width"] ?? 0, "height": bounds["Height"] ?? 0,
+            "titles": titles[pid_t(owner)] ?? [],
+        ]))
+    }
+case "onscreen":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive onscreen <pid>")
+    }
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    print(list.filter { ($0[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }.count)
+case "menu":
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive menu <pid> <item>[/<item>...]")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 5)
+    guard var current = attribute(application, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) else {
+        fail(3, "no menu bar")
+    }
+    for title in arguments[2].split(separator: "/").map(String.init) {
+        var level = children(current)
+        if level.count == 1, text(level[0], kAXRoleAttribute) == "AXMenu" {
+            level = children(level[0])
+        }
+        guard let next = level.first(where: { text($0, kAXTitleAttribute) == title }) else {
+            fail(3, "no menu item \(title); found \(level.map { text($0, kAXTitleAttribute) })")
+        }
+        current = next
+    }
+    report(AXUIElementPerformAction(current, kAXPressAction as CFString), "menu")
+default:
+    fail(64, "unknown command \(command)")
+}

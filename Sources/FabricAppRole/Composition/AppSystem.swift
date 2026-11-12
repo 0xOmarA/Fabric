@@ -17,7 +17,7 @@ package import Foundation
 /// | Part | Production | Tests |
 /// |------|------------|-------|
 /// | data root, Keychain namespace | `AppLaunchOptions` | a scratch folder, a test-run namespace |
-/// | Keychain | `SystemKeychain` | an in-memory backend |
+/// | Keychain | `SystemKeychain`, or a test run's keychain file in a suite bundle (`ProcessKeychain`) | an in-memory backend |
 /// | wire | `systemTransport` | a counting transport |
 /// | presenter | `UserNotificationPresenter` | a recording presenter |
 /// | process signals | `DistributedProcessSignals` | `LocalOnlySignals` |
@@ -129,13 +129,17 @@ nonisolated package struct AppSystem: Sendable {
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         let registration: RegistrationSetup =
             switch options.registration {
-            case .reconcile: .reconcile(ServiceManagementRegistration(), own: RegistrationStamp(build: build, path: BundlePath(bundle.bundleURL)))
+            case .reconcile:
+                .reconcile(
+                    options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
+                    own: RegistrationStamp(build: build, path: BundlePath(bundle.bundleURL)))
             case .skipped: .skipped
             }
         let census = ResourceCensus(activity: time.activity)
         return AppSystem(
-            paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version, census: census),
-            presenter: presenter, platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(),
+            paths: paths, namespace: options.namespace, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths),
+            transport: systemTransport(appVersion: version, census: census),
+            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: CoreLocationSource(time: time), census: census)
     }

@@ -478,7 +478,7 @@ struct RoomFormFlowTests {
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "garden.png")
         let panels = PanelRecord(answer: [file])
-        sheet.panels = panels.panels
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let reads = Recorded<URL>()
         let picture = try #require(Self.picture())
         sheet.readPhoto = { url in
@@ -506,7 +506,7 @@ struct RoomFormFlowTests {
         #expect(enabledAfterChoosing == true)
         #expect(gateways.asked == ["apply \(RoomSettingChange.photo(RoomPhotoChoice(file: file)))"])
         #expect(reads.values == [file])
-        #expect(panels.asked == [.openFile])
+        #expect(panels.asked == [.openPicture])
         #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
@@ -521,7 +521,7 @@ struct RoomFormFlowTests {
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "notes.txt")
         let panels = PanelRecord(answer: [file])
-        sheet.panels = panels.panels
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let reads = Recorded<URL>()
         sheet.readPhoto = { url in
             reads.append(url)
@@ -557,7 +557,7 @@ struct RoomFormFlowTests {
         sheet.showMenu = { menu, _ in menus.append(menu) }
         let file = URL(filePath: "large.png")
         let panels = PanelRecord(answer: [file])
-        sheet.panels = panels.panels
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
         let picture = try #require(Self.picture())
         let gate = PhotoGate()
         sheet.readPhoto = { _ in

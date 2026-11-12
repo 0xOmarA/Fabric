@@ -1022,12 +1022,12 @@
     {
      "kind": "metric",
      "name": "reactionPicker",
-     "relation": "deviation",
-     "tolerance": 0,
+     "relation": "equal",
+     "tolerance": 0.5,
      "field": 0,
-     "fabric": 344,
+     "fabric": 361,
      "slackMin": 355,
-     "slackMax": 360
+     "slackMax": 361
     }
    ]
   },

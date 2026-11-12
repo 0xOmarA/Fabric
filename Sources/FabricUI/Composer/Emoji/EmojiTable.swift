@@ -1,0 +1,162 @@
+internal import FabricStrings
+
+/// The emoji the composer offers (DESIGN.md C50, 3.11.9): the picker's grid and the `:` suggestions both read this one
+/// table, generated from emoji-data, the set Slack's own emoji names come from (`scripts/gen-emoji-table.rb`). Every
+/// emoji is Unicode text, sent as typed; Slack's `:name:` is how it is found, never what is sent.
+///
+/// ```swift
+/// let party = EmojiTable.entry(named: "tada")             // 🎉, ":tada:"
+/// let circles = EmojiTable.search("circle", limit: 50)    // :red_circle:, :white_circle:, ...
+/// ```
+nonisolated package enum EmojiTable {
+    /// Every emoji, in Slack's picker order: section by section, each in the data's order.
+    package static let entries: [EmojiEntry] = rows.split(separator: "\n").compactMap(EmojiEntry.init(row:))
+
+    /// The emoji whose short names hold `text`, at most `limit`: a short name equal to it first, then those starting with
+    /// it, then those holding it elsewhere, then those whose Unicode name holds it, each group in the table's order, as
+    /// Slack's `:` list orders them (`message-actions/060`). Letters are compared without case; an empty text matches
+    /// nothing.
+    package static func search(_ text: String, limit: Int) -> [EmojiEntry] {
+        let wanted = text.lowercased()
+        guard !wanted.isEmpty, limit > 0 else {
+            return []
+        }
+        var groups: [[EmojiEntry]] = [[], [], [], []]
+        for entry in entries {
+            if entry.shortNames.contains(wanted) {
+                groups[0].append(entry)
+            } else if entry.shortNames.contains(where: { $0.hasPrefix(wanted) }) {
+                groups[1].append(entry)
+            } else if entry.shortNames.contains(where: { $0.contains(wanted) }) {
+                groups[2].append(entry)
+            } else if entry.name.contains(wanted) {
+                groups[3].append(entry)
+            }
+        }
+        return Array(groups.joined().prefix(limit))
+    }
+
+    /// The emoji one of whose short names is `shortName`.
+    package static func entry(named shortName: String) -> EmojiEntry? {
+        entries.first { $0.shortNames.contains(shortName) }
+    }
+}
+
+/// One emoji of the table.
+nonisolated package struct EmojiEntry: Sendable, Hashable {
+    /// The emoji, fully qualified.
+    package let emoji: String
+    /// Its short names, Slack's `:name:`s, the first the one shown.
+    package let shortNames: [String]
+    /// The picker section it is shown in.
+    package let section: EmojiSection
+    /// Its Unicode name in lower case, which VoiceOver reads and a search also matches.
+    package let name: String
+    /// Its five toned forms, lightest first, for an emoji that takes a skin tone; empty otherwise.
+    package let tones: [String]
+
+    /// An entry from its parts.
+    package init(emoji: String, shortNames: [String], section: EmojiSection, name: String, tones: [String]) {
+        self.emoji = emoji
+        self.shortNames = shortNames
+        self.section = section
+        self.name = name
+        self.tones = tones
+    }
+
+    /// The entry a generated row writes, `emoji|short,names|section|name|tones`; nil for a row that does not parse.
+    init?(row: Substring) {
+        let fields = row.split(separator: "|", omittingEmptySubsequences: false)
+        guard fields.count == 5, let index = Int(fields[2]), let section = EmojiSection(rawValue: index), !fields[0].isEmpty else {
+            return nil
+        }
+        let tones = fields[4].split(separator: " ").map(String.init)
+        self.init(
+            emoji: String(fields[0]), shortNames: fields[1].split(separator: ",").map(String.init), section: section, name: String(fields[3]),
+            tones: tones.count == EmojiSkinTone.toned.count ? tones : [])
+    }
+
+    /// Slack's `:name:` for it.
+    package var shortcode: String {
+        ":\(shortNames.first ?? name):"
+    }
+
+    /// The emoji in `tone`: its toned form where it takes one, else the emoji itself.
+    package func drawn(in tone: EmojiSkinTone) -> String {
+        guard let index = EmojiSkinTone.toned.firstIndex(of: tone), tones.indices.contains(index) else {
+            return emoji
+        }
+        return tones[index]
+    }
+}
+
+/// The picker's sections, in Slack's order (`composer/033`).
+nonisolated package enum EmojiSection: Int, CaseIterable, Sendable {
+    /// Faces, gestures and people.
+    case smileysAndPeople
+    /// Animals and plants.
+    case nature
+    /// Food and drink.
+    case foodAndDrink
+    /// Travel and places.
+    case travelAndPlaces
+    /// Sports and activities.
+    case activity
+    /// Objects.
+    case objects
+    /// Symbols.
+    case symbols
+    /// Flags.
+    case flags
+
+    /// The section's heading in the grid and its tab's tooltip.
+    package var title: String {
+        switch self {
+        case .smileysAndPeople: L10n.emojiSectionSmileysPeople()
+        case .nature: L10n.emojiSectionNature()
+        case .foodAndDrink: L10n.emojiSectionFoodDrink()
+        case .travelAndPlaces: L10n.emojiSectionTravelPlaces()
+        case .activity: L10n.emojiSectionActivity()
+        case .objects: L10n.emojiSectionObjects()
+        case .symbols: L10n.emojiSectionSymbols()
+        case .flags: L10n.emojiSectionFlags()
+        }
+    }
+}
+
+/// The default skin tone the picker draws and inserts emoji in (Slack's Skin Tone, `composer/033`): none leaves every
+/// emoji as drawn by default; the other five are Unicode's skin-tone modifiers, lightest first.
+nonisolated package enum EmojiSkinTone: Int, CaseIterable, Sendable {
+    /// No tone: the emoji's default drawing.
+    case none
+    /// U+1F3FB.
+    case light
+    /// U+1F3FC.
+    case mediumLight
+    /// U+1F3FD.
+    case medium
+    /// U+1F3FE.
+    case mediumDark
+    /// U+1F3FF.
+    case dark
+
+    /// The five tones, lightest first, in the order of an entry's `tones`.
+    package static let toned: [EmojiSkinTone] = [.light, .mediumLight, .medium, .mediumDark, .dark]
+
+    /// The raised hand in this tone, which the picker's Skin Tone button and its choices show.
+    package var hand: String {
+        EmojiTable.entry(named: "hand")?.drawn(in: self) ?? "\u{270B}"
+    }
+
+    /// The tone's name, as VoiceOver reads its choice.
+    package var label: String {
+        switch self {
+        case .none: L10n.emojiToneDefault()
+        case .light: L10n.emojiToneLight()
+        case .mediumLight: L10n.emojiToneMediumLight()
+        case .medium: L10n.emojiToneMedium()
+        case .mediumDark: L10n.emojiToneMediumDark()
+        case .dark: L10n.emojiToneDark()
+        }
+    }
+}

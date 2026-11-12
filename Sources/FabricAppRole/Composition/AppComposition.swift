@@ -471,6 +471,12 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        // Account Information's Sign Out of All Devices…, Deactivate Account… and a guest's Create Account… open what the
+        // window presents (DESIGN 3.30.5, 3.22.11); the slots hold it weakly, and the composition keeps the window.
+        let departures = AccountDepartureSlot()
+        departures.register(window)
+        let upgrades = GuestUpgradeSlot()
+        upgrades.register(window)
         window.signedInUsers = {
             try? await process.signedInAccounts().map(\.userId)
         }
@@ -485,6 +491,14 @@ package final class AppComposition {
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
+            agentActivity: AgentActivityReader(
+                agentStore: process.agentStore, paths: process.system.paths, sealing: CustodianAccessSealing(custodian: environment.custodian),
+                conversationName: { [locale = parts.locale] account, room in
+                    guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+                        return nil
+                    }
+                    return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
+                }),
             accounts: { await process.listedAccounts() },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
@@ -494,7 +508,11 @@ package final class AppComposition {
                 }
             },
             leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
-            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) })
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
+            departures: departures, guestUpgrades: upgrades,
+            upgradeGuest: { account, password, stages in
+                await process.runtime.guestUpgrade(authenticator: authenticator).attempt(account, password: password, responder: stages)
+            })
         let tile: any DockTileShowing =
             switch parts.presentation {
             case .onScreen: SystemDockTile()
@@ -771,7 +789,7 @@ package final class AppComposition {
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
-                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
                     }
