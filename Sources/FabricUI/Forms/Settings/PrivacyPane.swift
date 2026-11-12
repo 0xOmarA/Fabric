@@ -75,6 +75,12 @@ nonisolated package enum PrivacyCopy {
     package static let backupOn = "Message keys are backed up to your server."
     /// The backup is off.
     package static let backupOff = "Your server keeps no copy of your message keys, so a new device can't read earlier messages."
+    /// Another device of the account turned the backup off.
+    package static let backupOffElsewhere = "Key backup was turned off on another device."
+    /// The backup is on and keys are still on their way to it.
+    package static func backingUp(_ remaining: Int) -> String {
+        remaining == 1 ? "Backing up… 1 key left." : "Backing up… \(remaining) keys left."
+    }
     /// This Mac can't use the backup.
     package static let backupUnreadable = "This Mac can't read your key backup. Enter your recovery key, or reset the backup."
     /// The backup's key is stored only under an older recovery key, which the Recovery row asks for.
@@ -248,6 +254,8 @@ package final class PrivacyPaneModel: Observable {
     package let capabilities: LiveCapabilities
     /// A read of the overview the card shows in place of `security`'s (the gallery and the renders' states).
     private let fixedRead: EncryptionRead?
+    /// The Key backup checkbox, which asks "Turn Off Key Backup?" before turning the backup off (DESIGN.md 3.14.12).
+    package let keyBackupToggle: KeyBackupToggle?
 
     /// A model over `facts`; `encryptionRead` fixes the encryption card's read (renders only).
     package init(
@@ -260,6 +268,12 @@ package final class PrivacyPaneModel: Observable {
         self.securityActions = securityActions
         self.capabilities = capabilities
         self.perform = perform
+        keyBackupToggle = securityActions.map(KeyBackupToggle.init(actions:))
+    }
+
+    /// The Key backup checkbox was set to `on`: on turns the backup on at once; off asks first (`keyBackupToggle`).
+    package func setKeyBackup(_ on: Bool) {
+        keyBackupToggle?.set(on)
     }
 
     /// Where the encryption card's read stands.
@@ -614,10 +628,11 @@ package enum EncryptionRows {
             switch overview.serverBackup {
             case .notRead: return EncryptionRow(line: PrivacyCopy.backupLoading)
             case .absent: return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
-            case .present: return EncryptionRow(line: PrivacyCopy.backupOn, toggle: EncryptionToggle(isOn: true))
+            case .present: return EncryptionRow(line: onLine(overview.backup.activity), toggle: EncryptionToggle(isOn: true))
             }
         case .backupDisabledByPreference:
-            return EncryptionRow(line: PrivacyCopy.backupOff, toggle: EncryptionToggle(isOn: false))
+            let line = overview.backup.choice == .disabled(.anotherDevice) ? PrivacyCopy.backupOffElsewhere : PrivacyCopy.backupOff
+            return EncryptionRow(line: line, toggle: EncryptionToggle(isOn: false))
         case .backupUntrusted, .backupKeyMismatchesBackupVersion, .backupKeyNotHeld:
             return EncryptionRow(line: PrivacyCopy.backupUnreadable, button: .sheet(SecurityCopy.enterRecovery, .enterRecovery), link: resetBackup(overview))
         case .secretEncryptedWithNonDefaultKey(.megolmBackupV1, _):
@@ -627,6 +642,14 @@ package enum EncryptionRows {
         case .secretEncryptedWithNonDefaultKey, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage, .publicKeysNotPublished,
             .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys:
             return EncryptionRow(line: PrivacyCopy.backupWaits)
+        }
+    }
+
+    /// The line of a backup that is on: how many keys are still on their way, or that they are backed up.
+    private static func onLine(_ activity: KeyBackupActivity) -> String {
+        switch activity {
+        case .backingUp(let remaining) where remaining > 0: PrivacyCopy.backingUp(remaining)
+        case .backingUp, .upToDate, .notBackingUp: PrivacyCopy.backupOn
         }
     }
 
@@ -773,8 +796,14 @@ private struct EncryptionCard: View {
             if let toggle = content.toggle {
                 PrefsCheckboxRow(
                     PrivacyCopy.backUpKeys, help: content.line,
-                    isOn: Binding(get: { toggle.isOn }, set: { _ in model.securityActions?.begin(toggle.action) }))
+                    isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
                     .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
+                    .alert(SecurityRowCopy.turnOffTitle, isPresented: turningOff) {
+                        Button(SecurityRowCopy.cancel, role: .cancel) { model.keyBackupToggle?.cancelTurnOff() }.accessibilityLabel(SecurityRowCopy.cancel)
+                        Button(SecurityRowCopy.turnOff) { model.keyBackupToggle?.confirmTurnOff() }.accessibilityLabel(SecurityRowCopy.turnOff)
+                    } message: {
+                        Text(SecurityRowCopy.turnOffMessage)
+                    }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -798,6 +827,13 @@ private struct EncryptionCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    /// Whether "Turn Off Key Backup?" shows; closing it any way but Turn Off cancels.
+    private var turningOff: Binding<Bool> {
+        Binding(
+            get: { model.keyBackupToggle?.state == .askingToTurnOff },
+            set: { shown in if !shown { model.keyBackupToggle?.cancelTurnOff() } })
     }
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
