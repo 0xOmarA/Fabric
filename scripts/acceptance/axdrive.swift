@@ -4,15 +4,18 @@
 //
 //   axdrive trusted                         prints yes or no: whether this process may use Accessibility (never prompts)
 //   axdrive locked                          prints yes or no: whether the login session's screen is locked
+//   axdrive capturable                      prints yes or no: whether this Mac already lets this process capture a
+//                                           window's picture (CGPreflightScreenCaptureAccess; never prompts)
 //   axdrive launch <app> [--hide] [--env K=V]... [--arg A]...
 //                                           opens a new instance of <app> in the background (hidden with --hide)
 //                                           and prints its pid
 //   axdrive onscreen <pid>                  prints how many of the process's windows are on screen
-//   axdrive windows                         every on-screen window as a JSON line: owner pid and name, layer, bounds,
+//   axdrive windows                         every on-screen window as a JSON line: owner pid and name, layer, number, bounds,
 //                                           and its Accessibility title. A sign-in sheet or browser window another
 //                                           process draws for the app is found by diffing this list around the action
 //                                           that opens it; every other command then drives it by that owner's pid
-//   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions
+//   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions,
+//                                           and frame ([x, y, width, height] in screen points) where the element has one
 //   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
@@ -61,6 +64,19 @@ func actions(_ element: AXUIElement) -> [String] {
 func labels(_ element: AXUIElement) -> [String] {
     [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute, kAXIdentifierAttribute]
         .map { text(element, $0) }.filter { !$0.isEmpty }
+}
+
+/// The element's frame in screen points (top-left origin) as [x, y, width, height], or nil when it reports none.
+func frame(_ element: AXUIElement) -> [Double]? {
+    guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute),
+          CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else {
+        return nil
+    }
+    var point = CGPoint.zero, extent = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &point), AXValueGetValue(size as! AXValue, .cgSize, &extent) else {
+        return nil
+    }
+    return [Double(point.x), Double(point.y), Double(extent.width), Double(extent.height)]
 }
 
 func settable(_ element: AXUIElement, _ name: String) -> Bool {
@@ -200,6 +216,8 @@ guard let command = arguments.first else {
 switch command {
 case "trusted":
     print(AXIsProcessTrusted() ? "yes" : "no")
+case "capturable":
+    print(CGPreflightScreenCaptureAccess() ? "yes" : "no")
 case "locked":
     let session = (CGSessionCopyCurrentDictionary() as? [String: Any]) ?? [:]
     print(session["CGSSessionScreenIsLocked"] as? Bool == true ? "yes" : "no")
@@ -256,7 +274,7 @@ case "tree":
     let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
     walk(windows(of: pid).1, depth: limit) { node in
         let element = node.element
-        let entry: [String: Any] = [
+        var entry: [String: Any] = [
             "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
             "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
             "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
@@ -264,6 +282,9 @@ case "tree":
             "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
             "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
         ]
+        if let frame = frame(element) {
+            entry["frame"] = frame
+        }
         print(json(entry))
         return true
     }
@@ -309,6 +330,7 @@ case "windows":
         let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
         print(json([
             "pid": owner, "owner": entry[kCGWindowOwnerName as String] as? String ?? "", "layer": entry[kCGWindowLayer as String] as? Int ?? 0,
+            "number": entry[kCGWindowNumber as String] as? Int ?? 0,
             "x": bounds["X"] ?? 0, "y": bounds["Y"] ?? 0, "width": bounds["Width"] ?? 0, "height": bounds["Height"] ?? 0,
             "titles": titles[pid_t(owner)] ?? [],
         ]))

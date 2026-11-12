@@ -523,9 +523,11 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False) -> App:
+    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
+               arguments: Optional[List[str]] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
-        with its windows hidden, so no display shows them)."""
+        with its windows hidden, so no display shows them). `arguments` go to that process alone; AppKit reads
+        `-Key value` pairs among them as the process's own defaults (`-AppleInterfaceStyle Dark`)."""
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         env.update(extra_env or {})
@@ -536,6 +538,8 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
+        for argument in arguments or []:
+            command += ["--arg", argument]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
         app = App(self, pid)
         self.apps.append(app)
