@@ -249,7 +249,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
         search.placeholderAttributedString = NSAttributedString(
             string: L10n.emojiPickerSearch(),
             attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.composerPlaceholder)])
-        search.setAccessibilityLabel(L10n.emojiPickerSearch())
+        search.setVoiceOverLabel(L10n.emojiPickerSearch())
         search.cell?.isScrollable = true
         searchBox.addSubview(search)
         addSubview(searchBox)
@@ -342,7 +342,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
         let centre = Self.footerHeight / 2
         previewGlyph.frame = CGRect(x: Self.inset, y: centre - 17, width: 36, height: 34)
         let textLeading = Self.inset + 44
-        let toneWidth = skinToneButton.attributedTitle.size().width.rounded(.up) + 8
+        let toneWidth = skinToneButton.attributedTitle.size().width.rounded(.up) + (skinToneButton.image?.size.width ?? 0) + 8
         skinToneButton.frame = CGRect(x: width - Self.inset - toneWidth, y: centre - 14, width: toneWidth, height: 28)
         let textWidth = max(skinToneButton.frame.minX - 8 - textLeading, 0)
         previewName.frame = CGRect(x: textLeading, y: centre - 19, width: textWidth, height: 20)
@@ -382,15 +382,26 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
         previewShortcode.stringValue = entry?.shortcode ?? ""
     }
 
+    /// `hand` drawn at 16 pt as Skin Tone's picture, followed by the space that used to stand between it and the title.
+    static func handImage(_ hand: String) -> NSImage {
+        let text = NSAttributedString(string: hand, attributes: [.font: FabricFont.font(size: 16, weight: .regular, design: .standard)])
+        let size = text.size()
+        let space = NSAttributedString(string: " ", attributes: [.font: FabricFont.font(size: 16, weight: .regular, design: .standard)]).size().width
+        return NSImage(size: CGSize(width: (size.width + space).rounded(.up), height: size.height.rounded(.up)), flipped: false) { _ in
+            text.draw(at: .zero)
+            return true
+        }
+    }
+
     /// Draws the grid, Skin Tone and the preview in `tone`.
     func refreshTone(_ tone: EmojiSkinTone) {
         grid.tone = tone
-        let title = NSMutableAttributedString(string: tone.hand + " ", attributes: [.font: FabricFont.font(size: 16, weight: .regular, design: .standard)])
-        title.append(
-            NSAttributedString(
-                string: L10n.emojiPickerSkinTone(),
-                attributes: [.font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.metaText)]))
-        skinToneButton.attributedTitle = title
+        // The hand is the button's picture and "Skin Tone" its title, so VoiceOver reads the title it shows (3.32.3).
+        skinToneButton.image = Self.handImage(tone.hand)
+        skinToneButton.imagePosition = .imageLeading
+        skinToneButton.attributedTitle = NSAttributedString(
+            string: L10n.emojiPickerSkinTone(),
+            attributes: [.font: FabricFont.font(size: 13, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
         skinToneButton.setVoiceOverLabel(L10n.emojiPickerSkinTone())
         preview(grid.chosenEntry ?? grid.hoveredEntry)
         needsLayout = true

@@ -75,9 +75,12 @@ package enum FormKit {
         return label
     }
 
-    /// An SF Symbol of `name` at `size` in `ink`, as an image view sized to the symbol.
+    /// An SF Symbol of `name` at `size` in `ink`, as an image view sized to the symbol. A form's symbol sits beside the
+    /// words that say what it shows (a switch's title, a field, a name), so VoiceOver never reads it: it would read the
+    /// symbol's built-in words ("lock", "Checkmark in a shield"), which DESIGN.md 3.32.3 keeps out.
     package static func symbol(_ name: SymbolName, size: CGFloat, weight: FontWeight = .regular, ink: ColourRole) -> NSImageView {
         let view = NSImageView()
+        view.hideFromVoiceOver()
         view.image = FabricSymbol.image(SymbolUse(name, size, weight))
         view.contentTintColor = FabricColor.color(ink)
         view.imageScaling = .scaleNone
@@ -176,8 +179,11 @@ package enum FormKit {
     /// the title's baseline (`channel-management/016`, 70 px at 2x), farther than a labelled dialog's first label.
     package static let addPeopleTitleGap: CGFloat = 30
 
-    /// A label over `field`, `labelGap` apart and as wide as the column, with `after` under the field `spacing` apart.
+    /// A label over `field`, `labelGap` apart and as wide as the column, with `after` under the field `spacing` apart. A
+    /// text box under the label reads the label's words ("Name"), not its example placeholder ("e.g. Design Review"),
+    /// which VoiceOver reads as the placeholder it is (DESIGN.md 3.32.3).
     package static func labelled(_ title: String, _ field: NSView, after: [NSView] = [], spacing: CGFloat = 8) -> NSStackView {
+        (field as? FormTextBox)?.field.setVoiceOverLabel(title)
         let stack = Self.column([Self.label(title, font: fieldLabelFont, ink: .bodyText), field] + after, spacing: spacing)
         stack.setCustomSpacing(labelGap, after: stack.arrangedSubviews[0])
         fillWidth(stack)
@@ -558,6 +564,8 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         field.textColor = FabricColor.color(.bodyText)
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder, attributes: [.font: font, .foregroundColor: FabricColor.color(.placeholder)])
+        // Named by its placeholder until a label over it names it (`FormKit.labelled`): a field without a visible label
+        // (a page's search field) has only its placeholder to say what it asks for.
         field.setVoiceOverLabel(placeholder)
         field.delegate = self
         field.translatesAutoresizingMaskIntoConstraints = false
@@ -668,7 +676,11 @@ package final class FormChoiceRow: NSView {
         radio.image = PrefsChoiceMark.image(.radio, on: false, contrast: .standard)
         radio.alternateImage = PrefsChoiceMark.image(.radio, on: true, contrast: .standard)
         radio.state = selected ? .on : .off
+        // AppKit reads a radio button drawn by its own images as a checkbox ("toggle button"): its role is set back.
+        radio.setVoiceOverRole(.radioButton)
         radio.setVoiceOverLabel(line.map { "\(title), \($0)" } ?? title)
+        // The radio shows only its mark: its tooltip names it, as every symbol-only control's does (DESIGN.md 3.32.3).
+        radio.toolTip = title
         label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
         self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: .metaText, lines: 2) }
         super.init(frame: .zero)
@@ -701,6 +713,40 @@ package final class FormChoiceRow: NSView {
     /// A click on the label chooses the row, as a radio button's title would.
     override package func mouseDown(with event: NSEvent) {
         radio.performClick(nil)
+    }
+}
+
+/// A radio list of [C69] (Slack's visibility list, `channel-management/006`): its `FormChoiceRow`s in a column, `spacing`
+/// apart, which VoiceOver reads as one radio group named after the question the list answers ("Who can join"), the rows'
+/// radio buttons inside it (DESIGN.md 3.32.2), so it says which question a choice answers and how many choices it has.
+package final class FormChoiceList: NSStackView {
+    /// The rows, in order.
+    package let rows: [FormChoiceRow]
+    /// The question, the group's name.
+    package let question: String
+    /// The radio group VoiceOver reads the rows' radio buttons in.
+    private lazy var group = VoiceOverGroup(role: .radioGroup, label: question, host: self, members: rows.map(\.radio))
+
+    /// A list of `rows` answering `question`.
+    package init(question: String, rows: [FormChoiceRow], spacing: CGFloat) {
+        self.rows = rows
+        self.question = question
+        super.init(frame: .zero)
+        orientation = .vertical
+        alignment = .leading
+        self.spacing = spacing
+        translatesAutoresizingMaskIntoConstraints = false
+        rows.forEach(addArrangedSubview)
+    }
+
+    /// Lists are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The list's elements, the radio buttons inside their group.
+    override package func accessibilityChildren() -> [Any]? {
+        group.gather(super.accessibilityChildren())
     }
 }
 
@@ -890,6 +936,7 @@ package final class FormSheetView: FormSurfaceView {
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap
     ) {
         titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
+        titleLabel.setVoiceOverHeading()
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
         close.translatesAutoresizingMaskIntoConstraints = false
@@ -903,7 +950,13 @@ package final class FormSheetView: FormSurfaceView {
         if titleParts.isEmpty {
             titleRow = titleLabel
         } else {
+            // A title of parts ("Add People to", the glyph, the name) reads as one heading: the whole title, its parts
+            // hidden (3.32.4).
             titleRow = FormKit.row(titleParts, spacing: 6)
+            titleParts.forEach { $0.hideTreeFromVoiceOver() }
+            titleRow.setAccessibilityElement(true)
+            titleRow.setAccessibilityRole(VoiceOverHeading.role)
+            titleRow.setAccessibilityLabel(title)
         }
         let header = FormKit.column([titleRow] + [subtitle].compactMap { $0 }, spacing: 2)
         let footer = NSStackView()
