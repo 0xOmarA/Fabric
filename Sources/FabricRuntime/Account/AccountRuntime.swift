@@ -321,7 +321,7 @@ package actor AccountRuntime {
             }
             group.addTask("owner.sync") {
                 do {
-                    try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness, after: built) }
+                    try await supervisor.supervise(restarts: owner.watchdog, stop: owner.stop) { liveness in owner.syncLoop(liveness, after: built) }
                 } catch {
                     fence.mark()
                 }

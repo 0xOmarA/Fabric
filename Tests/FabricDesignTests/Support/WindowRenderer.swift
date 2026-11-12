@@ -178,19 +178,28 @@ struct RenderRequest {
     /// Whether the window is drawn as the key window (set I draws it not key).
     let keyState: DesignKeyState
 
-    /// A request for `key` of `set` with standard options, the default text size, media loaded, no menus and the
-    /// window key.
+    /// A request for `key` of `set` with standard options (Increase Contrast for a high-contrast key, set C's), the
+    /// default text size, media loaded, no menus and the window key.
     init(
-        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions = .standard, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
+        key: RenderKey, set: RenderSet = .a, displayOptions: DesignDisplayOptions? = nil, transcriptTextSize: Double = 15, media: MediaReadiness = .ready,
         menus: [NSMenu] = [], keyState: DesignKeyState = .key
     ) {
         self.key = key
         self.set = set
-        self.displayOptions = displayOptions
+        self.displayOptions = displayOptions ?? Self.options(for: key)
         self.transcriptTextSize = transcriptTextSize
         self.media = media
         self.menus = menus
         self.keyState = keyState
+    }
+}
+
+extension RenderRequest {
+    /// The options a request for `key` takes unless it names its own: Increase Contrast on for a high-contrast key, as
+    /// set C injects it with the high-contrast appearance names (DESIGN.md 5.3), every other flag off.
+    static func options(for key: RenderKey) -> DesignDisplayOptions {
+        DesignDisplayOptions(
+            reduceTransparency: .off, increaseContrast: key.contrast == .high ? .on : .off, reduceMotion: .off, differentiateWithoutColour: .off)
     }
 }
 

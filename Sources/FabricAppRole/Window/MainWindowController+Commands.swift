@@ -33,6 +33,10 @@ internal import os
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Show Sidebar | the sign-in page does not cover the window (it hides the list with the shell) | the list pane shown or collapsed |
 /// | Help | always | the Help window |
+///
+/// The menu bar asks the window's router first: while a sheet or alert is up on the window it disables every item but
+/// the Fabric, Window and Help menus' and, under the details sheet, Hide Details, which closes it (DESIGN.md 3.29.2's
+/// "Under a sheet", `FabricMenuRouter.windowUnderSheet` and `sheetOwnActions`), whatever this table says.
 extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {

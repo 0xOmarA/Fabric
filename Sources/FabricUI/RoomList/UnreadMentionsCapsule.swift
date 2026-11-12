@@ -35,7 +35,7 @@ nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
 /// into view and leaves the selection alone.
 package final class UnreadMentionsCapsule: NSGlassEffectView {
     /// The button over the capsule: it takes the click, focus and VoiceOver.
-    package let button = NSButton(title: "", target: nil, action: nil)
+    package let button = KeyStopButton(title: "", target: nil, action: nil)
     /// The words.
     private let title = NSTextField(labelWithString: L10n.listUnreadMentions())
     /// The arrow before the words.
@@ -132,5 +132,26 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         title.frame = TextFieldPadding.frame(
             around: CGRect(x: x, y: ((bounds.height - words.height) / 2).rounded(), width: words.width.rounded(.up), height: words.height.rounded(.up)))
         button.frame = bounds
+    }
+}
+
+/// The list pane's host of the "Unread mentions" capsule (DESIGN.md 3.4.8, 5.5): a clear view as large as the capsule
+/// that names the `list-capsule-host` region, the one place on the list pane where glass may sit, so the capsule is
+/// glass in a host and never glass inside the pane's content (`GlassAudit`). It draws nothing and passes no click of its
+/// own: the capsule fills it.
+package final class UnreadMentionsCapsuleHost: NSView {
+    /// The identifier that names the region (`fabric.design.<region>`).
+    package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.list-capsule-host")
+
+    /// An empty host.
+    package init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 160, height: UnreadMentionsCapsule.height))
+        identifier = Self.identifier
+        setAccessibilityElement(false)
+    }
+
+    /// Hosts are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
     }
 }

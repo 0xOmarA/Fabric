@@ -5,8 +5,8 @@ internal import FabricStrings
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
 /// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
 /// then the user ID, the presence line, the status message and the Local Time line in 15 pt on 22 pt lines 8 pt apart),
-/// the outlined buttons row of equal buttons and the square overflow, then the sections, each under a hairline across
-/// the pane.
+/// the row of outlined 30 pt buttons (radius 8, 15 pt Bold words), each half the row less the square overflow, then the
+/// sections, each under a hairline across the pane.
 package final class ProfileBodyView: NSView {
     /// What it shows.
     package private(set) var content: ProfileContent
@@ -81,7 +81,8 @@ package final class ProfileBodyView: NSView {
         presence.stringValue = content.presence.map(Self.longText) ?? ""
         DetailsType.setLined(status, content.status ?? "")
         status.toolTip = content.status
-        localTime.stringValue = content.localTime.map { L10n.detailsLocalTime(time: $0) } ?? ""
+        localTime.stringValue = content.localTime?.line(locale: .autoupdatingCurrent) ?? ""
+        localTime.setVoiceOverLabel(content.localTime?.spoken(locale: .autoupdatingCurrent))
         buttons.forEach { $0.removeFromSuperview() }
         callSplit?.removeFromSuperview()
         callSplit = nil
@@ -90,7 +91,7 @@ package final class ProfileBodyView: NSView {
             switch button {
             case .message:
                 // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
-                pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage())
+                pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage(), size: .profile)
                 pill.drawnGlyph = DetailsGlyphs.roundBubble()
                 pill.setVoiceOverLabel(L10n.detailsMessagePerson(name: UserText(content.name)))
                 pill.action = #selector(messageClicked(_:))
@@ -106,7 +107,7 @@ package final class ProfileBodyView: NSView {
                 return split.call
             case .overflow:
                 // Slack's profile overflow is the vertical ⋮.
-                pill = DetailsPillButton(symbol: .ellipsis, title: nil)
+                pill = DetailsPillButton(symbol: .ellipsis, title: nil, size: .profile)
                 pill.drawnGlyph = DetailsGlyphs.verticalEllipsis()
                 pill.setVoiceOverLabel(L10n.detailsMoreActions())
                 pill.toolTip = L10n.detailsMoreActions()
@@ -209,16 +210,18 @@ package final class ProfileBodyView: NSView {
         }
         if !buttons.isEmpty {
             y += 16
-            // Slack's buttons share the row equally; the overflow is a 28 pt square at the end.
+            // Slack's buttons sit side by side, each taking one of two equal shares of the row less the overflow (about
+            // 45 percent of the pane, `people/033`, the gallery's profile), a lone one too; the overflow is a square
+            // after them.
             let stretching = content.buttons.count { $0 != .overflow }
-            let fixed = content.buttons.count { $0 == .overflow } == 0 ? 0 : DetailsMetrics.overflowSide
-            let gaps = CGFloat(buttons.count - 1) * DetailsMetrics.pillGap
-            let shared = stretching > 0 ? ((textWidth - fixed - gaps) / CGFloat(stretching)).rounded(.down) : 0
+            let shares = max(stretching, DetailsMetrics.profileButtonShares)
+            let fixed = DetailsMetrics.overflowSide + DetailsMetrics.pillGap
+            let shared = ((textWidth - fixed - CGFloat(shares - 1) * DetailsMetrics.pillGap) / CGFloat(shares)).rounded(.down)
             var x = inset
             for (index, button) in buttons.enumerated() {
                 let buttonWidth = content.buttons[index] == .overflow ? DetailsMetrics.overflowSide : shared
                 if apply {
-                    let frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.pillHeight)
+                    let frame = CGRect(x: x, y: y, width: buttonWidth, height: DetailsMetrics.profileButtonHeight)
                     if case .call = content.buttons[index], let split = callSplit {
                         split.frame = frame
                     } else {
@@ -227,7 +230,7 @@ package final class ProfileBodyView: NSView {
                 }
                 x += buttonWidth + DetailsMetrics.pillGap
             }
-            y += DetailsMetrics.pillHeight
+            y += DetailsMetrics.profileButtonHeight
         }
         y += cardViews.isEmpty ? 0 : 16
         for card in cardViews {
@@ -327,10 +330,11 @@ package final class ProfileBodyView: NSView {
 package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
-    /// The back button, while a page is pushed.
-    package let back = NSButton()
-    /// The close button inside its glass circle.
-    package let close = NSButton()
+    /// The back button, while a page is pushed: a stop of the window's key-view loop and of F6 while Keyboard Navigation
+    /// is on, as the thread card's header buttons are (3.32.5).
+    package let back = KeyStopButton()
+    /// The close button inside its glass circle, a key-view stop like `back`.
+    package let close = KeyStopButton()
     /// The 28 pt glass circle the close button sits in (2.9).
     private let closeGlass = NSGlassEffectView()
     /// The context row's symbol.
