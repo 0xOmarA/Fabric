@@ -450,6 +450,9 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
+        pane.saveMedia = { [weak self] item, timeline in
+            self?.saveMedia(item, in: timeline)
+        }
         pane.sendFiles = { [weak self] files, placement, unrecorded in
             guard let self else {
                 files.forEach { unrecorded($0.transaction) }
@@ -1155,6 +1158,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
+    /// Media originals saved where the user chose (Save to File…).
+    package var mediaSaved = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.

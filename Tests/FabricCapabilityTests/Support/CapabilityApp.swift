@@ -60,6 +60,8 @@ final class CapabilityApp {
     let milestones: RecordedMilestones
     /// The answers to the window's questions.
     let prompts: ScriptedPrompts
+    /// The save and open panels, answered as the test set beforehand and recorded.
+    let files: ScriptedFileChooser
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -133,8 +135,10 @@ final class CapabilityApp {
         self.milestones = milestones
         let prompts = ScriptedPrompts()
         self.prompts = prompts
+        let files = ScriptedFileChooser()
+        self.files = files
         let parts = InterfaceParts(
-            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: NoLogExport(), chooser: NoFileChosen(),
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),

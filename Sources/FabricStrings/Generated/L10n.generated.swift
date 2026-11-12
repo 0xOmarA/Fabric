@@ -2906,6 +2906,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when Location was chosen and the message could not be saved to be sent.
     case locationNotRecorded
 
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    case actionSaveToFile
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    case mediaNotSaved
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -7136,6 +7142,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .locationNotRecorded:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .actionSaveToFile:
+            L10nTemplate(segments: [
+                .literal("Save to File…"),
+            ])
+        case .mediaNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save the file there. Choose another place and try again."),
             ])
         }
     }
@@ -15166,5 +15180,21 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
         resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaNotSaved, arguments: [])
     }
 }

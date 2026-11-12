@@ -105,11 +105,22 @@ struct NoLogExport: LogExporting {
     }
 }
 
-/// The save and open panels, which choose nothing.
-struct NoFileChosen: FileChoosing {
-    /// Nothing chosen.
+/// The save and open panels as the test sets them: each answers the place the test chose beforehand (nothing by
+/// default, as Cancel does) and records the name the save panel offered.
+@MainActor
+final class ScriptedFileChooser: FileChoosing {
+    /// The place the save panel answers; nil cancels.
+    var destination: URL?
+    /// The names the save panel offered, in order.
+    private(set) var suggestedNames: [String] = []
+
+    /// None chosen yet.
+    init() {}
+
+    /// Records the offered name and answers `destination`.
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
-        chosen(nil)
+        suggestedNames.append(suggestedName)
+        chosen(destination)
     }
 
     /// Nothing chosen.

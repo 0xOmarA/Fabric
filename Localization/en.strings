@@ -3163,3 +3163,9 @@
 
 /* Said when Location was chosen and the message could not be saved to be sent. */
 "locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
+
+/* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
+"actionSaveToFile" = "Save to File…";
+
+/* Said when a picture, video, audio or file could not be written where the user chose to save it. */
+"mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";

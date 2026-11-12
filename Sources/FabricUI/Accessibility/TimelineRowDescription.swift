@@ -258,6 +258,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case sendAnyway
     /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
     case deleteUnsent
+    /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
+    case saveToFile
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -281,6 +283,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .reviewDevices: L10n.timelineFixReviewDevices()
         case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
+        case .saveToFile: L10n.actionSaveToFile()
         }
     }
 
@@ -327,7 +330,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent:
+            .deleteUnsent, .saveToFile:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -349,7 +352,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
-            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource]
+            let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
+            return [.reply, .react, .replyInThread, .copyLink] + save + pin + (own ? [.delete] : []) + [.viewSource]
         case .call:
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
@@ -423,7 +427,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.saveToFile, _):
             true
         }
     }
