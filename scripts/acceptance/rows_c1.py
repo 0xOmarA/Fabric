@@ -1,0 +1,657 @@
+"""C1. Send an image, a file, a video and audio, with progress, cancel and retry.
+
+The app talks to its server through a small proxy of the row's own (`UploadProxy`), which can slow what the app sends,
+so a large upload runs long enough to watch its progress, to stop the server in the middle of it and to try to cancel
+it, and which notes every upload request it carries. Everything is checked from outside the app: the server's events
+and media (downloaded as the other user with the authenticated endpoint), the proxy's record of upload requests, and
+what the window exposes through Accessibility.
+
+Files are chosen through the suite bundle's file-panel setting (`PANEL_SETTING`), never through AppKit's open panel:
+the runner writes the answer into the instance folder, and the app answers the Add menu's Photos… or Files… with it.
+A bundle without that setting cannot have a file chosen without driving the real open panel, which no row may do; the
+row then says so and stops before anything opens a panel.
+"""
+
+from __future__ import annotations
+
+import json
+import mmap
+import os
+import re
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+import zlib
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import matrix
+import steps
+from kit import Fail, Row, Server, row
+
+# The suite-only setting this row needs (see the defect file c1.md): a folder; in a suite bundle, an open or save
+# panel asked for on a window on screen is not shown but answered from `<folder>/answer.json` ({"files": [paths]},
+# removed once read; no file answers Cancel; paths outside the folder are refused), and each request is appended to
+# `<folder>/asked.jsonl` ({"kind": "openFiles", "visual": true, ...}).
+PANEL_SETTING = "FABRIC_SUITE_FILE_PANEL"
+UPLOAD = re.compile(rb"(?:POST|PUT) (/_matrix/media/v\d+/upload[^ ]*) HTTP/1\.[01]")
+REQUEST = re.compile(rb"(GET|POST|PUT|DELETE|OPTIONS|HEAD) (/[^ ]*) HTTP/1\.[01]\r\n")
+LARGE = 8 * 1024 * 1024
+SLOW = 512 * 1024
+
+
+# MARK: The proxy between the app and its server
+
+
+class Upload:
+    """One upload request the proxy carried: its path, the bytes it forwarded after the request line, and how it
+    ended (`answered` once the server's response came back on its connection, `cut` when the connection closed
+    first)."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.started = time.monotonic()
+        self.forwarded = 0
+        self.last_byte = self.started
+        self.end: Optional[str] = None
+        self.status: Optional[int] = None
+
+    def __repr__(self) -> str:
+        return f"{self.path.split('?')[0]} {self.forwarded} bytes {self.end or 'open'}" + (
+            f" {self.status}" if self.status else "")
+
+
+class UploadProxy:
+    """A TCP relay on `port` to the server on `upstream`, which forwards what the app sends at most `rate` bytes a
+    second per connection (None: as fast as it comes) and records each upload request."""
+
+    def __init__(self, port: int, upstream: int):
+        self.port = port
+        self.upstream = upstream
+        self.url = f"http://127.0.0.1:{port}"
+        self.rate: Optional[int] = None
+        self.uploads: List[Upload] = []
+        self.lock = threading.Lock()
+        self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(("127.0.0.1", port))
+        self.listener.listen(64)
+        self.running = True
+        self.sockets: List[socket.socket] = []
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while self.running:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            try:
+                server = socket.create_connection(("127.0.0.1", self.upstream), timeout=5)
+                server.settimeout(None)
+            except OSError:
+                client.close()
+                continue
+            with self.lock:
+                self.sockets += [client, server]
+            current: List[Optional[Upload]] = [None]
+            threading.Thread(target=self._up, args=(client, server, current), daemon=True).start()
+            threading.Thread(target=self._down, args=(server, client, current), daemon=True).start()
+
+    def _up(self, source: socket.socket, target: socket.socket, current: List[Optional[Upload]]) -> None:
+        tail = b""
+        try:
+            while True:
+                chunk = source.recv(16 * 1024)
+                if not chunk:
+                    break
+                window = tail + chunk
+                for match in REQUEST.finditer(window):
+                    if match.start() < len(tail) and match.end() <= len(tail):
+                        continue
+                    upload = UPLOAD.match(window, match.start())
+                    if upload:
+                        entry = Upload(upload.group(1).decode(errors="replace"))
+                        with self.lock:
+                            self.uploads.append(entry)
+                        current[0] = entry
+                    else:
+                        current[0] = None
+                tail = window[-200:]
+                rate = self.rate
+                if rate:
+                    time.sleep(len(chunk) / rate)
+                target.sendall(chunk)
+                entry = current[0]
+                if entry is not None:
+                    entry.forwarded += len(chunk)
+                    entry.last_byte = time.monotonic()
+        except OSError:
+            pass
+        finally:
+            self._close(source, target, current)
+
+    def _down(self, source: socket.socket, target: socket.socket, current: List[Optional[Upload]]) -> None:
+        try:
+            while True:
+                chunk = source.recv(64 * 1024)
+                if not chunk:
+                    break
+                entry = current[0]
+                status = re.match(rb"HTTP/1\.[01] (\d{3})", chunk)
+                if entry is not None and status and entry.end is None:
+                    entry.end, entry.status = "answered", int(status.group(1))
+                target.sendall(chunk)
+        except OSError:
+            pass
+        finally:
+            self._close(source, target, current)
+
+    def _close(self, a: socket.socket, b: socket.socket, current: List[Optional[Upload]]) -> None:
+        entry = current[0]
+        if entry is not None and entry.end is None:
+            entry.end = "cut"
+        for s in (a, b):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            s.close()
+
+    def named(self, name_bytes: int) -> List[Upload]:
+        """The uploads whose forwarded bytes reached at least `name_bytes` (the large file's uploads)."""
+        with self.lock:
+            return [u for u in self.uploads if u.forwarded >= name_bytes]
+
+    def since(self, index: int) -> List[Upload]:
+        with self.lock:
+            return list(self.uploads[index:])
+
+    def count(self) -> int:
+        with self.lock:
+            return len(self.uploads)
+
+    def stop(self) -> None:
+        self.running = False
+        self.listener.close()
+        with self.lock:
+            for s in self.sockets:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+
+# MARK: Files the row sends
+
+
+def png(path: Path, width: int, height: int) -> None:
+    """An 8-bit RGB PNG of noise (so it does not compress and a thumbnail is smaller than it)."""
+    raw = bytearray()
+    noise = secrets.token_bytes(width * 3 * height)
+    for y in range(height):
+        raw.append(0)
+        raw += noise[y * width * 3:(y + 1) * width * 3]
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(raw), 1))
+                     + chunk(b"IEND", b""))
+
+
+def png_pixels(data: bytes) -> Tuple[int, int, bytes]:
+    """The RGB pixels of an 8-bit, non-interlaced RGB or RGBA PNG (what ImageIO writes for the row's image)."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise Fail("the downloaded image is not a PNG")
+    offset, idat, header = 8, b"", None
+    while offset < len(data):
+        length, kind = struct.unpack(">I4s", data[offset:offset + 8])
+        body = data[offset + 8:offset + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            idat += body
+        offset += 12 + length
+    if header is None:
+        raise Fail("the downloaded PNG has no header")
+    width, height, depth, colour, _, _, interlace = header
+    if depth != 8 or colour not in (2, 6) or interlace:
+        raise Fail(f"the downloaded PNG is depth {depth}, colour type {colour}, interlace {interlace}; the row compares "
+                   f"8-bit RGB or RGBA only")
+    channels = 3 if colour == 2 else 4
+    stride = width * channels
+    raw = zlib.decompress(idat)
+    out = bytearray()
+    previous = bytearray(stride)
+    for y in range(height):
+        kind = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up = previous[i]
+            corner = previous[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 0xFF
+            elif kind == 2:
+                line[i] = (line[i] + up) & 0xFF
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 0xFF
+            elif kind == 4:
+                p = left + up - corner
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 0xFF
+        previous = line
+        if channels == 4:
+            out += bytes(b for j, b in enumerate(line) if j % 4 != 3)
+        else:
+            out += line
+    return width, height, bytes(out)
+
+
+def make_files(folder: Path) -> Dict[str, Path]:
+    """The row's four kinds and its large files, made on this Mac without playing anything: a noise PNG, a text file,
+    an H.264 MP4 of 2 s (ffmpeg's test pattern through VideoToolbox), an AAC M4A of 3 s (afconvert of a sine WAV), and
+    random files of `LARGE` bytes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {"image": folder / "photo.png", "file": folder / "notes.txt", "video": folder / "clip.mp4",
+             "audio": folder / "tone.m4a"}
+    png(files["image"], 1024, 768)
+    files["file"].write_text("".join(f"line {i} {secrets.token_hex(16)}\n" for i in range(400)))
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    if not Path(ffmpeg).exists():
+        raise Fail("the row makes its video with ffmpeg, and there is none on this Mac")
+    for codec in ("h264_videotoolbox", "mpeg4"):
+        made = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i",
+                               "testsrc=size=320x240:rate=25", "-t", "2", "-c:v", codec, "-pix_fmt", "yuv420p",
+                               "-movflags", "+faststart", "-y", str(files["video"])], capture_output=True, timeout=120)
+        if made.returncode == 0:
+            break
+    else:
+        raise Fail(f"ffmpeg could not make the row's video: {made.stderr.decode()[-300:]}")
+    wav = folder / "tone.wav"
+    import math
+    import wave
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(44100)
+        out.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(i * 2 * math.pi * 440 / 44100)))
+                                 for i in range(44100 * 3)))
+    subprocess.run(["/usr/bin/afconvert", "-f", "m4af", "-d", "aac", str(wav), str(files["audio"])], check=True,
+                   capture_output=True, timeout=60)
+    wav.unlink()
+    for name in ("progress.bin", "retry.bin", "cancel.bin"):
+        path = folder / name
+        path.write_bytes(secrets.token_bytes(LARGE))
+        files[name] = path
+    return files
+
+
+# MARK: The server's side
+
+
+def download(server: Server, user: matrix.User, mxc: str) -> Tuple[bytes, str]:
+    """The bytes and content type the server holds for `mxc`, through the authenticated download endpoint."""
+    if not mxc.startswith("mxc://"):
+        raise Fail(f"the event's url is not an mxc URI: {mxc!r}")
+    origin, media = mxc[len("mxc://"):].split("/", 1)
+    request = urllib.request.Request(f"{server.url}/_matrix/client/v1/media/download/{origin}/{media}")
+    request.add_header("Authorization", "Bearer " + user.token)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read(), response.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as error:
+        raise Fail(f"downloading {mxc} as {user.user_id}: HTTP {error.code}") from None
+
+
+def media_events(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
+    """`sender`'s m.room.message events in `room`, oldest first."""
+    found = [e for e in user.messages(room, 100) if e.get("type") == "m.room.message" and e.get("sender") == sender]
+    return list(reversed(found))
+
+
+def named(user: matrix.User, room: str, sender: str, body: str) -> List[Dict[str, Any]]:
+    return [e for e in media_events(user, room, sender) if e.get("content", {}).get("body") == body]
+
+
+# MARK: The window's side
+
+
+def hook_present(bundle: Path) -> bool:
+    """Whether the bundle's code knows `PANEL_SETTING` (its name is in the executable or a framework)."""
+    needle = PANEL_SETTING.encode()
+    candidates = list((bundle / "Contents" / "MacOS").glob("*")) + list((bundle / "Contents" / "Frameworks").rglob("*"))
+    for path in candidates:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size == 0:
+            continue
+        with open(path, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            if mapped.find(needle) != -1:
+                return True
+    return False
+
+
+def open_add_menu(t: Row, app: Any) -> List[str]:
+    """Presses the composer's Add button and returns the titles of the menu it opens. AppKit runs the menu inside the
+    press, so the driver's press may time out while the menu is open; the menu is read from the app's children."""
+    app.ax("press", "role=AXButton;exact=Add", check=False)
+    t.wait("the Add menu's Files… item", lambda: app.find(role="AXMenuItem", exact="Files…"), 15)
+    return [n["title"] for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+
+
+def choose(t: Row, app: Any, panel: Path, item: str, files: List[Path]) -> None:
+    """Answers the next panel with `files`, picks `item` (Photos… or Files…) from the Add menu and waits for a chip of
+    each file in the composer (each chip has a Remove button)."""
+    asked_before = len(asked(panel))
+    chips_before = len(chips(app))
+    (panel / "answer.json").write_text(json.dumps({"files": [str(f) for f in files]}))
+    titles = open_add_menu(t, app)
+    t.check(item in titles, f"the Add menu offers {item} ({', '.join(titles)})")
+    app.press(f"role=AXMenuItem;exact={item}")
+    request = t.wait(f"the app to ask for a file panel for {item}", lambda: asked(panel)[asked_before:], 15)[0]
+    t.note(f"{item} asked for a panel: {json.dumps(request, sort_keys=True)}")
+    t.wait(f"{len(files)} more attachment chips in the composer",
+           lambda: len(chips(app)) >= chips_before + len(files), 30)
+
+
+def asked(panel: Path) -> List[Dict[str, Any]]:
+    path = panel / "asked.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def chips(app: Any) -> List[Dict[str, Any]]:
+    return [n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))]
+
+
+def pill(app: Any, name: str) -> Optional[Dict[str, Any]]:
+    """The composer's upload pill while `name` uploads: a progress indicator labelled "Uploading <name>"."""
+    return next((n for n in app.tree() if n["role"] == "AXProgressIndicator"
+                 and f"Uploading {name}" in (n.get("description", "") + n.get("title", ""))), None)
+
+
+def percent(node: Dict[str, Any]) -> Optional[int]:
+    found = re.search(r"(\d+)\s*%", node.get("value", ""))
+    return int(found.group(1)) if found else None
+
+
+def send(app: Any) -> None:
+    app.press("role=AXButton;exact=Send")
+
+
+def failure_rows(app: Any) -> List[str]:
+    return [n.get("description", "") for n in app.tree() if n["role"] == "AXRow"
+            and re.search(r"not delivered|not sent", n.get("description", ""), re.I)]
+
+
+CANCEL_WORDS = re.compile(r"^(cancel( upload)?|stop( upload)?|delete( message)?|remove)$", re.I)
+
+
+def cancel_controls(app: Any) -> List[Dict[str, Any]]:
+    """Buttons and menu items the window shows that could cancel an upload, by their words."""
+    return [n for n in app.tree() if n["role"] in ("AXButton", "AXMenuItem")
+            and any(CANCEL_WORDS.match(n.get(k, "") or "") for k in ("title", "description"))]
+
+
+# MARK: The row
+
+
+@row("C1", "Send an image, a file, a video and audio, with progress, cancel and retry", unlocked=True)
+def c1(t: Row) -> None:
+    if not hook_present(t.bundle):
+        server = t.server()
+        alice, bob = server.register("alice"), server.register("bob")
+        app = t.launch(agent=False)
+        steps.sign_in(t, app, server, alice)
+        steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
+        titles = open_add_menu(t, app)
+        t.note(f"the composer's Add button opens a menu of {', '.join(titles)}")
+        app.ax("action", "role=AXMenu", "AXCancel", check=False)
+        raise Fail(f"the suite bundle offers no way to choose a file but AppKit's open panel (its code knows no "
+                   f"{PANEL_SETTING} or any other file-panel setting, and FilePanels.system is the only panel source "
+                   f"the composer uses), and no row may drive the real panel; paste reads the owner's clipboard and the "
+                   f"window takes no drop. Needed: the suite-only setting described in "
+                   f"{kit.REPO}/.build/acceptance-defects/c1.md")
+
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    proxy = UploadProxy(t.instance.port_base + 5, server.port)
+    try:
+        run_c1(t, server, alice, bob, proxy)
+    finally:
+        proxy.stop()
+
+
+def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: UploadProxy) -> None:
+    panel = t.folder / "panel"
+    files = make_files(panel)
+    app = t.launch(agent=False, extra_env={PANEL_SETTING: str(panel)})
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
+    room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
+    failures: List[str] = []
+
+    def part(name: str, body: Callable[[], None]) -> None:
+        try:
+            body()
+        except Fail as failure:
+            failures.append(f"{name}: {failure}")
+            t.note(f"PART FAILED, {name}: {failure}")
+
+    part("four kinds", lambda: kinds(t, app, server, alice, bob, room, panel, files))
+    part("progress", lambda: progress(t, app, server, alice, bob, room, panel, files, proxy))
+    part("retry", lambda: retry(t, app, server, alice, bob, room, panel, files, proxy))
+    part("cancel", lambda: cancel(t, app, server, alice, bob, room, panel, files, proxy))
+    if failures:
+        raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
+
+
+def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+          files: Dict[str, Path]) -> None:
+    """Photos… takes the image and the video, Files… the text file and the audio; one Send sends the four, each as
+    its own event with the right message type and details, and the server holds the bytes."""
+    choose(t, app, panel, "Photos…", [files["image"], files["video"]])
+    choose(t, app, panel, "Files…", [files["file"], files["audio"]])
+    send(app)
+    wanted = {f.name: kind for kind, f in files.items() if kind in ("image", "file", "video", "audio")}
+    def arrived() -> Optional[Dict[str, Dict[str, Any]]]:
+        found = {e["content"]["body"]: e for e in media_events(bob, room, alice.user_id)
+                 if e.get("content", {}).get("body") in wanted}
+        return found if len(found) == len(wanted) else None
+
+    events = t.wait("the four media events from alice on the server", arrived, 120)
+    for name, kind in sorted(wanted.items()):
+        check_event(t, server, bob, kind, files[kind], events[name])
+    copies = {name: len(named(bob, room, alice.user_id, name)) for name in wanted}
+    t.check(all(c == 1 for c in copies.values()), f"each of the four is in the room exactly once: {copies}")
+
+
+EXPECTED = {
+    "image": ("m.image", {"image/png"}),
+    "file": ("m.file", {"text/plain"}),
+    "video": ("m.video", {"video/mp4"}),
+    "audio": ("m.audio", {"audio/mp4", "audio/x-m4a", "audio/m4a"}),
+}
+
+
+def check_event(t: Row, server: Server, viewer: matrix.User, kind: str, source: Path, event: Dict[str, Any]) -> None:
+    content = event["content"]
+    info = content.get("info", {})
+    msgtype, types = EXPECTED[kind]
+    sent = source.read_bytes()
+    problems = []
+    if content.get("msgtype") != msgtype:
+        problems.append(f"msgtype {content.get('msgtype')!r}, not {msgtype}")
+    if info.get("mimetype") not in types:
+        problems.append(f"info.mimetype {info.get('mimetype')!r}, not one of {sorted(types)}")
+    data, served_type = download(server, viewer, content.get("url", ""))
+    if served_type.split(";")[0].strip() != info.get("mimetype"):
+        problems.append(f"the server serves it as {served_type!r}, the event says {info.get('mimetype')!r}")
+    if info.get("size") != len(data):
+        problems.append(f"info.size {info.get('size')} but the server holds {len(data)} bytes")
+    if kind == "image":
+        width, height, pixels = png_pixels(data)
+        _, _, original = png_pixels(sent)
+        same = "byte for byte" if data == sent else "pixel for pixel (the app rewrote the file)"
+        if (width, height) != (1024, 768) or pixels != original:
+            problems.append(f"the server's image is {width} x {height} and its pixels differ from what was sent")
+        if (info.get("w"), info.get("h")) != (1024, 768):
+            problems.append(f"info.w x info.h is {info.get('w')} x {info.get('h')}, not 1024 x 768")
+    elif data != sent:
+        problems.append(f"the server's {len(data)} bytes differ from the {len(sent)} bytes sent")
+    else:
+        same = "byte for byte"
+    if kind == "video":
+        if (info.get("w"), info.get("h")) != (320, 240):
+            problems.append(f"info.w x info.h is {info.get('w')} x {info.get('h')}, not 320 x 240")
+        if not isinstance(info.get("duration"), int) or abs(info["duration"] - 2000) > 150:
+            problems.append(f"info.duration {info.get('duration')!r}, not about 2000 ms")
+    if kind == "audio" and (not isinstance(info.get("duration"), int) or abs(info["duration"] - 3000) > 150):
+        problems.append(f"info.duration {info.get('duration')!r}, not about 3000 ms")
+    thumbnail = ""
+    if kind in ("image", "video"):
+        thumb, thumb_info = info.get("thumbnail_url"), info.get("thumbnail_info", {})
+        if not thumb:
+            problems.append("no info.thumbnail_url")
+        else:
+            thumb_data, thumb_type = download(server, viewer, thumb)
+            if thumb_info.get("size") != len(thumb_data) or thumb_type.split(";")[0] != thumb_info.get("mimetype"):
+                problems.append(f"the thumbnail is {len(thumb_data)} bytes of {thumb_type!r}, its info says "
+                                f"{thumb_info.get('size')} of {thumb_info.get('mimetype')!r}")
+            if not thumb_info.get("w") or not thumb_info.get("h"):
+                problems.append(f"thumbnail_info has no size: {thumb_info}")
+            thumbnail = (f", thumbnail {thumb_info.get('w')} x {thumb_info.get('h')} {thumb_info.get('mimetype')} "
+                         f"{len(thumb_data)} bytes")
+    if problems:
+        raise Fail(f"{source.name} ({kind}), event {event['event_id']}: " + "; ".join(problems)
+                   + f"; content {json.dumps(content, sort_keys=True)[:600]}")
+    details = ", ".join(f"{k} {info[k]}" for k in ("w", "h", "duration") if k in info)
+    t.note(f"{source.name}: {msgtype}, {info['mimetype']}, {len(data)} bytes, the server's copy equals what was sent "
+           f"{same}" + (f", {details}" if details else "") + thumbnail)
+
+
+def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+             files: Dict[str, Path], proxy: UploadProxy) -> None:
+    """A large file through the slowed proxy: the composer's pill names it and its percentage rises while it uploads;
+    the server then holds it byte for byte."""
+    source = files["progress.bin"]
+    proxy.rate = SLOW
+    try:
+        choose(t, app, panel, "Files…", [source])
+        send(app)
+        first = t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
+        seen = [percent(first)]
+        deadline = time.monotonic() + LARGE / SLOW + 60
+        while time.monotonic() < deadline:
+            node = pill(app, source.name)
+            if node is None:
+                break
+            value = percent(node)
+            if value is not None and value != seen[-1]:
+                seen.append(value)
+            time.sleep(0.5)
+        values = [v for v in seen if v is not None]
+        t.check(len(values) >= 3 and values == sorted(values),
+                f"the pill “Uploading {source.name}” showed the percentages {values} (rising, at least three)")
+    finally:
+        proxy.rate = None
+    event = t.wait(f"{source.name} on the server", lambda: named(bob, room, alice.user_id, source.name), 120)[0]
+    data, _ = download(server, bob, event["content"].get("url", ""))
+    t.check(data == source.read_bytes() and event["content"].get("msgtype") == "m.file",
+            f"{source.name}: m.file of {len(data)} bytes on the server, equal to what was sent")
+
+
+def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+          files: Dict[str, Path], proxy: UploadProxy) -> None:
+    """The server stops while a large upload is in the middle; the window says the message was not delivered; with
+    the server back, Try Again sends it, and the room holds it exactly once, byte for byte."""
+    source = files["retry.bin"]
+    first_upload = proxy.count()
+    proxy.rate = SLOW
+    choose(t, app, panel, "Files…", [source])
+    send(app)
+    cut_at = LARGE // 4
+    t.wait(f"a quarter of {source.name} through the proxy",
+           lambda: [u for u in proxy.since(first_upload) if u.forwarded >= cut_at], 120)
+    server.stop()
+    stopped = time.monotonic()
+    t.note(f"stopped the row's server with {source.name} a quarter uploaded")
+    try:
+        said = t.wait("the window to say the message was not delivered", lambda: failure_rows(app), 240)
+        t.note(f"the window says “{said[0]}” {time.monotonic() - stopped:.1f} s after the server stopped")
+        t.wait("the Try Again button", lambda: app.find(role="AXButton", exact="Try Again"), 10)
+    finally:
+        proxy.rate = None
+        server.start()
+    t.check(not named(bob, room, alice.user_id, source.name),
+            f"with the server back and before Try Again, {source.name} is not in the room")
+    app.press("role=AXButton;exact=Try Again")
+    pressed = time.monotonic()
+    event = t.wait(f"{source.name} on the server after Try Again",
+                   lambda: named(bob, room, alice.user_id, source.name), 180)[0]
+    t.wait("the window to drop its failure line", lambda: not failure_rows(app), 60)
+    t.wait("the proxy to carry no open upload", lambda: all(u.end for u in proxy.since(first_upload)), 60)
+    copies = named(bob, room, alice.user_id, source.name)
+    uploads = proxy.since(first_upload)
+    data, _ = download(server, bob, event["content"].get("url", ""))
+    t.check(len(copies) == 1 and data == source.read_bytes(),
+            f"{source.name} is in the room exactly once ({len(copies)} events), {time.monotonic() - pressed:.1f} s "
+            f"after Try Again, byte for byte; upload requests through the proxy: {uploads}")
+
+
+def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+           files: Dict[str, Path], proxy: UploadProxy) -> None:
+    """While a large upload runs, the window offers a way to cancel it; cancelling stops the upload and nothing of it
+    reaches the room (the row's requirement; the design's C.6.1 says the upload row has no cancel)."""
+    source = files["cancel.bin"]
+    first_upload = proxy.count()
+    proxy.rate = SLOW // 2
+    try:
+        choose(t, app, panel, "Files…", [source])
+        send(app)
+        t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
+        t.wait(f"{source.name} flowing through the proxy",
+               lambda: [u for u in proxy.since(first_upload) if u.forwarded >= 256 * 1024], 60)
+        controls = cancel_controls(app)
+        rows = [n for n in app.tree() if n["role"] == "AXRow" and "sending" in n.get("description", "")]
+        menu: List[str] = []
+        if rows and "AXShowMenu" in rows[-1].get("actions", []):
+            app.ax("action", f"path={rows[-1]['path']}", "AXShowMenu", check=False)
+            menu = [n["title"] for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+            controls += [n for n in cancel_controls(app) if n["role"] == "AXMenuItem"]
+            if not controls:
+                app.ax("action", "role=AXMenu", "AXCancel", check=False)
+        t.note(f"while {source.name} uploads, the window's cancel-like controls: "
+               f"{[n.get('title') or n.get('description') for n in controls]}; the sending row's menu: {menu or 'none'}")
+        if not controls:
+            raise Fail(f"nothing in the window cancels the running upload of {source.name} (no Cancel, Stop or Delete "
+                       f"on its row, its menu or the upload pill)")
+        control = controls[0]
+        app.press(f"path={control['path']}")
+        pressed = time.monotonic()
+        t.note(f"pressed “{control.get('title') or control.get('description')}”")
+        t.wait(f"{source.name}'s upload pill to leave the window", lambda: pill(app, source.name) is None, 30)
+        t.note(f"the upload pill went {time.monotonic() - pressed:.1f} s after the press")
+        remaining = LARGE / (SLOW // 2) + 30
+        deadline = time.monotonic() + remaining
+        while time.monotonic() < deadline and not named(bob, room, alice.user_id, source.name):
+            uploads = proxy.since(first_upload)
+            if uploads and all(u.end for u in uploads) and time.monotonic() - max(u.last_byte for u in uploads) > 15:
+                break
+            time.sleep(1)
+        uploads = proxy.since(first_upload)
+        flowing = [u for u in uploads if u.last_byte > pressed + 2]
+        landed = named(bob, room, alice.user_id, source.name)
+        t.check(not landed and not flowing,
+                f"after the cancel, {len(landed)} events of {source.name} reached the room and "
+                f"{len(flowing)} upload requests kept sending more than 2 s after it; uploads through the proxy: {uploads}")
+    finally:
+        proxy.rate = None
