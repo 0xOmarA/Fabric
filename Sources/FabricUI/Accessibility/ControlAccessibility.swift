@@ -84,6 +84,9 @@ nonisolated package enum VoiceOverStandIn: String, Sendable, CaseIterable {
     case rowAction
     /// A table row that only separates others (a hairline): nothing selects it and it says nothing.
     case separator
+    /// A loading placeholder (a search's skeleton cards) standing for rows still coming: nothing selects it and it has
+    /// nothing to say; the result count announced once the rows arrive speaks for it (DESIGN.md 3.32.6).
+    case loading
 }
 
 /// The views hidden from VoiceOver on purpose while they show (`hideFromVoiceOver(because:)`), each with why.

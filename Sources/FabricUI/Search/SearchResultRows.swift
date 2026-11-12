@@ -711,7 +711,7 @@ final class SearchSkeletonRowView: SearchRowView {
         shapes[0].layer?.cornerRadius = 6
         shapes[1].layer?.cornerRadius = 4
         shapes[2].layer?.cornerRadius = 4
-        setAccessibilityElement(false)
+        hideFromVoiceOver(because: .loading)
         refreshColours()
     }
 
@@ -894,10 +894,20 @@ package final class SearchServerRowView: SearchRowView {
             sentence.isHidden = false
             sentence.stringValue = SearchWords.serverRow(state)
         }
-        setAccessibilityElement(!sentence.isHidden)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(sentence.isHidden ? nil : sentence.stringValue)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.row)
+        setAccessibilityLabel(sentence.isHidden ? button.title : sentence.stringValue)
         needsLayout = true
+    }
+
+    /// VoiceOver's press on the row presses the button it shows (Search Older Messages on the Server, or Try Again); a
+    /// row showing only its sentence does nothing.
+    override package func accessibilityPerformPress() -> Bool {
+        guard let shown = [button, retry].first(where: { !$0.isHidden && $0.isEnabled }) else {
+            return false
+        }
+        shown.performClick(nil)
+        return true
     }
 
     /// Hides every part: the list holds no server row.
