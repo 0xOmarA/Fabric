@@ -462,6 +462,7 @@ package final class CallViewController: NSViewController {
     override package func viewDidDisappear() {
         super.viewDidDisappear()
         visibility = .hidden
+        closeKeypad()
         sampleQuality()
     }
 
@@ -955,6 +956,7 @@ nonisolated package enum ShareProgress: Sendable, Equatable {
 
 /// The keypad's popover closing on its own (Escape, a click outside) forgets the keypad.
 extension CallViewController: NSPopoverDelegate {
+    /// The keypad's popover closed: the keypad is forgotten, and Show Keypad opens a new one.
     package func popoverDidClose(_ notification: Notification) {
         guard let popover = notification.object as? NSPopover, popover === keypadPopover else {
             return

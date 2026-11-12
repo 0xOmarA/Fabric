@@ -37,6 +37,7 @@ package final class CallKeypadController: NSViewController {
         return keys[tone]
     }
 
+    /// The twelve keys, three to a row, in a group labelled Keypad that takes the keyboard.
     override package func loadView() {
         let root = KeypadView { [weak self] tone in self?.send(tone) }
         let rows = stride(from: 0, to: DialTone.keypad.count, by: 3).map { start in
@@ -60,6 +61,7 @@ package final class CallKeypadController: NSViewController {
         view = root
     }
 
+    /// Takes the keyboard as the keypad opens, so typed digits, `*` and `#` send their tones.
     override package func viewDidAppear() {
         super.viewDidAppear()
         FormKit.window(of: view)?.makeFirstResponder(view)
@@ -69,7 +71,7 @@ package final class CallKeypadController: NSViewController {
     private func makeKey(_ tone: DialTone) -> NSButton {
         let key = NSButton(title: String(tone.character), target: self, action: #selector(keyPressed(_:)))
         key.bezelStyle = .regularSquare
-        key.font = .monospacedDigitSystemFont(ofSize: 22, weight: .regular)
+        key.font = CallType.keypadKey
         key.translatesAutoresizingMaskIntoConstraints = false
         key.widthAnchor.constraint(equalToConstant: Self.keySide).isActive = true
         key.heightAnchor.constraint(equalToConstant: Self.keySide).isActive = true
@@ -103,6 +105,7 @@ private final class KeypadView: NSView {
         nil
     }
 
+    /// The keypad takes the keyboard.
     override var acceptsFirstResponder: Bool { true }
 
     /// Each typed keypad character sends its tone; any other key goes on up the responder chain.
