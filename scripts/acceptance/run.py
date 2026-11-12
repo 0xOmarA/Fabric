@@ -8,8 +8,10 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
   --keep          keep the instance's folder (data root, server logs, bundle copy) for a failed row's evidence
-  --hidden        launch every window hidden: no display shows it and its display link never fires, as when the screen
-                  is locked; a row that passes so does not depend on a lit screen
+  --hidden        launch every window hidden: no display shows it, so a window on the display link gets no refreshes,
+                  while one on the timer frame source (every row not marked "display frames") still updates.
+                  Accessibility still reaches a hidden window while the screen is unlocked; with the screen locked it
+                  reaches no window at all, hidden or not
   --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run; rows
                   marked "needs an unlocked screen" are skipped while it is locked
   --record        write each row's result and date under .build/acceptance/records
@@ -75,7 +77,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     started = time.monotonic()
     passed = False
     try:
-        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden)
+        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames)
         spec.body(t)
         passed = True
     except kit.Fail as failure:
@@ -107,7 +109,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         passed = False
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
-                                       "windows hidden" if hidden else "") if c)
+                                       "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions})"
           + (f", kept in {instance.folder / spec.id}" if keep else ""), flush=True)
     return "pass" if passed else "fail"
@@ -129,7 +131,8 @@ def main(argv: List[str]) -> int:
     if args.list:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]
-            flags = ("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
+            flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
+                     + ("[display frames] " if spec.frames == "display" else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)

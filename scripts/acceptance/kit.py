@@ -50,6 +50,9 @@ REGISTRATION_TOKEN = "fabric-acceptance"
 MAX_INSTANCE = 3054
 # The places for test windows on the built-in display, one per instance number modulo this (`axdrive place`).
 WINDOW_SLOTS = 48
+# Where a row's windows get their frames: a timer of the suite bundle, refreshing whether or not a display shows the
+# window (every row unless it says otherwise), or the window's display link, which needs a display showing it.
+FRAME_SOURCES = ("timer", "display")
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -487,7 +490,8 @@ class App:
 class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
-    def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False):
+    def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
+                 frames: str = "timer"):
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -500,6 +504,8 @@ class Row:
         self.bundle = self.folder / "Fabric.app"
         self.evidence: List[str] = []
         self.hidden = hidden
+        # Where the windows' frames come from (`row(frames=...)`): "timer" or "display".
+        self.frames = frames
         self.servers: List[Server] = []
         self.apps: List[App] = []
         self.started = time.monotonic()
@@ -546,11 +552,19 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False) -> App:
+    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
+               frames: Optional[str] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
-        with its windows hidden, so no display shows them)."""
+        with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
+        "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
+        the window's display link, whose window is then placed and raised on the built-in display before each read."""
+        frames = frames or self.frames
+        if frames not in FRAME_SOURCES:
+            raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
+        if frames == "timer":
+            env["FABRIC_SUITE_FRAMES"] = "timer"
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
@@ -560,7 +574,7 @@ class Row:
         if not agent:
             command += ["--arg", "--no-agent-registration"]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        app = App(self, pid, launched=not hidden)
+        app = App(self, pid, launched=not hidden and frames == "display")
         self.apps.append(app)
         if not hidden:
             self.wait("the app's first window", lambda: app.tree(1), 30)
@@ -709,7 +723,9 @@ class LogWatch:
 
 
 class RowSpec:
-    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool):
+    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
+                 frames: str = "timer"):
+        self.frames = frames
         self.id = row_id
         self.title = title
         self.body = body
@@ -720,17 +736,22 @@ class RowSpec:
 ROWS: Dict[str, RowSpec] = {}
 
 
-def row(row_id: str, title: str, notifications: bool = False,
-        unlocked: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
+        frames: str = "timer") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the authorised identity, one run at a time).
-    `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked; the runner
-    skips it while the screen is locked and says so."""
+    `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
+    driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
+    runner skips it while the screen is locked and says so.
+    `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
+    keeps the real display link, for the few rows that prove the display path."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
             raise SetupError(f"row {row_id} is declared twice")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked)
+        if frames not in FRAME_SOURCES:
+            raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames)
         return body
 
     return register
