@@ -118,6 +118,55 @@ struct SideListsTests {
         await store.release()
     }
 
+    /// A space tile's face and initials as drawn, resolved in the tile's appearance.
+    static func face(of tile: RailTileButton) -> (fill: SRGBValue?, initials: SRGBValue?) {
+        var initials: SRGBValue?
+        tile.effectiveAppearance.performAsCurrentDrawingAppearance {
+            initials = ShellIncreaseContrastTests.value(of: tile.drawnInitials?.colour?.cgColor)
+        }
+        return (ShellIncreaseContrastTests.value(of: tile.faceFill), initials)
+    }
+
+    /// Space tiles follow the display options of the window whose rail hosts the region (C31, 2.9.9): with Increase
+    /// Contrast on when the shell's rail takes the region, the tiles the region then builds draw their faces in
+    /// `accountTile`'s and their initials in `accountTileText`'s increased-contrast values; turned off while they show,
+    /// the same tiles draw the standard values.
+    @Test func spaceTilesFollowTheWindowsIncreaseContrast() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let design = try RoomId("!design:example.org")
+        try await store.joinAll([ListsRoom(room: design, name: "Fabric Design", kind: .space)])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let options = DisplayOptionsSource.fixed(DisplayOptions(contrast: .increased))
+        let (shell, window) = ShellIncreaseContrastTests.shell(.dark, options: options)
+        let spaces = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
+
+        // Act
+        shell.rail.showSpaces(spaces)
+        shell.rail.hasSpaces = true
+        await frames.run { spaces.displayed.count == 1 && scheduler.state == .paused }
+        let tile = try #require(spaces.tiles.first)
+        let increased = Self.face(of: tile)
+        options.set(.standard)
+        let standard = Self.face(of: tile)
+
+        // Assert
+        let high = FabricUI.DesignAppearance.highContrastDark
+        #expect(FabricColor.resolved(ThemeColourRole.accountTile, in: high) != FabricColor.resolved(ThemeColourRole.accountTile, in: .dark))
+        #expect(ShellIncreaseContrastTests.same(increased.fill, FabricColor.resolved(ThemeColourRole.accountTile, in: high)), "\(String(describing: increased.fill))")
+        #expect(
+            ShellIncreaseContrastTests.same(increased.initials, FabricColor.resolved(ThemeColourRole.accountTileText, in: high)),
+            "\(String(describing: increased.initials))")
+        #expect(ShellIncreaseContrastTests.same(standard.fill, FabricColor.resolved(ThemeColourRole.accountTile, in: .dark)), "\(String(describing: standard.fill))")
+        #expect(
+            ShellIncreaseContrastTests.same(standard.initials, FabricColor.resolved(ThemeColourRole.accountTileText, in: .dark)),
+            "\(String(describing: standard.initials))")
+        window.close()
+        await store.release()
+    }
+
     /// The space region fills the space column in whole pitches only, so no tile is ever cut at rest: from the column's
     /// top, its first tile 8 pt down, level with the account tile, to at most 12 pt above the column's foot; a scroll
     /// that ends mid-tile settles on the nearest whole pitch, or on the end of the document when that is nearer; the

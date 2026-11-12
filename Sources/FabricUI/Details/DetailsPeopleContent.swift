@@ -216,8 +216,8 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     package let presence: DetailsPresence?
     /// The status message, if any.
     package let status: String?
-    /// The Local Time line's time ("4:12 PM"), nil where the line is absent.
-    package let localTime: String?
+    /// The Local Time line, nil where the line is absent.
+    package let localTime: ProfileLocalTime?
     /// The buttons row's buttons, in order; empty on the user's own page.
     package let buttons: [ProfileButton]
     /// The cards under the buttons, top to bottom.
@@ -226,7 +226,7 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     /// A profile of these parts.
     package init(
         context: ProfileContext?, photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
-        localTime: String?, buttons: [ProfileButton], cards: [DetailsCard]
+        localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard]
     ) {
         self.context = context
         self.photo = photo
@@ -274,10 +274,58 @@ extension ProfileContent {
     }
 
     /// This profile with the presence line, status message and Local Time line given in place of its own.
-    package func with(presence: DetailsPresence?, status: String?, localTime: String?) -> ProfileContent {
+    package func with(presence: DetailsPresence?, status: String?, localTime: ProfileLocalTime?) -> ProfileContent {
         ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: cards)
+    }
+}
+
+/// A profile's Local Time line (DESIGN.md 3.13.13, Slack's "8:59 PM local time"): the person's time now, and how far
+/// their time zone is ahead of the Mac's (behind when negative), which adds ", 9 hours ahead" or ", 3 hours behind".
+///
+/// ```swift
+/// ProfileLocalTime(time: "4:12 PM", minutesAhead: 540).line(locale: locale)   // "4:12 PM local time, 9 hours ahead"
+/// ```
+nonisolated package struct ProfileLocalTime: Sendable, Hashable {
+    /// The person's time now ("4:12 PM").
+    package let time: String
+    /// How many minutes the person's zone is ahead of the Mac's now; negative behind, 0 the same.
+    package let minutesAhead: Int
+
+    /// A line of `time`, `minutesAhead` minutes ahead of the Mac.
+    package init(time: String, minutesAhead: Int = 0) {
+        self.time = time
+        self.minutesAhead = minutesAhead
+    }
+
+    /// How far the zones are apart, in `locale`'s numbers: "1 hour", "9 hours", "5.5 hours"; nil when they agree.
+    package func difference(locale: Locale) -> String? {
+        guard minutesAhead != 0 else {
+            return nil
+        }
+        let minutes = abs(minutesAhead)
+        if minutes == 60 {
+            return L10n.detailsHourOne()
+        }
+        let hours = Double(minutes) / 60
+        return L10n.detailsHoursMany(hours: hours.formatted(.number.precision(.fractionLength(0...2)).locale(locale)))
+    }
+
+    /// The line shown: "4:12 PM local time", with ", 9 hours ahead" or ", 3 hours behind" when the zones differ.
+    package func line(locale: Locale) -> String {
+        guard let difference = difference(locale: locale) else {
+            return L10n.detailsLocalTime(time: time)
+        }
+        return minutesAhead > 0 ? L10n.detailsLocalTimeAhead(time: time, difference: difference) : L10n.detailsLocalTimeBehind(time: time, difference: difference)
+    }
+
+    /// What VoiceOver reads: "Local time, 4:12 PM, 9 hours ahead".
+    package func spoken(locale: Locale) -> String {
+        guard let difference = difference(locale: locale) else {
+            return L10n.a11yLocalTime(time: time)
+        }
+        return minutesAhead > 0 ? L10n.a11yLocalTimeAhead(time: time, difference: difference) : L10n.a11yLocalTimeBehind(time: time, difference: difference)
     }
 }
 

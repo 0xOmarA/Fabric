@@ -129,48 +129,89 @@ struct ToolbarBandTests {
         #expect(frame.height <= placeholder.height, "\(frame) against \(placeholder)")
     }
 
-    /// The field's clear button draws Slack's plain cross in the query's light ink, light and dark, so it stays light on
-    /// the aubergine field: the system's cross followed the window's light appearance and drew dark on the band.
+    /// The field's clear button draws Slack's plain cross in the field's secondary ink with that ink's alpha, light and
+    /// dark, so it stays light on the aubergine field and the field shows through it as through Slack's (`railLabel`, 88
+    /// percent in light): the system's cross followed the window's light appearance and drew dark on the band, and a cross
+    /// tinted without the alpha drew an opaque grey that nothing showed through. The ink's fullest pixel is the lightest
+    /// over black; the same pixel over white shows how much of what is under the cross shows through it.
     @Test func clearCrossIsLightOnTheBandField() throws {
         for appearance in [DesignAppearance.light, .dark] {
             // Arrange
             let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
             band.appearance = NSAppearance(named: appearance.name)
+            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
 
             // Act
             band.searchField.stringValue = "glass"
             let cross = try #require((band.searchField.cell as? NSSearchFieldCell)?.cancelButtonCell?.image)
-            let ink = try #require(Self.mostOpaqueInk(of: cross))
+            let onBlack = try #require(Self.drawn(cross, over: SRGBValue(red: 0, green: 0, blue: 0)))
+            let onWhite = try #require(Self.drawn(cross, over: SRGBValue(red: 1, green: 1, blue: 1)))
+            let onField = try #require(Self.drawn(cross, over: field))
             withExtendedLifetime(window) {}
 
             // Assert
-            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
-            let expected = FabricColor.resolved(.railGlyph, in: appearance)
-            #expect(ink.over(field).contrast(with: field) >= 4.5, "\(appearance): \(ink)")
-            #expect(ink.over(field).deltaE(to: expected.over(field)) < 3, "\(appearance): \(ink) against \(expected)")
+            let fullest = try #require(Self.lightestPoint(in: onBlack))
+            let black = try #require(Self.colour(in: onBlack, at: fullest))
+            let white = try #require(Self.colour(in: onWhite, at: fullest))
+            let ink = try #require(Self.colour(in: onField, at: fullest))
+            let secondary = try #require(BandSearchField.secondaryInk(in: appearance).usingColorSpace(.sRGB))
+            let alpha = secondary.alphaComponent
+            #expect(ink.contrast(with: field) >= 4.5, "\(appearance): \(ink)")
+            let channels = [
+                (white.red, black.red, secondary.redComponent), (white.green, black.green, secondary.greenComponent),
+                (white.blue, black.blue, secondary.blueComponent),
+            ]
+            for (over, under, wanted) in channels {
+                #expect(abs((over - under) - (1 - alpha)) < 0.02, "\(appearance): \(white) over white, \(black) over black, \(secondary)")
+                #expect(abs(under - wanted * alpha) < 0.02, "\(appearance): \(black) over black, \(secondary)")
+            }
         }
     }
 
-    /// The colour of `image`'s most opaque pixel, drawn at 4x in sRGB.
-    static func mostOpaqueInk(of image: NSImage) -> SRGBValue? {
-        let big = NSSize(width: (image.size.width * 4).rounded(.up), height: (image.size.height * 4).rounded(.up))
-        let drawn = NSImage(size: big, flipped: false) { rect in
-            image.draw(in: rect)
-            return true
-        }
-        guard let data = drawn.tiffRepresentation, let rep = NSBitmapImageRep(data: data) else {
+    /// `image` drawn at 4x over an opaque `background` in a bitmap tagged sRGB, so it blends in sRGB.
+    static func drawn(_ image: NSImage, over background: SRGBValue) -> NSBitmapImageRep? {
+        let rect = CGRect(x: 0, y: 0, width: (image.size.width * 4).rounded(.up), height: (image.size.height * 4).rounded(.up))
+        let space = SRGBValue.colourSpace
+        guard let fill = CIColor(red: background.red, green: background.green, blue: background.blue, alpha: 1, colorSpace: space),
+            let base = CIContext().createCGImage(CIImage(color: fill).cropped(to: rect), from: rect, format: .RGBA8, colorSpace: space)
+        else {
             return nil
         }
-        var best: NSColor?
-        for y in 0..<rep.pixelsHigh {
-            for x in 0..<rep.pixelsWide {
-                guard let colour = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), colour.alphaComponent > (best?.alphaComponent ?? 0) else {
+        guard let bitmap = NSBitmapImageRep(cgImage: base).retagging(with: .sRGB), let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            return nil
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: rect)
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap
+    }
+
+    /// The colour of `bitmap` at `point` as stored, the sRGB values `drawn` blends in: `colorAt` names the bitmap's
+    /// calibrated RGB space whatever it is tagged, so converting its colour to sRGB would shift the values.
+    static func colour(in bitmap: NSBitmapImageRep, at point: (x: Int, y: Int)) -> SRGBValue? {
+        guard let colour = bitmap.colorAt(x: point.x, y: point.y), colour.colorSpace.colorSpaceModel == .rgb else {
+            return nil
+        }
+        return SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent)
+    }
+
+    /// Where `bitmap` is lightest.
+    static func lightestPoint(in bitmap: NSBitmapImageRep) -> (x: Int, y: Int)? {
+        var best: (point: (x: Int, y: Int), light: CGFloat)?
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let colour = colour(in: bitmap, at: (x, y)) else {
                     continue
                 }
-                best = colour
+                let light = colour.red + colour.green + colour.blue
+                if light > (best?.light ?? -1) {
+                    best = ((x, y), light)
+                }
             }
         }
-        return best.map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent) }
+        return best?.point
     }
 
     /// In a right-to-left language the band mirrors (DESIGN.md 3.3.2): Help is centred 21 pt from the window's left

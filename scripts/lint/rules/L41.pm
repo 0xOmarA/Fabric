@@ -44,9 +44,9 @@
 #
 # - `witness:` the name is read only to prove the guard refuses it or to compare a choice, never to play or capture.
 # - `stand-in:` the adapter is built over a recording stand-in (a capturer over a recording stream), never the device.
-# - `approved:` a real device the product owner approved as an exception, listed in docs/TESTING.md section 2
-#   "Devices": the reason names the decision as `product owner YYYY-MM-DD`, the path lies in the opt-in code that no
-#   default, affected or merge run starts (@OPT_IN), so an approval never lifts a name in a test that runs by default,
+# - `approved:` a real device the product owner approved as an exception, listed in docs/design/owner-decisions.md
+#   "Approved real devices in tests": the reason names the decision as `product owner YYYY-MM-DD`, the path lies in
+#   the opt-in code that no default run starts (@OPT_IN), so an approval never lifts a name in a test that runs by default,
 #   and a line of that section names the entry's key in backticks with the same decision. Opt-in code has no tag of its
 #   own: it opens a real device only under an approval.
 # - `shipping:` production code's one beep, the shipping app's alert-sounds output; only for a path outside test code.
@@ -67,12 +67,13 @@ my @OPT_IN = ('Tests/Platform/', 'Tests/XCUI/', 'Sources/FabricTestDriver/');
 # The citation an `approved:` reason carries: the product owner's decision and its date.
 my $DECISION = qr/\bproduct owner \d{4}-\d{2}-\d{2}\b/a;
 
-# The document whose section 2 "Devices" lists every approved exception, and the heading of that section.
-my $TESTING = 'docs/TESTING.md';
-my $DEVICES = '### Devices';
+# The document whose section "Approved real devices in tests" lists every approved exception, and that section's
+# heading.
+my $DECISIONS = 'docs/design/owner-decisions.md';
+my $DEVICES = '## Approved real devices in tests';
 
 # The message tail every finding shares.
-my $WHY = 'a test never makes a sound or opens a real device (docs/TESTING.md 2 "Devices")';
+my $WHY = 'a test never makes a sound or opens a real device';
 
 # The production target of the test host, scanned besides the test code of Lint::SwiftText.
 my $HOST_KIT = 'Sources/FabricHostKit/';
@@ -130,10 +131,11 @@ sub is_test_side {
     return Lint::SwiftText::is_test_code($rel) || substr($rel, 0, length $HOST_KIT) eq $HOST_KIT;
 }
 
-# documented_approvals($root): the lines of docs/TESTING.md's section 2 "Devices", or undef when the file is missing.
+# devices_section($root): the lines of the owner decisions' section of approved real devices, or undef when the file
+# is missing.
 sub devices_section {
     my ($root) = @_;
-    my $content = Lint::slurp("$root/$TESTING");
+    my $content = Lint::slurp("$root/$DECISIONS");
     return undef unless defined $content;
     my @lines;
     my $inside = 0;
@@ -181,26 +183,26 @@ return {
     finish => sub {
         my ($context) = @_;
         my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$TESTING};
+        return [] if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$DECISIONS};
         my $section;
         return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
             my ($entry, $word, $value, $add) = @_;
             my $path = $entry->{path};
             if ($word eq 'shipping') {
-                $add->($entry, "allowlist entry $entry->{key} is shipping: in test code; only production code's one beep is shipping: (docs/TESTING.md 2 \"Devices\")")
+                $add->($entry, "allowlist entry $entry->{key} is shipping: in test code; only production code's one beep is shipping:")
                     if is_test_side($path) || $path !~ m{^Sources/};
                 return;
             }
             return unless $word eq 'approved';
             my ($decision) = $entry->{reason} =~ /($DECISION)/;
-            $add->($entry, "allowlist entry $entry->{key} is approved: without the decision; name it as `product owner YYYY-MM-DD` (docs/TESTING.md 2 \"Devices\")")
+            $add->($entry, "allowlist entry $entry->{key} is approved: without the decision; name it as `product owner YYYY-MM-DD`")
                 unless defined $decision;
-            $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device (docs/TESTING.md 2 \"Devices\")")
+            $add->($entry, "allowlist entry $entry->{key} is approved: outside the opt-in code (" . join(', ', @OPT_IN) . "); a test that runs by default never opens a real device")
                 unless grep { substr($path, 0, length $_) eq $_ } @OPT_IN;
             return unless defined $decision;
             $section //= devices_section($context->{root}) // [];
             my $key = "`$entry->{key}`";
-            $add->($entry, "allowlist entry $entry->{key} is approved: but no line of $TESTING section 2 \"Devices\" names $key with its decision ($decision); record the exception there")
+            $add->($entry, "allowlist entry $entry->{key} is approved: but no line of $DECISIONS section \"Approved real devices in tests\" names $key with its decision ($decision); record the exception there")
                 unless grep { index($_, $key) >= 0 && index($_, $decision) >= 0 } @$section;
         })];
     },

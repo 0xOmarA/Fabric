@@ -21,7 +21,11 @@ final class FabricAppUITests: XCTestCase {
     private var app: XCUIApplication!
 
     /// Launches the app of `FABRIC_XCUI_APP` on `FABRIC_XCUI_ROOT`, or skips: always while the run asks for the built-in
-    /// display, and when the runner did not provide them.
+    /// display, and when the runner did not provide them. Every other Fabric variable the runner was given (`FABRIC_` but
+    /// not `FABRIC_XCUI_`) is the run's and goes on to the app, which LaunchServices starts outside the runner's
+    /// environment: `scripts/gui-automation.sh` passes the run's `FABRIC_WINDOW_SCREEN` and `FABRIC_SIGNPOSTS` (Fabric's
+    /// `LaunchForwarding` settings), so the app's windows open on the display the run asks for and a quiet run's app makes
+    /// no signposts.
     override func setUp() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
@@ -35,10 +39,8 @@ final class FabricAppUITests: XCTestCase {
         }
         app = XCUIApplication(url: URL(filePath: path, directoryHint: .isDirectory))
         app.launchArguments = ["--no-agent-registration"]
-        app.launchEnvironment = ["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]
-        if let screen = environment["FABRIC_WINDOW_SCREEN"] {
-            app.launchEnvironment["FABRIC_WINDOW_SCREEN"] = screen
-        }
+        app.launchEnvironment = environment.filter { $0.key.hasPrefix("FABRIC_") && !$0.key.hasPrefix("FABRIC_XCUI_") }
+            .merging(["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]) { _, own in own }
         app.launch()
     }
 

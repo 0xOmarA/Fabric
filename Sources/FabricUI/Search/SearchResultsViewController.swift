@@ -23,9 +23,9 @@ package import Foundation
 /// results.search("glass", scope: .everywhere)
 /// ```
 package final class SearchResultsViewController: NSViewController, FrameClient {
-    /// The header's height: the 44 pt title row, the scope chips' row under it (Slack's filter row), and the 34 pt tab
-    /// row with its hard edge.
-    package static let headerHeight: CGFloat = 112
+    /// The header's height, where the list starts: the title row and the tab row with the hard edge, level with the
+    /// conversation header's, then the scope chips' row under it (Slack's filter row).
+    package static let headerHeight: CGFloat = SearchResultsHeaderView.height
 
     /// The account searched.
     private let account: AccountKey

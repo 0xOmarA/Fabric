@@ -36,7 +36,7 @@ package final class WindowDetails {
     /// The profile card a click on a person opened, while it is open.
     package internal(set) var card: ProfileCardController?
     /// The popover holding the card on screen.
-    var cardPopover: NSPopover?
+    var cardPopover: CardPopover?
     /// The card's registration with its account's scope, whose one close path runs when the card's popover closes itself
     /// or the account leaves.
     var cardPresentation: AccountPresentation?
@@ -78,6 +78,8 @@ package final class WindowDetails {
     var panelPresence: EphemeralWatch?
     /// The time zones the people of the open panel or person page share, as read once each opened (3.13.13).
     var timeZones: [UserId: SharedTimeZone] = [:]
+    /// The minute tick that keeps a shown Local Time line current, while a profile shows one (3.13.13).
+    var localTimeTick: ModelTasks?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -119,6 +121,17 @@ extension MainWindowController {
             return
         }
         openConversationDetails()
+    }
+
+    /// The window's menu items the sheet attached to the window now stands for, which stay as their responders answer
+    /// them while every other window item is disabled under it (3.29.2's "Under a sheet"): View › Hide Details ⌥⌘I while
+    /// the attached sheet is the details sheet, since ⌥⌘I toggles it (3.13); none under any other sheet or alert.
+    var actionsOfTheAttachedSheet: Set<FabricMenuAction> {
+        guard let window, let sheet = details.sheetWindow else {
+            return []
+        }
+        let attached = window.attachedSheet ?? parts.sheets.holder(of: window).attachedSheet
+        return attached === sheet ? [.toggleDetails] : []
     }
 
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
@@ -545,6 +558,7 @@ extension MainWindowController {
         details.presenceWatch = nil
         details.panelPresence = nil
         details.timeZones = [:]
+        details.localTimeTick = nil
         details.room = nil
         details.account = nil
         details.panelPerson = nil
@@ -1204,7 +1218,7 @@ package enum DetailsPlan {
     package static func profile(
         of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
         switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil,
-        localTime: String? = nil
+        localTime: ProfileLocalTime? = nil
     ) -> ProfileContent {
         let joined = facts.membership == .joined
         var conversationRows: [DetailsRow] = []
@@ -1255,7 +1269,7 @@ package enum DetailsPlan {
     /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
-        presence: DetailsPresence? = nil, status: String? = nil, localTime: String? = nil
+        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(

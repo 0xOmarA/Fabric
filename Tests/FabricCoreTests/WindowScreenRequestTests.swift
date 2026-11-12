@@ -53,18 +53,16 @@ struct WindowScreenRequestTests {
         #expect(answers == [false, false, true, true])
     }
 
-    /// A set request is passed on as the variable and as `open --env`; nothing else of the environment goes with it.
+    /// A set request is passed on as the variable; nothing else of the environment goes with it.
     @Test func setRequestIsPassedOnAlone() {
         // Arrange
         let environment = ["FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"]
 
         // Act
         let forwarded = WindowScreenRequest.forwarded(from: environment)
-        let arguments = WindowScreenRequest.openArguments(from: environment)
 
         // Assert
         #expect(forwarded == ["FABRIC_WINDOW_SCREEN": "builtin"])
-        #expect(arguments == ["--env", "FABRIC_WINDOW_SCREEN=builtin"])
     }
 
     /// Without the request nothing is passed on.
@@ -74,11 +72,9 @@ struct WindowScreenRequestTests {
 
         // Act
         let forwarded = WindowScreenRequest.forwarded(from: environment)
-        let arguments = WindowScreenRequest.openArguments(from: environment)
 
         // Assert
         #expect(forwarded.isEmpty)
-        #expect(arguments.isEmpty)
     }
 
     /// A process started without the request takes on the stored one, trimmed; one started with a request keeps its

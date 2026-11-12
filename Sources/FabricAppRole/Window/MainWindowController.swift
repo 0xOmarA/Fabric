@@ -250,6 +250,9 @@ package final class MainWindowController: NSWindowController {
     package let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
+    /// being handled: nil reads that event (the app); a test gives the point its click would have.
+    package var personClick: (@MainActor () -> CGPoint?)?
     /// The unsent messages whose Send as File runs now (DESIGN 3.12.3), by transaction ID (random per item, so unique
     /// across accounts): another Send as File of one is ignored until it ended, when the stored state answers instead.
     var sendingAsFile: Set<TransactionId> = []
@@ -274,7 +277,8 @@ package final class MainWindowController: NSWindowController {
         self.parts = parts
         let census = ResourceCensus(activity: parts.time.activity)
         tasks = ModelTasks(census: census)
-        scopes = AccountScopes(prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, screen: parts.screen)
+        scopes = AccountScopes(
+            prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, sheets: parts.sheets, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
@@ -338,11 +342,13 @@ package final class MainWindowController: NSWindowController {
         threadCard.hostWindow = window
         window.contentViewController = shell
         window.toolbar = toolbar.toolbar
+        window.toolbarContent = toolbar.band
         toolbar.window = window
         window.setContentSize(Self.initialSize)
+        header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
-            self?.split.showRightCard(false)
+            self?.closeRightCard()
         }
         let responder = MenuCommandResponder(handler: self)
         commands = responder
@@ -355,6 +361,16 @@ package final class MainWindowController: NSWindowController {
         }
         router.moved = { [weak self] in
             self?.placeRingMirrors()
+        }
+        let sheets = parts.sheets
+        window.holdsSheet = { [weak window] in
+            window.map { sheets.holder(of: $0).attachedSheet != nil } ?? false
+        }
+        router.windowUnderSheet = { [weak window] in
+            window?.isUnderSheet ?? false
+        }
+        router.sheetOwnActions = { [weak self] in
+            self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
         focus.register(toolbar.searchField, as: .searchField, in: window)
@@ -1088,6 +1104,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     /// Forwards an interaction.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         target?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+
+    /// Forwards a media row's opening.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        target?.openRow(item, in: timeline)
     }
 }
 
