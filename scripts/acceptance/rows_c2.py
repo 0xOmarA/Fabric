@@ -381,7 +381,7 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
         if node is None:
             continue
         names = custom_actions(node)
-        opener = next((n for n in names if any(w in n.lower() for w in ("open", "quick look", "view"))), None)
+        opener = next((n for n in names if any(w in n.lower() for w in ("quick look", "open", "view"))), None)
         if opener is None:
             findings.check(False, f"the {kind} row offers no Accessibility action that opens it (its actions: "
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
