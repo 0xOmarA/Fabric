@@ -49,7 +49,7 @@ package final class NotificationResponseDelegate: NSObject, UNUserNotificationCe
     /// delivers goes through, and what a test that composes the role as it ships clicks a delivered notification with.
     package func respond(_ delivered: DeliveredResponse) async -> ResponseOutcome {
         let outcome = await router.handle(delivered)
-        Log.notifications.info("handled a notification response: \(String(describing: outcome), privacy: .public)")
+        Log.notifications.info("handled a notification response: \(outcome.logName, privacy: .public)")
         return outcome
     }
 
