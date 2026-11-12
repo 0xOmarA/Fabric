@@ -16,7 +16,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | A4 | Register an account (registration token, staged auth). | not automated yet |
 | A5 | Sign out; soft logout keeps data; deactivate. | not automated yet |
 | A6 | Two accounts side by side and switching. | not automated yet |
-| A7 | Guest account and its upgrade. | not automated yet |
+| A7 | Guest account and its upgrade. | `scripts/acceptance.sh --only A7`; needs an unlocked screen. On tuwunel: guest sign-in, joining a room that allows guests by its address, the guest's limits, and the upgrade up to tuwunel's refusal. An upgrade that succeeds needs a Synapse test server (not automated yet) |
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8` |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9` |
 | A10 | The session survives token refresh. | not automated yet |
