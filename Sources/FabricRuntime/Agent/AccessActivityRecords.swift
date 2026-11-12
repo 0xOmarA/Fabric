@@ -170,15 +170,18 @@ extension AgentStatusStore {
     /// identity (a request made against an older, recreated file erases nothing), records the id in
     /// `access_control_applied` and deletes what the request names. A clear deletes the rows of `covered`, the accounts
     /// whose MAC verified, and the account-less rows when `accountless` says so (11: only with a request that verified
-    /// for at least one account); a forget deletes everything but the reset row. The caller (`AccessControlApplier`)
-    /// has checked the MACs and the module generation.
-    package func applyControl(_ request: ControlRequest, covered: Set<AccountKey>, accountless: Bool) async throws(StoreFailure) -> ControlApplyOutcome {
+    /// for at least one account); a forget deletes everything but the reset row; a forget of one client deletes its
+    /// request rows. A clear and a forget then leave one entry saying so, dated `at`. The caller
+    /// (`AccessControlApplier`) has checked the MACs and the module generation.
+    package func applyControl(
+        _ request: ControlRequest, covered: Set<AccountKey>, accountless: Bool, at: ServerInstant? = nil
+    ) async throws(StoreFailure) -> ControlApplyOutcome {
         let accounts = covered.map { Array($0.rawValue.utf8) }
         let named: AgentFileID
         switch request.action {
         case .stepAnswer:
             return .notAControl
-        case .clearActivity(let file, _), .forgetAll(let file):
+        case .clearActivity(let file, _), .forgetAll(let file), .forgetClient(let file, _):
             named = file
         }
         let fresh = RuntimeRandom.sixteenBytes()
@@ -202,6 +205,10 @@ extension AgentStatusStore {
                 if accountless {
                     try txn.execute(AccessActivityClear.accountlessBefore, .accountlessBefore(before))
                 }
+                try txn.execute(AccessActivityInsert.row, ActivityBinding.marker(.historyCleared, at: at).parameters)
+            case .forgetClient(_, let client):
+                try txn.execute(AccessRequestForget.macs, client.bytes)
+                try txn.execute(AccessRequestForget.row, client.bytes)
             case .forgetAll:
                 try txn.execute(AccessActivityClear.everything, .everything)
                 try txn.execute(AccessActivityInsertClear.all, NoBindings())
@@ -210,6 +217,7 @@ extension AgentStatusStore {
                 try txn.execute(AccessQuotaClear.all, NoBindings())
                 try txn.execute(AccessForget.steps, NoBindings())
                 try txn.execute(AccessForget.operations, NoBindings())
+                try txn.execute(AccessActivityInsert.row, ActivityBinding.marker(.appsForgotten, at: at).parameters)
             }
             return .applied
         }
@@ -378,11 +386,15 @@ package enum ActivityOutcome: Sendable, Hashable {
     case refused(code: String)
     /// Counted reads or pushes.
     case counted
-    /// An approval event the agent observed (`approved`, `widened`, `narrowed`, `accountsChanged`, `revoked`,
-    /// `denied`).
-    case approval(event: String)
+    /// An approval event the agent observed (`approved`, `widened`, `narrowed`, `accounts_changed`, `revoked`,
+    /// `denied`), with the client's access after it while it holds a grant.
+    case approval(event: String, scope: AccessScope?)
     /// The file was recreated and older history lost.
     case historyReset
+    /// Clear History… was applied: the person cleared the log before this entry.
+    case historyCleared
+    /// Forget All Apps… was applied: the person forgot every app.
+    case appsForgotten
 
     /// The stored text.
     package var text: String {
@@ -392,8 +404,11 @@ package enum ActivityOutcome: Sendable, Hashable {
         case .failed(let code): "failed:\(code)"
         case .refused(let code): "refused:\(code)"
         case .counted: "counted"
-        case .approval(let event): "approval:\(event)"
+        case .approval(let event, .none): "approval:\(event)"
+        case .approval(let event, .some(let scope)): "approval:\(event):\(scope.rawValue)"
         case .historyReset: "history_reset"
+        case .historyCleared: "history_cleared"
+        case .appsForgotten: "apps_forgotten"
         }
     }
 
@@ -404,13 +419,16 @@ package enum ActivityOutcome: Sendable, Hashable {
         case "pending": self = .pending
         case "counted": self = .counted
         case "history_reset": self = .historyReset
+        case "history_cleared": self = .historyCleared
+        case "apps_forgotten": self = .appsForgotten
         default:
             if text.hasPrefix("failed:") {
                 self = .failed(code: String(text.dropFirst(7)))
             } else if text.hasPrefix("refused:") {
                 self = .refused(code: String(text.dropFirst(8)))
             } else if text.hasPrefix("approval:") {
-                self = .approval(event: String(text.dropFirst(9)))
+                let parts = text.dropFirst(9).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                self = .approval(event: String(parts[0]), scope: parts.count > 1 ? AccessScope(rawValue: String(parts[1])) : nil)
             } else {
                 return nil
             }
@@ -419,19 +437,20 @@ package enum ActivityOutcome: Sendable, Hashable {
 }
 
 /// Refusals of one client, tool and outcome counted in memory, written together as one account-less row's count
-/// (agent access 11): such a row has no account, no hour and no conversation.
+/// (agent access 11): such a row has no account, no hour and no conversation; its time is the last write's.
 package struct AccountlessCount: Sendable, Hashable {
     /// The row: a client, a tool and an outcome, with no account and no time.
     let record: ActivityRecord
     /// How many to add, at least 1.
     let count: Int64
 
-    /// `count` refusals of `client`'s calls of `tool` answered `outcome`; `nil` for a count below 1.
-    package init?(client: ClientKey, tool: String, outcome: ActivityOutcome, count: Int64) {
+    /// `count` refusals of `client`'s calls of `tool` answered `outcome`, the last at `at` (a registered account's
+    /// homeserver time, `nil` while none is known); `nil` for a count below 1.
+    package init?(client: ClientKey, tool: String, outcome: ActivityOutcome, count: Int64, at: ServerInstant? = nil) {
         guard count >= 1 else {
             return nil
         }
-        record = ActivityRecord(client: client, account: nil, tool: tool, outcome: outcome, operation: nil, at: nil)
+        record = ActivityRecord(client: client, account: nil, tool: tool, outcome: outcome, operation: nil, at: at)
         self.count = count
     }
 }
@@ -446,7 +465,7 @@ package struct ActivityAggregate: Sendable, Hashable {
     /// digest `conversation` (hex of a keyed digest, or `nil` for none).
     package init(_ record: ActivityRecord, conversation: String?) {
         /// The hour on the homeserver's clock, or `-` when unknown.
-        let hour = record.at.map { String($0.milliseconds / 3_600_000) } ?? "-"
+        let hour = record.account == nil ? "-" : record.at.map { String($0.milliseconds / 3_600_000) } ?? "-"
         text = [record.client.hex, record.account?.rawValue ?? "-", record.tool ?? "-", record.outcome.text, hour, conversation ?? "-"]
             .joined(separator: "|")
     }
@@ -494,6 +513,11 @@ extension SealedColumn {
 struct ActivityBinding: Sendable {
     /// The reset row.
     static let reset = ActivityBinding(at: nil, client: nil, account: nil, tool: nil, outcome: ActivityOutcome.historyReset.text, operation: nil, aggregate: nil)
+
+    /// The entry a clear or a forget leaves, of no client and no account, dated `at`.
+    static func marker(_ outcome: ActivityOutcome, at: ServerInstant?) -> ActivityBinding {
+        ActivityBinding(at: at?.milliseconds, client: nil, account: nil, tool: nil, outcome: outcome.text, operation: nil, aggregate: nil)
+    }
 
     /// The columns.
     let at: Int64?
@@ -555,7 +579,7 @@ enum AccessActivityInsert: StoreStatement {
         case .counted:
             """
             INSERT INTO access_activity (at, hour_bucket, client_key, account_key, tool, outcome, operation, aggregate)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + 1
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + 1, at = COALESCE(excluded.at, at)
             """
         }
     }
@@ -580,7 +604,7 @@ enum AccessActivityAdd: StoreStatement {
     var sql: StaticString {
         """
         INSERT INTO access_activity (at, hour_bucket, client_key, account_key, tool, outcome, operation, aggregate, count)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + excluded.count
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (aggregate) DO UPDATE SET count = count + excluded.count, at = COALESCE(excluded.at, at)
         """
     }
     /// `agent`.
@@ -629,6 +653,27 @@ enum AccessActivityDetail: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE access_activity SET detail = ? WHERE seq = ?" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// Deletes one client's request row and its MACs (Remove…, agent access 4.6).
+enum AccessRequestForget: StoreStatement {
+    /// The row.
+    case row
+    /// Its MACs.
+    case macs
+
+    /// The client's key.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .row: "DELETE FROM access_request WHERE client_key = ?"
+        case .macs: "DELETE FROM access_request_mac WHERE client_key = ?"
+        }
+    }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
 }
