@@ -10,7 +10,7 @@ struct LoopbackPageFetcherTests {
         // Arrange
         let addresses = [
             "http://127.0.0.1:8008/_matrix/client/v3/login/sso/redirect", "https://localhost/authorize", "http://[::1]:9000/",
-            "https://accounts.google.com/o/oauth2/v2/auth", "http://127.0.0.1.example.org/", "app.fabric.mac:/sso/callback",
+            "https://accounts.example.invalid/o/oauth2/v2/auth", "http://127.0.0.1.example.invalid/", "app.fabric.mac:/sso/callback",
             "file:///etc/hosts",
         ]
 
@@ -21,11 +21,12 @@ struct LoopbackPageFetcherTests {
         #expect(loopback == [true, true, true, false, false, false, false])
     }
 
-    /// A request to a host off the Mac is refused before anything is sent.
+    /// A request to a host off the Mac is refused before anything is sent. The host is a reserved `.invalid` name (RFC
+    /// 6761), so even a broken check reaches no one.
     @Test func aRequestOffTheMacIsRefused() async throws {
         // Arrange
         let fetcher = LoopbackPageFetcher()
-        let request = URLRequest(url: try #require(URL(string: "https://accounts.google.com/o/oauth2/v2/auth")))
+        let request = URLRequest(url: try #require(URL(string: "https://identity-provider.example.invalid/authorize")))
 
         // Act
         let fetched = await fetcher.fetch(request)
