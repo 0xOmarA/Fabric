@@ -9,8 +9,8 @@ import Synchronization
 /// (`F_GETPATH` is a variadic `fcntl`, which Swift cannot call). A read opens the file and then reads one chunk per
 /// call, so at most one chunk is ever held (CR-W12-67). Bytes are never parsed or logged.
 ///
-/// This is the unsafe island of backbone 1.6 for the relay: `open`, `fstat` and `stat` take C strings and
-/// out-pointers.
+/// `open`, `fstat` and `lstat` take C strings and out-pointers, so they live in the relay's unsafe island of backbone
+/// 1.6 (`RelayFileCalls`); every check here reads their plain results.
 package struct PosixRelayFiles: RelayFiles {
     /// The system's file access.
     package init() {}
@@ -55,16 +55,18 @@ package struct PosixRelayFiles: RelayFiles {
     /// Opens `path` read-only without following a final symbolic link and without waiting on a FIFO or a device,
     /// stats the descriptor, and clears `O_NONBLOCK` once it is a regular file.
     private static func open(_ path: String) -> Result<Opened, FileRefusal> {
-        let descriptor = unsafe Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else {
-            return .failure(refusal(errno))
+        let descriptor: Int32
+        switch RelayFileCalls.openWithoutFollowing(path) {
+        case .failed(let code):
+            return .failure(refusal(code))
+        case .opened(let opened):
+            descriptor = opened
         }
-        var info = Darwin.stat()
-        guard unsafe fstat(descriptor, &info) == 0 else {
+        guard let info = RelayFileCalls.status(of: descriptor) else {
             Darwin.close(descriptor)
             return .failure(.notPermitted)
         }
-        guard info.st_mode & S_IFMT == S_IFREG else {
+        guard info.kind == .regular else {
             Darwin.close(descriptor)
             return .failure(.notRegular)
         }
@@ -74,14 +76,13 @@ package struct PosixRelayFiles: RelayFiles {
             return .failure(.notPermitted)
         }
         let resolved = URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
-        var named = Darwin.stat()
-        guard unsafe lstat(resolved, &named) == 0, named.st_dev == info.st_dev, named.st_ino == info.st_ino else {
+        guard let named = RelayFileCalls.entryStatus(at: resolved), named.device == info.device, named.inode == info.inode else {
             Darwin.close(descriptor)
             return .failure(.changed)
         }
         let stat = FileStat(
-            resolvedPath: resolved, device: Int64(info.st_dev), inode: UInt64(info.st_ino), size: Int64(info.st_size),
-            modifiedSeconds: Int64(info.st_mtimespec.tv_sec), modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec))
+            resolvedPath: resolved, device: info.device, inode: info.inode, size: info.size,
+            modifiedSeconds: info.modifiedSeconds, modifiedNanoseconds: info.modifiedNanoseconds)
         return .success(Opened(descriptor: descriptor, stat: stat))
     }
 

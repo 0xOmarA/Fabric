@@ -36,8 +36,8 @@ struct ScratchProcessTests {
     /// claims its folder in its root and sweeps that root: in an exit-test child whose root is a private folder of
     /// this test, the folder and free lock a dead process left are gone, the child's own folder was made there, and
     /// its normal exit deleted that folder and lock, so the root is empty. The child names the root
-    /// (`FABRIC_TEST_SCRATCH_ROOT`) before it first touches the facility, and no other process uses that root, so only
-    /// the child's first use can have swept it.
+    /// (`ProcessScratch.useRoot(_:)`) before it first touches the facility, and no other process uses that root, so
+    /// only the child's first use can have swept it.
     @Test func firstUseInAFreshProcessSweepsWhatADeadProcessLeftInItsPrivateRoot() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "root")
@@ -51,7 +51,7 @@ struct ScratchProcessTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [rootPath = rootPath as String] in
-            try EnvironmentIsland.nameScratchRoot(rootPath)
+            try ProcessScratch.useRoot(URL(filePath: rootPath, directoryHint: .isDirectory))
             let folder = try TestScratch.processFolder()
             print("process-folder=\(folder.path(percentEncoded: false))")
         }

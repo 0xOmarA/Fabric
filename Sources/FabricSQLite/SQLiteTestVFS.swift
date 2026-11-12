@@ -21,6 +21,10 @@ internal import Synchronization
 /// let vfs = try SQLiteTestVFS.installAsDefault()
 /// let world = vfs.world(at: root, tracking: .off)
 /// ```
+///
+/// Safety: each open file's shim context and wrapped unix file lie in the `szOsFile` bytes SQLite allocates for that
+/// file, which registration sizes as the shim's header plus the unix VFS's own `szOsFile`, and every callback reaches
+/// them only through the `sqlite3_file` SQLite passes for that file.
 @safe package final class SQLiteTestVFS: Sendable {
     /// The name the VFS is registered under.
     package static let name = "fabric-test"
