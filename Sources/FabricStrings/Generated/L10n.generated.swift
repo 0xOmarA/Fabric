@@ -3053,6 +3053,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under the identity server pop-up when the choice could not be saved.
     case identityServerNotSaved
 
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    case identityTermsTitle
+
+    /// The line at the top of the identity server terms sheet.
+    case identityTermsBody
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    case identityTermsRead
+
+    /// The identity server terms sheet's button that declines for now.
+    case identityTermsNotNow
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    case identityTermsAgree
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    case identityServerTermsMissing
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    case identityServerAcceptTerms
+
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
 
@@ -7598,6 +7619,37 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .identityServerNotSaved:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your identity server. Try again."),
+            ])
+        case .identityTermsTitle:
+            L10nTemplate(segments: [
+                .literal("Terms of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs you to accept its terms before Fabric can use it to find people and to let people find you."),
+            ])
+        case .identityTermsRead:
+            L10nTemplate(segments: [
+                .literal("Read "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsNotNow:
+            L10nTemplate(segments: [
+                .literal("Not Now"),
+            ])
+        case .identityTermsAgree:
+            L10nTemplate(segments: [
+                .literal("Agree"),
+            ])
+        case .identityServerTermsMissing:
+            L10nTemplate(segments: [
+                .literal("Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you."),
+            ])
+        case .identityServerAcceptTerms:
+            L10nTemplate(segments: [
+                .literal("Accept Terms…"),
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
@@ -16157,6 +16209,65 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func identityServerNotSaved(resolver: L10nResolver = .main) -> String {
         resolver.render(.identityServerNotSaved, arguments: [])
+    }
+
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsTitle(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsTitle, arguments: [.plain(server)])
+    }
+
+    /// The line at the top of the identity server terms sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsBody, arguments: [.plain(server)])
+    }
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    ///
+    /// - Parameters:
+    ///   - policy: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsRead(policy: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsRead, arguments: [.plain(policy)])
+    }
+
+    /// The identity server terms sheet's button that declines for now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsNotNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsNotNow, arguments: [])
+    }
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsAgree(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsAgree, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsMissing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsMissing, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAcceptTerms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAcceptTerms, arguments: [])
     }
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.

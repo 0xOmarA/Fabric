@@ -31,6 +31,8 @@ package final class IdentityServerSettings {
     package var changed: () -> Void = {}
     /// What the row shows, as last read.
     package private(set) var offer = IdentityServerOffer.unknown
+    /// Whether the chosen server's terms are accepted, as last read: email invitations need them.
+    package private(set) var terms = IdentityTermsState.noServer
     /// The account's identity features.
     private let identity: AccountIdentity
     /// What the account's server allows.
@@ -95,7 +97,30 @@ package final class IdentityServerSettings {
         case .disabled: choice = .none
         case .misconfigured: choice = .unusable
         }
+        let terms: IdentityTermsState = choice.server == nil ? .noServer : await session.termsState(trace: TraceID.random())
+        if terms != self.terms {
+            self.terms = terms
+            changed()
+        }
         publish(.offered(choice, suggested: suggested == choice.server ? nil : suggested))
+    }
+
+    /// Puts the chosen server's missing terms to the user as `interaction` allows and records what they accepted.
+    package func acceptTerms(interaction: IdentityInteraction) async -> IdentityServerChange {
+        let session: IdentitySession
+        do throws(AccountIdentityUnavailable) {
+            session = try await identity.session()
+        } catch {
+            return .ownerUnavailable
+        }
+        do throws(IdentityAccessFailure) {
+            try await session.acceptTerms(interaction: interaction, trace: TraceID.random())
+        } catch {
+            await refresh()
+            return .refused(.terms(error))
+        }
+        await refresh()
+        return .changed
     }
 
     /// Checks the server `text` names and, once it passed, makes it the account's identity server; an identity server
@@ -163,6 +188,13 @@ nonisolated package enum IdentityServerOffer: Sendable, Equatable {
     case notOffered
     /// No row yet: the server's facts or the account data are not read.
     case unknown
+}
+
+extension IdentityServerOffer {
+    /// The server in use, when the row offers one.
+    package var chosenServer: IdentityServerURL? {
+        if case .offered(let choice, _) = self { choice.server } else { nil }
+    }
 }
 
 /// The account's identity server choice as the row shows it.

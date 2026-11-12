@@ -12,12 +12,16 @@ nonisolated package struct IdentityServerFacts: Sendable, Equatable {
     package var suggestion: IdentityServerSuggestion?
     /// The line under the pop-up when the last choice could not be saved.
     package var failure: String?
+    /// Whether the server in use has terms the user has not accepted: Accept Terms… shows, and inviting by email waits
+    /// for them.
+    package var termsMissing: Bool
 
     /// Facts of their parts.
-    package init(current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil) {
+    package init(current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false) {
         self.current = current
         self.suggestion = suggestion
         self.failure = failure
+        self.termsMissing = termsMissing
     }
 
     /// The pop-up's entries: Ask when needed (only while nothing is chosen), the server in use, the suggestion under
@@ -108,6 +112,12 @@ nonisolated package enum IdentityServerAction: Sendable, Hashable {
     case use(String)
     /// The sheet's Cancel or close ×; Cancel stops a check that runs.
     case closeSheet
+    /// Accept Terms…: puts the server's missing terms to the user.
+    case acceptTerms
+    /// The terms sheet's Agree.
+    case agreeTerms
+    /// The terms sheet's Not Now or close ×.
+    case declineTerms
 }
 
 /// Where the identity server sheet stands.
@@ -132,6 +142,10 @@ struct IdentityServerSection: View {
             IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
                 .accessibilityLabel(L10n.identityServerTitle())
             PrefsText(L10n.identityServerLearns(), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
+            if facts.termsMissing {
+                PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
+                PrefsButtonRow([PrefsButton(L10n.identityServerAcceptTerms()) { model.perform(.identityServer(.acceptTerms)) }]).padding(.bottom, 10)
+            }
             if let failure = facts.failure {
                 PrefsErrorLine(failure).padding(.bottom, 10)
             }
@@ -261,5 +275,24 @@ struct IdentityServerSheet: View {
     /// Cancel and the close ×.
     private func close() {
         model.perform(.identityServer(.closeSheet))
+    }
+}
+
+/// The sheet Server Settings show: the terms sheet while the identity server's terms are asked (over the Identity
+/// Server sheet when its check asked), else the Identity Server sheet.
+struct IdentityServerSheets: View {
+    /// The form.
+    let model: AccountFormModel
+
+    /// The sheet.
+    var body: some View {
+        if let terms = model.termsSheet {
+            IdentityTermsSheet(
+                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
+            )
+            .id(terms)
+        } else {
+            IdentityServerSheet(model: model)
+        }
     }
 }

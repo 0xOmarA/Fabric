@@ -3333,6 +3333,31 @@
 
 /* The line under the identity server pop-up when the choice could not be saved. */
 "identityServerNotSaved" = "Fabric couldn't save your identity server. Try again.";
+
+/* The title of the sheet that asks the user to accept an identity server's terms. */
+/* @args server:text */
+"identityTermsTitle" = "Terms of %1$@";
+
+/* The line at the top of the identity server terms sheet. */
+/* @args server:text */
+"identityTermsBody" = "%1$@ needs you to accept its terms before Fabric can use it to find people and to let people find you.";
+
+/* The link under one policy of the identity server terms sheet, which opens it in the browser. */
+/* @args policy:text */
+"identityTermsRead" = "Read %1$@";
+
+/* The identity server terms sheet's button that declines for now. */
+"identityTermsNotNow" = "Not Now";
+
+/* The identity server terms sheet's default button, enabled once every policy is ticked. */
+"identityTermsAgree" = "Agree";
+
+/* Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted. */
+"identityServerTermsMissing" = "Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you.";
+
+/* Settings > Accounts > Server Settings: the button that shows the identity server's terms. */
+"identityServerAcceptTerms" = "Accept Terms…";
+
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 

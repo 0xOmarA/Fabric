@@ -24,6 +24,8 @@ final class IdentityServerPane {
     private var check: ModelTask?
     /// The line under the pop-up after a write that failed, until the next choice.
     private var failure: String?
+    /// The terms sheet's presenter, which the identity session asks.
+    private lazy var terms = IdentityTermsAsk { [weak self] shown in self?.form()?.showTermsSheet(shown) }
 
     /// The section of `settings` drawn in `form`, redrawn through `redraw`, its work in `tasks`.
     init(settings: IdentityServerSettings, form: @escaping () -> AccountFormModel?, tasks: ModelTasks, redraw: @escaping () -> Void) {
@@ -45,9 +47,10 @@ final class IdentityServerPane {
             case .none: .none
             case .unusable: .unusable
             }
+        let termsMissing: Bool = if case .missing = settings.terms { true } else { false }
         return IdentityServerFacts(
             current: current, suggestion: suggested.map { IdentityServerSuggestion(server: $0.serverName, by: settings.homeserverName) },
-            failure: failure)
+            failure: failure, termsMissing: termsMissing)
     }
 
     /// Carries out `action`.
@@ -74,9 +77,22 @@ final class IdentityServerPane {
             form()?.showIdentityServerSheet(.checking)
             run(typed, inSheet: true)
         case .closeSheet:
+            terms.cancel()
             check?.cancel()
             check = nil
             form()?.showIdentityServerSheet(nil)
+        case .acceptTerms:
+            failure = nil
+            let settings = settings
+            let terms = terms
+            tasks.spawn { [weak self] in
+                let change = await settings.acceptTerms(interaction: .user(terms))
+                self?.ended(change, typed: settings.offer.chosenServer?.baseText)
+            }
+        case .agreeTerms:
+            terms.answer(.accept)
+        case .declineTerms:
+            terms.answer(.decline)
         }
     }
 
@@ -84,8 +100,9 @@ final class IdentityServerPane {
     private func run(_ text: String, inSheet: Bool) {
         failure = nil
         let settings = settings
+        let terms = terms
         check = tasks.spawnCancellable { [weak self] in
-            let change = await settings.use(text, interaction: .none)
+            let change = await settings.use(text, interaction: .user(terms))
             guard !Task.isCancelled, let self else {
                 return
             }

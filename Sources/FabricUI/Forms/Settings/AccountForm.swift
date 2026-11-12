@@ -518,6 +518,8 @@ package final class AccountFormModel: Observable {
     private var storedUpgradeSheet: GuestUpgradeSheetState?
     /// The Identity Server sheet, while it shows.
     private var storedIdentityServerSheet: IdentityServerSheetState?
+    /// The identity server's terms sheet, while it shows.
+    private var storedTermsSheet: IdentityTermsShown?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Runs Choose Photo…'s open panel.
@@ -618,6 +620,22 @@ package final class AccountFormModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.identityServerSheet) {
             storedIdentityServerSheet = state
+        }
+    }
+
+    /// The identity server's terms sheet, while it shows.
+    package var termsSheet: IdentityTermsShown? {
+        registrar.access(self, keyPath: \.termsSheet)
+        return storedTermsSheet
+    }
+
+    /// Shows the terms sheet for `terms`, or closes it.
+    package func showTermsSheet(_ terms: IdentityTermsShown?) {
+        guard terms != storedTermsSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.termsSheet) {
+            storedTermsSheet = terms
         }
     }
 
@@ -1030,8 +1048,12 @@ struct ServerSettingsTab: View {
                 IdentityServerSection(model: model, facts: identity)
             }
         }
-        .sheet(isPresented: Binding(get: { model.identityServerSheet != nil }, set: { if !$0 { model.perform(.identityServer(.closeSheet)) } })) {
-            IdentityServerSheet(model: model)
+        .sheet(
+            isPresented: Binding(
+                get: { model.identityServerSheet != nil || model.termsSheet != nil },
+                set: { if !$0 { model.perform(.identityServer(model.termsSheet != nil ? .declineTerms : .closeSheet)) } })
+        ) {
+            IdentityServerSheets(model: model)
         }
     }
 }

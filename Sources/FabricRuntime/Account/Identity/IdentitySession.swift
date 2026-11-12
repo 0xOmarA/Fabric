@@ -41,6 +41,8 @@ package actor IdentitySession: IdentityAccess {
     private let languages: [String]
     /// The servers whose stored token answered `GET /account` in this session (or that this session registered at).
     private var confirmed: Set<IdentityServerURL> = []
+    /// The terms each server offered when `termsState` last read them in this session.
+    private var offeredTerms: [IdentityServerURL: IdentityGetTermsResponse] = [:]
 
     /// A session of `account` (user `user`) over `sender` and `storage`, showing terms in `languages`.
     package init(account: AccountKey, user: UserId, sender: any RequestSender, storage: IdentitySessionStorage, languages: [String]) {
@@ -161,6 +163,42 @@ package actor IdentitySession: IdentityAccess {
         } catch {
             throw .request(error)
         }
+    }
+
+    // MARK: Terms
+
+    /// Whether the account's identity server's terms are all accepted (identity-service-api.md "Terms of service"):
+    /// its `GET /terms`, which needs no token, compared with `m.accepted_terms`. The server's terms are read once per
+    /// session (a server that adds a policy later answers `M_TERMS_NOT_SIGNED`, which the terms step handles). Never
+    /// registers, never asks the user and sends nothing at all while no server is chosen.
+    package func termsState(trace: TraceID) async -> IdentityTermsState {
+        guard case .server(let server)? = try? await storage.selection() else {
+            return .noServer
+        }
+        let offered: IdentityGetTermsResponse
+        if let known = offeredTerms[server] {
+            offered = known
+        } else {
+            do {
+                offered = try await sender.send(IdentityGetTerms(), scope: scope(at: server, credential: .anonymous), options: Self.options(trace)).value
+            } catch {
+                return .unknown
+            }
+            offeredTerms[server] = offered
+        }
+        guard let accepted = try? await storage.acceptedTerms() else {
+            return .unknown
+        }
+        let missing = IdentityTerms(offered, languages: languages).missing(accepted: accepted)
+        return missing.isEmpty ? .accepted : .missing(IdentityTermsRequest(server: server, policies: missing))
+    }
+
+    /// Puts the account's identity server's missing terms to the user as `interaction` allows, then posts what they
+    /// accepted to the server and appends it to `m.accepted_terms`.
+    package func acceptTerms(interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure) {
+        let server = try await selectedServer(trace: trace)
+        let token = try await usableToken(at: server, registering: Registration(interaction), trace: trace)
+        try await acceptTerms(at: server, token: token, interaction: interaction, trace: trace)
     }
 
     // MARK: Lookups
@@ -384,6 +422,18 @@ package actor IdentitySession: IdentityAccess {
 
     /// How many terms rounds one request may take.
     private static let termsRounds = 2
+}
+
+/// Whether the account's identity server's terms are accepted.
+package enum IdentityTermsState: Sendable, Equatable {
+    /// No identity server is chosen: nothing was asked.
+    case noServer
+    /// Every policy it offers is in `m.accepted_terms` (or it offers none).
+    case accepted
+    /// These policies are not accepted yet.
+    case missing(IdentityTermsRequest)
+    /// Its terms could not be read now.
+    case unknown
 }
 
 /// Whether a call may register with the identity server.
