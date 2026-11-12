@@ -180,7 +180,7 @@ package final class BannerCardView: NSView {
             return
         }
         announcementState = .done
-        poster.announce(titleLabel.stringValue, from: self)
+        poster.announce(titleLabel.stringValue, priority: .high, from: self)
     }
 
     /// A banner button's title: 13 pt Lato Bold, as Slack's banner actions.
