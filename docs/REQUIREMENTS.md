@@ -78,9 +78,14 @@ Missing a message is a product failure, not a cosmetic bug.
 
 ## Owner decisions
 
-- Calls: bundle Google's WebRTC framework (native C++/Objective-C) for 1:1
-  voice and video calls. It is the only third-party code allowed in the app.
+- Calls: one-to-one voice and video calls use Google's WebRTC framework.
   Call tests use aiortc (Python WebRTC) as the independent peer.
+- Dependencies (owner, 2026-11-13): third-party packages are allowed under
+  good, sane practice. A dependency must be a large, widely used project that
+  can be trusted not to be malicious and not to be a supply-chain risk, the
+  kind everyone installs without a second thought (numpy in Python, serde in
+  Rust). Nothing obscure from an unknown author. Use a package where it makes
+  sense and gives equal function and guarantees, instead of rebuilding it.
 - Test peers: no Element-made software is used in tests in any capacity. That
   excludes matrix-rust-sdk, every Element app, Synapse and every other
   element-hq project. Allowed third-party counterparts: tuwunel (homeserver),
@@ -90,14 +95,6 @@ Missing a message is a product failure, not a cosmetic bug.
   secret storage and request/ready verification), the check is built from
   vodozemac primitives plus spec test vectors and is labelled as a weaker
   oracle.
-
-- Unsafe code: approved only in the eight island files listed in
-  `docs/architecture/00-backbone.md` section 1.6 (SQLite wrapper, store
-  executors, CommonCrypto shim, CryptoKit shared-secret bytes, Keychain calls,
-  host identity, Core Text bridge, synthetic test frames), enforced by lint
-  rule L2. Everything else compiles under strict memory safety.
-- Sync: classic `/v3/sync` only. Sliding sync (MSC4186, not in v1.19) is
-  revisited only if first-sync benchmarks on large accounts miss their budget.
 
 - Signing and secrets: the owner installed Xcode so Fabric can be signed with
   a free Apple Development certificate (Personal Team, issued through Xcode's
@@ -244,8 +241,7 @@ missed notification.
   agent's idle and footprint budgets hold in every case (verified by exact
   wakeup, work and resource counts, with the CPU and footprint figures as
   reports; see "Test rules" below).
-- The MCP protocol (JSON-RPC 2.0) is implemented in Fabric; no third-party
-  Swift package is added. Tests drive the server with the official MCP Python
+- The MCP protocol (JSON-RPC 2.0) is implemented in Fabric. Tests drive the server with the official MCP Python
   SDK against tuwunel through the production composition.
 - Design: `docs/architecture/50-agent-access.md`; owner decision 17.
 
