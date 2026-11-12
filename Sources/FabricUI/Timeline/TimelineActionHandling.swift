@@ -16,4 +16,11 @@ package protocol TimelineActionHandling: AnyObject {
     /// An interaction of a row's reactions, replies bar or reply context on `item` of `timeline`, with the control it
     /// came from to anchor a popover to (DESIGN.md C49 to C54).
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?)
+    /// Opens `item` of `timeline` in its viewer when it is media (a double click, or Space on the selected message).
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey)
+}
+
+extension TimelineActionHandling {
+    /// A handler that opens no media ignores it.
+    package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {}
 }

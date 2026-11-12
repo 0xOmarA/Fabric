@@ -6,8 +6,9 @@ internal import FabricStrings
 /// The suggestions panel ([C63], DESIGN.md 3.6.2): dropped from the toolbar's search field as Slack's is, its leading
 /// edge on the field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt inside the window, as tall as
 /// its rows up to 480 pt, corner radius 12. It is opaque in every appearance (`floatingPillOpaque` with a 1 pt
-/// `hairline` edge, the menu-style panel of 2.9.1 layer 4); rows are plain content, never vibrant. The selected row takes
-/// the `accent` fill with white text. Rows are 32 pt with 12 pt insets; section headers 12 pt Semibold `metaText`, 24 pt.
+/// `hairline` edge, the menu-style panel of 2.9.1 layer 4); rows are plain content, never vibrant. The selected row is a
+/// full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with white (`search/007`), never
+/// the system accent. Rows are 32 pt with 12 pt insets; section headers 12 pt Semibold `metaText`, 24 pt.
 ///
 /// The panel is a view over the window's content, above the cards, so it never becomes key: the field keeps focus and
 /// ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)`.
@@ -296,8 +297,8 @@ final class SuggestionHeaderView: NSView {
     }
 }
 
-/// One selectable row of the panel: a 20 pt avatar or glyph tile, or a symbol, then its words; the selected row takes the
-/// `accent` fill with white text.
+/// One selectable row of the panel: a 20 pt avatar or glyph tile, or a symbol, then its words; the selected row is
+/// Slack's full-bleed blue bar (`prefsNavSelected`) with white words (`prefsNavSelectedText`).
 final class SearchSuggestionRowView: NSView {
     /// The tile behind a glyph.
     private let tile = NSView()
@@ -410,9 +411,9 @@ final class SearchSuggestionRowView: NSView {
     /// The selected fill and the words' colours.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = selected ? FabricColor.color(.accent).cgColor : CGColor.clear
+            layer?.backgroundColor = selected ? FabricColor.color(.prefsNavSelected).cgColor : CGColor.clear
             tile.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-            let ink = selected ? FabricColor.color(.onPrimary) : FabricColor.color(.bodyText)
+            let ink = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.bodyText)
             glyph.contentTintColor = ink
             let shown = NSMutableAttributedString(attributedString: text)
             shown.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: shown.length))
@@ -420,7 +421,7 @@ final class SearchSuggestionRowView: NSView {
                 shown.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: shown.length))
             }
             words.attributedStringValue = shown
-            hint.textColor = selected ? FabricColor.color(.onPrimary) : FabricColor.color(.metaText)
+            hint.textColor = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.metaText)
         }
     }
 

@@ -9,7 +9,9 @@ import FabricUI
 /// The target is found the way `NSApplication.target(forAction:to:from:)` finds it for the key window, which an
 /// off-screen window never is: the item's own target when it has one, else the first object of the responder chain
 /// from `responder` (the window's first responder) that answers the action, then the window's delegate, the
-/// application and its delegate. The enabled state is that target's `validateMenuItem(_:)` (or
+/// application and its delegate. With `sheet` up on the window, the sheet is the key window and the window the main
+/// one, so the search first runs through the sheet's responder chain from its first responder and the sheet's
+/// delegate, as AppKit's does. The enabled state is that target's `validateMenuItem(_:)` (or
 /// `validateUserInterfaceItem(_:)`), as AppKit's automatic enabling asks it; an item with no target is disabled.
 @MainActor
 struct MenuSweep {
@@ -40,6 +42,8 @@ struct MenuSweep {
 
     /// The window whose bar is swept.
     let window: MainWindowController
+    /// A sheet up on the window, the key window while it shows.
+    var sheet: NSWindow?
 
     /// Every item of the bar, depth first, separators and the system's Services submenu left out; a submenu's holder
     /// is listed before its items.
@@ -74,6 +78,18 @@ struct MenuSweep {
         }
         if let target = item.target {
             return target.responds(to: action) ? target : nil
+        }
+        if let sheet {
+            var current: NSResponder? = sheet.firstResponder ?? sheet
+            while let next = current {
+                if next.responds(to: action) {
+                    return next
+                }
+                current = next.value(forKey: "nextResponder") as? NSResponder
+            }
+            if let delegate = sheet.delegate, delegate.responds(to: action) {
+                return delegate
+            }
         }
         var current = responder
         while let next = current {

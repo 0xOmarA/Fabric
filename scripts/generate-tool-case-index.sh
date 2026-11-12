@@ -12,7 +12,7 @@
 #   `@Suite(.scratchDirectory, .genericCaseSlot)` holding one `@Test(arguments: <Provider>.toolCases, [MCPClientEra.modern, .legacy])`
 #   per body function (a `static func <name>(toolCase: ToolCase, era: MCPClientEra` of the body file), which calls
 #   `<Body>.<name>(toolCase:era:)`. Swift Testing 6.4's `--filter` matches test IDs without their arguments, so a
-#   provider's cases can be admitted alone (scripts/affected.py --admit, scripts/admit-edges.txt) only as functions
+#   provider's cases can be selected alone only as functions
 #   of their own. The file names `<Provider>.toolCases` symbolically, so it does not change when a provider gains a
 #   case, and there is one file per body and provider (never one per provider), so a later body file adds files and
 #   re-admits no old case. Each body call builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant, so the

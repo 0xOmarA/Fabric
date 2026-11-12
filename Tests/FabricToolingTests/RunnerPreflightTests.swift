@@ -24,8 +24,8 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
     }
 
-    /// `all` lints in two halves with the run's build folder: every rule but L6 before the build, its per-file rules
-    /// on the changed files only (`--changed`; `gate` lints the whole tree), and L6 on the symbol graphs of that build
+    /// `all` lints the whole tree in two halves with the run's build folder: every rule but L6 before the build, and L6
+    /// on the symbol graphs of that build
     /// (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the seven suites (`locale` once
     /// per locale) and leaves the release report out: neither its release build nor `scripts/bench.sh` runs.
     @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() async throws {
@@ -45,7 +45,7 @@ struct RunnerPreflightTests {
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try repository.lines(of: repository.lintLog) == [
-            "\(folder)\t--changed --skip-rules L6",
+            "\(folder)\t--skip-rules L6",
             "\(folder)\t--rules L6 --symbol-graphs \(root)/.build/symbolgraphs",
         ])
         #expect(Array(tools.prefix(4)) == ["lint", "swift", "swift", "lint"])

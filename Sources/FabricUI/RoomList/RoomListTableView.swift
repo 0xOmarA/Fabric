@@ -14,6 +14,9 @@ package final class RoomListTableView: NSTableView {
     /// Told of Up and Down, which stop on section headers as well as rows (C33); answers whether the key did
     /// something, otherwise the table moves its selection itself.
     package var onStepKey: (RowStep) -> Bool = { _ in false }
+    /// Told of Return (3.4.10): opens the conversation under the cursor, keeping focus in the list, or collapses or
+    /// expands the section whose header has it; answers whether the key did something.
+    package var onOpenKey: () -> Bool = { false }
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -64,8 +67,8 @@ package final class RoomListTableView: NSTableView {
         return views.keys.sorted().compactMap { views[$0] }
     }
 
-    /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it;
-    /// every other key is the table's.
+    /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
+    /// Return opens the row or toggles the header under the cursor; every other key is the table's.
     package override func keyDown(with event: NSEvent) {
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             let handled: Bool =
@@ -74,6 +77,7 @@ package final class RoomListTableView: NSTableView {
                 case .rightArrow?: onDisclosureKey(.expand)
                 case .upArrow?: onStepKey(.up)
                 case .downArrow?: onStepKey(.down)
+                case .carriageReturn?, .enter?: onOpenKey()
                 default: false
                 }
             if handled {

@@ -407,13 +407,16 @@ enum PeopleReplica {
             for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 cardWindow.standardWindowButton(button)?.isHidden = true
             }
-            // The card at its own size inside the capture's frame, 1 pt in as Slack's card sits inside its border.
+            // The card in its popover card (`CardPopover`: its corners, edge and fill) at its own size inside the
+            // capture's frame, 1 pt in as Slack's card sits inside its border; the shadow's margin falls outside.
             let frame = NSView(frame: CGRect(x: 0, y: 0, width: capture.size.width, height: capture.size.height))
             cardWindow.contentView = frame
             cardWindow.setContentSize(NSSize(width: capture.size.width, height: capture.size.height))
-            let size = card.view.frame.size
-            card.view.frame = CGRect(x: 1, y: CGFloat(capture.size.height) - 1 - size.height, width: size.width, height: size.height)
-            frame.addSubview(card.view)
+            let popover = CardPopover(content: card)
+            let size = popover.size
+            let margin = CardPopoverFrame.margin
+            popover.frame.frame = CGRect(x: 1 - margin, y: CGFloat(capture.size.height) - 1 - size.height + margin, width: size.width, height: size.height)
+            frame.addSubview(popover.frame)
             cardWindow.layoutIfNeeded()
         }
         var outputs: [RenderOutput] = []
