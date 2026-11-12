@@ -13,6 +13,14 @@ let strict: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
 ]
 
+/// Debug builds of every Swift target, sources and tests, keep line tables but no variable or type information: no
+/// debugger is attached to a debug build here, and crash reports and backtraces still name the file and line. The
+/// build system passes `-g` after the package's own flags, so the setting goes to the frontend, where the last debug
+/// option wins. Release builds are unchanged.
+let debugInfoSettings: [SwiftSetting] = [
+    .unsafeFlags(["-Xfrontend", "-gline-tables-only"], .when(configuration: .debug))
+]
+
 /// What a node becomes in the package.
 enum NodeKind {
     /// A library target with `strict` settings.
@@ -179,18 +187,19 @@ let symbolGraphSettings: [SwiftSetting] = [
         .when(configuration: .debug))
 ]
 
-/// Swift settings of a node: the strict set and the symbol graph flags, plus main-actor default isolation and
-/// implicit imports where the node asks for them.
+/// Swift settings of a node: the strict set, the debug information and symbol graph flags, plus main-actor default
+/// isolation and implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
-    switch node.kind {
+    let common = strict + debugInfoSettings + symbolGraphSettings
+    return switch node.kind {
     case .mainActorLibrary:
-        strict + symbolGraphSettings + [.defaultIsolation(MainActor.self)]
+        common + [.defaultIsolation(MainActor.self)]
     case .executable(.mainActor, _, let implicitImports):
-        strict + symbolGraphSettings + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
+        common + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
     case .executable(.none, _, let implicitImports):
-        strict + symbolGraphSettings + implicitImportSettings(implicitImports)
+        common + implicitImportSettings(implicitImports)
     case .library, .testSupport, .binary, .headers, .cTestSupport:
-        strict + symbolGraphSettings
+        common
     }
 }
 
@@ -236,7 +245,8 @@ let scratchSupport = ["FabricTestScratch", "FabricTestScratchTesting"]
 /// manual clock instead of waiting on real time (docs/TESTING.md).
 let everyTestSupport = scratchSupport + ["FabricTestTime"]
 
-/// A test target over the given dependencies plus the support every test target links, with the strict settings.
+/// A test target over the given dependencies plus the support every test target links, with the strict settings
+/// and the debug information settings.
 func testTarget(_ name: String, depending dependencies: [String], path: String? = nil, exclude: [String] = []) -> Target {
     .testTarget(
         name: name,
@@ -244,7 +254,7 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
             .map { Target.Dependency.target(name: $0) },
         path: path,
         exclude: exclude,
-        swiftSettings: strict)
+        swiftSettings: strict + debugInfoSettings)
 }
 
 /// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
