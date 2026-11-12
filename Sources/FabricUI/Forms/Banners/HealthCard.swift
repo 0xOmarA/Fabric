@@ -210,7 +210,7 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package static func of(_ banner: HealthBanner, wording: HealthWording, reason: ServerMessage? = nil) -> HealthLine {
         switch banner {
         case .offline:
-            return HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
+            return offline
         case .ownershipBlocked:
             return HealthLine(glyph: .waiting, text: "Waiting for Fabric's background item…")
         case .sealingKeyWaiting(.locked):
@@ -241,6 +241,18 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             let card = HealthCard.of(banner, wording: wording, reason: reason)
             return HealthLine(glyph: .attention, text: card.title, button: card.buttons.first.map { (BannerCopy.label(of: $0), .fix($0)) })
         }
+    }
+
+    /// The offline line (tier 1): `wifi.slash` and "Offline · Fabric will reconnect", the network path's own, 3 s after
+    /// the path goes (3.20.2, C36). Only no path says it: the server out of reach with the path up is
+    /// `serverUnreachable(_:)`'s line in its place.
+    package static let offline = HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
+
+    /// The server out of reach while the network path is up (tier 1; ES 1.8.3's `serverUnreachable`, 3.20.2, MAP §21):
+    /// the outline triangle (trouble is weather, C36) and "Can't reach example.org · Fabric will keep trying", in place
+    /// of the offline line.
+    package static func serverUnreachable(_ wording: HealthWording) -> HealthLine {
+        HealthLine(glyph: .weather, text: "Can't reach \(wording.server) · Fabric will keep trying")
     }
 
     /// The line of the catch-up's progress.

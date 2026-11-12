@@ -2,20 +2,23 @@ package import AppKit
 package import FabricPresentation
 internal import FabricStrings
 
-/// The results card's header (DESIGN.md 3.6.3), 112 pt with the hard edge: the 44 pt title row (Slack's 'Results for:
-/// glass', the words in 16.5 pt Regular and the query in Bold, tail-truncated 14 pt before the trailing edge); the scope
-/// control, two of Slack's filter chips, in their own row under the title from the title's leading inset, as Slack's
-/// filter row sits under 'Results for:' (the 2026 gallery's search, `search/022`); and the 34 pt tab row (All,
-/// Messages, Conversations, Files, each a 13 pt Semibold label and its count in 13 pt Medium `metaText`; the selected
-/// tab in `bodyText` with the 2 pt `tabUnderline`). The tabs and the scope control are the only filters.
+/// The results card's header (DESIGN.md 3.6.3): the title row and the tab row with the hard edge, 87 pt as the
+/// conversation card's header (`ConversationHeaderView.height`), so the two hairlines meet in one line across the cards
+/// when a result is open beside the results; then the scope chips' row under the edge, as Slack's filter row sits under
+/// its tabs (`search/020`, `search/021`). The title row is the conversation's 50 pt (Slack's 'Results for: glass', the
+/// words in 16.5 pt Regular and the query in Bold, tail-truncated 14 pt before the trailing edge); the 36 pt tab row
+/// holds All, Messages, Conversations and Files, each a 13 pt Semibold label and its count in 13 pt Medium `metaText`,
+/// the selected tab in `bodyText` with the 2 pt `tabUnderline` on the edge. The scope control, two of Slack's filter
+/// chips, sits 12 pt under the edge from the title's leading inset. The tabs and the scope control are the only filters.
 package final class SearchResultsHeaderView: NSView {
-    /// The title row's height.
-    static let titleRow: CGFloat = 44
-    /// The top of the scope chips' row: 4 pt under the title row, so the chips' centre sits 40 pt under the title's, as
-    /// Slack's filter row sits under its title (the gallery's search: 40.5 pt).
-    static let chipRowTop: CGFloat = 48
-    /// The top of the tab row, 2 pt under the chips.
-    static let tabRowTop: CGFloat = 78
+    /// The title row's height: the conversation header's title row.
+    static let titleRow: CGFloat = ConversationHeaderView.titleRow
+    /// The foot of the hard edge: the conversation header's height, so the two cards' edges line up.
+    static let edge: CGFloat = ConversationHeaderView.height
+    /// The top of the scope chips' row, 12 pt under the edge, as Slack's filter row sits under its tabs (`search/021`).
+    static let chipRowTop: CGFloat = edge + 12
+    /// The header's height with the chips' row and 4 pt under the chips: where the list starts.
+    static let height: CGFloat = chipRowTop + SearchScopeChip.height + 4
     /// The title's leading inset.
     static let leading: CGFloat = 18
 
@@ -136,7 +139,7 @@ package final class SearchResultsHeaderView: NSView {
         needsLayout = true
     }
 
-    /// Places the title row and the tab row.
+    /// Places the title row, the tab row on the edge and the scope chips under it.
     override package func layout() {
         super.layout()
         let width = bounds.width
@@ -146,8 +149,8 @@ package final class SearchResultsHeaderView: NSView {
         let titleHeight: CGFloat = 21
         title.frame = CGRect(x: Self.leading, y: (Self.titleRow - titleHeight) / 2, width: max(width - 14 - Self.leading, 0), height: titleHeight)
         var x = Self.leading
-        let rowTop = Self.tabRowTop
-        let rowHeight = SearchResultsViewController.headerHeight - Self.tabRowTop - 1
+        let rowTop = Self.titleRow
+        let rowHeight = Self.edge - Self.titleRow - 1
         for (button, tab) in zip(tabs, SearchTab.allCases) {
             button.sizeToFit()
             button.frame = CGRect(x: x, y: rowTop + (rowHeight - button.frame.height) / 2, width: button.frame.width, height: button.frame.height)
@@ -155,12 +158,17 @@ package final class SearchResultsHeaderView: NSView {
             if tab == selected {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                underline.frame = CGRect(x: button.frame.minX, y: SearchResultsViewController.headerHeight - 1 - 2, width: button.frame.width, height: 2)
+                underline.frame = CGRect(x: button.frame.minX, y: Self.edge - 1 - 2, width: button.frame.width, height: 2)
                 CATransaction.commit()
             }
             x = button.frame.maxX + 20
         }
-        hairline.frame = CGRect(x: 0, y: SearchResultsViewController.headerHeight - 1, width: width, height: 1)
+        hairline.frame = CGRect(x: 0, y: Self.edge - 1, width: width, height: 1)
+    }
+
+    /// The hard edge's frame (tests: it lines up with the conversation header's).
+    package var edgeFrame: CGRect {
+        hairline.frame
     }
 
     /// Colours follow the appearance.

@@ -94,6 +94,29 @@ package final class ComposerTextView: NSTextView {
         }
     }
 
+    /// While a sheet or alert is up on the main window (DESIGN.md 3.29.2's "Under a sheet"), the composer under it
+    /// answers no menu item: AppKit searches the main window's responder chain after the sheet's, so Format's items, Paste
+    /// and the rest would otherwise act on a field the person cannot see behind the sheet.
+    override package func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard !isUnderSheet else {
+            return false
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    /// The menu items the composer answers, as `validateUserInterfaceItem(_:)` says, AppKit asking this first.
+    override package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard !isUnderSheet else {
+            return false
+        }
+        return super.validateMenuItem(menuItem)
+    }
+
+    /// Whether the composer's window is the main window with a sheet up on it.
+    private var isUnderSheet: Bool {
+        ShellWindow.holding(self)?.isUnderSheet == true
+    }
+
     /// Takes the keyboard focus and says so.
     override package func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()

@@ -121,14 +121,17 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
 fi
 
 # 3. The tests, with the bundle and the scratch root passed to the runner (TEST_RUNNER_ prefixed variables reach
-# the test process without the prefix), and in both modes the run's FABRIC_WINDOW_SCREEN when it is set. A run that
-# asks for the built-in display never gets here (above); both classes also skip every test while it is builtin, for a
-# run started from Xcode. What macOS starts on its own in gui-notify (the UI role a banner click starts, the agent
-# SMAppService registered and the UI role that agent launches) gets no environment of the run: see docs/TESTING.md
+# the test process without the prefix), and in both modes the run's settings Fabric's LaunchForwarding passes on
+# (FABRIC_SIGNPOSTS, FABRIC_WINDOW_SCREEN, each when set), which the test passes on to the app: LaunchServices starts it
+# outside the runner's environment, so without them a quiet run's app would signpost and open its windows on the main
+# display. A run that asks for the built-in display never gets here (above); both classes also skip every test while it is
+# builtin, for a run started from Xcode. What macOS starts on its own in gui-notify (the UI role a banner click starts, the
+# agent SMAppService registered and the UI role that agent launches) gets no environment of the run: see docs/TESTING.md
 # section 2 "UI".
 case "$MODE" in
     gui-automation)
         run env TEST_RUNNER_FABRIC_XCUI_APP="$APP" TEST_RUNNER_FABRIC_XCUI_ROOT="$ROOT" \
+            ${FABRIC_SIGNPOSTS:+TEST_RUNNER_FABRIC_SIGNPOSTS="$FABRIC_SIGNPOSTS"} \
             ${FABRIC_WINDOW_SCREEN:+TEST_RUNNER_FABRIC_WINDOW_SCREEN="$FABRIC_WINDOW_SCREEN"} \
             "${XCODEBUILD[@]}" test -only-testing:FabricXCUITests/FabricAppUITests
         status=$? ;;

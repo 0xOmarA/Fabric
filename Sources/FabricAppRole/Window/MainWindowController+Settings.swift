@@ -315,6 +315,8 @@ extension MainWindowController {
                 return
             }
             self.refreshShell()
+            // The footer leaves the list's offline to the network path's own line while the path is gone (3.20.2).
+            self.windowHealth.refresh()
         }
     }
 }

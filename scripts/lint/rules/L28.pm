@@ -6,7 +6,7 @@
 # on the loop's clock (`call_later`, `call_at`). Tests/Peers/proxy/clock.py is the proxy's clock and the one place
 # its RealClock reads the real one; other exceptions are listed in scripts/allow/L28.txt (media pacing of the real
 # WebRTC engine, seed scripts that run only at template build). The migration debt scripts/debt/L28.txt names the
-# package that converts each entry and only shrinks (`lint.sh --gate`).
+# work that converts each entry.
 #
 # Patterns match code only: comments and the contents of string literals (docstrings included) are blanked first.
 package Lint::Rule::L28;
@@ -37,7 +37,7 @@ my @CHECKS = (
 # The message of a finding of one class.
 sub message {
     my ($what) = @_;
-    return "real time in a Python peer ($what); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2)";
+    return "real time in a Python peer ($what); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py)";
 }
 
 # code_lines(\@lines): the lines of a Python file with every comment removed and the contents of every string literal
@@ -84,8 +84,7 @@ sub code_lines {
 }
 
 # The run-17 packages that own this rule's migration debt: each debt reason starts with one of them and a colon
-# (`path:<class>#<n>  # <OWNER>: what`), so `scripts/lint.sh --debt-owner <OWNER>` lists what a package still has to
-# convert.
+# (`path:<class>#<n>  # <OWNER>: what`).
 our @OWNERS = qw(
     F-PEER-HOST F-PROXY-MUX F-PROXY-TIMERS I-E2EE I-SYNC-ENGINE I-VERIFICATION U-UI-GALLERY
 );

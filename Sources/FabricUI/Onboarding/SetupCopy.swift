@@ -1,4 +1,5 @@
 package import FabricAccount
+internal import FabricStrings
 internal import Foundation
 
 /// The words of the setup window's revision 3 pages (DESIGN 3.22, 3.23) that `AuthCopy` does not already hold: page
@@ -11,14 +12,14 @@ internal import Foundation
 /// SetupCopy.signInTo("example.org")   // "Sign in to example.org"
 /// ```
 nonisolated package enum SetupCopy {
-    /// Step 1's title.
-    package static let signInTitle = "Sign in to Matrix"
+    /// Step 1's title (`Localization/en.strings`, in the user's language, as are the three below).
+    package static var signInTitle: String { L10n.setupSignInTitle() }
     /// Step 1's body.
-    package static let serverBody = "Use your Matrix ID, or the address of your server."
+    package static var serverBody: String { L10n.setupServerBody() }
     /// Step 1's field.
-    package static let serverPlaceholder = "@you:example.org or example.org"
+    package static var serverPlaceholder: String { L10n.setupServerPlaceholder() }
     /// The footer's primary on most pages.
-    package static let continueButton = "Continue"
+    package static var continueButton: String { L10n.setupContinue() }
     /// The footer's leading button on later pages.
     package static let backButton = "Back"
     /// The footer's leading button while a request runs, and on step 1 opened by Add Account….

@@ -444,7 +444,7 @@ struct PlatformSkipTraitTests {
         let other = [
             "driver.open(path, mode: .newInstance)", #"shell.perform("keyed", argument: nil)"#, #"bundle.perform("post", on: .app, argument: "n")"#,
             #"send("requestAuthorization", to: .app)"#, #"bundle.perform("listDelivered", on: .agent)"#,
-            #"try Processes.tool("/usr/bin/open", ["-g", "-n"] + WindowScreenRequest.openArguments() + [app.path()])"#,
+            #"try Processes.tool("/usr/bin/open", ["-g", "-n"] + LaunchForwarding.openArguments() + [app.path()])"#,
         ]
 
         // Act

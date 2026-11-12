@@ -9,8 +9,11 @@ enum ProbeProcess {
     /// Selects the role with `LaunchRole.select` (which itself exits with `EX_USAGE` on a malformed role
     /// argument), then the probe invocation, and runs it. The probe only works from inside a bundle, because every
     /// platform behaviour it checks belongs to the bundle identity; started bare it exits with `EX_CONFIG`, and so does
-    /// a role whose results folder names no backend (`ProbeBackend.read`).
+    /// a role whose results folder names no backend (`ProbeBackend.read`). Before anything else it takes on the run
+    /// settings the suite left in the results folder (`ProbeWindowScreen.adoptIntoProcess`), so a role launchd or macOS
+    /// started without the run's environment makes no signposts in a quiet run either.
     static func run(_ arguments: [String]) async -> Never {
+        ProbeWindowScreen.adoptIntoProcess()
         let role = LaunchRole.select(arguments)
         let invocation = invocation(arguments, role: role)
         let bundle = Bundle.main

@@ -73,6 +73,20 @@ struct LaunchAndRegistrationTests {
         #expect(open.environment == ["FABRIC_WINDOW_SCREEN": "builtin"])
     }
 
+    /// A cold launch from a quiet test run (`FABRIC_SIGNPOSTS=off`) passes the switch on with the request, so the UI
+    /// role the headless role starts through LaunchServices does not signpost either.
+    @Test func coldLaunchPassesTheSignpostSwitchOn() {
+        // Arrange
+        let environment = ["FABRIC_SIGNPOSTS": "off", "FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone"]
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: environment)
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(open.environment == ["FABRIC_SIGNPOSTS": "off", "FABRIC_WINDOW_SCREEN": "builtin"])
+    }
+
     /// Without the request a cold launch sets no variable.
     @Test func coldLaunchWithoutTheRequestSetsNoVariable() {
         // Arrange

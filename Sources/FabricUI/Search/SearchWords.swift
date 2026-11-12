@@ -102,12 +102,8 @@ nonisolated package enum SearchWords {
 
     /// The title of a tab's empty state.
     package static func empty(_ tab: SearchTab) -> String {
-        switch tab {
-        case .all: L10n.searchNoResultsTitle()
-        case .messages: L10n.searchNoMessages()
-        case .conversations: L10n.searchNoConversations()
-        case .files: L10n.searchNoFiles()
-        }
+        // Slack says "Nothing turned up" whichever kind of result was asked for (`states/070`).
+        L10n.searchNoResultsTitle()
     }
 
     /// The result count VoiceOver announces.

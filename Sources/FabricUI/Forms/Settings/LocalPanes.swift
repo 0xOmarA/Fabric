@@ -1,22 +1,24 @@
 internal import FabricCore
 internal import AppKit
+internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
-/// The sentences of the app-wide panes (3.24.7, 3.24.9, 3.24.10, 3.24.12).
+/// The sentences of the app-wide panes (3.24.7, 3.24.9, 3.24.10, 3.24.12). Messages & Media's come from
+/// `Localization/en.strings` in the user's language (ES 1.8.13).
 nonisolated package enum LocalPaneCopy {
     /// Appearance › Text size.
     package static let textSize = "Text size"
     /// Its description.
     package static let textSizeDescription = "Message text in conversations and threads."
     /// Media.
-    package static let media = "Media"
+    package static var media: String { L10n.settingsMedia() }
     /// The download limit's label.
-    package static let downloadLabel = "Download encrypted pictures automatically"
+    package static var downloadLabel: String { L10n.settingsDownloadLabel() }
     /// Its help.
-    package static let downloadHelp = "Larger pictures, videos and files download when you open them."
+    package static var downloadHelp: String { L10n.settingsDownloadHelp() }
     /// Clear Media Cache….
-    package static let clearMediaCache = "Clear Media Cache…"
+    package static var clearMediaCache: String { L10n.settingsClearMediaCache() }
     /// Calls › Camera.
     package static let camera = "Camera"
     /// The default camera.
@@ -34,15 +36,19 @@ nonisolated package enum LocalPaneCopy {
     /// Logs.
     package static let logs = "Logs"
 
-    /// The download limit's items, in `SettingsLocalPanes.limits`' order.
-    package static let limits = ["Never", "Up to 1 MB", "Up to 5 MB", "Up to 20 MB"]
+    /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
+    package static var limits: [String] {
+        SettingsLocalPanes.limits.map { bytes in
+            bytes == 0 ? L10n.settingsDownloadNever() : L10n.settingsDownloadUpTo(megabytes: Int(bytes / SettingsLocalPanes.megabyte))
+        }
+    }
 
     /// The media cache line.
     package static func mediaCache(_ use: MediaCacheUse) -> String {
         switch use {
-        case .measuring: "Measuring the media cache…"
-        case .measured(let bytes): "Downloaded media uses \(size(bytes)) on this Mac."
-        case .unreadable: "Fabric couldn't read the media cache's size."
+        case .measuring: L10n.settingsMediaCacheMeasuring()
+        case .measured(let bytes): L10n.settingsMediaCacheUsage(size: size(bytes))
+        case .unreadable: L10n.settingsMediaCacheUnreadable()
         }
     }
 
@@ -75,6 +81,8 @@ nonisolated package enum LocalPaneCopy {
 nonisolated package enum SettingsLocalPanes {
     /// The download limits, in bytes, in the pop-up's order.
     package static let limits: [Int64] = [0, 1_048_576, 5_242_880, 20_971_520]
+    /// The bytes of a megabyte, the unit the limits' items name.
+    static let megabyte: Int64 = 1_048_576
 }
 
 /// Settings › Appearance (3.24.9): text size, Slack's select over the seven steps, with its example message. No theme

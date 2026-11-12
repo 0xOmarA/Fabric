@@ -59,7 +59,7 @@ package final class ManagedProcess: Sendable {
             process.executableURL = spec.executable
             process.arguments = spec.arguments
         }
-        process.environment = ProcessInfo.processInfo.environment.merging(spec.environment) { _, new in new }
+        process.environment = spec.childEnvironment(inheriting: ProcessInfo.processInfo.environment)
         process.standardError = log
         let output = LineBuffer()
         let outputPipe = Self.privatePipe()
@@ -285,6 +285,12 @@ package struct ProcessSpec: Sendable {
         self.output = output
         self.lifelineGrace = lifelineGrace
         self.execGate = execGate
+    }
+
+    /// The environment the process starts with: all of `parent` (the test process's), so the run's settings such as
+    /// `FABRIC_SIGNPOSTS=off` reach every host and peer, with `environment` added over it.
+    package func childEnvironment(inheriting parent: [String: String]) -> [String: String] {
+        parent.merging(environment) { _, new in new }
     }
 }
 

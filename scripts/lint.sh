@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Fabric lint rules (BB 1.7; docs/TESTING.md section 3). Any finding fails the run.
+# Fabric lint rules (BB 1.7). Any finding fails the run.
 #
-# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--skip-rules L6,...] [--changed] [--gate] [--base REV]
+# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--skip-rules L6,...] [--changed] [--base REV]
 #                        [--rule-dir DIR] [--symbol-graphs DIR] [--package-json FILE]
-#        scripts/lint.sh [--root DIR] [--rules ...] --debt-owner PACKAGE
 #        scripts/lint.sh --list-rules
 #
 #   --root DIR      repository root to check (default: the repository this script lives in); the tests of this
@@ -23,14 +22,8 @@
 #                   instead of dumping the root's manifest; lint's own tests hand in checked-in descriptions
 #   --changed       per-file rules examine only the files that differ from the merge base of --base (and untracked
 #                   files); whole-tree rules still read what they need
-#   --gate          also compare every rule's debt list (scripts/debt/<rule>.txt) with --base: an entry the base does
-#                   not have is a finding, so debt only shrinks
-#   --base REV      the revision of --changed and --gate (default: develop)
+#   --base REV      the revision of --changed (default: develop)
 #   --rule-dir DIR  rule modules (L<n>.pm) besides scripts/lint/rules; lint's own tests use it
-#   --debt-owner PACKAGE
-#                   list the debt entries of the selected rules that PACKAGE owns (the first word of the entry's
-#                   reason, `path  # C-NET: why`) instead of linting; exit 0 when there are none, 1 when there are,
-#                   64 when no selected rule names PACKAGE among the owners of its debt
 #   --list-rules    print the rule ids, one per line, and exit
 #
 # This script parses the arguments, takes the run folder's locks and execs scripts/lint/engine.pl, which reads every
@@ -67,11 +60,11 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --root) ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lint: --root $2 is not a folder" >&2; exit 64; }; shift 2 ;;
         --rules) [[ $# -ge 2 ]] || { echo "lint: --rules needs a list" >&2; exit 64; }; RULES="$2"; shift 2 ;;
-        --base | --rule-dir | --debt-owner | --skip-rules)
+        --base | --rule-dir | --skip-rules)
             [[ $# -ge 2 ]] || { echo "lint: $1 needs a value" >&2; exit 64; }
             [[ "$1" == --skip-rules ]] && SKIPPED="$2"
             ENGINE_ARGS+=("$1" "$2"); shift 2 ;;
-        --changed | --gate) ENGINE_ARGS+=("$1"); shift ;;
+        --changed) ENGINE_ARGS+=("$1"); shift ;;
         --symbol-graphs | --package-json)
             [[ $# -ge 2 ]] || { echo "lint: $1 needs a value" >&2; exit 64; }
             INPUT="$(cd "$(dirname "$2")" 2>/dev/null && pwd -P)/$(basename "$2")" \

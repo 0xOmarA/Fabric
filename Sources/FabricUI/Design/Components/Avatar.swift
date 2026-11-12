@@ -279,8 +279,11 @@ package final class AvatarView: NSView {
     /// The corner badge.
     private let badge = CALayer()
     /// The display options' contrast: the presence mark and the seal take their increased-contrast values under
-    /// Increase Contrast (2.6.5, 2.6.10, 2.9.9).
-    package let contrast: ContrastSetting
+    /// Increase Contrast (2.6.5, 2.6.10, 2.9.9). A change redraws the mark (the rail's own avatar follows the window's
+    /// options).
+    package var contrast: ContrastSetting {
+        didSet { if contrast != oldValue { updateMark() } }
+    }
 
     /// An avatar of `side` on `surface`.
     package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {

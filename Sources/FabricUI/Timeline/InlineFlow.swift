@@ -103,7 +103,7 @@ nonisolated package struct InlineFlow {
             switch piece {
             case .words(let text, let style):
                 let font = style.font
-                let space = Self.measure(" ", font: font)
+                let space = Self.spaceWidth(in: font)
                 // Words that follow the previous piece with no space between (a full stop after a pill) are glued to it.
                 let glued = !tokens.isEmpty && !text.hasPrefix(" ")
                 for (index, word) in text.split(separator: " ", omittingEmptySubsequences: true).enumerated() {
@@ -120,5 +120,12 @@ nonisolated package struct InlineFlow {
     /// The width `text` takes in `font` on one line.
     static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// The width of a space between two words in `font`. A space measured alone is trailing whitespace, which a line
+    /// written right to left (an app in Arabic or Hebrew) does not count, so it measured 0 there and the sentence's words
+    /// ran together ("BenOrtiz", W13.2's Arabic renders); between two letters it always counts.
+    static func spaceWidth(in font: NSFont) -> CGFloat {
+        measure("x x", font: font) - measure("xx", font: font)
     }
 }

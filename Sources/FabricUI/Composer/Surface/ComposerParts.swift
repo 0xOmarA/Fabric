@@ -61,7 +61,7 @@ package class ComposerFillView: ComposerFlippedView {
 /// A borderless button showing one symbol, as the composer's tools, the formatting cells and the reply row's ✕ are:
 /// the symbol in a colour role, on an optional pressed fill, with Slack's underline under Aa while the formatting bar
 /// shows.
-package final class ComposerSymbolButton: NSButton {
+package final class ComposerSymbolButton: KeyStopButton {
     /// The symbol's colour role.
     package var tint: ColourRole {
         didSet { refreshTint() }
@@ -153,7 +153,7 @@ package final class ComposerSymbolButton: NSButton {
 /// otherwise the glyph in `composerGlyphIdle` on no fill. Fabric schedules no messages, so Slack's chevron half is not
 /// drawn. It is drawn by the composer's own layer inside the glass, so it reads as part of the composer's one surface and
 /// never as glass on glass.
-package final class ComposerSendButton: NSButton {
+package final class ComposerSendButton: KeyStopButton {
     /// Whether Return would send, which fills the button.
     package var isTinted = false {
         didSet {
@@ -340,7 +340,7 @@ package class ComposerBandView: ComposerFillView {
 
 /// A text button of a bar in the composer's place ([C60]): a 28 pt capsule, filled `primaryGreen` with a white title for
 /// the bar's one forward action, or `glassFill` with the label colour for the others.
-package final class ComposerBarButton: NSButton {
+package final class ComposerBarButton: KeyStopButton {
     /// Whether this is the bar's one forward action.
     package let isForward: Bool
     /// The capsule's height.
