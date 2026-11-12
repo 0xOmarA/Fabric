@@ -669,7 +669,7 @@ package final class SettingsAccountModels {
         let question = Confirmation(
             message: L10n.contactRemoveQuestion(address: shown), detail: L10n.contactRemoveDetail(server: server), confirmTitle: L10n.contactRemoveButton(),
             destructive: true)
-        parts.prompts.confirm(question, on: parts.settingsWindow()) { [weak self] answer in
+        session.ui.confirm(question, on: parts.settingsWindow()) { [weak self] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
