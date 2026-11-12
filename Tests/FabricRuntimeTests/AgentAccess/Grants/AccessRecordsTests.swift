@@ -190,8 +190,8 @@ struct AccessRecordsTests {
         #expect(sendsAfterRefund == 5)
     }
 
-    /// A clear request is applied once: its rows below the bound go, a second apply changes nothing; Forget All Apps
-    /// deletes requests, quotas and activity but keeps the reset row.
+    /// A clear request is applied once: its rows below the bound go and an entry says the history was cleared, a second
+    /// apply changes nothing; Forget All Apps deletes requests, quotas and activity, leaving only the entry that says so.
     @Test func controlRequestsAreAppliedOnce() async throws {
         // Arrange
         let store = try await Self.store("apply").store
@@ -207,15 +207,15 @@ struct AccessRecordsTests {
         // Act
         let first = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)
         let again = try await store.applyControl(clear, covered: [GrantWorld.alice], accountless: true)
-        let afterClear = try await store.activity(after: 0, limit: 10).map(\.seq)
+        let afterClear = try await store.activity(after: 0, limit: 10).map(\.outcome)
         let forgot = try await store.applyControl(forget, covered: [GrantWorld.alice], accountless: true)
         let afterForget = try await store.activity(after: 0, limit: 10)
         let quota = try await store.accessQuotaUse(client: Self.client, account: GrantWorld.alice, quota: .sends, at: Self.noon)
 
         // Assert
         #expect([first, again, forgot] == [.applied, .alreadyApplied, .applied])
-        #expect(afterClear == [3, 4])
-        #expect(afterForget.isEmpty)
+        #expect(afterClear == [.succeeded, .succeeded, .historyCleared])
+        #expect(afterForget.map(\.outcome) == [.appsForgotten])
         #expect(quota == 0)
         #expect(try await store.controlApplied(clear.id))
     }

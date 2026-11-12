@@ -107,9 +107,15 @@ extension MainWindowController {
         }
     }
 
-    /// A toast's announcement through the window's `poster`, from `body`, the view the toasts show over.
-    static func toastAnnouncer(_ poster: any AccessibilityPosting, from body: NSView) -> (String) -> Void {
-        { text in poster.announce(text, from: body) }
+    /// A toast's announcement through the window's `poster`, from `body`, the view the toasts show over: at medium
+    /// priority and only while `screenReader` says VoiceOver runs (DESIGN.md 3.32.6).
+    static func toastAnnouncer(_ poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, from body: NSView) -> (String) -> Void {
+        { text in
+            guard case .running = screenReader.state else {
+                return
+            }
+            poster.announce(text, priority: .medium, from: body)
+        }
     }
 
     /// Pin to Conversation or Unpin from Conversation on `event` of `timeline`; a refusal by the room's power levels, or a

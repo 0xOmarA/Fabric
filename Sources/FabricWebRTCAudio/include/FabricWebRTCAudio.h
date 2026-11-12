@@ -15,13 +15,16 @@
 // declares it again so FabricCallMedia's `SilentAudioDevice` can be the audio device of a factory that must open none
 // of the Mac's (ES 1.6.6, E5). The declarations are the framework's, with one addition: `RTCAudioDeviceDelegate` is
 // marked `NS_SWIFT_SENDABLE`, because the native module creates its delegate once, never changes it, and expects its
-// blocks to be called from the device's own thread, which is not the thread that handed the delegate over. The module
-// holds no code.
+// blocks to be called from the device's own thread, which is not the thread that handed the delegate over.
+//
+// At the end, `FabricTransceiverDirection` restates how the framework's `-[RTCRtpTransceiver setDirection:error:]`
+// reports a failure, so Swift imports it as a throwing method (see there). The module holds no code.
 
 #import <AudioUnit/AudioUnit.h>
 #import <Foundation/Foundation.h>
 
 #import <WebRTC/RTCMacros.h>
+#import <WebRTC/RTCRtpTransceiver.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -340,6 +343,24 @@ RTC_OBJC_EXPORT @protocol RTC_OBJC_TYPE
  */
 - (BOOL)stopRecording;
 
+@end
+
+/**
+ * The framework's `-setDirection:error:` of `RTCRtpTransceiver` (`RTCRtpTransceiver.h`), declared again with its error
+ * convention stated. The framework returns `void` and reports a refusal only through the `NSError **` argument, so
+ * Swift imports its own declaration with an unsafe `NSErrorPointer` parameter. `swift_error(nonnull_error)` says that a
+ * non-nil error after the call is the failure, which is what the framework does, so Swift imports this declaration as
+ * `changeDirection(to:) throws` and passes and reads the error slot itself, as it does for every throwing Cocoa
+ * method. The selector, argument types and return type are the framework's, so a call sends the framework's own
+ * message; the category below only tells Swift that the class answers it.
+ */
+@protocol FabricTransceiverDirection <NSObject>
+- (void)setDirection:(RTCRtpTransceiverDirection)direction
+               error:(NSError **)error __attribute__((swift_error(nonnull_error)))
+    NS_SWIFT_NAME(changeDirection(to:));
+@end
+
+@interface RTC_OBJC_TYPE (RTCRtpTransceiver) (FabricTransceiverDirection) <FabricTransceiverDirection>
 @end
 
 NS_ASSUME_NONNULL_END

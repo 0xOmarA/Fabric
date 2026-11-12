@@ -1,13 +1,15 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSync
+import FabricTestTime
 import FabricUI
 import Testing
 
 /// The typing line in the composer's strip (DESIGN.md C59): names in Semibold `bodyText`, the 4 pt dots that pulse and
-/// hold still under Reduce Motion, the strip it never resizes, the Return hint it wins over, and its polite VoiceOver
-/// value and announcement.
+/// hold still under Reduce Motion, the strip it never resizes, the Return hint it wins over, and its VoiceOver value and
+/// announcement.
 @MainActor
 struct TypingLineTests {
     /// Ben Ortiz, Ava Chen and Maya Lindqvist, typing.
@@ -64,29 +66,37 @@ struct TypingLineTests {
         #expect(line.dots.frame.size == CGSize(width: 16, height: 4))
     }
 
-    /// VoiceOver reads the line as its value without the ellipsis, and a change of who types is announced politely,
-    /// once, only while the conversation holds focus; nobody typing leaves no value.
+    /// VoiceOver reads the line as its value without the ellipsis, and a change of who types is announced in those
+    /// words by the window's typing announcer, at low priority so it never interrupts, once, only while the conversation
+    /// holds focus (DESIGN.md 3.32.6); the line itself posts nothing, and nobody typing leaves no value.
     @Test func typingLineIsAPoliteLiveRegion() throws {
         // Arrange
         let line = TypingLineView(frame: NSRect(x: 0, y: 0, width: 400, height: 16))
         let poster = RecordingPoster()
-        line.poster = poster
-        var focused = false
-        line.hasFocus = { focused }
+        let focus = ScriptedConversationFocus()
+        focus.inConversation = false
+        let announcer = TypingAnnouncer(clock: TimeSourceInstantClock(ManualTimeSource().timeSource), screenReader: RunningScreenReader(), poster: poster) {
+            focus.inConversation
+        }
+        func show(_ members: [TypingMember]) {
+            line.show(members)
+            announcer.typingChanged(TypingLine.spoken(of: members), from: line)
+        }
 
         // Act
-        line.show(try Self.members(1))
-        let unfocused = poster.politeAnnouncements
-        focused = true
-        line.show(try Self.members(2))
-        line.show(try Self.members(2))
+        show(try Self.members(1))
+        let unfocused = poster.announcements
+        focus.inConversation = true
+        show(try Self.members(2))
+        show(try Self.members(2))
         let value = line.accessibilityValue() as? String
-        line.show([])
+        show([])
 
         // Assert
         #expect(unfocused.isEmpty)
-        #expect(poster.politeAnnouncements.map(Self.withoutIsolates) == ["Ben Ortiz and Ava Chen are typing"])
-        #expect(poster.announcements.isEmpty)
+        #expect(poster.announcements.map(Self.withoutIsolates) == ["Ben Ortiz and Ava Chen are typing"])
+        #expect(poster.priorities == [.low])
+        #expect(poster.posts.isEmpty)
         #expect(value.map(Self.withoutIsolates) == "Ben Ortiz and Ava Chen are typing")
         #expect(line.accessibilityValue() == nil)
         #expect(line.isAccessibilityElement() && line.accessibilityRole() == .staticText)
