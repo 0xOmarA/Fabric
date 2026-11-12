@@ -869,6 +869,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// An assistive application pressed `room`'s row: the row is selected, as a click selects it, which opens the
+    /// conversation; a row already selected shows its conversation already. False when the list no longer shows it.
+    private func press(_ room: RoomId) -> Bool {
+        guard let index = row(of: room) else {
+            return false
+        }
+        if table.selectedRow != index {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        }
+        return true
+    }
+
     /// A click on a row: a section header collapses or expands its section.
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
@@ -979,6 +991,10 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             configure(view, with: item)
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
+            }
+            let room = item.id
+            view.onPress = { [weak self] in
+                self?.press(room) ?? false
             }
             return view
         }

@@ -119,6 +119,33 @@ struct SidebarListControllerTests {
         #expect(opened == [both])
     }
 
+    /// VoiceOver's press on a conversation row, reached through the table's accessibility children, opens that
+    /// conversation as a click does; pressing the open conversation's row again opens nothing more.
+    @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let first = Self.id("first"), second = Self.id("second")
+        try await store.joinAll([ListsRoom(room: first, name: "First"), ListsRoom(room: second, name: "Second")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.row(of: second) != nil && window.scheduler.state == .paused }
+        let rows = (list.table.accessibilityChildren() ?? []).compactMap { $0 as? RoomListRowView }
+        let row = try #require(rows.first { $0.accessibilityLabel()?.hasPrefix("Second") == true })
+
+        // Act
+        let pressed = row.accessibilityPerformPress()
+        let pressedAgain = row.accessibilityPerformPress()
+        let opened = window.opened.map(\.room)
+        let selected = list.room(atRow: list.table.selectedRow)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(pressed && pressedAgain)
+        #expect(opened == [second])
+        #expect(selected == second)
+    }
+
     /// A room selected from outside the list (⌘K, Go › Next Unread) that sits in a collapsed section shows its row at
     /// once and the read row selected before leaves the collapsed section; under the Unread filter likewise.
     @Test func selectionFromOutsideRelaysTheRowsOut() async throws {
