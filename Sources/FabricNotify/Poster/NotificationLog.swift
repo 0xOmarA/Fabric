@@ -119,6 +119,7 @@ enum NotificationLog {
     }
 }
 
+/// A channel's level chosen at the call, for lines whose level depends on what they report.
 extension LogChannel {
     /// Logs `message` at `level`.
     func log(_ level: LogLevel, _ message: LogMessage) {

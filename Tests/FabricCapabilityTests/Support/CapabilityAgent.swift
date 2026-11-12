@@ -81,7 +81,7 @@ final class CapabilityAgent: Sendable {
             access: AgentAccessEndpoint(listener: listener) {
                 listener.accept()
                 starts.started()
-            }, exit: ReturningExit(), logs: OSLogExporter())
+            }, exit: ReturningExit(), logs: UnreadLogs())
         let agent = CapabilityAgent(
             composition: AgentComposition(), system: system, time: mac.time, port: port, wire: wire, listener: listener, starts: starts, launches: launches,
             responses: responses)
@@ -318,4 +318,17 @@ final class RecordedLaunches: FreshInstanceLauncher {
 struct ReturningExit: ProcessExit {
     /// Returns.
     func exit() {}
+}
+
+/// The agent's view of the unified log in a capability test, which never exports: no scenario asks it to.
+private struct UnreadLogs: ProcessLogSource {
+    /// Refused.
+    func exportEveryProcess(since start: Date, to destination: URL) async throws(LogExportError) -> LogExportSummary {
+        throw .storeUnavailable(.allProcesses)
+    }
+
+    /// Refused.
+    func exportThisProcess(since start: Date, to destination: URL) async throws(LogExportError) -> LogExportSummary {
+        throw .storeUnavailable(.thisProcess)
+    }
 }

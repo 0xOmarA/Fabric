@@ -15,8 +15,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct LogExportExchangeTests {
     /// The agent's responder answers the app's request: the file holds both processes' lines in time order, with no
-    /// clock moved (the answer ends the wait), each process exported from the request's start, and the exchange's
-    /// folder is left empty.
+    /// clock moved (the answer ends the wait), each process exported from the request's start, and none of the
+    /// exchange's files is left.
     @Test func nonAdministratorExportMergesTheAgentsEntriesInTimeOrder() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -27,7 +27,7 @@ struct LogExportExchangeTests {
         let responder = AgentLogExportResponder(folder: folder, source: agent, signals: bus.end("agent"))
         let answering = time.activity.root("test.agent") { await responder.run() }
         let export = AppLogExport(folder: folder, source: app, signals: bus.end("app"), time: time.timeSource)
-        let destination = folder.url.deletingLastPathComponent().appending(path: "fabric-logs.txt")
+        let destination = folder.root.appending(path: "fabric-logs.txt")
 
         // Act
         let exporting = time.activity.root("test.export") { await ExchangeResult.of(export, to: destination) }
@@ -35,7 +35,7 @@ struct LogExportExchangeTests {
         let result = await exporting.value
         answering.cancel()
         let lines = try String(contentsOf: destination, encoding: .utf8).split(separator: "\n").map(String.init)
-        let left = try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false))
+        let left = folder.fileNames()
 
         // Assert
         #expect(result == .written(LogExportSummary(scope: .thisProcessAndAgent, entries: 2 * ExchangeSamples.linesPerProcess)))
@@ -56,7 +56,7 @@ struct LogExportExchangeTests {
         let bus = SignalBus()
         let app = ExchangeLogs(everyProcess: .refused, own: ExchangeSamples.entries(process: "app", pid: 10, firstSecond: 0))
         let export = AppLogExport(folder: folder, source: app, signals: bus.end("app"), time: time.timeSource)
-        let destination = folder.url.deletingLastPathComponent().appending(path: "fabric-logs.txt")
+        let destination = folder.root.appending(path: "fabric-logs.txt")
         let finished = ExchangeFlag()
 
         // Act
@@ -88,7 +88,7 @@ struct LogExportExchangeTests {
         let every = ExchangeSamples.entries(process: "app", pid: 10, firstSecond: 0) + ExchangeSamples.entries(process: "agent", pid: 20, firstSecond: 1)
         let app = ExchangeLogs(everyProcess: .entries(every), own: [])
         let export = AppLogExport(folder: folder, source: app, signals: bus.end("app"), time: time.timeSource)
-        let destination = folder.url.deletingLastPathComponent().appending(path: "fabric-logs.txt")
+        let destination = folder.root.appending(path: "fabric-logs.txt")
 
         // Act
         let result = await ExchangeResult.of(export, to: destination)

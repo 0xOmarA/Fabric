@@ -1,6 +1,8 @@
 @testable import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricTestScratch
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -11,6 +13,7 @@ import Testing
 /// devices through the production launch options gets those gated sounds, so no test beeps through the Mac's speakers
 /// whichever devices it was given.
 @MainActor
+@Suite(.scratchDirectory)
 struct AlertSoundsTests {
     /// The shipping app's alert sounds, built in this test process over an output that records what reached it, refuse
     /// every sound: none reaches the output, and each is recorded as refused, in order.
@@ -47,12 +50,12 @@ struct AlertSoundsTests {
     /// The production composition passes its parts explicitly (`InterfaceParts` has no default for them, so a
     /// composition that leaves one out does not compile): the shipping app's devices give the real alert sounds and the
     /// Mac's capture parts, both behind the gate, and a suite bundle's the silent ones. Built here, nothing plays or opens.
-    @Test func productionCompositionTakesTheRealSoundsAndCaptureParts() {
+    @Test func productionCompositionTakesTheRealSoundsAndCaptureParts() throws {
         // Arrange
         let time = ManualTimeSource().timeSource
 
         // Act
-        let paths = FabricPaths(root: FileManager.default.temporaryDirectory.appending(path: "fabric-sounds-unused"))
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "sounds-paths"))
         let shipping = InterfaceParts.production(
             recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .system, paths: paths)
         let suite = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)

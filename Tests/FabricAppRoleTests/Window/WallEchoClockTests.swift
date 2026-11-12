@@ -98,12 +98,12 @@ struct WallEchoClockTests {
 @Suite(.serialized, .scratchDirectory)
 struct EchoClockCompositionTests {
     /// The running app's parts give the timelines and the day reader the wall clock, never the projecting test clock.
-    @Test func productionPartsCarryTheWallClock() {
+    @Test func productionPartsCarryTheWallClock() throws {
         // Arrange
         let time = ManualTimeSource().timeSource
 
         // Act
-        let paths = FabricPaths(root: FileManager.default.temporaryDirectory.appending(path: "fabric-echo-unused"))
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "echo-paths"))
         let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
 
         // Assert

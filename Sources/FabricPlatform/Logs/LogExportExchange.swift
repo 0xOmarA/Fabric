@@ -5,13 +5,13 @@ package import Foundation
 /// "Export Logs…" for a user who is not an administrator (PN 1.14): `OSLogStore.local()` refuses them, and a process
 /// can read only its own store, so the app asks the agent for its entries and merges the two files by timestamp.
 ///
-/// 1. The app writes its own entries to `app-<id>.log` in the data root's `log-export/` folder, then the request file
-///    (`request`: the request's ID and the start of the window), then posts `logExportRequested`.
+/// 1. The app writes its own entries to `log-export-app-<id>.log` in the data root, then the request file
+///    (`log-export-request`: the request's ID and the start of the window), then posts `logExportRequested`.
 /// 2. The agent (`AgentLogExportResponder`) reads the request, writes its own entries since that start to
-///    `agent-<id>.partial`, renames it to `agent-<id>.log`, so a file under the final name is always whole, and posts
-///    `logExportWritten`.
+///    `log-export-agent-<id>.partial`, renames it to `log-export-agent-<id>.log`, so a file under the final name is
+///    always whole, and posts `logExportWritten`.
 /// 3. The app, woken by that signal or after `AppLogExport.agentWait` on its clock (no agent runs, or it is an older
-///    build), merges whatever of the two files exists into the user's file and removes the folder's files.
+///    build), merges whatever of the two files exists into the user's file and removes the exchange's files.
 ///
 /// A signal carries no data (backbone 2.5): a lost wakeup costs the wait, and the agent's file is still merged if it
 /// is there by then. An administrator's export reads every process at once and skips the exchange.
@@ -21,44 +21,43 @@ package import Foundation
 /// let summary = try await export.export(to: destination)
 /// ```
 package struct LogExportFolder: Sendable, Equatable {
-    /// `<data root>/log-export/`.
-    package let url: URL
+    /// The prefix of every file of the exchange.
+    static let prefix = "log-export-"
 
-    /// The folder of the data root `paths`.
+    /// The data root, which holds the exchange's files beside the stores (it makes no folder of its own).
+    package let root: URL
+
+    /// The exchange of the data root `paths`.
     package init(paths: FabricPaths) {
-        url = paths.root.appending(path: "log-export", directoryHint: .isDirectory)
+        root = paths.root
     }
 
     /// The request the app wrote last.
     var request: URL {
-        url.appending(path: "request", directoryHint: .notDirectory)
+        file("request")
     }
 
     /// The app's own entries for request `id`.
     func appFile(_ id: LogExportRequestID) -> URL {
-        url.appending(path: "app-\(id.text).log", directoryHint: .notDirectory)
+        file("app-\(id.text).log")
     }
 
     /// The agent's entries for request `id`, complete.
     package func agentFile(_ id: LogExportRequestID) -> URL {
-        url.appending(path: "agent-\(id.text).log", directoryHint: .notDirectory)
+        file("agent-\(id.text).log")
     }
 
     /// The agent's entries for request `id` while it writes them.
     func partialAgentFile(_ id: LogExportRequestID) -> URL {
-        url.appending(path: "agent-\(id.text).partial", directoryHint: .notDirectory)
+        file("agent-\(id.text).partial")
     }
 
-    /// Creates the folder when it is missing.
-    func create() throws(LogExportError) {
-        do {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        } catch {
-            throw .destinationUnwritable
-        }
+    /// The exchange's file `name` in the data root.
+    private func file(_ name: String) -> URL {
+        root.appending(path: Self.prefix + name, directoryHint: .notDirectory)
     }
 
-    /// Writes `request` as the folder's request, replacing an earlier one.
+    /// Writes `request` as the exchange's request, replacing an earlier one.
     func write(_ request: LogExportRequest) throws(LogExportError) {
         do {
             try Data(request.encoded.utf8).write(to: self.request, options: .atomic)
@@ -67,7 +66,7 @@ package struct LogExportFolder: Sendable, Equatable {
         }
     }
 
-    /// The request the folder holds, if it holds a readable one.
+    /// The request the exchange holds, if it holds a readable one.
     package func readRequest() -> LogExportRequest? {
         guard let data = try? Data(contentsOf: request) else {
             return nil
@@ -75,14 +74,16 @@ package struct LogExportFolder: Sendable, Equatable {
         return LogExportRequest(encoded: String(decoding: data, as: UTF8.self))
     }
 
-    /// Removes every file of the folder: an export's leftovers once it merged them, and earlier exports' leftovers.
+    /// The names of the exchange's files in the data root now.
+    package func fileNames() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
+        return names.filter { $0.hasPrefix(Self.prefix) }
+    }
+
+    /// Removes every file of the exchange: an export's leftovers once it merged them, and earlier exports' leftovers.
     func removeFiles() {
-        let manager = FileManager.default
-        guard let names = try? manager.contentsOfDirectory(atPath: url.path(percentEncoded: false)) else {
-            return
-        }
-        for name in names {
-            try? manager.removeItem(at: url.appending(path: name, directoryHint: .notDirectory))
+        for name in fileNames() {
+            try? FileManager.default.removeItem(at: root.appending(path: name, directoryHint: .notDirectory))
         }
     }
 }
@@ -263,7 +264,6 @@ package struct AppLogExport: Sendable {
         } catch .storeUnavailable(.allProcesses) {
             // Not an administrator: the exchange below.
         }
-        try folder.create()
         folder.removeFiles()
         defer { folder.removeFiles() }
         let request = LogExportRequest(id: .random(), since: start)
