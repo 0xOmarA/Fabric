@@ -54,7 +54,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet |
-| C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
+| C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | `scripts/acceptance.sh --only C2`; the app signs in through a counting proxy in front of tuwunel, bob sends an image, a file, a video and audio over the API; checks the rows, a thumbnail (not the original) fetched with alice's token, no request to /_matrix/media/, an Accessibility route to Quick Look and to Download with the original's bytes on disk; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | C3 | Encrypted attachments both ways. | not automated yet |
 | C4 | Link previews. | not automated yet |
 
