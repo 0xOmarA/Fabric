@@ -96,7 +96,7 @@ def e1(t: Row) -> None:
             "Notification Center lists nothing for the message to the room in view")
 
 
-@row("E2", "App closed: the agent posts within seconds", notifications=True)
+@row("E2", "App closed: the agent posts within seconds", notifications=True, unlocked=True)
 def e2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -124,7 +124,7 @@ def e2(t: Row) -> None:
                        f"{entry['eventMessage'][:150]}…)")
 
 
-@row("E3", "Encrypted rooms notify with decrypted text, app open and closed", notifications=True)
+@row("E3", "Encrypted rooms notify with decrypted text, app open and closed", notifications=True, unlocked=True)
 def e3(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
     device = t.wait("the app's device on the server", lambda: [d["device_id"] for d in alice.devices()
@@ -149,7 +149,7 @@ def e3(t: Row) -> None:
                 f"“{listed[0]['body'] if listed else '-'}”")
 
 
-@row("E7", "Read elsewhere clears it here", notifications=True)
+@row("E7", "Read elsewhere clears it here", notifications=True, unlocked=True)
 def e7(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
     room = joined_room(t, alice, bob, f"Read elsewhere {secrets.token_hex(2)}")
@@ -169,7 +169,7 @@ def e7(t: Row) -> None:
                           f"notification {removal.at - read_at:.2f} s later and Notification Center no longer lists it")
 
 
-@row("E11", "Dock badge", notifications=True)
+@row("E11", "Dock badge", notifications=True, unlocked=True)
 def e11(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
     tag = secrets.token_hex(2)
@@ -213,7 +213,7 @@ class Via:
 
 
 @row("E8", "No gap and no duplicate across launch, quit, kill -9, network loss, and a freeze standing in for sleep",
-     notifications=True)
+     notifications=True, unlocked=True)
 def e8(t: Row) -> None:
     import os
     import signal
@@ -335,7 +335,7 @@ def e8(t: Row) -> None:
            "that stops during sleep")
 
 
-@row("E10", "The agent is running after login: the real login item through Service Management", notifications=True)
+@row("E10", "The agent is running after login: the real login item through Service Management", notifications=True, unlocked=True)
 def e10(t: Row) -> None:
     import os
     import signal
@@ -389,7 +389,7 @@ def t_run(command):
 
 
 @row("E12", "Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows",
-     notifications=True)
+     notifications=True, unlocked=True)
 def e12(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
     room = joined_room(t, alice, bob, f"Focus {secrets.token_hex(2)}")
@@ -422,7 +422,10 @@ def mention(user, room: str, target) -> str:
 @row("E6", "Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is "
            "silent; a rule edited in Settings takes effect", notifications=True, unlocked=True)
 def e6(t: Row) -> None:
+    owner_away(t)
     server, alice, bob, app, log = setup(t)
+    before = notify.int_frontmost()
+    t.cleanups.append(lambda: notify.give_back(before))
     carol = server.register("carol")
     tag = secrets.token_hex(2)
     group = bob.create_room(f"Group {tag}", invite=[alice.user_id, carol.user_id])
@@ -471,6 +474,7 @@ def e6(t: Row) -> None:
            lambda: "notify" not in next((r["actions"] for r in rules()["underride"] if r["rule_id"] == ".m.rule.message"), ["notify"]), 20)
     content = t.wait(f"the server's rules to hold the keyword {keyword}",
                      lambda: [r for r in rules().get("content", []) if r.get("pattern") == keyword and "notify" in r["actions"]], 20)
+    notify.give_back(before)
     t.note(f"Settings › Notifications: “Mentions and keywords only” and the keyword “{keyword}” set through the window; "
            f"the server's .m.rule.message no longer notifies and content rule {content[0]['rule_id']} notifies")
 
@@ -500,8 +504,8 @@ def banner_action(t: Row, text: str, *action: str) -> None:
 def owner_away(t: Row) -> None:
     idle = notify.idle_seconds()
     if idle < 120:
-        raise Skip(f"the row brings Fabric to the front through a notification, and the Mac was used {idle:.0f} s ago; "
-                   f"it runs after two minutes without input")
+        raise Skip(f"the row brings Fabric to the front (a notification click, the Settings window), and the Mac was "
+                   f"used {idle:.0f} s ago; it runs after two minutes without input")
 
 
 def interfaces(t: Row) -> list:

@@ -75,17 +75,18 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| E1 | App open: a banner for another room, none for the room in view. | not automated yet |
-| E2 | App closed: the agent posts within seconds. | `scripts/acceptance.sh --only E2` |
-| E3 | Encrypted rooms notify with decrypted text, app open and closed. | not automated yet |
-| E4 | A click opens the room, also when only the agent runs. | not automated yet; needs an unlocked screen (a notification is clicked) |
-| E5 | Reply from the notification. | not automated yet; needs an unlocked screen (a notification's reply field is used) |
-| E6 | Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is silent; rule edits in Settings. | not automated yet |
-| E7 | Read elsewhere clears it here. | not automated yet |
-| E8 | No gap and no duplicate across launch, quit, kill -9, sleep and wake, network loss. | not automated yet |
+| E1 | App open: a banner for another room, none for the room in view. | `scripts/acceptance.sh --only E1`; needs an unlocked screen (the app is brought to the front with a room open) and two minutes without input on the Mac, since it takes the focus; usernoted's log and Notification Center's list |
+| E2 | App closed: the agent posts within seconds. | `scripts/acceptance.sh --only E2`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); usernoted's log |
+| E3 | Encrypted rooms notify with decrypted text, app open and closed. | `scripts/acceptance.sh --only E3`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); a matrix-nio peer encrypts; the server holds only `m.room.encrypted`; Notification Center's list shows the text |
+| E4 | A click opens the room, also when only the agent runs. | `scripts/acceptance.sh --only E4`; needs an unlocked screen (the banner is pressed through Notification Center's Accessibility) and two minutes without input on the Mac, since the click brings Fabric to the front |
+| E5 | Reply from the notification. | `scripts/acceptance.sh --only E5`; needs an unlocked screen (the banner's Reply is used through Notification Center's Accessibility) and two minutes without input on the Mac; the server holds the reply once |
+| E6 | Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is silent; rule edits in Settings. | `scripts/acceptance.sh --only E6`; needs an unlocked screen (the Settings window is edited) and two minutes without input on the Mac, since the Settings window may bring Fabric to the front; the server's push rules after the edit |
+| E7 | Read elsewhere clears it here. | `scripts/acceptance.sh --only E7`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); a receipt from another device; usernoted's removal and Notification Center's list |
+| E8 | No gap and no duplicate across launch, quit, kill -9, sleep and wake, network loss. | `scripts/acceptance.sh --only E8`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); network loss through a relay the row cuts; a SIGSTOP freeze stands in for sleep, a real sleep and wake is not exercised (it would put the owner's Mac to sleep) |
 | E9 | The agent idles at near-zero CPU with a small footprint. | not automated yet |
-| E10 | The agent is running after login. | not automated yet |
-| E11 | Dock badge. | not automated yet |
+| E10 | The agent is running after login. | `scripts/acceptance.sh --only E10`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); the real login item through Service Management on the row's copy, removed by the app's own unregister call; a real log in is not exercised |
+| E11 | Dock badge: a number for unread mentions, direct messages and invites, a dot for other unread activity, nothing when all is read, muted rooms silent. | `scripts/acceptance.sh --only E11`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); the Dock's badge read through its Accessibility |
+| E12 | Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows. | `scripts/acceptance.sh --only E12`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); usernoted's Focus verdict for each post; a Focus that silences Fabric is not exercised (it needs the owner's Focus settings changed) |
 
 ## F. Agent access (MCP; client: the official Python SDK)
 
