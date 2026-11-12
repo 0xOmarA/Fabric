@@ -306,7 +306,8 @@ struct DetailsPersonPageTests {
         await bench.close()
 
         // Assert
-        #expect(page.buttons.first?.accessibilityLabel() == L10n.detailsMessagePerson(name: UserText(page.content.name)))
+        #expect(page.buttons.first?.cell?.accessibilityLabel() == L10n.detailsMessage())
+        #expect(page.buttons.first?.cell?.accessibilityHelp() == L10n.detailsMessagePerson(name: UserText(page.content.name)))
         #expect(messaged == [alice])
         #expect(afterMessage == DetailsForm.none)
         #expect(pressed == true)
