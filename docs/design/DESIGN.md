@@ -18382,9 +18382,16 @@ Changed from revision 2, each for the reason given:
   a press would only fold away the list the account will show. Check: `mainMenuFollowsTheSpecTable`;
   `viewMenuTitlesFollowTheListPaneAndTheDetails`; `sidebarItemWaitsUnderTheSignInPage`.
 - Under a sheet. While a sheet or alert is up on the main window, the items that act on that window are disabled (a
-  temporary state), because the sheet is the key window and Fabric routes no window command through the application
-  delegate. The Fabric, Window and Help menus keep working. Check: `windowItemsDisableUnderASheet` (new: with the
-  leave alert up, the Conversation, View and Format items are disabled and Window > Fabric ⌘0 is enabled).
+  temporary state). The sheet is the key window, but AppKit still searches the main window's responder chain and its
+  delegate after the sheet's, so the window's menu router disables every item but the Fabric, Window and Help menus'
+  (`FabricMenuAction.appWide`) while a sheet is attached, and the composer under the sheet answers no item, nor does the
+  sign-in page's container, which answers Back ⌘[ before the router (Help > Export Logs… puts a sheet over the sign-in
+  page). The Fabric, Window and Help menus keep working. One window item stays enabled under the sheet it stands for:
+  while the details sheet is attached, View > Hide Details ⌥⌘I closes it, since ⌥⌘I toggles the details (3.13.1).
+  Check: `windowItemsDisableUnderASheet` (new: with the leave alert up, the Conversation, View and Format items are
+  disabled and Window > Fabric ⌘0 is enabled; with a sheet over the sign-in page while its form leads back, Back ⌘[ is
+  disabled and goes nowhere); `hideDetailsStaysEnabledUnderTheDetailsSheet` (new: with the details sheet attached,
+  Hide Details is the one enabled window item and closes the sheet).
 - No toolbar and tab items. The View menu has no Show Toolbar and no Customize Toolbar…: the toolbar holds
   navigation and search and does not allow customization (3.3.2). Fabric sets `NSWindow.allowsAutomaticWindowTabbing
   = false` before its first window, so AppKit adds no tab items. There is no New Window and no Open in New Window
@@ -18472,10 +18479,12 @@ section's order (3.4.3, `tags.md`), each titled with the conversation's name, wi
 First Conversation After Favourites ⌥⌘1, which opens the first row the list shows after Favourites (3.4.10). With
 fewer than nine favourites the submenu holds fewer items, and a key with no item beeps. The items follow the list's
 live order, so a drag that reorders Favourites reorders them. A held favourite shows in Rooms, not Favourites (3.4),
-so it has no key. A guest keeps the favourites already on the account, so the submenu works on every account. Check:
-`goToFavouriteFollowsTheFavouritesSection` (new: eleven favourites give nine items in the section's order with ⌘1 to
-⌘9; a drag reorders them; ⌘4 with three favourites beeps; ⌥⌘1 opens the first row after Favourites); 3.4's
-`listKeysReachTheirTargets`.
+so it has no key. A guest keeps the favourites already on the account, so the submenu works on every account. While
+the account is locked its page draws no row (3.20.6), so the submenu holds no conversation, and Verify… names no one
+and is not offered. Check: `goToFavouriteFollowsTheFavouritesSection` (new: eleven favourites give nine items in the
+section's order with ⌘1 to ⌘9; a drag reorders them; ⌘4 with three favourites beeps; ⌥⌘1 opens the first row after
+Favourites); `lockedAccountMenusNameNoConversation` (new: under the lock no menu title names a favourite or the
+one-to-one person); 3.4's `listKeysReachTheirTargets`.
 
 The header's ⋯ menu ([S7], 3.7.2) shows a subset of this menu: the row items, Copy Link to Conversation, Jump to
 Date… and the leave or held item, each exactly when this menu offers it, with its title, key and gate. It adds two
@@ -18645,7 +18654,7 @@ Keys that are not menu items:
 
 | Key | Where | Does | Specified in |
 |-----|-------|------|--------------|
-| F6, ⇧F6 | anywhere in the main window | move focus to the next or previous region: rail, list, conversation card, right card, composer | 3.0 |
+| F6, ⇧F6 | anywhere in the main window | move focus to the next or previous region: rail, list, conversation card, right card, composer, landing on its first stop (with Keyboard Navigation off, on its content, 3.32.5) | 3.0, 3.32.5 |
 | Tab, ⇧Tab | anywhere | the next or previous control in the key-view loop; Full Keyboard Access reaches every control | 3.0, 3.32.5 |
 | ↑ ↓, Return, type-select, ← → | the list | move; open and keep focus in the list (ES 1.8.7); select by name; collapse and expand a section | 3.4.10 |
 | ↑ ↓, Space, Return, Delete, Escape | the transcript with a message selected | move the selection; Quick Look on media; open a thread root or play a paused image; Undo Send… on an own message under its gate; clear the selection | 3.8.5 |
@@ -18719,7 +18728,13 @@ sections own for items here: `createMenuMirrorsTheFileMenu`, `viewMenuKeysChoose
 
 New: `hiddenItemsLeaveNoStraySeparators`, `windowItemsDisableUnderASheet`, `viewMenuHasNoToolbarOrTabItems`,
 `accountSubmenuSwitchesAsTheTileMenuDoes`, `goToFavouriteFollowsTheFavouritesSection`,
-`keyOfAHiddenItemBeepsOrExplains`, `callSplitButtonAndMenuBarNeverDisagree`, `keyboardShortcutsPageListsEveryKey`.
+`keyOfAHiddenItemBeepsOrExplains`, `callSplitButtonAndMenuBarNeverDisagree`, `keyboardShortcutsPageListsEveryKey`;
+`everySurfaceOffersOnlyWhatTheServerAndRoomSupport` (CR-W14-15) in two passes. In process it sweeps the menu bar, the
+header's ⋯ menu and a message's menu over rooms of versions 1, 7, 8, 10 and 12, each with and without power, against
+an older server's facts and a full server's, recorded in the store. Through the fault proxy,
+`ServerSupportCapabilityTests` runs the app as it ships against tuwunel as it is, under `spec-minimum` and under
+`older-server` (v1.1 alone, v1.1's capabilities): the runtime parses `/versions` and `/capabilities`, records what the
+proxy answered, and the menus show the server-gated items (Jump to Date…) only where those answers allow them.
 
 Renders: each menu-bar menu open for a full account, a guest, a held conversation and a preview, light and dark (the
 system draws the menus; the render checks contents and order, not material).
@@ -19471,8 +19486,16 @@ title; for every symbol-only control, the tooltip starts with the label).
   tabs, space tiles, +, own avatar), the list pane (Filter, New Message, the outline, the "Unread mentions" capsule,
   the footer lines' buttons), the conversation card (the header's star, name button, facepile, call split button, bell,
   Find and More, the tabs, the message list, the jump pills, the composer and its controls) and the right card
-  (its header capsule, its content, its composer). F6 and ⇧F6 move to each region's first stop (3.0). Check:
-  `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and `f6CyclesTheFiveRegions`.
+  (its header capsule, its content, its composer). F6 and ⇧F6 move to each region's first stop (3.0). With Keyboard
+  Navigation off, buttons take no keyboard focus, so a region whose first stop is a button takes focus on its content
+  instead: the list on its rows, the conversation card on its transcript, the right card on the thread card's
+  transcript or the first control of what it shows (decided for revision 3: F6 never lands where Tab could not).
+  Whether Keyboard Navigation is on is read from the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the
+  running app), so the loop's checks set it. The right card takes focus as a focus owner, so Escape there closes it
+  and returns focus to the owner before it. Check: `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and
+  `f6CyclesTheFiveRegions`; `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
+  `escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner` (the profile panel's header buttons are stops, and
+  Escape there closes the details as the panel's close does).
 - Where focus goes (ES 1.8.7): a click on a conversation row moves focus to that conversation's composer; Return in
   the list keeps it in the list; typing while the transcript has focus goes to the composer, first character
   included; transient surfaces push and pop the focus owner, and Escape returns to the previous one. Dialogs return

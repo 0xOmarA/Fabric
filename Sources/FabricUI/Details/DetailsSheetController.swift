@@ -11,7 +11,7 @@ internal import FabricStrings
 /// sheet.showMembers(members)
 /// window.beginSheet(sheet.makeWindow(windowHeight: window.frame.height))
 /// ```
-package final class DetailsSheetController: NSViewController {
+package final class DetailsSheetController: NSViewController, NSMenuItemValidation {
     /// What the sheet shows.
     package private(set) var content: DetailsSheetContent
     /// The selected tab.
@@ -176,6 +176,16 @@ package final class DetailsSheetController: NSViewController {
     /// ⌘[ goes back from a page.
     @objc package func goBack(_ sender: Any?) {
         pop()
+    }
+
+    /// Conversation › Back ⌘[ reaches the sheet while it is key: enabled while a page is pushed, so it is disabled on a
+    /// tab, where there is nothing to go back to, instead of enabled and doing nothing. Other items are left to the
+    /// sheet's other responders.
+    package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(goBack(_:)) else {
+            return true
+        }
+        return !pages.isEmpty
     }
 
     /// Builds the About tab's cards.

@@ -121,6 +121,17 @@ extension MainWindowController {
         openConversationDetails()
     }
 
+    /// The window's menu items the sheet attached to the window now stands for, which stay as their responders answer
+    /// them while every other window item is disabled under it (3.29.2's "Under a sheet"): View › Hide Details ⌥⌘I while
+    /// the attached sheet is the details sheet, since ⌥⌘I toggles it (3.13); none under any other sheet or alert.
+    var actionsOfTheAttachedSheet: Set<FabricMenuAction> {
+        guard let window, let sheet = details.sheetWindow else {
+            return []
+        }
+        let attached = window.attachedSheet ?? parts.sheets.holder(of: window).attachedSheet
+        return attached === sheet ? [.toggleDetails] : []
+    }
+
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
     /// and leaves them as they are when they are open or opening already (3.7.1 item 4); nothing over a preview or an
     /// invitation. With `tab`, the sheet opens on that tab, and the conversation's sheet, when open, turns to it: the

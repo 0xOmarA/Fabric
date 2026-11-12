@@ -191,7 +191,7 @@ package final class ToolbarBandView: NSView {
 
 /// A plain glyph button of the band (Slack's title-bar arrows and Help): no bezel and no glass, the glyph in
 /// `railGlyph` centred in a 28 pt square at the size it was made, drawn at 42 percent while disabled.
-package final class BandGlyphButton: NSButton {
+package final class BandGlyphButton: KeyStopButton {
     /// A button showing the template image `glyph`, labelled `label`.
     package init(glyph: NSImage?, label: String) {
         super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))

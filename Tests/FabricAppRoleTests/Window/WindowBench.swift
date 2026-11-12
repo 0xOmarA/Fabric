@@ -48,11 +48,14 @@ struct WindowBench {
     /// store should hold) with the account's lease held by a foreign process from before the launch, and returns once
     /// the app waits for that holder to yield (`observing(.waitingForYield)`), which only the test ends.
     static func launch(
-        rooms count: Int, messages: Int = 0, extra: [SceneMessage] = [], state: [Int: [SceneState]] = [:], access: TokenAccess = .member,
-        sourceLocation: SourceLocation = #_sourceLocation, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        rooms count: Int, messages: Int = 0, space: String? = nil, spaceChildren: [Int] = [], extra: [SceneMessage] = [], state: [Int: [SceneState]] = [:],
+        access: TokenAccess = .member, sourceLocation: SourceLocation = #_sourceLocation,
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> WindowBench {
         let held = HeldHolder()
-        let open = try await OpenWindow.launch(rooms: count, messages: messages, extra: extra, access: access, state: state) { scene, account in
+        let open = try await OpenWindow.launch(
+            rooms: count, messages: messages, space: space, spaceChildren: spaceChildren, extra: extra, access: access, state: state
+        ) { scene, account in
             try await prepare(scene, account)
             held.holder = try await scene.holdLeaseAsForeignProcess(of: account.key)
         }

@@ -302,11 +302,11 @@ package final class ConversationHeaderView: NSView {
     /// The member count on the facepile.
     private let memberCount = NSTextField(labelWithString: "")
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
-    package let facepileButton = NSButton()
+    package let facepileButton = KeyStopButton()
     /// The call split button's outlined box [D26]; the in-call button and the Join pill fill it with their own colour.
     package let callBox = HeaderButtonBox()
     /// The call segment: Voice Call, Join, or the call under way.
-    package let callButton = NSButton()
+    package let callButton = KeyStopButton()
     /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
     /// chevron white on it; Slack's mint Join pill with its green edge while the call rings for the user (`huddles/039`).
     package let callFill = NSView()
@@ -321,7 +321,7 @@ package final class ConversationHeaderView: NSView {
     /// hairline between the in-call button's headphones and its chevron.
     package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
-    package let callChevron = NSButton()
+    package let callChevron = KeyStopButton()
     /// The notification level's button: a bare glyph, as Slack's.
     package let bell = HeaderGlyphButton()
     /// Find in Conversation: a bare glyph, as Slack's.
@@ -1171,7 +1171,7 @@ package final class HeaderButtonBox: NSView {
 
 /// A header button drawn as Slack's bare glyph (C35): the star, the bell, Find and More. No bezel, no box and no fill at
 /// rest; `rowHover` with 6 pt corners behind the glyph while the pointer is over it.
-package final class HeaderGlyphButton: NSButton {
+package final class HeaderGlyphButton: KeyStopButton {
     /// Whether the pointer is over the button.
     package private(set) var isHovered = false {
         didSet { refreshHover() }
@@ -1232,7 +1232,7 @@ package final class HeaderGlyphButton: NSButton {
 
 /// The header's title button (3.7.1 item 4): transparent over the kind, the name and the chevron; it tells the header
 /// while the pointer is over it, so the header shows `rowHover` behind them (radius 6).
-package final class HeaderTitleButton: NSButton {
+package final class HeaderTitleButton: KeyStopButton {
     /// Called with true when the pointer comes over the button and false when it leaves.
     var hovered: (Bool) -> Void = { _ in }
     /// The tracking area.
@@ -1334,7 +1334,7 @@ final class NotEncryptedBadge: NSView {
 /// A header tab as Slack draws it: the glyph, 6 pt, then the label, the button exactly as wide as their ink, so the
 /// header places each tab's ink where Slack's is. The cell draws the glyph in the tab's tint and the title through
 /// AppKit, so the title stays the button's own text.
-package final class HeaderTabButton: NSButton {
+package final class HeaderTabButton: KeyStopButton {
     /// The ink of each glyph a tab has shown, measured once.
     private static var inks: [TabGlyph: InkSpan] = [:]
 

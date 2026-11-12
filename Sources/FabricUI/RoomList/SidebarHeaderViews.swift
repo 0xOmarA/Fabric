@@ -781,8 +781,8 @@ package final class ListSwitch: NSControl {
         }
     }
     /// Whether Keyboard Navigation (System Settings > Keyboard) is on, read each time AppKit asks whether the switch
-    /// takes keyboard focus.
-    package var keyboardNavigation: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// takes keyboard focus: its window's setting (`ShellWindow.keyboardNavigation`) unless a test sets its own.
+    package var keyboardNavigation: (() -> Bool)?
 
     /// An off switch.
     package init() {
@@ -843,7 +843,7 @@ package final class ListSwitch: NSControl {
     /// refuses, so a click flips it and leaves keyboard focus where it was (the room list keeps its arrow keys): the
     /// window makes a clicked view first responder whenever the view accepts.
     package override var acceptsFirstResponder: Bool {
-        isEnabled && keyboardNavigation()
+        isEnabled && (keyboardNavigation?() ?? ShellWindow.keyboardNavigation(for: self))
     }
 
     /// Space flips the switch while it has keyboard focus.
@@ -891,7 +891,7 @@ package final class ListSwitch: NSControl {
 
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
 /// `listHover` fill on hover.
-package final class ListHeaderButton: NSButton {
+package final class ListHeaderButton: KeyStopButton {
     /// The symbol.
     package var symbol = SymbolName.line3HorizontalDecrease {
         didSet { restyle() }

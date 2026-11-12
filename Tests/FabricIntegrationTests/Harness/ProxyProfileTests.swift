@@ -164,6 +164,49 @@ struct ProxyProfileTests {
         }
     }
 
+    /// `olderServer` (CR-W14-15) as the Swift side sends it: with its defaults the listener answers `/versions` with v1.1
+    /// alone and no unstable feature and `/capabilities` with only `m.change_password` and `m.room_versions`, the other
+    /// capabilities and the body's other members gone; with its own lists it advertises those, and an empty list keeps no
+    /// capability; another answer through the same listener (`/sync`) stays byte for byte the upstream's.
+    @Test func olderServerProfileAnswersAsAnOlderServer() async throws {
+        let capabilitiesPath = "/_matrix/client/v3/capabilities"
+        let capabilities: JSONValue = [
+            "capabilities": [
+                "m.change_password": ["enabled": true], "m.room_versions": ["default": "10", "available": ["10": "stable"]],
+                "m.set_displayname": ["enabled": true], "m.get_login_token": ["enabled": true],
+            ]
+        ]
+        let sync = ProxyFixture.syncBody(room: Self.room, timeline: [ProxyFixture.message(id: "$older", body: "older", timestamp: 1_700_000_000_000)])
+        let routes = [CannedRoute(method: .get, path: capabilitiesPath, response: .json(capabilities)), ProxyFixture.syncRoute(sync)]
+        try await ProxyFixture.with(routes: routes) { fixture in
+            // Arrange
+            let capabilitiesRequest = RawAdminRequest(method: .get, path: capabilitiesPath)
+            let served = try await fixture.direct.send(ProxyFixture.syncRequest())
+            try await fixture.proxy.setProfiles([.olderServer()])
+
+            // Act
+            let versions = try Self.object(try await fixture.viaProxy.send(ProxyFixture.versions))
+            let kept = try Self.object(try await fixture.viaProxy.send(capabilitiesRequest))
+            let otherAnswer = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
+            try await fixture.proxy.setProfiles([.olderServer(versions: ["r0.6.1", "v1.1"], capabilities: [])])
+            let named = try Self.object(try await fixture.viaProxy.send(ProxyFixture.versions))
+            let none = try Self.object(try await fixture.viaProxy.send(capabilitiesRequest))
+
+            // Assert
+            #expect(versions["versions"] as? [String] == ["v1.1"])
+            #expect((versions["unstable_features"] as? [String: Any])?.isEmpty == true)
+            #expect(((kept["capabilities"] as? [String: Any]).map { Set($0.keys) }) == ["m.change_password", "m.room_versions"])
+            #expect(otherAnswer.body == served.body)
+            #expect(named["versions"] as? [String] == ["r0.6.1", "v1.1"])
+            #expect((none["capabilities"] as? [String: Any])?.isEmpty == true)
+        }
+    }
+
+    /// The JSON object `response` carries.
+    private static func object(_ response: RawJSONResponse) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: response.body) as? [String: Any])
+    }
+
     /// The scope of a server-quirk case (`ServerFace`): a `skewed-age` profile scoped to the `Fabric/` user agent shifts
     /// the timestamps a client calling itself Fabric reads, while the same request from another client (nio, the
     /// harness's oracle requests) gets the server's own timestamps through the same proxy.

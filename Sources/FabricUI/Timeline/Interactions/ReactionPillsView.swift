@@ -210,7 +210,7 @@ final class ReactionPill: NSControl {
 }
 
 /// The pill that opens the reaction picker.
-final class AddReactionPill: NSButton {
+final class AddReactionPill: KeyStopButton {
     /// A borderless pill with the custom smiling face and plus in body ink, as Slack's (`messages/030`).
     init() {
         super.init(frame: .zero)

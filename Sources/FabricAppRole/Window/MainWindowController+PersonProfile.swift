@@ -93,7 +93,7 @@ extension MainWindowController {
     private func handlePersonPanel(_ command: DetailsCommand, of user: UserId, in session: AccountSession) {
         switch command {
         case .close:
-            closeDetails()
+            closeDetailsOrRightCard()
         case .back:
             details.panel?.pop()
         case .message:
