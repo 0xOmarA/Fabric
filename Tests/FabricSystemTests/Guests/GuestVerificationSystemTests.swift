@@ -16,8 +16,11 @@ import Testing
 struct GuestVerificationSystemTests {
     /// On another device: member B, whom the guest verified by SAS before the upgrade, is signed by the new account's
     /// user-signing key, with the signature that tuwunel's `/keys/query` returns, once the rig settled after the
-    /// upgrade. The new store's salvage commits before `heldVerificationsSigned` is evaluated: the salvage records the
-    /// guest store `done` and copies B's verified pin, and the item signs it.
+    /// upgrade and its clocks passed the salvage's first retry. The guest's owner releases the guest store once the rig
+    /// settled; the new store's salvage records the guest store `done` and copies B's verified pin only once that owner
+    /// can no longer commit to it, so a last chunk that ran while the owner still held the store's lock (the two
+    /// leases start and end in the same moment of the app) waits out the drain's first backoff (EI 1.11 build note d),
+    /// and the copied pin marks `heldVerificationsSigned` again, which signs it.
     @Test func upgradeOntoAnotherDeviceSignsTheGuestsVerifications() async throws {
         try await GuestSystem.with { guests in
             // Arrange
@@ -27,6 +30,8 @@ struct GuestVerificationSystemTests {
             // Act
             let outcome = try await guests.upgrade(verified.guest, through: verified.app)
             try await guests.rig.settle()
+            try await verified.requireGuestReleased(in: guests)
+            try await guests.rig.advance(by: GuestSystem.salvageRetry)
             let replacing = try verified.replacingAccount(in: guests)
             let salvage = try await verified.app.salvage(of: replacing)
             let signed = try await guests.masterSignatures(of: verified.peer.user.userID, signedBy: verified.guest.user.userID, asking: verified.guest.user)
@@ -57,6 +62,7 @@ struct GuestVerificationSystemTests {
             // Act
             let outcome = try await guests.upgrade(verified.guest, through: verified.app)
             try await guests.rig.settle()
+            try await verified.requireGuestReleased(in: guests)
             let replacing = try verified.replacingAccount(in: guests)
             let itemWhileHeld = try await verified.app.bootstrapState("heldVerificationsSigned", of: replacing)
             let salvageWhileHeld = try await verified.app.salvage(of: replacing)
@@ -137,6 +143,21 @@ struct VerifiedGuest: Sendable {
             throw HarnessFailure.malformed(what: "member \(name)", reason: "not bootstrapped and synced once the rig settled")
         }
         return SasParty(host: host, account: account.key, user: user)
+    }
+
+    /// Throws, naming the guest's ownership states on its app, unless the guest's owner there released the guest store
+    /// once the rig settled after the upgrade (its last state `observing`): an owner still yielding would hold the
+    /// store's lock against the new device's salvage, and the app's quit would wait for it at the rig's teardown. Before
+    /// it throws, the rig's clocks pass the sync loop's first restart backoff, the wait such a yield was found in
+    /// (CR-W13-176), so the teardown ends the hosts and the failure is reported rather than left to the runner's
+    /// watchdog.
+    func requireGuestReleased(in guests: GuestSystem) async throws {
+        let states = app.events(named: "ownership").compactMap { OwnershipEvent($0) }.filter { $0.account == guest.key }
+        guard states.last?.state == "observing" else {
+            try await guests.rig.advance(by: GuestSystem.syncRestart)
+            let shown = states.map { [$0.state, $0.reason].compactMap(\.self).joined(separator: " ") }
+            throw HarnessFailure.malformed(what: "the guest's owner after the upgrade", reason: "not observing once the rig settled: \(shown)")
+        }
     }
 
     /// The new device's account that replaced the guest, `active` in the guest's Mac's registry.

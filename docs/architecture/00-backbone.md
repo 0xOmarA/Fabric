@@ -3214,7 +3214,10 @@ loop fails silently (Law 15).
   these happened for twice the request's current deadline of awake time on a
   satisfied path (first-byte deadline before the first byte, idle deadline
   after it, ES 1.2.1), so a response that is still arriving is never cut by
-  Fabric (attack R1-P2).
+  Fabric (attack R1-P2). The sync loop stops on the lease's `SyncStopSwitch`
+  (3.3) rather than by cancellation, so its supervisor waits out a restart
+  backoff on that stop: a yield or a quit requested before or during the wait
+  ends the supervision at once, with no further run.
 
 ```swift
 /// A long-running loop owned and restarted by `AccountRuntime` (FabricRuntime, Law 15).
@@ -3432,8 +3435,8 @@ get it through `LaunchForwarding` (`open --env` in the platform suite's
 agent, which launchd starts from the signed bundle's registration with none
 of the run's environment, takes it on from the results folder
 (`LaunchForwarding.storedSettings`, `adopting`) and adopts it before its
-first signposter (`SignpostSwitch.adoptForProcess`). `scripts/profile.sh` clears it, so a trace keeps its intervals
-(docs/TESTING.md, section 2, Processes).
+first signposter (`SignpostSwitch.adoptForProcess`). `scripts/profile.sh`
+clears it, so a trace keeps its intervals.
 
 ### 7.6 Export and tests (contract; PN implements export, ES the menu item)
 
