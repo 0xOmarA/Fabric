@@ -4,7 +4,8 @@ import Testing
 
 /// The open configuration of the glass shell (`GlassProbeShell.openConfiguration`): LaunchServices starts the shell
 /// outside the run's environment, so the run's window-screen request and signpost switch go with the open, and nothing
-/// else of the environment. Pure: nothing is opened, so the suite needs no opt-in.
+/// else of the environment. Pure: nothing is opened, so the suite needs no opt-in, and no check here names the glass-shell
+/// probe (`GlassProbeShell.open` adds it), which would make it one that takes focus.
 @Suite
 struct GlassShellLaunchTests {
     /// A quiet run on the built-in display opens the shell with both settings, so the shell, which links FabricStore,
@@ -18,8 +19,8 @@ struct GlassShellLaunchTests {
 
         // Assert
         #expect(configuration.environment == ["FABRIC_SIGNPOSTS": "off", "FABRIC_WINDOW_SCREEN": "builtin"])
-        #expect(configuration.arguments == ["--platform-probe=glass-shell"])
         #expect(configuration.createsNewApplicationInstance)
+        #expect(!configuration.activates)
     }
 
     /// The switch goes on by itself when the run asks for no display.
@@ -32,5 +33,6 @@ struct GlassShellLaunchTests {
 
         // Assert
         #expect(configuration.environment == ["FABRIC_SIGNPOSTS": "off"])
+        #expect(configuration.activates)
     }
 }

@@ -48,20 +48,21 @@ struct LaunchForwardingScriptTests {
         #expect(try stand.arguments() == ["-g", "-n", "/stand-in/Driver.app", "--args", "--channel", "/stand-in/channel"])
     }
 
-    /// The XCUI runner is given both settings as `TEST_RUNNER_` variables, which the test passes on to the app it
-    /// launches.
-    @Test func guiAutomationPassesTheSignpostSwitchAndWindowScreenToTheRunner() async throws {
+    /// The XCUI runner is given a quiet run's switch as a `TEST_RUNNER_` variable, which the test passes on to the app
+    /// it launches. Only a run that does not ask for the built-in display gets this far: one that does is refused before
+    /// xcodebuild (`UITestScriptScreenTests`).
+    @Test func guiAutomationPassesTheSignpostSwitchToTheRunner() async throws {
         // Arrange
         let path = try Self.xcodeStandIns()
 
         // Act
-        let result = try await Self.dryRun(environment: Self.quietRun.merging(["PATH": path]) { _, new in new }, inheriting: Self.bareBase)
+        let result = try await Self.dryRun(environment: ["FABRIC_SIGNPOSTS": "off", "PATH": path], inheriting: Self.bareBase)
         let call = try #require(result.standardOutput.split(separator: "\n").first { $0.contains(" test ") })
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(call.contains(" TEST_RUNNER_FABRIC_SIGNPOSTS=off "))
-        #expect(call.contains(" TEST_RUNNER_FABRIC_WINDOW_SCREEN=builtin "))
+        #expect(!call.contains("TEST_RUNNER_FABRIC_WINDOW_SCREEN"))
     }
 
     /// Without either setting the XCUI runner is given neither.
