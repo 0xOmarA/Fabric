@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricMedia
+package import UniformTypeIdentifiers
 
 /// The open or save panel a form or the composer asks for (`FilePanels`).
 nonisolated package enum FilePanelKind: Sendable, Equatable {
@@ -13,6 +14,24 @@ nonisolated package enum FilePanelKind: Sendable, Equatable {
     /// An open panel for any number of files and no folders: the composer's Photos… (`visual`: pictures and movies
     /// only) and Files….
     case openFiles(visual: Bool)
+
+    /// Whether an open panel of this kind takes several files: Photos… and Files… do, a key import and Choose Photo…
+    /// take one.
+    package var allowsMultipleSelection: Bool {
+        switch self {
+        case .openFiles: true
+        case .save, .openFile, .openPicture: false
+        }
+    }
+
+    /// The types an open panel of this kind offers, none for every type: Choose Photo… offers pictures alone
+    /// (`PictureTypes.chooserTypes`). A value rather than a panel, so a test reads it without making one.
+    package var allowedContentTypes: [UTType] {
+        switch self {
+        case .openPicture: PictureTypes.chooserTypes
+        case .save, .openFile, .openFiles: []
+        }
+    }
 }
 
 /// The system's open and save panels, each run as a sheet on the window it was asked from, never as a panel of its
@@ -64,11 +83,6 @@ package struct FilePanels {
         panel.beginSheetModal(for: window, completionHandler: finish)
     }
 
-    /// AppKit's panel of `kind`, configured and not shown: tests read what it offers without running it.
-    package static func configuredPanel(_ kind: FilePanelKind) -> NSSavePanel {
-        panel(kind).0
-    }
-
     /// AppKit's panel of `kind`, with the filter of Photos… that it holds weakly as its delegate (kept until it ends).
     private static func panel(_ kind: FilePanelKind) -> (NSSavePanel, VisualFileFilter?) {
         switch kind {
@@ -80,9 +94,9 @@ package struct FilePanels {
         case .openFile, .openPicture, .openFiles:
             let panel = NSOpenPanel()
             panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = kind != .openFile && kind != .openPicture
-            if kind == .openPicture {
-                panel.allowedContentTypes = PictureTypes.chooserTypes
+            panel.allowsMultipleSelection = kind.allowsMultipleSelection
+            if !kind.allowedContentTypes.isEmpty {
+                panel.allowedContentTypes = kind.allowedContentTypes
             }
             let filter = kind == .openFiles(visual: true) ? VisualFileFilter() : nil
             panel.delegate = filter

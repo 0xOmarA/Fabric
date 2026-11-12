@@ -235,19 +235,20 @@ struct ProfilePhotoTests {
         return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
-    /// Choose Photo…'s open panel (DESIGN 3.24.2) offers one file of the image types alone and no folder: read from the
-    /// panel the production chooser runs (`FilePanels.configuredPanel(.openPicture)`), configured and never shown.
-    @Test func picturePanelOffersImagesOnly() throws {
+    /// Choose Photo…'s open panel (DESIGN 3.24.2) offers one file of the image types alone, read from the panel kind
+    /// the production chooser configures its panel from. No panel is made: making an `NSOpenPanel` in the test process
+    /// reaches the system's panel service on the main thread and can stall the whole bundle.
+    @Test func picturePanelOffersImagesOnly() {
         // Arrange
-        let panel = try #require(FilePanels.configuredPanel(.openPicture) as? NSOpenPanel)
+        let kind = FilePanelKind.openPicture
 
         // Act
-        let types = panel.allowedContentTypes
-        let choices = (files: panel.canChooseFiles, several: panel.allowsMultipleSelection, folders: panel.canChooseDirectories)
+        let offer = (types: kind.allowedContentTypes, several: kind.allowsMultipleSelection)
 
         // Assert
-        #expect(types == [.image])
-        #expect(choices.files && !choices.several && !choices.folders)
+        #expect(offer.types == [.image])
+        #expect(!offer.several)
+        #expect(FilePanelKind.openFile.allowedContentTypes.isEmpty)
     }
 
     /// The Photo sheet's square: a 400 by 200 picture fills the 200 pt circle with its middle 200 by 200 at zoom 1; at
