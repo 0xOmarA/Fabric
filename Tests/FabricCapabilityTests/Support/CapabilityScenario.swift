@@ -33,11 +33,15 @@ final class CapabilityScenario {
     }
 
     /// Runs `body` in a new scenario for the test `test` of `file` (the calling test's own by default, which names the
-    /// tenant) on a tenant configured as `configuration`, then ends it.
+    /// tenant) on a tenant of the shared `homeserver` server configured as `configuration`, then ends it. A test that
+    /// holds on Synapse as well takes the server as its argument (`@Test(arguments: HomeserverKind.allCases)`) and
+    /// passes it here.
     static func run(
-        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, _ body: (CapabilityScenario) async throws -> Void
+        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, on homeserver: HomeserverKind = .tuwunel,
+        _ body: (CapabilityScenario) async throws -> Void
     ) async throws {
-        let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration))
+        let scenario = CapabilityScenario(
+            server: try await CapabilityServer.open(test: test, file: file, configuration: configuration, homeserver: homeserver))
         let outcome: Result<Void, any Error>
         do {
             try await body(scenario)

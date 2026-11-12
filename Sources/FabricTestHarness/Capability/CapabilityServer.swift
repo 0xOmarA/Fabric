@@ -38,9 +38,12 @@ package final class CapabilityServer: Sendable {
     /// The listeners opened, in order, with how each closed once it did.
     private let listeners = Mutex<[OpenedListener]>([])
 
-    /// A tenant of the standard configuration's shared server named after `test` in `file`.
-    package static func open(test: String, file: String, configuration: ServerConfiguration = .standard) async throws(HarnessFailure) -> CapabilityServer {
-        CapabilityServer(tenant: try await ServerFarm.shared.tenant(configuration, test: test, file: file))
+    /// A tenant of the shared `homeserver` server of `configuration` (tuwunel's standard one by default) named after
+    /// `test` in `file`.
+    package static func open(
+        test: String, file: String, configuration: ServerConfiguration = .standard, homeserver: HomeserverKind = .tuwunel
+    ) async throws(HarnessFailure) -> CapabilityServer {
+        CapabilityServer(tenant: try await ServerFarm.shared.tenant(configuration, on: homeserver, test: test, file: file))
     }
 
     /// The server's parts.
