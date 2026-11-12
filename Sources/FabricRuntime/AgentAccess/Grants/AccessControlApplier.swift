@@ -1,17 +1,18 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
-/// The agent's applier of Clear History… and Forget All Apps… (agent access 11, CR-W12-108): it reads the registry's
-/// `clear_activity_before` and `forget_all` rows and applies each to `agent.sqlite` once, only when it is genuine and
-/// current. The agent's composition runs it at start and on every `agentAccessChanged` (W12.7e wires it).
+/// The agent's applier of Clear History…, Forget All Apps… and Remove… (agent access 4.6, 11, CR-W12-108): it reads the
+/// registry's `clear_activity_before`, `forget_all` and `forget_client` rows and applies each to `agent.sqlite` once,
+/// only when it is genuine and current; a clear and a forget leave an entry in the log saying so, dated on a
+/// registered account's homeserver clock. The agent's composition runs it at start and on every `agentAccessChanged` (W12.7e wires it).
 ///
 /// A request is applied only when all of these hold, else it changes nothing:
 /// - its module generation equals the module's current one (an approval written after it makes it stale, so a saved
 ///   `forget_all` written back later erases nothing);
 /// - every MAC it carries for a registered account verifies under that account's control key (a bad one is a `fault`);
-///   a `forget_all`, which erases every account's rows, needs the MAC of every registered account, and needs none
-///   while no account is registered, since nothing sealed is left to protect;
+///   a `forget_all` or a `forget_client`, which erase rows every account signed, need the MAC of every registered
+///   account, and none while no account is registered, since nothing sealed is left to protect;
 /// - it names this `agent.sqlite`'s file id (a request made against a file that was since recreated names one that no
 ///   longer exists);
 /// - its id is not yet in `access_control_applied`, which the store writes in the transaction that applies it.
@@ -29,15 +30,20 @@ package struct AccessControlApplier: Sendable {
     private let accounts: @Sendable () async -> [AccessKeyring]
     /// Where `agentStatusChanged` is posted after a request changed the log, so the app's pane re-reads it.
     private let signals: any ProcessSignals
+    /// The time of the log entry a clear or a forget leaves, on a registered account's homeserver clock (Law 14).
+    private let now: @Sendable () async -> ServerInstant?
 
-    /// An applier from the registry to `store`, checking MACs under `accounts`' control keys.
+    /// An applier from the registry to `store`, checking MACs under `accounts`' control keys and dating the entries it
+    /// leaves with `now`.
     package init(
-        registry: AgentAccessRegistry, store: AgentStatusStore, accounts: @escaping @Sendable () async -> [AccessKeyring], signals: any ProcessSignals
+        registry: AgentAccessRegistry, store: AgentStatusStore, accounts: @escaping @Sendable () async -> [AccessKeyring], signals: any ProcessSignals,
+        now: @escaping @Sendable () async -> ServerInstant? = { nil }
     ) {
         self.registry = registry
         self.store = store
         self.accounts = accounts
         self.signals = signals
+        self.now = now
     }
 
     /// Applies every pending clear and forget request that is genuine and current; answers what each did, oldest first.
@@ -64,34 +70,36 @@ package struct AccessControlApplier: Sendable {
 
     /// What to do with one request.
     private func decide(_ request: ControlRequest, generation: Int64, keys: [AccessKeyring]) async -> ControlDecision {
+        let decided = { (verdict: ControlVerdict) in ControlDecision(id: request.id, verdict: verdict, action: request.action) }
         guard request.generation == generation else {
-            return ControlDecision(id: request.id, verdict: .stale)
+            return decided(.stale)
         }
         let covered: [AccessKeyring]
         switch request.action {
         case .stepAnswer:
-            return ControlDecision(id: request.id, verdict: .notAControl)
+            return decided(.notAControl)
         case .clearActivity:
             covered = keys.filter { request.macs[$0.account] != nil }
-        case .forgetAll:
+        case .forgetAll, .forgetClient:
             covered = keys
         }
         guard request.verifies(for: covered) else {
             Log.agentAccess.fault("an agent-access control request's MAC did not verify; it is ignored")
-            return ControlDecision(id: request.id, verdict: .macRefused)
+            return decided(.macRefused)
         }
         let outcome: ControlApplyOutcome
         do {
-            outcome = try await store.applyControl(request, covered: Set(covered.map(\.account)), accountless: Self.clearsAccountless(request, keys: keys))
+            outcome = try await store.applyControl(
+                request, covered: Set(covered.map(\.account)), accountless: Self.clearsAccountless(request, keys: keys), at: await now())
         } catch {
             Log.agentAccess.error("an agent-access control request could not be applied: \(String(describing: error), privacy: .public)")
-            return ControlDecision(id: request.id, verdict: .notWritten)
+            return decided(.notWritten)
         }
         switch outcome {
-        case .applied: return ControlDecision(id: request.id, verdict: .applied)
-        case .alreadyApplied: return ControlDecision(id: request.id, verdict: .alreadyApplied)
-        case .otherFile: return ControlDecision(id: request.id, verdict: .otherFile)
-        case .notAControl: return ControlDecision(id: request.id, verdict: .notAControl)
+        case .applied: return decided(.applied)
+        case .alreadyApplied: return decided(.alreadyApplied)
+        case .otherFile: return decided(.otherFile)
+        case .notAControl: return decided(.notAControl)
         }
     }
 
@@ -99,7 +107,7 @@ package struct AccessControlApplier: Sendable {
     /// with a forget made while no account is registered.
     private static func clearsAccountless(_ request: ControlRequest, keys: [AccessKeyring]) -> Bool {
         switch request.action {
-        case .stepAnswer: false
+        case .stepAnswer, .forgetClient: false
         case .clearActivity: keys.contains { request.macs[$0.account] != nil }
         case .forgetAll: true
         }
@@ -112,6 +120,8 @@ package struct ControlDecision: Sendable, Hashable {
     package let id: ControlRequestID
     /// What happened.
     package let verdict: ControlVerdict
+    /// What the request asked.
+    package let action: ControlAction
 }
 
 /// Why a request was or was not applied (agent access 11).

@@ -220,4 +220,9 @@ struct FixedServerClock: AccessServerClock {
     func now(on account: AccountKey) -> Knowledge<ServerInstant> {
         .known(now)
     }
+
+    /// The instant, whichever account is asked.
+    func nowOnAnyAccount() -> ServerInstant? {
+        now
+    }
 }
