@@ -56,7 +56,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet |
 | C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
 | C3 | Encrypted attachments both ways. | not automated yet |
-| C4 | Link previews. | not automated yet |
+| C4 | Link previews. | not automated yet: the app has no link previews (nothing in the window requests or draws one; the engine's fetch and policy are reached only by tests) |
 
 ## D. Encryption (peer: matrix-nio)
 
