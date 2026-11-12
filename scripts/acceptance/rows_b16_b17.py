@@ -100,8 +100,12 @@ def recent_emoji(user: matrix.User) -> List[Dict[str, Any]]:
 # MARK: The window's side
 
 
+BIDI = dict.fromkeys(map(ord, "⁦⁧⁨⁩‎‏"))
+
+
 def labels(node: Dict[str, Any]) -> str:
-    return node.get("description") or node.get("title") or ""
+    """The node's description or title without the direction isolates the app wraps names in."""
+    return (node.get("description") or node.get("title") or "").translate(BIDI)
 
 
 def sidebar(app) -> List[Tuple[str, int, str, List[str]]]:
