@@ -325,12 +325,12 @@ struct VoiceOverSweepTests {
         settings.editJoinRule()
         let join = Self.hosting(settings.editSheet)
         findings += VoiceOverSweep.findings(of: join).map { "Who Can Join: \($0)" }
-        let joinChoices = VoiceOverSweep.members(of: "Who Can Join", in: join)
+        let joinChoices = VoiceOverSweep.members(of: "Who can join", in: join)
         settings.editSheet?.onCancel?()
         settings.editHistory()
         let history = Self.hosting(settings.editSheet)
         findings += VoiceOverSweep.findings(of: history).map { "Who Can Read History: \($0)" }
-        let historyChoices = VoiceOverSweep.members(of: "Who Can Read History", in: history)
+        let historyChoices = VoiceOverSweep.members(of: "Who can read history", in: history)
         await open.close()
 
         // Assert
