@@ -308,6 +308,11 @@ def large_server(t: Row) -> Tuple[kit.Server, Dict[str, Any]]:
     return server, manifest
 
 
+def joined(manifest: Dict[str, Any]) -> int:
+    """The rooms main is joined to, spaces included (the server's joined_rooms answers the same number)."""
+    return manifest["joined_rooms"] + len(manifest["spaces"])
+
+
 def main_user(server_url: str, manifest: Dict[str, Any]) -> matrix.User:
     u = manifest["users"][manifest["main"]]
     return matrix.User(server_url, u["user_id"], u["password"], u["token"], u["device_id"])
@@ -556,7 +561,7 @@ class FirstSync:
         start = time.monotonic()
         self.start_ns = uptime_ns()
         self.cpu["token"] = cpu_seconds(app.pid)
-        want = self.manifest["joined_rooms"]
+        want = joined(self.manifest)
         required = {"store60", "initialized", "all"}
         read_window = not kit.screen_locked() and not t.hidden
 
@@ -830,8 +835,8 @@ def i3(t: Row) -> None:
         marks, cpu = sync.marks, sync.cpu
         requests = sync.requests()
         syncs = sum(1 for r in requests if r[2].endswith("/sync"))
-        t.check(listed(t) >= manifest["joined_rooms"] and initialized(t),
-                f"first sync done: the store lists {listed(t)} rooms (main joined {manifest['joined_rooms']}) and is "
+        t.check(listed(t) >= joined(manifest) and initialized(t),
+                f"first sync done: the store lists {listed(t)} rooms and spaces (main joined {joined(manifest)}) and is "
                 f"initialized, after {len(requests)} requests ({syncs} to /sync)")
         t.note(f"from the new device on the server: store lists 60 rooms after {marks['store60']:.1f} s "
                f"(ES-B18 first 60 rooms, p95 under 10 s: {against(marks['store60'], 10, 's')}); "
