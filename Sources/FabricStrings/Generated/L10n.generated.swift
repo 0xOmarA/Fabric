@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "bf05333aabc1a9b2656909cd1ea3afb0dd0606f13e5adbd9d02301cb16096519"
+    package static let baseDigest = "b3ba8bac2657c3cf22bca4cbf1164872d1edfb225ad9ba4a52edd104f0b19f11"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2408,19 +2408,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Footnote when the server answered that it does not search.
     case searchServerUnsupported
 
-    /// Title of the empty results state.
+    /// Title of the empty results state of every tab, as Slack's.
     case searchNoResultsTitle
 
-    /// Title of the Messages tab with no results.
-    case searchNoMessages
-
-    /// Title of the Conversations tab with no results.
-    case searchNoConversations
-
-    /// Title of the Files tab with no results.
-    case searchNoFiles
-
-    /// Sentence under every empty results state.
+    /// Sentence under every empty results state, as Slack's.
     case searchNoResultsHint
 
     /// Shown in place of the results when the local index cannot answer.
@@ -2758,6 +2749,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The profile's Local Time line.
     case detailsLocalTime
+
+    /// The profile's Local Time line when the person's time zone is ahead of the Mac's, with how far ("9 hours").
+    case detailsLocalTimeAhead
+
+    /// The profile's Local Time line when the person's time zone is behind the Mac's, with how far ("3 hours").
+    case detailsLocalTimeBehind
+
+    /// How far one time zone is from another when it is exactly one hour.
+    case detailsHourOne
+
+    /// How far one time zone is from another, in hours ("9", "5.5").
+    case detailsHoursMany
+
+    /// What VoiceOver reads for the profile's Local Time line.
+    case a11yLocalTime
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is ahead of the Mac's.
+    case a11yLocalTimeAhead
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is behind the Mac's.
+    case a11yLocalTimeBehind
 
     /// Title of the details page that explains a conversation's encryption.
     case detailsEncryptionPage
@@ -6344,23 +6356,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchNoResultsTitle:
             L10nTemplate(segments: [
-                .literal("No Results"),
-            ])
-        case .searchNoMessages:
-            L10nTemplate(segments: [
-                .literal("No Messages"),
-            ])
-        case .searchNoConversations:
-            L10nTemplate(segments: [
-                .literal("No Conversations"),
-            ])
-        case .searchNoFiles:
-            L10nTemplate(segments: [
-                .literal("No Files"),
+                .literal("Nothing turned up"),
             ])
         case .searchNoResultsHint:
             L10nTemplate(segments: [
-                .literal("Check the spelling or try a new search."),
+                .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
             ])
         case .searchUnavailable:
             L10nTemplate(segments: [
@@ -6583,31 +6583,31 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsFavouriteAdd:
             L10nTemplate(segments: [
-                .literal("Add to Favourites"),
+                .literal("Add to favourites"),
             ])
         case .detailsFavouriteRemove:
             L10nTemplate(segments: [
-                .literal("Remove from Favourites"),
+                .literal("Remove from favourites"),
             ])
         case .detailsLevelEveryMessage:
             L10nTemplate(segments: [
-                .literal("Every Message"),
+                .literal("All new posts"),
             ])
         case .detailsLevelMentions:
             L10nTemplate(segments: [
-                .literal("Mentions and Keywords"),
+                .literal("Mentions and keywords"),
             ])
         case .detailsLevelHidden:
             L10nTemplate(segments: [
-                .literal("Alerts Hidden"),
+                .literal("Alerts hidden"),
             ])
         case .detailsUseDefaultEvery:
             L10nTemplate(segments: [
-                .literal("Use Default (Every Message)"),
+                .literal("Use default (All new posts)"),
             ])
         case .detailsUseDefaultMentions:
             L10nTemplate(segments: [
-                .literal("Use Default (Mentions and Keywords)"),
+                .literal("Use default (Mentions and keywords)"),
             ])
         case .detailsUseDefaultSubtitle:
             L10nTemplate(segments: [
@@ -6615,7 +6615,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsNotifyEvery:
             L10nTemplate(segments: [
-                .literal("Notify for Every Message"),
+                .literal("Notify for all new posts"),
             ])
         case .detailsNotifyEverySubtitle:
             L10nTemplate(segments: [
@@ -6623,7 +6623,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsHideAlerts:
             L10nTemplate(segments: [
-                .literal("Hide Alerts"),
+                .literal("Hide alerts"),
             ])
         case .detailsHideAlertsMentionsSubtitle:
             L10nTemplate(segments: [
@@ -6655,7 +6655,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsCopyLink:
             L10nTemplate(segments: [
-                .literal("Copy Link"),
+                .literal("Copy link"),
             ])
         case .detailsEncrypted:
             L10nTemplate(segments: [
@@ -6671,7 +6671,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsSendReadReceipts:
             L10nTemplate(segments: [
-                .literal("Send Read Receipts"),
+                .literal("Send read receipts"),
             ])
         case .detailsSendReadReceiptsLine:
             L10nTemplate(segments: [
@@ -6679,7 +6679,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsShowJoinsAndLeaves:
             L10nTemplate(segments: [
-                .literal("Show Joins and Leaves"),
+                .literal("Show joins and leaves"),
             ])
         case .detailsShowJoinsAndLeavesLine:
             L10nTemplate(segments: [
@@ -6687,19 +6687,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsReportConversation:
             L10nTemplate(segments: [
-                .literal("Report Conversation…"),
+                .literal("Report conversation…"),
             ])
         case .detailsLeave:
             L10nTemplate(segments: [
-                .literal("Leave this Conversation"),
+                .literal("Leave conversation"),
             ])
         case .detailsForget:
             L10nTemplate(segments: [
-                .literal("Forget Conversation…"),
+                .literal("Forget conversation…"),
             ])
         case .detailsRemoveFromList:
             L10nTemplate(segments: [
-                .literal("Remove from List…"),
+                .literal("Remove from list…"),
             ])
         case .detailsMembersRow:
             L10nTemplate(segments: [
@@ -6707,23 +6707,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsBrowseConversations:
             L10nTemplate(segments: [
-                .literal("Browse Conversations"),
+                .literal("Browse conversations"),
             ])
         case .detailsInvitePeople:
             L10nTemplate(segments: [
-                .literal("Invite People…"),
+                .literal("Invite people…"),
             ])
         case .detailsAddConversations:
             L10nTemplate(segments: [
-                .literal("Add Conversations…"),
+                .literal("Add conversations…"),
             ])
         case .detailsLeaveSpace:
             L10nTemplate(segments: [
-                .literal("Leave Space…"),
+                .literal("Leave space…"),
             ])
         case .detailsAddPeople:
             L10nTemplate(segments: [
-                .literal("Add People"),
+                .literal("Add people"),
             ])
         case .detailsFindMembers:
             L10nTemplate(segments: [
@@ -6735,7 +6735,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsGroupAskedToJoin:
             L10nTemplate(segments: [
-                .literal("Asked to Join"),
+                .literal("Asked to join"),
             ])
         case .detailsGroupJoined:
             L10nTemplate(segments: [
@@ -6777,7 +6777,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsThisConversation:
             L10nTemplate(segments: [
-                .literal("This Conversation"),
+                .literal("This conversation"),
             ])
         case .detailsNotifications:
             L10nTemplate(segments: [
@@ -6795,11 +6795,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsSharedConversations:
             L10nTemplate(segments: [
-                .literal("Shared Conversations"),
+                .literal("Shared conversations"),
             ])
         case .detailsServerAdministration:
             L10nTemplate(segments: [
-                .literal("Server Administration"),
+                .literal("Server administration"),
             ])
         case .detailsMessage:
             L10nTemplate(segments: [
@@ -6807,7 +6807,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsViewProfile:
             L10nTemplate(segments: [
-                .literal("View Profile"),
+                .literal("View profile"),
             ])
         case .detailsProfileCard:
             L10nTemplate(segments: [
@@ -6840,6 +6840,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time"),
             ])
+        case .detailsLocalTimeAhead:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" local time, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" ahead"),
+            ])
+        case .detailsLocalTimeBehind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" local time, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" behind"),
+            ])
+        case .detailsHourOne:
+            L10nTemplate(segments: [
+                .literal("1 hour"),
+            ])
+        case .detailsHoursMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hours"),
+            ])
+        case .a11yLocalTime:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yLocalTimeAhead:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" ahead"),
+            ])
+        case .a11yLocalTimeBehind:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" behind"),
+            ])
         case .detailsEncryptionPage:
             L10nTemplate(segments: [
                 .literal("Encryption"),
@@ -6858,21 +6902,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsKeysUseDefault:
             L10nTemplate(segments: [
-                .literal("Use Default ("),
+                .literal("Use default ("),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
         case .detailsKeysVerifiedDevices:
             L10nTemplate(segments: [
-                .literal("Devices Their Owners Verified"),
+                .literal("Devices their owners verified"),
             ])
         case .detailsKeysUnverifiedPeople:
             L10nTemplate(segments: [
-                .literal("Also People Who Don't Verify"),
+                .literal("Also people who don't verify"),
             ])
         case .detailsKeysVerifiedPeople:
             L10nTemplate(segments: [
-                .literal("Only People I've Verified"),
+                .literal("Only people I've verified"),
             ])
         case .detailsKeysVerifiedDevicesEffect:
             L10nTemplate(segments: [
@@ -6900,15 +6944,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsShowMore:
             L10nTemplate(segments: [
-                .literal("Show More"),
+                .literal("Show more"),
             ])
         case .detailsTryAgain:
             L10nTemplate(segments: [
-                .literal("Try Again"),
+                .literal("Try again"),
             ])
         case .detailsAddConversationsPage:
             L10nTemplate(segments: [
-                .literal("Add Conversations"),
+                .literal("Add conversations"),
             ])
         case .detailsAddConversationsNone:
             L10nTemplate(segments: [
@@ -6916,7 +6960,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsCopyUserID:
             L10nTemplate(segments: [
-                .literal("Copy User ID"),
+                .literal("Copy user ID"),
             ])
         case .detailsBlockPerson:
             L10nTemplate(segments: [
@@ -13604,7 +13648,7 @@ package enum L10n {
         resolver.render(.searchServerUnsupported, arguments: [.plain(server)])
     }
 
-    /// Title of the empty results state.
+    /// Title of the empty results state of every tab, as Slack's.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -13612,31 +13656,7 @@ package enum L10n {
         resolver.render(.searchNoResultsTitle, arguments: [])
     }
 
-    /// Title of the Messages tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoMessages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoMessages, arguments: [])
-    }
-
-    /// Title of the Conversations tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoConversations(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoConversations, arguments: [])
-    }
-
-    /// Title of the Files tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoFiles(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoFiles, arguments: [])
-    }
-
-    /// Sentence under every empty results state.
+    /// Sentence under every empty results state, as Slack's.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -14561,6 +14581,72 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsLocalTime(time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsLocalTime, arguments: [.plain(time)])
+    }
+
+    /// The profile's Local Time line when the person's time zone is ahead of the Mac's, with how far ("9 hours").
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLocalTimeAhead(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLocalTimeAhead, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// The profile's Local Time line when the person's time zone is behind the Mac's, with how far ("3 hours").
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLocalTimeBehind(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLocalTimeBehind, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// How far one time zone is from another when it is exactly one hour.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHourOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHourOne, arguments: [])
+    }
+
+    /// How far one time zone is from another, in hours ("9", "5.5").
+    ///
+    /// - Parameters:
+    ///   - hours: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHoursMany(hours: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHoursMany, arguments: [.plain(hours)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTime, arguments: [.plain(time)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is ahead of the Mac's.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTimeAhead(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTimeAhead, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is behind the Mac's.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTimeBehind(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTimeBehind, arguments: [.plain(time), .plain(difference)])
     }
 
     /// Title of the details page that explains a conversation's encryption.

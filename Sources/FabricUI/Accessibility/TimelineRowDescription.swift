@@ -408,15 +408,31 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
     /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's
     /// one exception to "an unknown answer hides nothing", R078); Pin and Unpin, which apply at once, likewise only when
-    /// the account may send `m.room.pinned_events` (DESIGN.md 3.8.5); every other action today is decided elsewhere.
-    func allows(_ action: TimelineRowAction) -> Bool {
+    /// the account may send `m.room.pinned_events` (DESIGN.md 3.8.5). Reply, Reply in Thread and Edit, which send a
+    /// message, and Add Reaction, which sends a reaction, are left out where the rules refuse that send (read for the
+    /// type on the wire, `RoomCapabilities.send`), so neither the message menu nor the hover bar leads into a send the
+    /// room refuses, as the menu bar's message items do not (3.8.5, 3.29.4); an unknown answer hides nothing. Every
+    /// other action today is decided elsewhere.
+    package func allows(_ action: TimelineRowAction) -> Bool {
         switch (action, self) {
         case (.delete, .notRead), (.pin, .notRead), (.unpin, .notRead): false
         case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
         case (.pin, .read(let capabilities)), (.unpin, .read(let capabilities)): PinnedEventsReading.mayEditPins(with: capabilities) == .allowed
-        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.forward, _), (.viewSource, _), (.loadMissing, _),
-            (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _), (.sendAnyway, _), (.deleteUnsent, _):
+        case (.reply, .read(let capabilities)), (.replyInThread, .read(let capabilities)), (.edit, .read(let capabilities)):
+            !Self.refuses(capabilities, "m.room.message")
+        case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
+        case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
+            (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.sendAnyway, _), (.deleteUnsent, _):
             true
         }
+    }
+
+    /// Whether `capabilities` refuse sending an event of the plaintext type `type`: a denial, never an unknown answer.
+    private static func refuses(_ capabilities: RoomCapabilities, _ type: String) -> Bool {
+        guard let type = try? EventType(type), case .denied = capabilities.send(type) else {
+            return false
+        }
+        return true
     }
 }

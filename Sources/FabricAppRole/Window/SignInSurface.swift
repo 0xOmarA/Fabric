@@ -148,7 +148,7 @@ nonisolated private enum SignInAutomation {
 }
 
 /// The sidebar's sign-in container: one form, with a Back button above it when the form leads back somewhere.
-package final class SignInContainer: NSViewController {
+package final class SignInContainer: NSViewController, NSMenuItemValidation {
     /// The form shown.
     package private(set) var form: NSViewController?
     /// The Back button, shown while `back` is set.
@@ -192,5 +192,22 @@ package final class SignInContainer: NSViewController {
     /// Back: leaves the form.
     @objc package func goBack(_ sender: Any?) {
         back?()
+    }
+
+    /// Conversation › Back ⌘[ reaches the container while the sign-in page is shown, the menu's selector being its
+    /// Back button's: enabled only while the form leads back somewhere, so on the first form it is disabled instead of
+    /// enabled and doing nothing. While a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet", Help ›
+    /// Export Logs… for one) it is disabled too: AppKit searches the window's responder chain after the sheet's, and the
+    /// container answers the item before the window's router, whose own sheet check never runs for it.
+    package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(goBack(_:)) else {
+            return true
+        }
+        return back != nil && !isUnderSheet
+    }
+
+    /// Whether the container's window is the main window with a sheet up on it.
+    private var isUnderSheet: Bool {
+        viewIfLoaded.flatMap(ShellWindow.holding)?.isUnderSheet == true
     }
 }

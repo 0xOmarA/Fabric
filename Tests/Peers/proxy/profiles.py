@@ -11,6 +11,11 @@ order they were set.
   items spliced into timelines.
 * ``skewed-age``: ``unsigned.age`` and ``origin_server_ts`` shifted, and optionally the ``Date`` header, the
   way clock skew between federated servers shows up on tuwunel.
+* ``older-server``: the server answers as an older one (CR-W14-15's older-version pass, owner decision 15):
+  ``GET /_matrix/client/versions`` lists only ``versions`` (default ``["v1.1"]``) and no unstable feature, and
+  ``GET /_matrix/client/v3/capabilities`` (or ``r0``) keeps only the capabilities named in ``capabilities`` (default
+  ``m.change_password`` and ``m.room_versions``, those the spec defined by v1.1), so every later version, feature and
+  capability is missing as an older server leaves it out. Other answers pass unchanged.
 
 A listener that answers server time from its virtual clock (``set_server_time``) rewrites ``unsigned.age`` with
 ``virtual_ages`` and takes the ``Date`` from its clock before any profile applies, so ``skewed-age`` shifts and
@@ -19,10 +24,17 @@ A listener that answers server time from its virtual clock (``set_server_time``)
 
 import copy
 import email.utils
+import re
 
 import spec_minimum
 
-PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age")
+PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "older-server")
+
+# What ``older-server`` advertises unless the profile names its own: v1.1 alone, and the capabilities of v1.1.
+OLDER_SERVER_VERSIONS = ("v1.1",)
+OLDER_SERVER_CAPABILITIES = ("m.change_password", "m.room_versions")
+VERSIONS_PATH = "/_matrix/client/versions"
+CAPABILITIES_PATH = re.compile(r"^/_matrix/client/(r0|v3)/capabilities$")
 
 MALFORMED_ITEMS = [
     {"content": {}, "sender": "@malformed:fabric.test"},
@@ -56,6 +68,12 @@ def validate(profile):
     name = profile.get("name")
     if name not in PROFILE_NAMES:
         raise ProfileError(f"unknown profile {name!r}; known: {', '.join(PROFILE_NAMES)}")
+    if name == "older-server":
+        versions = profile.get("versions", list(OLDER_SERVER_VERSIONS))
+        if not _strings(versions) or not versions:
+            raise ProfileError("older-server's versions must be a non-empty list of version strings")
+        if not _strings(profile.get("capabilities", list(OLDER_SERVER_CAPABILITIES))):
+            raise ProfileError("older-server's capabilities must be a list of capability names")
 
 
 def rewrite_request(profiles, method, path, query):
@@ -79,6 +97,8 @@ def rewrite_document(profiles, context, document):
             document = _hostile(document, profile)
         elif name == "skewed-age":
             document = _skew(document, profile)
+        elif name == "older-server":
+            document = _older_server(document, profile, context)
     return document
 
 
@@ -203,6 +223,29 @@ def _shift(node, age, timestamp):
     elif isinstance(node, list):
         for item in node:
             _shift(item, age, timestamp)
+
+
+def _older_server(document, profile, context):
+    """``document`` as an older server answers it: ``/versions`` with only the profile's versions and no unstable
+    feature, ``/capabilities`` with only the profile's capabilities; any other answer as it is."""
+    if context.method != "GET" or not isinstance(document, dict):
+        return document
+    if context.path == VERSIONS_PATH:
+        older = dict(document)
+        older["versions"] = list(profile.get("versions", OLDER_SERVER_VERSIONS))
+        older["unstable_features"] = {}
+        return older
+    capabilities = document.get("capabilities")
+    if CAPABILITIES_PATH.match(context.path) and isinstance(capabilities, dict):
+        kept = set(profile.get("capabilities", OLDER_SERVER_CAPABILITIES))
+        older = dict(document)
+        older["capabilities"] = {name: value for name, value in capabilities.items() if name in kept}
+        return older
+    return document
+
+
+def _strings(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 def _is_number(value):

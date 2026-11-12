@@ -152,9 +152,17 @@ nonisolated package struct RoomActions: Sendable {
     /// 3.13.17): queues `POST /rooms/{roomId}/forget` on the room's lane and returns once the server answered (or the
     /// calling task is cancelled); a refusal is removed from the lane, since the window says why.
     package func forget(_ room: RoomId) async throws(CommandSubmitFailure) -> CommandEnd {
+        let user = user
+        let start: ForgetStart
+        do {
+            start = try await readers.read { snapshot throws(StoreFailure) in try RoomForgotten.start(of: room, user: user, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a forgotten room's hold could not be read: \(String(describing: error), privacy: .public)")
+            start = .notHeld
+        }
         let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .forget), lane: .serial(.room(room))))
         let intent = IntentID(receipt.id)
-        let end = await follower.end(of: intent, shownBy: RoomForgotten(room: room, user: user, intent: intent))
+        let end = await follower.end(of: intent, shownBy: RoomForgotten(room: room, user: user, intent: intent, start: start))
         if case .failed = end {
             await dismissal.dismiss(intent)
         }
