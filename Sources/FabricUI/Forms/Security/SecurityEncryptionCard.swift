@@ -56,11 +56,13 @@ nonisolated package enum SecuritySlotAction: Sendable, Equatable {
     case importKeys
 }
 
-/// Settings › Privacy & Security's encryption section (3.24.6): one list card as wide as the measure with This Mac,
-/// Recovery, Key backup and Message keys separated by hairlines, in the row anatomy 3.24.6 gives (14 pt above and below,
-/// 16 pt at the sides, the title in `prefsLabel`, 4 pt, the slot's view). It is content: no glass, no shadow. While an
-/// operation runs, or a destructive one waits for its confirmation, every control waits (the model would ignore what
-/// they start), and the running row shows a small spinner after its line.
+/// Settings › Privacy & security's encryption section (3.24.6): This Mac, Recovery, Key backup and Message keys as
+/// groups of the section, as wide as the measure and `groupGap` apart, each its title in `prefsLabel`, 4 pt, then the
+/// slot's view, the way Slack runs the groups of a Preferences section (`preferences/003`'s "How to notify you" and
+/// "What to notify you about"): no box, no border and no rule between them, since Slack's panes never draw cards and
+/// rule off only whole sections. It is content: no glass, no shadow. While an operation runs, or a destructive one
+/// waits for its confirmation, every control waits (the model would ignore what they start), and the running row shows
+/// Slack's spinner (`SlackSpinner`) after its line.
 ///
 /// The card stands in for W14.9's slot card until the Settings window hosts these slot views itself; the slot views are
 /// the parts W14.9's card places (`ThisMacSlot`, `RecoverySlot`, `KeyBackupSlot`, `MessageKeysSlot`).
@@ -77,8 +79,6 @@ package struct SecurityEncryptionCard: View {
     let locked: Bool
     /// Carries a control's request out.
     let perform: (SecuritySlotAction) -> Void
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     /// A card over `content`, its controls waiting while `locked` or while a row's operation runs.
     package init(content: SecurityEncryptionContent, running: SecuritySlot?, locked: Bool = false, perform: @escaping (SecuritySlotAction) -> Void) {
@@ -88,26 +88,18 @@ package struct SecurityEncryptionCard: View {
         self.perform = perform
     }
 
-    /// The card's padding above and below a row (3.24.6).
-    package static let rowVerticalPadding: CGFloat = 14
-    /// The card's padding at a row's sides (3.24.6).
-    package static let rowSidePadding: CGFloat = 16
+    /// The space between two groups of the section (3.24.6), as between Slack's groups of one section.
+    package static let groupGap: CGFloat = 20
 
-    /// The card.
+    /// The groups.
     package var body: some View {
-        let rows = presentRows
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element) { index, slot in
+        VStack(alignment: .leading, spacing: Self.groupGap) {
+            ForEach(presentRows, id: \.self) { slot in
                 row(slot)
-                if index < rows.count - 1 {
-                    Rectangle().fill(colour(.hairline)).frame(height: 1)
-                }
             }
         }
-        .frame(maxWidth: PreferencesRows.measure)
-        .background(colour(.cardBackground))
-        .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
+        .padding(.bottom, 10)
         .disabled(locked)
         .accessibilityElement(children: .contain)
     }
@@ -140,13 +132,7 @@ package struct SecurityEncryptionCard: View {
                 MessageKeysSlot(busy: busy, perform: perform)
             }
         }
-        .padding(.vertical, Self.rowVerticalPadding).padding(.horizontal, Self.rowSidePadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
-        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 
@@ -219,7 +205,7 @@ package struct RecoverySlot: View {
 }
 
 /// The Key backup slot (3.14.12): "Back up message keys" with its help line in `prefsDescription`, indented to the
-/// checkbox's title; a small spinner after the title while an operation runs. The row adds no warning or button: the
+/// checkbox's title; Slack's spinner after the title while an operation runs. The row adds no warning or button: the
 /// key storage line carries the problem and its fix.
 package struct KeyBackupSlot: View {
     /// The row.
@@ -242,7 +228,7 @@ package struct KeyBackupSlot: View {
             HStack(spacing: 8) {
                 PrefsCheckbox(KeyBackupRowContent.title, isOn: Binding(get: { row.isChecked }, set: { perform(.setKeyBackup($0)) }))
                 if busy {
-                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    SlackSpinner()
                 }
             }
             PrefsText(row.help, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.leading, PrefsChoiceMark.titleIndent)
@@ -270,7 +256,7 @@ package struct MessageKeysSlot: View {
         HStack(spacing: 8) {
             PrefsText(SecurityRowCopy.messageKeysTitle, role: .prefsLabel, colour: .fixed(.bodyText))
             if busy {
-                ProgressView().controlSize(.small).accessibilityHidden(true)
+                SlackSpinner()
             }
             Spacer(minLength: 12)
             Button(SecurityRowCopy.exportKeys) { perform(.exportKeys) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityRowCopy.exportKeys)
@@ -293,7 +279,7 @@ struct SlotControl {
     }
 }
 
-/// A slot's status line (3.24.6): one sentence in `prefsDescription`, a small spinner after it while an operation runs,
+/// A slot's status line (3.24.6): one sentence in `prefsDescription`, Slack's spinner after it while an operation runs,
 /// at most one push button at `.regular` size trailing on the line and quiet links after it; controls that do not fit
 /// beside the line move under it, at the leading edge. VoiceOver reads the line, then the button with the line as its
 /// hint, then each link with the link role.
@@ -334,7 +320,7 @@ struct SecurityStatusLine: View {
         HStack(spacing: 6) {
             PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             if busy {
-                ProgressView().controlSize(.small).accessibilityHidden(true)
+                SlackSpinner()
             }
         }
     }

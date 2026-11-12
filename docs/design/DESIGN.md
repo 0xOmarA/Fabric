@@ -530,7 +530,7 @@ exclusions of 1.4, is a defect for the rubric.
 | People without a photo (`profile.yaml`: no `avatar_url`) | A rounded-square monogram on one of eight hues picked from the Matrix ID [D23], [D35]. | Slack's default avatars are its own art, which Fabric may not ship. The Matrix ID is stable across servers and name changes. |
 | Polls (DC 8.10, DC 12.x; `m.poll`) | A bordered card: the question, option rows with a radio and a share bar, the voters' facepile, "12 votes", End Poll for the creator; undisclosed polls show no bars until they end [C44 Poll]. | Slack's polls are third-party apps (1.4) [Inv]. |
 | Stickers, image packs and custom emotes (`stickers.md`, `image_packs.md`) | Stickers unframed up to 160 pt; the emoji picker's frame with one tab per pack; custom emotes in the picker and in ":" autocomplete; no GIFs, skin tones or Add Emoji [C50 Reaction picker], [C57 Add menu]. | Matrix image packs take the place of Slack's workspace emoji. |
-| Recent emoji (`recent_emoji.md`) | The hover bar's three one-click reactions and the picker's Frequently Used come from `m.recent_emoji` [C51 Hover bar], [C50 Reaction picker]. | Slack keeps its own recents and lets people choose the one-click set (1.4). |
+| Recent emoji (`recent_emoji.md`) | The hover bar's three one-click reactions and the picker's Frequently Used come from `m.recent_emoji`, then Slack's one-click defaults ✅ 👀 🙌 the account has not used [C51 Hover bar], [C50 Reaction picker]. | Slack keeps its own recents and lets people choose the one-click set (1.4). |
 | Location, spoilers, maths (DC 12.x `m.location`; `instant_messaging.md`; owner decision 16, answers 9 and 19) | Location as an unfurl-style card with Open in Maps; spoilers as an opaque rounded fill a click reveals; maths typeset, display maths in the code-block box, the LaTeX source in the tooltip [C41 Message text], [C42 Media and cards]. | Slack has none of these [Inv]. |
 | Edits with history (`event_replacements.md`) | "(edited)" after the last word; a click expands earlier versions as indented grey rows with "Hide edits" [C61 Edit in place]. | Slack shows "(edited)" but keeps no history [Inv]. |
 | Redactions (`redaction.yaml`) | Every removal leaves Slack's tombstone: a 36 pt grey `trash` tile and "This message was deleted.", with no name and no time [C46 System row] (`states/076`, `messages/020`). | Slack's tombstone, word for word; who removed it and why stay in View Source. |
@@ -956,7 +956,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
 | D19 | Every name row shows its time (12 pt `metaText`, tabular figures). Continuation rows show theirs in the 10.5 pt gutter on hover and keyboard focus; View > Show Times shows every gutter time. The full date and time are in the time's tooltip and the accessibility label. | Slack always shows times, and ES 1.8.9 shows times. | Revised 2026-10-28 (was: hidden by default). [CP2] |
-| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 6 pt corners and a 1 pt hairline edge at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji`, Add Reaction, Reply in Thread, Forward, Reply and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
+| D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 6 pt corners and a 1 pt hairline edge at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji` (Slack's ✅ 👀 🙌 while there are fewer), Add Reaction, Reply in Thread, Forward, Reply and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
 | D21 | Retired: no Fabric-drawn tapback glyphs. A reaction shows as the emoji or pack image itself in a 24 pt pill [C49 Reaction pills]. | Slack's reactions are emoji. | Retired 2026-10-28. |
 | D22 | Display names are never coloured per person. Two people with the same name are told apart by the server part of the user ID as a grey suffix. | Colour cannot carry identity for colour-blind users; Slack's names are ink too. | Stands. |
 | D23 | People without a photo get Slack's default avatar, a person figure on a rounded square [D35]. An unnamed group gets a count tile in compact rows and its header, and a two-avatar stack in standard rows. A room without a photo shows `number` or `lock` in compact rows and a monogram on one of eight hues from its room ID elsewhere; a space without one gets the same monogram. | Slack's glyph rows; Matrix rooms may have avatars. | Revised 2026-11-08 by the product owner (Slack's default avatar replaces owner decision 21's person monograms); revised 2026-10-28 (owner decision 21; replaces owner decision 6; was: grey monograms and member composites). |
@@ -1861,7 +1861,10 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `newLine` | #D3175A | #EC5A4E | #B01048 | #FF7A6E | card | 4.5:1 for the label. L 5.20 m, D 4.94 m, D IC 6.65 m | C45; 2.2 `newLabel` |
 | `prefsNavSelected` | #1264A3 | #004E76 | #0B4F84 | #0A5F8C | the Settings window's pane list, on `cardBackground` | white text 4.5:1: L 6.22, D 8.93, L IC 8.52, D IC 6.93 | 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot (new role, 2.6.15) |
 | `prefsNavSelectedText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `prefsNavSelected` | as `prefsNavSelected` | 3.24 the chosen row's symbol, label, count pill and dot, its keyboard focus ring, and the IC inner edge (new role, 2.6.15) |
-| `prefsNavFocusRing` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | ring 3:1. L 6.22, D 5.37, L IC 8.52, D IC 8.16; on `prefsNavHover` L 5.65, D 4.28, L IC 7.14, D IC 5.79 | 3.24 the keyboard's 2 pt ring round Add Account…'s pill: Slack's focus blue, #1264A3 in light (`channel-management/032`, whose 1 pt focus line measures #2E629E) and #1D9BD1 in dark (`channel-management/010`, `042`, whose 1 pt focus line measures #2A9BC2 on #1A1D21); `prefsNavSelected`'s dark #004E76 gives 1.89:1 on the dark card and D IC #0A5F8C 2.44:1, under a focus ring's 3:1 (new role, 2.6.15) |
+| `prefsNavFocusRing` | #2E629E | #2A9BC2 | #0B4F84 | #5CC0E6 | the Settings window's pane list, on `cardBackground`, `prefsNavHover` and `prefsNavFocusHalo` | ring 3:1. L 6.26, D 5.29, L IC 8.52, D IC 8.16; on `prefsNavHover` L 5.69, D 4.22, L IC 7.14, D IC 5.79; on `prefsNavFocusHalo` L 4.53, D 3.18 | 3.24 the keyboard's 1 pt focus line round Add Account…'s pill, Slack's focus line: #2E629E in light (`channel-management/032`) and #2A9BC2 in dark (`channel-management/042`, on #1A1D21), each measured; it is not `prefsNavSelected`'s #1264A3, so the focus never reads as a second selection beside the chosen row (new role, 2.6.15) |
+| `prefsNavFocusHalo` | #C2E0EF | #1F4655 | #C2E0EF | #1F4655 | the Settings window's pane list, on `cardBackground` | decorative; the line carries the 3:1 | 3.24 the 3 pt halo round that line, Slack's focus halo: #C2E0EF in light (`channel-management/032`, 7 px at 2x) and #1F4655 in dark (`channel-management/042`, 3 px at 1x) (new role, 2.6.15) |
+| `securityMark` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | card | glyph 3:1. L 6.22, D 5.37, L IC 8.52, D IC 8.16 | 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own blues (#1264A3 light, #1D9BD1 dark), never the system accent (new role, 2.6.15) |
+| `spinnerArc` | #1D9BD1 | #1D9BD1 | #1264A3 | #5CC0E6 | card | glyph 3:1. L 3.15, D 5.37, L IC 6.22, D IC 8.16 | C69 and the forms: the arc of Slack's spinner (`SlackSpinner`, `search/030`, `search/031`: a 16 pt blue arc, #1D9BD1), never the system's spinner (new role, 2.6.15) |
 | `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
 | `prefsNavGlyph` | #575757 | #B4B7BB | #404040 | #CCCFD3 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | glyph 3:1. L 7.23, D 8.40, L IC 10.37, D IC 10.82; on `prefsNavHover` L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane rows' symbols: Slack's Preferences glyph grey, a neutral grey whose stroke cores measure #545454 to #5A5A5A in light (`preferences/003`, `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`); `metaText` is plum-tinted, lighter in light and darker in dark (new role, 2.6.15) |
 | `prefsNavText` | #0F0F0F | #FFFFFF | #000000 | #FFFFFF | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | 4.5:1. L 19.17, D 16.91, L IC 21.00, D IC 16.91; on `prefsNavHover` L 17.43, D 13.50, L IC 17.62, D IC 12.00 | 3.24 the pane list's labels (pane names, account names, Add Account…): Slack's Preferences row ink, whose cores measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`); `nameText` is plum-tinted (#1D1C1D) and greyer in dark (new role, 2.6.15) |
@@ -2275,6 +2278,8 @@ What changed when B became the shipped light values:
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
 | `prefsChoiceFill`, `checkboxOn`; new `prefsChoiceMark` | `systemBlue` with a white check | Slack's own #0076FF (light) and its pale #A0C2F6 under a #0F1626 check (dark) | macOS 26's `systemBlue` draws #0088FF, a lighter blue than Slack's measured choices (`preferences/005`, `056`), and Slack's current dark choices are pale blue with a dark check (`search/055`) |
 | `prefsNavFocusRing` | the Add Account… ring in `prefsNavSelected` | its own role, #1264A3 and #1D9BD1, IC #0B4F84 and #5CC0E6 | round 2 of the Slack match (2026-11-09): the selection's dark #004E76 measured 1.89:1 on the dark card (D IC #0A5F8C 2.44:1), so a keyboard user in dark could hardly see the ring; Slack's dark focus blue is #1D9BD1 |
+| `prefsNavFocusRing`; new `prefsNavFocusHalo` | a flat 2 pt ring, #1264A3 and #1D9BD1 | Slack's focus look: a 1 pt line, #2E629E and #2A9BC2, in a 3 pt halo, #C2E0EF and #1F4655 | round 3 of the Slack match (2026-11-10): Slack's focus is a thin line in a pale halo (`channel-management/032`, `042`), and the light ring in the selection's own #1264A3 beside the chosen row read as a second selection |
+| new `securityMark`, `spinnerArc` | the verified seal and the unverified-Mac dot in `accent`; the system's spinner | Slack's own blues | round 3 of the Slack match: `accent` follows the person's system accent, which Slack never uses; Slack draws its own spinner (`search/030`) |
 | `presenceOnline`, `presenceAway`, `inputError`, `inputErrorEdge`, `listFocusRing`, `glyphTileFill`, `prefsNavSelected`, `prefsNavSelectedText`, `callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, `callBandLight`, `callBandDark`, `callControlOff`, `callPill`, `callLeave`, `callDockLeave`, `ringAcceptInk` | named in C29, 3.3, 3.13, 3.14, 3.22, 3.24, 3.25, 3.30, 3.31 and 3.32.5 with no values | defined, four values each | `customRolesHaveFourValues` and `ColourAudit` cannot pass for a role with no values |
 
 Revision 2's roles retire with the Messages look: `bubbleSentTop` and the other bubble roles, `bubbleSelected`,
@@ -2590,7 +2595,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Composer | sending (3.11, [C55]) | one rounded rectangle, fixed 14 pt radius, 44 pt at one row and growing per [C55]; plain symbols and the fill rows of [C56] inside; Send inside the shape | `NSGlassEffectContainerView(spacing: 10)` holding an `NSGlassEffectView` (`cornerRadius = 14`, `effectIsInteractive = true`) whose `contentView` holds the text view and the plain buttons, and Send as a sibling `NSButton` (`bezelStyle = .glass`, `borderShape = .capsule`) over the shape's trailing end, so the container merges the two into one surface; growth animates the glass view's frame inside its container (2.10), since AppKit has no glass morph (API §2.2) | Send: `tintProminence = .primary`, `bezelColor` = `primaryGreen`, only while there is something to send, `.none` otherwise | REC §5.2, §10 |
 | Edit in place | editing a message, `m.replace` ([C61]) | the composer's recipe on the edited row, while editing only: the field's glass with its formatting row, and Cancel and Save where [C61] places them, in one container | as the composer | Save, `primaryGreen` | GLASS §3, `message-actions/033` |
 | Join bar and the other replacement bars: invite, preview, knock, held room, upgraded room, guest, no permission, trust pause | [C60], 3.15 | the composer's shape, size and slot; push buttons and at most one caption inside | the composer's container holding buttons instead of a field | the bar's one forward action as [C60] names it (Join, Accept, Rejoin, Send Request, Go to New Room), `primaryGreen`; none on a bar without one | REC §11.7 |
-| Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the card's floating-controls view, borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
+| Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the bar's own view, which floats over the rows and names the card's floating-controls host (`fabric.design.floating-controls`), borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
 | Jump pills [C62]: "↑ 27 new messages", "↓ 3 new messages" or "↓ Jump to latest", "@ 2" | the New line above, the live end below, unseen highlights (3.8) | 28 pt capsules, 8 pt apart, centred 8 pt under the header's edge; one container, `spacing = 0` | `NSGlassEffectView` capsules, each with a transparent full-size button (W14.1's `NewMessagesCapsule` pattern) | none | REC §5.2, `messages/008` |
 | Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 26 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
@@ -4400,7 +4405,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   is 3.8's); `nameRowTimeIsAlwaysShown`;
   `continuationTimeShowsOnHoverAndWithShowTimes`;
   `duplicateDisplayNamesShowTheServerPart`; `rowTintPrecedence` (all four
-  tints pairwise); `ownMessagesNeverTakeTheMentionTint`;
+  tints pairwise); `openThreadRootDrawsItsBarAtTheLeadingEdge` (the open
+  root's 3 pt `threadRootBar`, a view of the row as the jump flash's bar
+  is, light and dark, mirrored right to left, hidden while the jump bar
+  flashes) and the thread card render's sidecar check of that bar; `ownMessagesNeverTakeTheMentionTint`;
   `hoverNeverChangesRowHeight`; `pendingRowDimsAfterTwoSeconds`;
   `encryptedRowsCarryNoMarker`; `bridgeSessionMessageShowsRedAuthenticityGlyph`,
   `authenticityGlyphPopoverNamesTheCase`,
@@ -5379,7 +5387,12 @@ of the message's More actions menu [C65].
   generated emoji table for an emoji, the pack's shortcode for a pack image
   ("Party Popper  :tada:").
 - Frequently Used shows up to 16 of the most recent `m.recent_emoji` entries
-  Fabric can draw as one emoji (`recent_emoji.md`): a value that is exactly
+  Fabric can draw as one emoji, then Slack's one-click defaults ✅ 👀 🙌 that
+  are not among them (`RecentReactions`, the window's one list, which the
+  shown account's `AccountRecentEmoji` follower reads once the launch's
+  first frame is drawn, so it never delays the launch (ES 1.9), and refills
+  on each account-data commit; the picker gets it from Room › React, the Add Reaction pill and the
+  hover bar's Add Reaction alike) (`recent_emoji.md`): a value that is exactly
   one emoji listed in `emoji-test.txt` for the system's Unicode version (an
   Emoji_Presentation character such as 😀, a base followed by U+FE0F such as
   ❤️, a keycap such as 1️⃣, a flag, or a modifier or ZWJ sequence). An entry
@@ -5391,11 +5404,16 @@ of the message's More actions menu [C65].
   `emoji` when deciding what to display"): shortcode text, an `mxc://` URI,
   an empty or multi-emoji string, a component alone (a skin-tone modifier, a
   regional indicator), and a character `emoji-test.txt` does not list on its
-  own ("1", "#", "*"). The write path keeps every entry as written (DC
-  13.3). With no entry to draw, the section is absent. A guest records no
-  recents (DC 9.10). No server fact gates the recents: they are the
-  account's own account data. The hover bar's three emoji [C51] are the
-  first three of this list, after the left-out rule of [C49].
+  own ("1", "#", "*"), or a text-presentation sequence (U+FE0E). A single
+  code point Unicode lists with an emoji presentation sequence shows as the
+  key an annotation carries, U+FE0F after it (`ReactionKey.outgoing`). The
+  write path keeps every entry as written (DC 13.3). With no entry to draw
+  (a new account, a guest, which records no recents, DC 9.10) the section
+  holds the three defaults, as Slack's does for a new account. No server
+  fact gates the recents: they are the account's own account data. The
+  hover bar's three emoji [C51] are the first three of this list, after the
+  left-out rule of [C49], matched as the relations index groups keys ("❤"
+  and "❤️" are one).
 - Caption: while a key of this message is left out [C49], one line in 12 pt
   `metaText` under the search field: "You can't remove your reactions in
   this conversation." (or the guest sentence). It is not a control;
@@ -5418,8 +5436,12 @@ of the message's More actions menu [C65].
 - Reaction mode exists only where adding is allowed [C49].
 - Reduce Transparency: the system draws the popover opaque.
 - Checks: `recentRowFollowsRecentEmojiAccountData`;
-  `recentRowSkipsUnrecognisedEmoji`; `pickerWithoutRecentsHasNoFrequentlyUsed`
-  (replaces `paletteWithoutRecentsHoldsAddEmojiAlone`);
+  `recentRowSkipsUnrecognisedEmoji` and `pickerWithoutRecentsOffersSlacksDefaults`
+  (`recentReactionsAreTheAccountsEmojiThenSlacksDefaults`; the last
+  replaces `pickerWithoutRecentsHasNoFrequentlyUsed`); the send-states
+  render opens the picker from the hover bar's Add Reaction through the
+  app and checks its Frequently Used is the stored recents then the
+  defaults, starting with the bar's three;
   `pickerGridComesFromEmojiTest`; `pickerSearchMatchesShortNamesAndShortcodes`;
   `emojiButtonInsertsFromPicker` (3.11.7);
   `characterViewerChoiceReactsFromThePicker`; `pickerReturnsFocusToTheMessage`;
@@ -5436,12 +5458,16 @@ of the message's More actions menu [C65].
 
 - One 40 pt `NSGlassEffectView` bar (regular, interactive, `cornerRadius
   = 6` with a 1 pt `hairline` edge, Slack's rectangle of `message-actions/001`,
-  #DDDDDD light and #3A3D42 dark, with 32 pt cells, never a capsule) in the
-  card's floating `NSGlassEffectContainerView` (the one that
-  holds the jump pills and the sticky date pill). Cells are 32 pt borderless
+  #DDDDDD light and #3A3D42 dark, with 32 pt cells, never a capsule) whose
+  own view floats over the card's rows, outside its document view, and names
+  the card's `floating-controls` glass host (`TimelineHoverBar.identifier`,
+  `fabric.design.floating-controls fabric.part.hover-bar`), so GlassAudit
+  finds its one glass shape in a host and never in the card's content.
+  Cells are 32 pt borderless
   `NSButton`s with 15 pt symbols in `labelColor`, their hover and pressed fills rounded squares 2 pt inside the cell
-  with 6 pt corners: the three most recent
-  emoji [C50], a 16 pt vibrant separator, then Slack's cells in Slack's places, Add Reaction
+  with 6 pt corners: the first three of the picker's Frequently Used [C50]
+  (the account's most recent emoji, Slack's ✅ 👀 🙌 while it has fewer),
+  an emoji the account gave drawn pressed, a 16 pt vibrant separator, then Slack's cells in Slack's places, Add Reaction
   (`fabric.face.smiling.badge.plus`), Reply in Thread (`text.bubble`) and Forward (`arrowshape.turn.up.right`),
   then Reply (`arrowshape.turn.up.left`), Matrix's rich reply in the place of Slack's Save (which Fabric does not
   have), then More with no separator before it: Slack's upright ⋮ (`ellipsis` turned a
@@ -5503,7 +5529,12 @@ of the message's More actions menu [C65].
   `hoverBarActionsAreRowCustomActions`;
   `hoverBarNeverOverlapsComposerOrPills`; `hoverBarAppearsOnKeyboardSelection`;
   `hoverBarTooltipsCarryKeyEquivalents`; `GlassAudit` (one glass shape,
-  plain cells, no glass on glass);
+  plain cells, no glass on glass, in the `floating-controls` host);
+  `hoverBarShowsTheWindowsRecentReactionsFirst`,
+  `hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys`, and the
+  actions render's sidecar check (the bar over Design Review shows the first
+  three of row 11's stored `m.recent_emoji`, the separator's room, the five
+  actions, and its glass in the host);
   `replyInThreadAbsentOnRelatedEventsAndInsideThreads` (kept from 3.9);
   `hoverBarMatchesTheMenu` and `failedRowHasNoHoverBarAndOffersItsFixes`
   (3.8).
@@ -6098,7 +6129,7 @@ of the message's More actions menu [C65].
   guest cannot (`guest_access.md`), so a guest's tabs have no menu. Offline,
   the change queues and the checkmark follows at once (ES).
 - Manage Packs…: closes the picker first, then shows a window-modal sheet
-  [C67], 420 pt wide, titled "Stickers and Emoji" (the name Room Settings
+  [C67], 420 pt wide, titled "Stickers and emoji" (the name Room Settings
   gives its pack section [S18]), with the sentence "Packs you use in all
   conversations." in `metaText`, then one 44 pt row per `m.image_pack.rooms`
   reference: the pack's 28 pt avatar, its name in 14 pt, the defining room's
@@ -7068,8 +7099,16 @@ Additions of CR-W14-22:
   Escape does; an optional body in 13 pt `metaText` (`sheetBody`); the
   content; the buttons at the bottom, trailing, 8 pt apart: an outlined
   Cancel and the primary, green, or destructive for a destructive action
-  (below). Return triggers the primary, Escape cancels. A sheet's contents
-  are content layer (2.9), so nothing inside it is glass. Widths
+  (below). Return triggers the primary, Escape cancels. The title, field
+  labels, section headings and radio and checkbox options are sentence case,
+  as Slack's are ("Rename this channel", `channel-management/032`; "Delete
+  message", `states/046`); buttons and menu items stay title case (HIG). The
+  controls are Slack's drawn ones (C69): its radios and checkboxes, its input
+  chrome, its buttons and its spinner, never the system's radio group,
+  bezelled field, push button or spinner. A dialog in a window of its own
+  (Report) titles the window with its title and hides it from the titlebar.
+  A sheet's contents are content layer (2.9), so nothing inside it is glass.
+  Widths
   (`sheetWidth`, 2.5; this list and 2.5 are the single source, and no sheet
   takes another width): 420 pt (a short form), 520 pt (standard), 640 pt (a
   sheet with tabs, such as room details, or one with the seven-tile
@@ -7141,7 +7180,10 @@ Additions of CR-W14-22:
   15; the message's bordered preview (20 pt avatar, name in Lato Bold 15,
   time in 12 pt `metaText`, the words); then Cancel, outlined, and Delete in
   `destructiveButton` (#E01E5A) with white Lato Bold 15, 36 pt tall, 12 pt
-  apart at the trailing edge. Return deletes, as Slack's focused Delete does;
+  apart at the trailing edge; each button's own font and attributed title
+  are that Lato run, so nothing of the modal is left in the system font
+  (`deleteModalButtonsAreTitledInLatoBold`, and the send-states render's
+  sidecar check: `fontsAreLatoOrMonaco` finds nothing in the modal). Return deletes, as Slack's focused Delete does;
   Escape, ✕, Cancel and a click on the scrim cancel. The modal holds the
   keyboard as a sheet does: Delete has it first, Tab and Shift-Tab move it
   round ✕, Cancel and Delete and never to the window behind, Return and Space
@@ -7237,8 +7279,10 @@ Additions of CR-W14-22:
   - Button row: Slack's Preferences buttons (`PrefsButtonStyle`, 36 pt,
     radius 8, 1 pt `controlEdge`, 15 pt Bold title), natural width, 8 pt
     apart, never full width.
-  - Slider row: the text size's seven steps (D36), an `NSSlider` with tick
-    marks and a small and a large "A" at its ends, then the example card.
+  - Text size row: the text size's seven steps (D36) in Slack's select
+    (as Slack's Appearance › Font, `preferences/027`), each named by its body
+    size ("15 pt (default)"), then the example card. Slack draws all of its
+    preference controls; Settings shows no system slider.
   - List card: a bordered list as wide as the measure, `cardBackground`, a 1
     pt `hairline` edge, radius 12, rows separated by hairlines inset to the
     row's text; a row may end with an always-visible remove button (`xmark`
@@ -7260,8 +7304,10 @@ Additions of CR-W14-22:
   - Key caps inside help text: 12 pt text on a rounded rect (radius 4) of
     `reactionFill` with a 1 pt `hairline` (`preferences/059`).
 - In Settings every change applies when it is made (no Apply, no Save);
-  a write that goes to a server shows a small spinner after the control while
-  it runs and, on failure, the inline error line under the row with Try Again,
+  a write that goes to a server shows Slack's spinner (`SlackSpinner`: a 16 pt
+  `spinnerArc` arc, three fifths of a turn with round caps, no track,
+  `search/030`; never the system's `NSProgressIndicator` or `ProgressView`)
+  after the control while it runs and, on failure, the inline error line under the row with Try Again,
   the row returning to the stored value (3.24). In a sheet the rows commit
   with the sheet's green button [C67]. Rows a guest or the server does not
   support are absent, with one help line in their place where 3.24 gives one.
@@ -7272,7 +7318,8 @@ Additions of CR-W14-22:
   `prefsSectionTitle`); `emptySectionsLeaveNoHeadingOrHairline`;
   `settingsRowsFitTheMeasure`; `settingsWritesApplyAtOnce`;
   `failedSettingsWriteRestoresTheRowAndSaysWhy`; `everyControlHasALabel`
-  (lint ES4); `textSizeExampleFollowsTheSlider`; render of each row kind,
+  (lint ES4); `textSizeExampleFollowsTheChoice`; `textSizeIsSlacksSelect`;
+  render of each row kind,
   light and dark, Increase Contrast.
 
 #### C70 Toasts (owner W14.1; new)
@@ -12606,15 +12653,16 @@ sheet, Get Sign-In Code… and the old session data row).
 - A bordered card as wide as the content inset (12 pt radius, 1 pt `hairline`), rows of 52 pt separated by hairlines
   inset 56 pt, This Mac first. Each row: a 32 pt `glyphTileFill` tile (radius 8) with the device glyph
   (`laptopcomputer`, `desktopcomputer`, `iphone`, hierarchical) at 17 pt, 12 pt, the name in 14 pt Semibold over "This
-  Mac" or "Last seen 2 days ago" in 13 pt `metaText`, and the 13 pt seal in `accent` trailing for a device its owner
-  cross-signed.
-- The selected row takes the system's selected-content fill with white text (`isEmphasized` when the window is key,
-  the unemphasised fill otherwise), as Slack's modal lists do (`preferences/027`). Under the card: Rename… and, for
+  Mac" or "Last seen 2 days ago" in 13 pt `metaText`, and the 13 pt seal in `securityMark` (Slack's own blue, never
+  the system accent) trailing for a device its owner cross-signed.
+- The selected row takes Slack's `prefsNavSelected` fill with `prefsNavSelectedText` text, as Slack's modal lists do
+  (`preferences/027`), and keeps it whether or not the window is key: Slack's selections never turn grey with the
+  window, where a macOS table's do. Check: `devicesSelectionKeepsSlacksBlue`. Under the card: Rename… and, for
   another device, its sign-out, side by side at their natural width (3.24.3).
 - States: loading (two skeleton rows [C38 Empty, loading and locked states]); a read failure (3.21's idiom with Try Again under the card).
 
 Checks: renders of the list with This Mac, a verified phone and an unverified laptop, a selected row in a key and a
-non-key window, light and dark; 3.24.3's checks for rename and sign-out.
+non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out.
 
 #### 3.14.14 Sign-In Code
 
@@ -13443,10 +13491,10 @@ light and dark.
 #### 3.17.2 New Group or Room and Create Space
 
 ⇧⌘N, File > New Group or Room… and New Group or Room… in the rail's + menu (3.3.4) open a sheet in Slack's
-create-modal anatomy (520 pt wide, height following its step): the title "New Group or Room" (`sheetTitle`, 22 pt
+create-modal anatomy (520 pt wide, height following its step): the title "New group or room" (`sheetTitle`, 22 pt
 Bold) with the close × at the top trailing corner, 24 pt padding, and a footer with the step ("Step 1 of 3" in 14 pt
 `metaText`) at the leading end and the buttons at the trailing end. Create Space… (File menu and the rail's + menu)
-opens the same sheet in space mode, titled "Create Space". Return presses the step's primary button and Escape or ×
+opens the same sheet in space mode, titled "Create space". Return presses the step's primary button and Escape or ×
 closes the sheet, sending nothing.
 
 - Step 1, Name: "Name" in 15 pt Bold (Slack's dialog label, `channel-management/005`) over a 45.5 pt field (radius 8, 1 pt `controlEdge`, the
@@ -13486,15 +13534,15 @@ with the label, as Slack's visibility list (`channel-management/006`):
 
 | Rule | Label | Line under it |
 |------|-------|---------------|
-| `invite` | Only Invited People | People join when someone invites them. |
+| `invite` | Only invited people | People join when someone invites them. |
 | `restricted` | People in Design Team | Members of Design Team can join without an invitation. |
-| `knock` | People Who Ask to Join | Anyone can ask to join. |
-| `knock_restricted` | People in Design Team or Who Ask to Join | Members of Design Team can join. Anyone else can ask. |
+| `knock` | People who ask to join | Anyone can ask to join. |
+| `knock_restricted` | People in Design Team or who ask to join | Members of Design Team can join. Anyone else can ask. |
 | `public` | Anyone | Anyone who finds it can join. |
 
 - The labels are parallel noun phrases. None has an ellipsis, because choosing one only reveals the space chips in
   place (LANG 10.2). The space-naming labels name the first space of the `allow` list ("People in Design Team and 2
-  More" when it holds several), and read "People in a Space" and "People in a Space or Who Ask to Join" before one is
+  More" when it holds several), and read "People in a space" and "People in a space or who ask to join" before one is
   chosen; their lines then read "Members of the space can join without an invitation." and "Members of the space can
   join. Anyone else can ask."
 - The list holds only the rules of the room version Fabric will create: the default of the server's `m.room_versions`,
@@ -13543,7 +13591,7 @@ the co-creator chip and its menu, a failed create, and space mode, light and dar
 #### 3.17.3 Add People
 
 Where it opens: the Add People row of the room's or space's members list (3.13) and Invite People… in the space menu
-(3.5.2). A sheet in Slack's "Add people" anatomy (520 pt): the title "Add People to" with the room's join-rule glyph
+(3.5.2). A sheet in Slack's "Add people" anatomy (520 pt): the title "Add people to" with the room's join-rule glyph
 (18 pt, `bodyText`) and name, in `sheetTitle` (`channel-management/015`); a space shows its name with no glyph. Under
 it, its edge 35 pt under the title's baseline as Slack's (`channel-management/016`: 30 pt from the title), the people
 token field in a bordered 45.5 pt box (radius 8, growing to four lines) with the placeholder of 3.17.2's step 3 and the
@@ -13769,7 +13817,7 @@ Settings tab (`channel-management/028`): the room's 48 pt [C28], the label "Name
 this sheet over the details sheet. The About tab's Edit opens the same sheet. Edit appears only when the user may send
 `m.room.name` or `m.room.avatar` (3.13's check `changeNameHiddenWhenNameStateDenied`).
 
-The sheet (420 pt, `channel-management/032` with the photo above): the title "Name and Photo"; a 96 pt [C28] centred,
+The sheet (420 pt, `channel-management/032` with the photo above): the title "Name and photo"; a 96 pt [C28] centred,
 with an Edit button (a 22 pt outlined capsule, 12 pt Semibold "Edit", overlapping the avatar's bottom edge by 11 pt)
 that opens a menu: Choose Photo…, and Remove Photo while the room has a photo; 20 pt; "Name" in 14 pt Semibold over a
 36 pt field; Cancel and Save Changes.
@@ -13795,7 +13843,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 #### 3.18.3 General: topic and addresses
 
 - Topic row, a label row: the topic as its value ("Add a topic" in `metaText` when empty) and Edit, which opens the
-  Edit Topic sheet (420 pt: "Topic" over a field three lines tall that grows to eight, Cancel and Save Changes,
+  "Edit topic" sheet (420 pt: "Topic" over a field three lines tall that grows to eight, Cancel and Save Changes,
   writing `m.room.topic`). The About tab's Topic Edit (3.13.2) opens the same sheet.
 - Main address row, a value row with a line: the title "Main address" and a trailing pop-up button listing None, the
   room's main address and its alternative addresses (`m.room.canonical_alias` `alias` and `alt_aliases`, the room's
@@ -13826,7 +13874,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 #### 3.18.4 Access
 
 - Who can join row: the rule's label of 3.17.2's table as its value (with the space it names), the rule's line under
-  it, and Edit, which opens the Who Can Join sheet (520 pt): 3.17.2's join-rule radio list with the same five choices,
+  it, and Edit, which opens the "Who can join" sheet (520 pt): 3.17.2's join-rule radio list with the same five choices,
   space chips and requests line, then Cancel and Save Changes. The list holds only the rules of the room's own version
   (`m.room.create` `room_version`, "1" when absent) and the spec versions the server advertises (3.15's version
   features, so a custom version offers only Only Invited People and Anyone). A current rule is always shown, even one
@@ -13840,7 +13888,7 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   3.18.10's Upgrade sheet. It shows only when Upgrade Room… is itself offered to this user (its row in 3.18.11) and at
   least one version it lists has a rule the room's version lacks; otherwise there is no such line, so the link never
   leads to an absent control or to the explanation.
-- Allow Guests row (`m.room.guest_access` over `RoomSettings.guests`, CR-W12-16): the label "Allow Guests", the line
+- Allow Guests row (`m.room.guest_access` over `RoomSettings.guests`, CR-W12-16): the label "Allow guests", the line
   "People using guest accounts can join this conversation.", and a switch, on for `can_join`. A guest turning it off
   is asked first with [C68] "Stop Allowing Guests?", "Everyone using a guest account, including you, will leave this
   room. You'll need a full account to join it again.", Stop Allowing Guests (destructive) and Cancel (default); Cancel
@@ -13849,9 +13897,10 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 
 #### 3.18.5 History
 
-- New members can read row: the value is one of Since They Were Invited (`invited`), Since They Joined (`joined`),
-  Everything (`shared`) and Anyone, Even Without Joining (`world_readable`); the row's line is the footer below, shown
-  in the read-only state too; Edit opens the Who Can Read History sheet (420 pt): the four choices as radios, the
+- New members can read row: the value is one of "Since they were invited" (`invited`), "Since they joined"
+  (`joined`), "Everything" (`shared`) and "Anyone, even without joining" (`world_readable`); the row's line is the
+  footer below, shown in the read-only state too; Edit opens the "Who can read history" sheet (420 pt): the four
+  choices as radios, the
   footer under them in 12.5 pt `metaText`, following the choice selected in the sheet before it is saved, then Cancel
   and Save Changes.
 - The footer. In an encrypted room, `shared` or `world_readable` reads "Encrypted messages sent with this setting may
@@ -15636,9 +15685,14 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   |-----|--------|----------------|---------|
   | Notifications | `bell` | `.notifications` | 3.24.5 |
   | Appearance | `paintbrush` | `.appearance` | 3.24.9 |
-  | Messages & Media | `text.bubble` | `.messagesAndMedia` (was `.media`) | 3.24.7 |
+  | Messages & media | `text.bubble` | `.messagesAndMedia` (was `.media`) | 3.24.7 |
   | Calls | `video` | `.calls` | 3.24.10 |
-  | Privacy & Security | `lock` | `.privacyAndSecurity` (was `.security`) | 3.24.6 |
+  | Privacy & security | `lock` | `.privacyAndSecurity` (was `.security`) | 3.24.6 |
+
+  Pane names, tab names and the window's name are sentence case, as Slack's are ("Messages & media", "Privacy &
+  visibility", `preferences/003`): "Messages & media", "Privacy & security", "Account information", "Server
+  settings". Citations elsewhere in this document keep the older capitalisation ("Privacy & Security") as names of
+  these sections.
   | Agents | `app.connected.to.app.below.fill` | `.agents(request:)` | 3.24.13 |
   | Storage | `internaldrive` | `.storage` | 3.24.11 |
   | Advanced | `gearshape` | `.advanced` | 3.24.12 |
@@ -15660,14 +15714,17 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   resolves to `prefsNavSelected` in a key window and to the unemphasised fill in a non-key one, in all four
   appearances); rubric 3.24.b.
 - Badges sit at the row's trailing end, 8 pt inside the selection: Agents carries a [C29 Marks: unread, counts and presence] with the number of
-  pending requests (3.24.13); Privacy & Security carries an 8 pt dot in `accent` while any signed-in member account's
+  pending requests (3.24.13), its capsule in `prefsNavSelected` with white digits; Privacy & Security carries an 8 pt
+  dot in `securityMark` (Slack's own blue, never the system accent) while any signed-in member account's
   Mac is unverified (3.14's Settings badge). On the selected row the pill and dot turn `prefsNavSelectedText`. Nothing
   else carries a badge. Check: `settingsNavBadgesFollowTheirFacts` (the pill counts pending requests and goes at
   zero; the dot shows exactly while an account's `SecurityOverview` reports this Mac unverified).
 - Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, passing
-  over the hairline and staying at either end; they also rest on Add Account…, which then draws the keyboard's 2 pt
-  ring in `prefsNavFocusRing` round its pill (Slack's focus blue, 3:1 on the card in all four appearances, where the
-  selection's dark blue is not) while the selection stays where it was, and Return or Space opens sign-in
+  over the hairline and staying at either end; they also rest on Add Account…, which then draws Slack's focus look on
+  its pill (`channel-management/032`, `042`): a 1 pt `prefsNavFocusRing` line in a 3 pt `prefsNavFocusHalo` halo that
+  reaches the pill's edge, the line 3:1 on the card in all four appearances (the selection's dark blue is not) and
+  never the selection's blue, so it reads as focus and not as a second selection, while the selection stays where it
+  was, and Return or Space opens sign-in
   from there; type-select works on names; Tab leaves the list.
   VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, never the
   hairline; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
@@ -15681,6 +15738,10 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 - The content split item draws `cardBackground` edge to edge, opaque (layer 1). Settings carries no theme colour of
   its own: no field, no frost, no aubergine wash. The only theme colours in the window are inside the example cards of
   3.24.9, which draw the real components. Check: `ColourAudit` rule `settingsCarriesNoThemeColourOutsideExamples`.
+- Window header: across the whole window, as Slack's Preferences modal draws it (`preferences/003`, `004`), the window's
+  name "Preferences" in `prefsPaneTitle` 28 pt in with the close × trailing and a 1 pt `hairline` under the 76 pt
+  header; the app menu item stays Settings… (HIG), and the window's `title` stays the chosen pane's name for the Window
+  menu and VoiceOver. Check: `settingsHeaderReadsPreferences`.
 - Header: a top accessory of the content item (`NSSplitViewItemAccessoryViewController`,
   `preferredScrollEdgeEffectStyle = .hard`, `automaticallyAppliesContentInsets = false`), 52 pt from the window's top
   edge, so the header is also the window's drag region. The pane's name in `prefsPaneTitle` (22/28 Black, `bodyText`)
@@ -15709,13 +15770,17 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
     `preferences/003`'s 52 px). A dependent row is indented 24 pt under its parent and disabled while the parent is off
     (the only use of disabled for something other than a temporary state, as Slack's nested options are,
     `preferences/045`).
-  - Radio group: Slack's 13 pt radio (chosen, a 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and a 7 pt dot of
-    the fill; unchosen, a 1 pt
+  - Radio group: Slack's 13 pt radio (chosen, a 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and an 8 pt dot
+    of the fill, 16 px at 2x in `preferences/040` and the 2026 capture `preferences/059`; unchosen, a 1 pt
     `prefsChoiceEdge` ring; `preferences/040`), titles in `prefsBody`, 26 pt apart, each with an optional help line as
     a checkbox's; the group's label is the section title or a `prefsLabel` line (15/22 Semibold, `bodyText`) above it.
-    Slack's current captures draw its choices in its own blue (`preferences/005`, `056`: #0076FF; dark, its pale blue
-    under a dark check, `search/055`), which `prefsChoiceFill` and `prefsChoiceMark` are, never the system blue; the
-    older Aubergine captures' magenta (`preferences/003`, `040`) is not used.
+    Slack's current captures draw its choices in its own blue (`preferences/005`, `056`: #0076FF; the 2026 capture
+    `preferences/059` #3273F6; dark, its pale blue under a dark check, `search/055`), which `prefsChoiceFill` and
+    `prefsChoiceMark` are, never the system blue; the older Aubergine captures' magenta (`preferences/003`, `004`,
+    `040`, which predate the Availability pane) is not used. Every checkbox and radio Fabric shows is this drawing:
+    the Settings rows, the room forms' radios (`FormChoiceRow`), the security sheets' radios, `PrefsCheckbox` in
+    sheets, `PrefsCheckboxToggleStyle` for a checkbox whose title is a view (the sign-in terms), and the mark of a
+    checkbox in an alert's accessory; no system checkbox or radio is drawn.
   - Pop-up row: a `prefsLabel` line, 6 pt, then Slack's select (`preferences/003`'s "Everything"): 36 pt tall, radius
     8, a 1 pt `controlEdge` on `cardBackground` (`link` while focused), the chosen item in `prefsBody` 12 pt in and an
     11 pt semibold `chevron.down` 12 pt from the trailing edge, as wide as its widest item with those insets, at least
@@ -16005,18 +16070,18 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   find-me checkbox where 3.24.1 draws it, then `envelope` or `phone` (hierarchical, 15 pt, `metaText`), then the
   address in `prefsBody`, truncated in the middle with the whole address as its tooltip, then the remove button
   ("Remove", tooltip "Remove ava@example.org"). The list is `GET /account/3pid` and follows changes made elsewhere
-  when the pane opens. States: loading (two [C38 Empty, loading and locked states] rows); empty ("No Email or Phone" centred in the card, the
+  when the pane opens. States: loading (two [C38 Empty, loading and locked states] rows); empty ("No email or phone" centred in the card, the
   add button still under it); offline (the last answer, add and remove disabled, the main window's [C36 Health line]);
   a failed read (its the inline error line (2.11 part 1) inside the card with Try Again). The add button is a pull-down
   `NSPopUpButton` titled "Add Email or Phone Number" with Add Email Address… and Add Phone Number…, each a [C67] sheet
   420 pt wide:
-  - Email: "Add Email Address", one field, Continue (`primaryGreen`), which sends `requestToken`
-    (`/account/3pid/email/requestToken`). Phone: "Add Phone Number", a Country pop-up (default: the Mac's region) and
+  - Email: "Add email address", one field, Continue (`primaryGreen`), which sends `requestToken`
+    (`/account/3pid/email/requestToken`). Phone: "Add phone number", a Country pop-up (default: the Mac's region) and
     the number, Continue (`/account/3pid/msisdn/requestToken`).
   - The answer, not the kind of address, picks the next page (`request_token_response.yaml`). With a `submit_url`, the
     code page: "Enter the code sent to ava@example.org." (or "+44 7700 900123."), one field at `.controlSize(.large)`
     that passes the code to `submit_url` unchanged, Resend Code (leading), Cancel and Verify (default). Without one, the
-    server confirms the address by itself: for an email "Check Your Email", "Open the link in the email from
+    server confirms the address by itself: for an email "Check your email", "Open the link in the email from
     example.org, then click Continue.", with Resend Email (leading), Cancel and Continue (default); for a phone,
     "example.org will confirm this number. Click Continue after you get its text message.", with Resend Text, Cancel and
     Continue. Resend Code, Resend Email and Resend Text send `requestToken` again with the same `client_secret` and a
@@ -16100,7 +16165,7 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   such as 403 `M_FORBIDDEN`; the restrictions of 3.24.8 keep their alert) shows its the inline error line (2.11 part 1) under the
   card, with no Try Again since asking again gets the same answer, and the box returns to its earlier state. Check:
   `findMeCheckboxesBindThroughTheIdentityServer`, `contactsRowFollowsThreePidChanges`.
-- Password section (legacy): Change Password… opens a [C67] sheet "Change Password", in the order of Apple's own:
+- Password section (legacy): Change Password… opens a [C67] sheet "Change password", in the order of Apple's own:
   Current Password (drawn when this account signed in with a password: the registry row's sign-in method, EI 1.5, is
   not "without a password", which a login token, single sign-on, OAuth and a guest's registration record; the guest
   upgrade records the password it registers, and every re-authentication on the row records the way it signed in this
@@ -16204,7 +16269,7 @@ and for a guest.
 - Server section: the server name as a value row, selectable.
 - Identity server section, description "Used to find people, and to let people find you, by email address or phone
   number.", then an `NSPopUpButton` ([C69] pop-up row without its own label, the section title naming it). Its items:
-  - while the account has no `m.identity_server` account data (or one without `base_url`): "Ask When Needed" (checked;
+  - while the account has no `m.identity_server` account data (or one without `base_url`): "Ask when needed" (checked;
     choosing it writes nothing);
   - the server in use, checked (`base_url`);
   - when discovery declares a server that is not in use, a section header "Suggested by example.org"
@@ -16356,11 +16421,15 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   Each edit is the minimal shared-document edit `NotificationSettingsEditor` computes (PN 1.12); Settings never writes
   a catch-all override and migrations never change these rules. Check: `notificationRowsWriteThePushRules` (each row
   against the rule PN 1.12 names, read back from tuwunel).
-- Keywords: an `NSTokenField` as wide as the measure, one token per keyword content rule (`pattern`, actions notify,
-  sound default, highlight). Typing a comma or Return turns the typed text into a token and adds its rule; deleting a
-  token removes its rule. Description "Messages with these words notify you like a mention."; help "Separate keywords
-  with commas." Check: `keywordTokensWriteContentRules` (adding and removing a token writes and deletes exactly one
-  content rule; a keyword added by nio appears as a token).
+- Keywords: Slack's plain text area as wide as the measure (`PrefsTextArea`, `preferences/003`'s keyword area: a 1 pt
+  `controlEdge` at radius 8 on `cardBackground`, the text in 15 pt Lato `prefsBody` 12 pt in, 44 pt tall for one line
+  and growing to four, Slack's focus look while focused), never the system's token field. It shows one word per
+  keyword content rule (`pattern`, actions notify, sound default, highlight), separated by commas. When the person
+  presses Return or leaves the area, each word taken out removes its rule and each new word adds one (`KeywordEdits`:
+  words split at commas and new lines, trimmed, each once). Description "Messages with these words notify you like a
+  mention."; help "Separate keywords with commas." Checks: `keywordTokensWriteContentRules` (adding and removing a
+  word writes and deletes exactly one content rule; a keyword added by nio appears in the area);
+  `keywordAreaCommitsItsWords`.
 - Conversations with their own setting (ES 1.8.11's per-room rules; Slack's "Exceptions to the defaults",
   `preferences/010`): a list card of every conversation with a room rule or a mute override, rows of 36 pt: the
   conversation's 20 pt [C28 Avatar and monogram] (or its `number` or `lock` glyph), its name, a pop-up trailing with "Every message",
@@ -16412,7 +16481,9 @@ an `http` and an `email` pusher, a failed first read, the Other Apps sheet, and 
 #### 3.24.6 Privacy & Security
 
 Slack's Privacy & visibility gives the look (`preferences/056`, `preferences/057`): bold sections, an empty well for an
-empty list. The encryption card has no Slack pattern [R].
+empty list. The encryption section has no Slack pattern [R]; it is drawn as Slack draws a section of groups
+(`preferences/003`'s "How to notify you" and "What to notify you about"), with no card: Slack's panes rule off whole
+sections with full-width hairlines and never box a section's contents.
 
 ```
   Account
@@ -16429,22 +16500,20 @@ empty list. The encryption card has no Slack pattern [R].
   [ Block Someone… ]
   ─────────────────────────────────────────────────────────────────────────────────
   Encryption
-  ╭───────────────────────────────────────────────────────────────────────────────╮
-  │ This Mac                                                                       │
-  │ This Mac isn't verified.                                    [ Verify This Mac… ]│
-  │───────────────────────────────────────────────────────────────────────────────│
-  │ Recovery                                                                       │
-  │ Recovery is set up.                                                            │
-  │───────────────────────────────────────────────────────────────────────────────│
-  │ Key backup                                                                     │
-  │ [✓] Back up message keys                                                       │
-  │     Message keys are backed up to your server.                                 │
-  │───────────────────────────────────────────────────────────────────────────────│
-  │ Message keys                                         [ Export Keys… ] [ Import Keys… ]│
-  │───────────────────────────────────────────────────────────────────────────────│
-  │ Send message keys to                          [ Devices Their Owners Verified ⌄ ]│
-  │ Devices that don't get keys can't read your new messages in encrypted …        │
-  ╰───────────────────────────────────────────────────────────────────────────────╯
+  This Mac
+  This Mac isn't verified.                                       [ Verify This Mac… ]
+                                                                                       20 pt
+  Recovery
+  Recovery is set up.
+                                                                                       20 pt
+  Key backup
+  [✓] Back up message keys
+      Message keys are backed up to your server.
+                                                                                       20 pt
+  Message keys                                            [ Export Keys… ] [ Import Keys… ]
+                                                                                       20 pt
+  Send message keys to                             [ Devices Their Owners Verified ⌄ ]
+  Devices that don't get keys can't read your new messages in encrypted …
 ```
 
 - Invitations section. "Allow invitations": a checkbox row (`invite_permission.md`, added in v1.18: off writes
@@ -16456,14 +16525,15 @@ empty list. The encryption card has no Slack pattern [R].
   you block." A list card as wide as the measure, at most 200 pt tall (it scrolls inside beyond that), sorted by name:
   rows of 36 pt with a 28 pt [C28 Avatar and monogram], the display name in `prefsBody` and the user ID in `metaText` (D22), and the
   remove button ("Unblock", tooltip "Unblock Ben Ortiz"), which unblocks at once, as Messages and Slack do. Under the
-  card, "Block Someone…" opens a [C67] sheet "Block Someone" with one field ("@name:example.org", checked as a Matrix
+  card, "Block Someone…" opens a [C67] sheet "Block someone" with one field ("@name:example.org", checked as a Matrix
   user ID before Block is enabled), Cancel and Block (destructive style, since it hides a person). Each change is one
   `m.ignored_user_list` edit through DC's shared-document editor, which keeps the other entries. The card follows
   changes from other devices. States: loading (two [C38 Empty, loading and locked states] rows); empty (Slack's empty-state well, `preferences/057`: "You haven't blocked
   anyone yet." after an `info.circle`, left-aligned on `prefsEmptyFill`). A guest has no section (3.24, "Guests"). VoiceOver: rows read "Name, user
   ID"; Delete unblocks the selected row. Checks: `blockedPeopleListsTheIgnoreListAndUnblocks`,
   `addingABlockedPersonWritesTheIgnoreList`, `blockedPeopleFollowsOtherDevices`.
-- Encryption section: one list card as wide as the measure holding five rows separated by hairlines, top to bottom:
+- Encryption section: five groups as wide as the measure, 20 pt apart, with no card, border or hairline between them
+  (Slack's panes never draw cards), top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
   Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
@@ -16473,18 +16543,18 @@ empty list. The encryption card has no Slack pattern [R].
   stays (3.24.1). This Mac comes first because 3.14's Settings badge for an unverified Mac leads to this pane and must
   land on a row that fixes it; Recovery follows because its repair button is the other one the user may need;
   exporting keys is a rare manual step and the policy a choice made once.
-- The card's row anatomy, which 3.14.12 leaves to this section: 14 pt padding above and below, 16 pt at the sides; the
-  row's title in `prefsLabel`; 4 pt; the slot's view, laid out in the row's width (468 pt). A slot view holds one
+- The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
+  view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24
   pt) trailing on that line, a quiet link after the button where 3.14.12 names one, and a checkbox with its help line
   where the row has one. A button that does not fit beside its line moves under it, at the leading edge. A slot that
-  reports nothing takes no space, with its hairline. While an operation runs the slot shows a small spinner after its
-  line and disables its controls. Check: `settingsPanesHostTheSecuritySlots` (renders of Privacy & Security and of a
+  reports nothing takes no space. While an operation runs the slot shows Slack's spinner (`SlackSpinner`, C69) after
+  its line and disables its controls. Check: `settingsPanesHostTheSecuritySlots` (renders of Privacy & Security and of a
   member account's form with stand-in views in the slots: This Mac, Recovery, Key backup and Message keys, then Send
-  message keys to, in the card in that order; with a guest chosen the Message keys stand-in drawn and the other three
+  message keys to, in that order; with a guest chosen the Message keys stand-in drawn and the other three
   taking no space; Get Sign-In Code… at the leading edge under the device list and Old session data at the end of
   Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order).
-- Send message keys to (EI 1.18, `end_to_end_encryption.md`, owner decision 16, answer 15): the card's last row, its
+- Send message keys to (EI 1.18, `end_to_end_encryption.md`, owner decision 16, answer 15): the section's last group, its
   title leading and an `NSPopUpButton` at `.regular` size trailing on the title's line, with W14.8's three names,
   default first (CR-W14-21 uses the same names and order for a conversation's override, with "Use Default (…)" above
   them, 3.13.15):
@@ -16499,8 +16569,8 @@ empty list. The encryption card has no Slack pattern [R].
   encrypted conversations. People who don't verify haven't set up verification at all." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
-Renders: the pane with and without blocked people, the empty well, the encryption card's five rows (stand-ins in the
-four slots) for a member and a guest, server below v1.18 (no Invitations section), two accounts with the pop-up.
+Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in
+the four slots) for a member and a guest, server below v1.18 (no Invitations section), two accounts with the pop-up.
 
 #### 3.24.7 Messages & Media (read receipts)
 
@@ -16594,7 +16664,7 @@ hint of one: one Aubergine theme ships (owner decision 22), and themes stay data
 ```
   Text size
   Message text in conversations and threads.
-  A  ──┼────┼────┼────●────┼────┼────┼──  A                                   seven steps
+  [ 15 pt (default)                 v ]                                       seven steps
   Here's an example:
   ╭───────────────────────────────────────────────────────────────────────────────╮
   │ (AC) Ava Chen  9:41 AM                                                         │
@@ -16602,15 +16672,17 @@ hint of one: one Aubergine theme ships (owner decision 22), and themes stay data
   ╰───────────────────────────────────────────────────────────────────────────────╯
 ```
 
-- Text size [D36]: a slider with seven tick marks and a small and a large "A" at its ends (the A's in `metaText`, 11
-  and 17 pt), the thumb on the middle step by default; the steps are `TranscriptScale`'s (2.2, scale 0.73 to 2.0, the
-  middle step being the 15 pt body). Description "Message text in conversations and threads." The slider, View ›
-  Bigger ⌘+, Smaller ⌘− and Actual Size set the same value (ES 1.8.10, CR-W12-4: kept in the app's user defaults, not in
-  `ui.sqlite`). Under it, an example card with one [C40] message row (Ava Chen's 36 pt monogram, her name, "9:41 AM" and
-  "The new header spacing works. Can we ship it Thursday?") drawn at the chosen step; the card grows with it.
-  VoiceOver: the slider reads "Text size" with its value as the step's body size ("14 points, default"). Checks:
-  `textSizeSliderHasSevenSteps`; `textSizeExampleFollowsTheSlider` (the card's row is the [C40] layout at each step,
-  and ⌘+ moves the slider).
+- Text size [D36]: Slack's select (C69's pop-up row without a label line of its own, as Slack's Appearance › Font,
+  `preferences/027`) over the seven steps, each named by its body size: "11 pt", "12 pt", "13 pt", "15 pt (default)",
+  "17 pt", "21 pt", "30 pt", the default chosen at first; the steps are `TranscriptScale`'s (2.2, scale 0.73 to 2.0,
+  the middle step being the 15 pt body). Slack draws all of its preference controls and has no slider, so Settings
+  shows no `NSSlider`. Description "Message text in conversations and threads." The select, View › Bigger ⌘+,
+  Smaller ⌘− and Actual Size set the same value (ES 1.8.10, CR-W12-4: kept in the app's user defaults, not in
+  `ui.sqlite`). Under it, an example card with one [C40] message row (Ava Chen's 36 pt monogram, her name, "9:41 AM"
+  and "The new header spacing works. Can we ship it Thursday?") drawn at the chosen step; the card grows with it.
+  VoiceOver: the select reads "Text size" with the chosen step. Checks: `textSizeIsSlacksSelect` (seven items on the
+  bound step, no slider, a choice sets the step); `textSizeExampleFollowsTheChoice` (the card's row is the [C40]
+  layout at each step, and ⌘+ moves the choice).
 - No Conversation list row: the list has no density setting (D5).
 
 #### 3.24.10 Calls
@@ -16630,9 +16702,9 @@ ES 1.6.6 has: the camera choice and the capture permissions. Audio input and out
   macOS asks before your first screen share.
 ```
 
-- Camera: a pop-up row (no label of its own; the section title names it) with "System Default" first, then each
+- Camera: a pop-up row (no label of its own; the section title names it) with "System default" first, then each
   connected camera by its name; help text "The camera your next call uses. Microphone and speakers follow System
-  Settings › Sound." A pinned camera that disappears falls back to the default, and the pop-up shows "System Default"
+  Settings › Sound." A pinned camera that disappears falls back to the default, and the pop-up shows "System default"
   (ES 1.6.6). The choice applies to every account's next call and is kept in the app's user defaults beside the text
   size; ES 1.8.11 keeps one `CallDeviceChoice` per account in memory today and changes to match (4.4 request). Check: `cameraChoiceAppliesToTheNextCall` (with a synthetic camera list:
   the next call's capturer uses the pinned camera; unplugging it falls back to the default and the pop-up follows).

@@ -425,11 +425,11 @@ package enum GallerySamples {
         }
     }
 
-    /// 3.24's text size: the section, the slider on the middle step and the example card with a stand-in of C40's
+    /// 3.24's text size: the section, the select on the middle step and the example card with a stand-in of C40's
     /// message row at that step (5.7: C40 is W14.5's).
     private static var textSizeRow: some View {
         PrefsSection("Text size", description: "Message text in conversations and threads.") {
-            PrefsSliderRow("Text size", scale: .constant(.standard), valueDescription: { "\(Int($0.bodyPointSize)) points" })
+            PrefsTextSizeRow("Text size", scale: .constant(.standard), itemTitle: { "\(Int($0.bodyPointSize)) pt" })
             PrefsExampleCard("Here's an example:") { ExampleMessageRow(scale: .standard) }
         }
     }

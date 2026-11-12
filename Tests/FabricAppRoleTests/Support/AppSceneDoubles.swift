@@ -898,15 +898,25 @@ final class HandFrames: FrameSourceMaking {
     private(set) var sources: [HandFrameSource] = []
     /// Woken whenever a source is asked for refreshes: the scene's wake.
     private let wake: WakeSignal
+    /// Whether no display shows the windows (hidden, minimized, covered, on another Space): their sources then deliver no
+    /// refresh, as a display link does, whatever the scheduler asks for.
+    var covered = false {
+        didSet {
+            for source in sources {
+                source.covered = covered
+            }
+        }
+    }
 
     /// None yet; a source asked for refreshes wakes `wake`.
     init(wake: WakeSignal = WakeSignal()) {
         self.wake = wake
     }
 
-    /// A hand-driven source for `view`'s window.
-    func makeSource(for view: NSView) -> any FrameSource {
+    /// A hand-driven source for `window`.
+    func makeSource(for window: NSWindow) -> any FrameSource {
         let source = HandFrameSource(wake: wake)
+        source.covered = covered
         sources.append(source)
         return source
     }
@@ -918,8 +928,21 @@ final class HandFrames: FrameSourceMaking {
 final class HandFrameSource: FrameSource {
     /// The scheduler's refresh handler.
     private var handler: (@MainActor () -> Void)?
-    /// Whether the scheduler wants refreshes.
-    private(set) var running = false
+    /// Whether the scheduler asked for refreshes and has not paused since.
+    private var wanted = false
+    /// Whether no display shows the window: a covered source delivers no refresh. Uncovering one the scheduler still
+    /// waits on wakes the scene.
+    var covered = false {
+        didSet {
+            if running {
+                wake.notify()
+            }
+        }
+    }
+    /// Whether a refresh is due: the scheduler wants one and a display shows the window.
+    var running: Bool {
+        wanted && !covered
+    }
     /// Refreshes run.
     private(set) var refreshes = 0
     /// Woken when the scheduler asks for refreshes.
@@ -935,15 +958,17 @@ final class HandFrameSource: FrameSource {
         self.handler = handler
     }
 
-    /// The scheduler wants refreshes: wakes the scene's waits.
+    /// The scheduler wants refreshes: wakes the scene's waits, unless no display shows the window.
     func resume() {
-        running = true
-        wake.notify()
+        wanted = true
+        if running {
+            wake.notify()
+        }
     }
 
     /// The scheduler wants no refresh.
     func pause() {
-        running = false
+        wanted = false
     }
 
     /// One refresh.

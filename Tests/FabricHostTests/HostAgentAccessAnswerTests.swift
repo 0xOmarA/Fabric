@@ -289,8 +289,8 @@ struct HostAgentAccessAnswerTests {
     // MARK: - Support
 
     /// Submits Alice's deletion of a device, answers its request with the server's UIA challenge and waits until the
-    /// intent parked; answers the operation's hex.
-    private static func parkedDeletion(in world: CompositionWorld) async throws -> String {
+    /// intent parked; answers the operation's hex. The probe tests read it too.
+    static func parkedDeletion(in world: CompositionWorld) async throws -> String {
         let operation = try await submitDeletion(in: world)
         try await world.settle()
         let paths = world.host.server.exchanges.map { "\($0.request.method) \($0.request.path) \($0.disposition)" }

@@ -121,7 +121,7 @@ struct AddContactSheet: View {
         case .entering(let kind, _), .sending(let kind):
             let sending = if case .sending = state { true } else { false }
             if sending {
-                ProgressView().controlSize(.small)
+                SlackSpinner()
             }
             cancel.disabled(sending)
             primary(AccountFormCopy.continueTitle, enabled: !sending && ready(kind)) {
@@ -134,7 +134,7 @@ struct AddContactSheet: View {
             cancel
             primary(AccountFormCopy.continueTitle, enabled: true) { model.perform(.finishContact) }
         case .finishing:
-            ProgressView().controlSize(.small)
+            SlackSpinner()
             cancel.disabled(true)
             primary(AccountFormCopy.continueTitle, enabled: false) {}
         }

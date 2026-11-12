@@ -229,18 +229,18 @@ nonisolated package enum AppCopy {
         switch (risk.trustedBackup, risk.keysAtRisk) {
         case (true, 0) where !risk.recoverySetUp:
             return "Every message key is in your key backup, but no recovery key is set up, so only another signed-in device can unlock "
-                + "the backup after you sign out. To keep earlier encrypted messages, cancel, then set up recovery in Privacy & Security."
+                + "the backup after you sign out. To keep earlier encrypted messages, cancel, then set up recovery in Privacy & security."
         case (true, 0):
             return "Every message key is in your key backup, so your recovery key unlocks earlier encrypted messages when you sign in again."
         case (false, 0):
             return "This Mac holds no message keys, so no encrypted messages are lost."
         case (true, _):
             return "\(keys) on this Mac \(risk.keysAtRisk == 1 ? "isn't" : "aren't") in your key backup yet. The messages they unlock can't be "
-                + "read again unless another device has them. To keep them, cancel, then wait for the backup or export your keys in Privacy & Security."
+                + "read again unless another device has them. To keep them, cancel, then wait for the backup or export your keys in Privacy & security."
         case (false, _):
             return "This Mac has no key backup it can use, so \(keys) on this Mac \(risk.keysAtRisk == 1 ? "isn't" : "aren't") backed up. The "
                 + "messages they unlock can't be read again unless another device has them. To keep them, cancel, then turn on key backup or "
-                + "export your keys in Privacy & Security."
+                + "export your keys in Privacy & security."
         }
     }
 

@@ -19,11 +19,14 @@ import Testing
 struct SettingsRenders {
     /// The Settings window's size.
     static let size = DesignSize(width: 780, height: 640)
-    /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons.
+    /// The window made tall enough to show the whole of Account Information, down to its account-ending buttons, and
+    /// the whole of Notifications (its keyword area) and Privacy & security (its encryption groups).
     static let wholeForm = DesignSize(width: 780, height: 1_480)
 
-    /// Every pane and tab with one account, light and dark: the window is 780 pt wide in every pane, and its title is
-    /// the chosen pane's name.
+    /// Every pane and tab with one account, light and dark, with Account information, Notifications and Privacy &
+    /// security also whole: the window is 780 pt wide in every pane, and its title is
+    /// the chosen pane's name. `settingsHeaderReadsPreferences`: the modal header reads "Preferences", as Slack's does,
+    /// and the pane list reads its panes in sentence case ("Messages & media", "Privacy & security").
     @Test func settingsRendersEveryPaneWithOneAccount() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings")
@@ -63,7 +66,7 @@ struct SettingsRenders {
                     let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
                     outputs.append(SettingsRender(output: output, title: window.title, width: window.frame.width))
                 }
-                if case .account(_, .accountInformation) = pane {
+                if [.account(key, tab: .accountInformation), .notifications, .privacyAndSecurity].contains(pane) {
                     for appearance in RenderSet.a.appearances {
                         let key = try RenderKey(surface: "s24", state: state + "-whole", appearance: appearance, size: Self.wholeForm)
                         let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
@@ -75,13 +78,17 @@ struct SettingsRenders {
         }
 
         // Assert
-        #expect(run.value.count == 11 * 2 + 2)
+        #expect(run.value.count == 28)
         for render in run.value {
             #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.width == 780, "\(render.output.sidecar.render)")
         }
         #expect(run.value.first?.title == "Notifications")
         #expect(run.value.last?.title == "Accounts")
+        let words = RenderedText.texts(in: try #require(run.value.first).output.sidecar)
+        #expect(RenderedText.contains("Preferences", in: words), "\(words)")
+        #expect(!words.contains("Settings"), "the header still reads Settings: \(words)")
+        #expect(RenderedText.contains("Messages & media", in: words) && RenderedText.contains("Privacy & security", in: words), "\(words)")
     }
 
     /// The Privacy & Security row's dot follows the open account's security overview (`settingsNavBadgesFollowTheirFacts`):
@@ -149,8 +156,8 @@ struct SettingsRenders {
     }
 
     /// The keyboard resting on Add Account… (3.24's Keyboard): Down from Noor's account row moves the keyboard onto Add
-    /// Account…, which draws its 2 pt `prefsNavFocusRing` ring round its pill while the selection stays on the account;
-    /// the render shows the ring, light and dark.
+    /// Account…, which draws Slack's focus look round its pill (a 1 pt `prefsNavFocusRing` line in a 3 pt
+    /// `prefsNavFocusHalo` halo) while the selection stays on the account; the render shows the look, light and dark.
     @Test func keyboardRestsOnAddAccount() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings")

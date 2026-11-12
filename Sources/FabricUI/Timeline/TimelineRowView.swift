@@ -68,11 +68,12 @@ package final class TimelineRowView: NSTableRowView {
     private var accessibilityFocus = RowFocus.unfocused
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
-    /// Whether the row's message roots the thread open beside the conversation, which tints the row.
+    /// Whether the row's message roots the thread open beside the conversation, which tints the row and draws its bar.
     package var thread = ThreadOpening.closed {
         didSet {
             if thread != oldValue {
                 needsLayout = true
+                applyThreadBar()
             }
         }
     }
@@ -98,6 +99,10 @@ package final class TimelineRowView: NSTableRowView {
     private let jumpTint = NSView()
     /// The flash's 3 pt bar on the row's leading edge.
     private let jumpBar = NSView()
+    /// The open thread root's 3 pt `threadRootBar` on the row's leading edge, which gives its `threadRootTint` a shape
+    /// (C40's row tints, Differentiate Without Color); the jump flash's bar takes its place while it flashes, so the
+    /// row shows one bar.
+    private let threadBar = NSView()
     /// The parts the row frames by hand, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
 
@@ -109,6 +114,18 @@ package final class TimelineRowView: NSTableRowView {
     package var showsJumpBar: Bool {
         !jumpBar.isHidden
     }
+    /// The open thread root's bar as drawn now (tests and diagnostics): its colour and frame in the row, nil while the
+    /// row shows none.
+    package var threadRootBar: (colour: CGColor, frame: CGRect)? {
+        guard !threadBar.isHidden, let colour = threadBar.layer?.backgroundColor else {
+            return nil
+        }
+        return (colour, threadBar.frame)
+    }
+
+    /// The open thread root bar's identifier, through which the render sidecar names the view (DESIGN.md 5.5's
+    /// `fabric.part.<part>`).
+    package static let threadRootBarIdentifier = NSUserInterfaceItemIdentifier("fabric.part.thread-root-bar")
 
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
@@ -189,7 +206,11 @@ package final class TimelineRowView: NSTableRowView {
         jumpBar.wantsLayer = true
         jumpTint.isHidden = true
         jumpBar.isHidden = true
+        threadBar.wantsLayer = true
+        threadBar.isHidden = true
+        threadBar.identifier = Self.threadRootBarIdentifier
         addSubview(jumpTint, positioned: .below, relativeTo: lines)
+        addSubview(threadBar)
         addSubview(jumpBar)
     }
 
@@ -229,6 +250,18 @@ package final class TimelineRowView: NSTableRowView {
         jumpBar.isHidden = jumpFlash != .flashing
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
+        applyThreadBar()
+    }
+
+    /// The open thread root's bar, in the row's appearance: shown on the root of the thread open beside the conversation
+    /// (the row draws `threadRootTint`, `TimelineRowLines`), at the leading edge where the jump flash's bar would be,
+    /// and hidden while that bar flashes, as C40 gives the jump flash's bar first.
+    private func applyThreadBar() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            threadBar.layer?.backgroundColor = FabricColor.color(.threadRootBar).cgColor
+        }
+        threadBar.isHidden = thread != .openBeside || !rowTakesHover || jumpFlash == .flashing
+        threadBar.frame = jumpBarFrame
     }
 
     /// The jump flash's 3 pt bar along the row's leading edge: its left edge, or its right edge in a right-to-left
@@ -504,6 +537,7 @@ package final class TimelineRowView: NSTableRowView {
             configuration: configuration)
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
+        applyThreadBar()
     }
 
     /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
@@ -599,6 +633,7 @@ package final class TimelineRowView: NSTableRowView {
         messageText.matches = []
         jumpTint.isHidden = true
         jumpBar.isHidden = true
+        threadBar.isHidden = true
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue

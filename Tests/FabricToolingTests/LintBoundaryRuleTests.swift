@@ -4,7 +4,7 @@ import Testing
 
 /// One fixture root of the boundary rules L24 to L27 and L41 with the exact findings it must produce.
 struct BoundaryFixture: Sendable, CustomTestStringConvertible {
-    /// The rule, `L24` to `L27` or `L41`.
+    /// The rule, `L24` to `L27`, `L41`, `L45` or `L46`.
     let rule: String
     /// The fixture folder name, for example `bad-system-host-kill`.
     let name: String

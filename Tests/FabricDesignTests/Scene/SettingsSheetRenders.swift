@@ -1,8 +1,10 @@
 import AppKit
 import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricMedia
 import FabricPresentation
+import FabricTestTime
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -47,6 +49,58 @@ struct SettingsSheetRenders {
         // Assert
         #expect(written.count == states.count * 2)
         #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
+    }
+
+    /// The security sheets and the report form in Slack's dialog (j06, 3.24.6, ES 1.8.1): Set up recovery with Slack's
+    /// radios, Enter recovery key and Export message keys with labelled fields in Slack's input chrome, and Report with
+    /// its sentence, Slack's text area and its buttons, light and dark. Each reads its sentence-case title and its
+    /// controls (a radio's title is its mark's accessibility label), and none draws a system radio group, secure field
+    /// bezel or push button: the radios are Slack's marks on `NSButton`s with no title, and every button is a hosted
+    /// SwiftUI button in Slack's style.
+    @Test func securitySheetsAndReportRenderInSlacksDialog() throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-sheets")
+        let account = try AccountKey(String(repeating: "a", count: 32))
+        let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let report = ReportModel(target: .room(try RoomId("!plans:example.org")), reporter: QuietReporter(), time: ManualTimeSource().timeSource)
+        let sheets: [(String, () -> NSViewController, [String])] = [
+            ("set-up-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
+             ["Set up recovery", "Make a recovery key for me", "Use a passphrase", "Cancel", "Continue"]),
+            ("enter-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
+             ["Enter recovery key", "Recovery key", "Cancel", "Continue"]),
+            ("export-keys", { NSHostingController(rootView: SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: PanelFileChooser()) {}) },
+             ["Export message keys", "File", "Choose File", "Passphrase"]),
+            ("report", { FormHosting.report(report) {} }, ["Report", "administrators of your server", "Cancel", "Send Report"]),
+        ]
+        var outputs: [(RenderOutput, [String], String)] = []
+
+        // Act
+        for (state, make, words) in sheets {
+            for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+                let window = FormsRenderFixtures.sheetWindow(make())
+                window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
+                window.setContentSize(window.contentView?.fittingSize ?? .zero)
+                let size = window.contentView?.fittingSize ?? .zero
+                let key = try RenderKey(
+                    surface: "s24-sheets", state: state, appearance: appearance, size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words, state))
+            }
+        }
+
+        // Assert
+        #expect(outputs.count == sheets.count * 2)
+        for (output, words, state) in outputs {
+            let labels = output.sidecar.views.compactMap { $0.accessibility?.label }
+            let texts = RenderedText.texts(in: output.sidecar) + labels
+            for word in words {
+                #expect(RenderedText.contains(word, in: texts), "\(state): \(word) not drawn in \(texts)")
+            }
+            let systemControls = output.sidecar.views.filter { view in
+                ["NSSecureTextField", "NSMatrix", "NSPopUpButton"].contains { view.className.hasSuffix($0) }
+            }
+            #expect(systemControls.isEmpty, "\(state) draws \(systemControls.map(\.className))")
+            #expect(!output.sidecar.views.contains { $0.className.contains("ProgressIndicator") }, "\(state) draws the system's spinner")
+        }
     }
 
     /// Settings' failure lines, light and dark (3.24.14's render sets): the failed writes of the name, Show when I'm
@@ -197,5 +251,21 @@ private struct FailurePane<Content: View>: View {
     var body: some View {
         content.frame(width: PreferencesRows.measure, alignment: .leading).padding(.horizontal, 32).padding(.vertical, 24)
             .background(Color(nsColor: FabricColor.color(.fixed(.cardBackground))))
+    }
+}
+
+/// A security gateway the renders never call: the sheets only collect input.
+private struct QuietSecurity: SecurityOperating {
+    /// Refuses.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        .refused(.recoveryNotLoaded)
+    }
+}
+
+/// A reporter the renders never call: the form stays where it is drawn.
+private struct QuietReporter: Reporting {
+    /// Takes the report.
+    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+        .sent
     }
 }

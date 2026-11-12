@@ -202,7 +202,8 @@ struct SendQueueCompositionTests {
     }
 
     /// Room › React on the selected message sends an `m.reaction` whose `m.relates_to` annotates that message with the key
-    /// chosen, the quick reactions' thumbs up carrying the emoji presentation selector.
+    /// chosen, the thumbs up carrying the emoji presentation selector; the picker offers an account without recent emoji
+    /// Slack's one-click defaults, each as a reaction key carries it.
     @Test func reactSendsAnAnnotationOfTheSelectedMessageWithThePresentationSelector() async throws {
         // Arrange
         let events = ScriptedSystemEvents()
@@ -210,7 +211,7 @@ struct SendQueueCompositionTests {
         let open = try await Self.launch(systemEvents: events)
         try await open.showRoomWithRows(Self.room)
         open.selectFirstMessage()
-        open.scene.prompts.reaction = .chosen(MainWindowController.quickReactions[0])
+        open.scene.prompts.reaction = .chosen("👍")
 
         // Act
         open.window.perform(.react)
@@ -222,7 +223,7 @@ struct SendQueueCompositionTests {
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(Self.received.rawValue), "key": "👍\u{FE0F}"]
         #expect(reaction?.content["m.relates_to"] == relation)
         #expect(reaction?.target == .event(Self.received))
-        #expect(offered.first?.first?.unicodeScalars.map(\.value) == [0x1F44D, 0xFE0F])
+        #expect(offered == [RecentReactions.defaults.map(ReactionKey.outgoing)])
     }
 
     /// Room › React with "👍" and a reaction pill's toggle with "👎" record each use in `m.recent_emoji` with the key the
