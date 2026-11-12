@@ -41,6 +41,9 @@ package final class MainWindowController: NSWindowController {
     package let attention = AttentionForwarder()
     /// The window's focus owners.
     package let focus = FocusCoordinator()
+    /// Announces who types in the shown conversation while it has keyboard focus (DESIGN.md 3.32.6), fed by the shown
+    /// room's typing line.
+    package private(set) lazy var typingAnnouncer = makeTypingAnnouncer()
     /// The timeline controller, shared by every room the window shows.
     package let timeline: TimelineViewController
     /// The content pane.
@@ -376,6 +379,9 @@ package final class MainWindowController: NSWindowController {
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
         }
+        window.keyViewRegions = { [weak self] in
+            self?.keyViewRegions() ?? []
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -519,7 +525,8 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
-            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock)
+            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
+            typing: typingAnnouncer)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the

@@ -313,8 +313,10 @@ final class SwitchedScreenReader: ScreenReaderStatus {
     /// Whether VoiceOver runs now.
     var state = ScreenReaderState.running
 
-    /// Running.
-    init() {}
+    /// Running, or not running when `running` is false.
+    init(running: Bool = true) {
+        state = running ? .running : .notRunning
+    }
 }
 
 /// A search that fails one text with a damaged index, and answers every other as the store does.

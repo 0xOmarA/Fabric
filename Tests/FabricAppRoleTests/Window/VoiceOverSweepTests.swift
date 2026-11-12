@@ -144,7 +144,7 @@ struct VoiceOverSweepTests {
     }
 
     /// A change of the list's filter is announced once by what the list shows now: "Unread only" as View › Unread turns
-    /// it on, "Filter off" as it turns it off (DESIGN.md 3.32.6), at medium priority.
+    /// it on, "All conversations" as it turns it off (DESIGN.md 3.32.6), at medium priority.
     @Test func filterChangesAreAnnouncedOnceEach() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -160,7 +160,7 @@ struct VoiceOverSweepTests {
 
         // Assert
         #expect(on == [L10n.a11yUnreadOnly()])
-        #expect(off == [L10n.a11yUnreadOnly(), L10n.a11yFilterOff()])
+        #expect(off == [L10n.a11yUnreadOnly(), L10n.a11yAllConversations()])
         #expect(priorities == [.medium, .medium])
     }
 

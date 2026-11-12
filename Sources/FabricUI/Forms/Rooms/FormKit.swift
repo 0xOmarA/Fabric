@@ -936,6 +936,7 @@ package final class FormSheetView: FormSurfaceView {
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap
     ) {
         titleLabel = FormKit.label(title, font: FabricFont.font(.sheetTitle), ink: .nameText, lines: 2)
+        titleLabel.setVoiceOverHeading()
         close = FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
         close.translatesAutoresizingMaskIntoConstraints = false
@@ -949,7 +950,13 @@ package final class FormSheetView: FormSurfaceView {
         if titleParts.isEmpty {
             titleRow = titleLabel
         } else {
+            // A title of parts ("Add People to", the glyph, the name) reads as one heading: the whole title, its parts
+            // hidden (3.32.4).
             titleRow = FormKit.row(titleParts, spacing: 6)
+            titleParts.forEach { $0.hideTreeFromVoiceOver() }
+            titleRow.setAccessibilityElement(true)
+            titleRow.setAccessibilityRole(VoiceOverHeading.role)
+            titleRow.setAccessibilityLabel(title)
         }
         let header = FormKit.column([titleRow] + [subtitle].compactMap { $0 }, spacing: 2)
         let footer = NSStackView()

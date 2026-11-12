@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "ea006f20fa143ce91c1c907b5a964370c37bf1591a6c6ad0617469bf809e2bda"
+    package static let baseDigest = "7bbb0edf9a71861c6ad900ec5203875623b75c57d54fb0af39a53d0ab19cfb79"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2159,11 +2159,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch, and what VoiceOver announces when the list's Unread filter turns on.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     case a11yUnreadOnly
 
-    /// What VoiceOver announces when the list's last filter (Unread, a tag) turns off.
-    case a11yFilterOff
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    case a11yTaggedFilter
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    case a11yAllConversations
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
@@ -5937,9 +5940,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
-        case .a11yFilterOff:
+        case .a11yTaggedFilter:
             L10nTemplate(segments: [
-                .literal("Filter off"),
+                .literal("Tagged "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yAllConversations:
+            L10nTemplate(segments: [
+                .literal("All conversations"),
             ])
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
@@ -12788,7 +12796,7 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch, and what VoiceOver announces when the list's Unread filter turns on.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -12796,12 +12804,21 @@ package enum L10n {
         resolver.render(.a11yUnreadOnly, arguments: [])
     }
 
-    /// What VoiceOver announces when the list's last filter (Unread, a tag) turns off.
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    ///
+    /// - Parameters:
+    ///   - tag: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yTaggedFilter(tag: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yTaggedFilter, arguments: [.user(tag)])
+    }
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yFilterOff(resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yFilterOff, arguments: [])
+    package static func a11yAllConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAllConversations, arguments: [])
     }
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.

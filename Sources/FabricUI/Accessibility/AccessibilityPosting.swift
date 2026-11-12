@@ -15,7 +15,7 @@ package protocol AccessibilityPosting: AnyObject {
 
 /// How urgently VoiceOver speaks an announcement: DESIGN.md 3.32.6's Priority column. A medium announcement waits for
 /// what VoiceOver is saying; a high one interrupts it, which 3.32.6 keeps for health problems, notices and locks.
-nonisolated package enum VoiceOverPriority: Sendable, Equatable {
+nonisolated package enum VoiceOverPriority: Sendable, Hashable, CaseIterable {
     /// Spoken when nothing else is (someone typing).
     case low
     /// Spoken after what VoiceOver is saying (new messages, a view, scope or filter change, search result counts, a

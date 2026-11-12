@@ -167,6 +167,7 @@ package final class SideCardHeaderView: NSView {
         titleField.font = FabricFont.font(.headerTitle)
         titleField.lineBreakMode = .byTruncatingTail
         titleField.maximumNumberOfLines = 1
+        titleField.setVoiceOverHeading()
         close.isBordered = false
         close.imagePosition = .imageOnly
         close.title = ""

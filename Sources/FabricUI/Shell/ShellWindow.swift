@@ -8,19 +8,27 @@ internal import FabricStrings
 /// Key equivalents first go to `keyEquivalents`, so a key whose item is hidden still gets its answer (⌥⌘M for a guest,
 /// 3.29). F6 and ⇧F6 go to `regionKeys` before any view sees them, since no menu owns them and the focused text view
 /// would otherwise take them (3.0, 3.29.8), except while an input method has marked text there: then they are the
-/// input method's (C103). The key-view loop is recalculated from the views' places as views come and
-/// go, so Tab and ⇧Tab walk every region's controls in reading order (3.32.5), and a Tab no view used moves along it.
+/// input method's (C103). The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
+/// `keyViewRegions` names in 3.32.5's order (the rail, the list pane, the cards), each in reading order, then whatever
+/// else the window draws. The window links it after every layout and again before every Tab and ⇧Tab, so the
+/// `nextKeyView` chain Full Keyboard Access and the key-view audits read is the one Tab walks, and a Tab no view used
+/// moves along it.
 ///
 /// ```swift
 /// let window = ShellWindow(size: NSSize(width: 1_280, height: 800))
 /// window.keyEquivalents = { event in controller.answerHiddenKey(event) }
 /// window.regionKeys = { direction in controller.cycleRegions(direction) }
+/// window.keyViewRegions = { [[rail], [listPane], [card, composer.textView, composerBox]] }
 /// ```
 package final class ShellWindow: NSWindow {
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Moves focus to the next or previous region (F6, ⇧F6).
     package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
+    package var keyViewRegions: () -> [[NSView]] = { [] }
+    /// The stops the loop linked last, so a view that stops being one leaves the loop.
+    private var linkedStops: [WeakKeyView] = []
 
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -36,7 +44,27 @@ package final class ShellWindow: NSWindow {
         titlebarSeparatorStyle = .none
         contentMinSize = Self.minimumSize
         title = L10n.menuFabricWindow()
-        autorecalculatesKeyViewLoop = true
+        autorecalculatesKeyViewLoop = false
+    }
+
+    /// Links the key-view loop in 3.32.5's order over the views the window draws now: the toolbar's items, the regions
+    /// of `keyViewRegions`, then every other stop of the content view (`KeyViewLoop`).
+    override package func recalculateKeyViewLoop() {
+        guard let content = contentView else {
+            super.recalculateKeyViewLoop()
+            return
+        }
+        let items = toolbar?.items.compactMap(\.view) ?? []
+        let chain = KeyViewLoop.chain(toolbar: items, regions: keyViewRegions(), rest: content)
+        KeyViewLoop.link(chain, replacing: linkedStops.compactMap(\.view))
+        linkedStops = chain.stops.map(WeakKeyView.init)
+    }
+
+    /// Lays the window out, then links the key-view loop over the views as they are now placed, so the chain follows
+    /// the shell whenever it changes (3.32.5).
+    override package func layoutIfNeeded() {
+        super.layoutIfNeeded()
+        recalculateKeyViewLoop()
     }
 
     /// Tab: the loop is recalculated from the views' places first, so it holds the views the window shows now.
@@ -126,6 +154,17 @@ package final class ShellWindow: NSWindow {
         case .handled: return true
         case .notHandled: return super.performKeyEquivalent(with: event)
         }
+    }
+}
+
+/// A stop of the key-view loop, held weakly so the loop keeps no view the window let go of.
+private struct WeakKeyView {
+    /// The stop.
+    weak var view: NSView?
+
+    /// `view`, held weakly.
+    init(_ view: NSView) {
+        self.view = view
     }
 }
 

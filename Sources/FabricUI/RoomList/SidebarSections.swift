@@ -203,11 +203,11 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
         unread || tag != nil
     }
 
-    /// What VoiceOver announces when the list's filter becomes this one (DESIGN.md 3.32.6): "Unread only", the tag's
-    /// name, both, or "Filter off" when none is on.
+    /// What VoiceOver announces when the list's filter becomes this one (DESIGN.md 3.5.10, 3.32.6): "Unread only",
+    /// "Tagged Work", both, or "All conversations" when none is on.
     package var announcement: String {
-        let parts = (unread ? [L10n.a11yUnreadOnly()] : []) + (tag.map { [$0] } ?? [])
-        return parts.isEmpty ? L10n.a11yFilterOff() : parts.joined(separator: ", ")
+        let parts = [unread ? L10n.a11yUnreadOnly() : nil, tag.map { L10n.a11yTaggedFilter(tag: UserText($0)) }].compactMap(\.self)
+        return parts.isEmpty ? L10n.a11yAllConversations() : parts.joined(separator: ", ")
     }
 }
 

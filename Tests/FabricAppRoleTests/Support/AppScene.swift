@@ -201,6 +201,7 @@ final class AppScene {
             statements.record(milestone.kind, statements: runs.reading)
         }
         waiter.scene = self
+        announcements.clock = parts.clock
     }
 
     /// What the scene's server answers, the same in every held-wire scene, to the requests the account's owner, its

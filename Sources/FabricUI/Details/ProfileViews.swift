@@ -351,6 +351,7 @@ package final class ProfilePanelHeaderView: NSView {
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: DetailsMetrics.panelHeader))
         wantsLayer = true
+        titleLabel.setVoiceOverHeading()
         close.isBordered = false
         close.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
         close.imagePosition = .imageOnly

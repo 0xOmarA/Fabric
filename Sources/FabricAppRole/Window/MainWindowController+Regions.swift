@@ -39,6 +39,46 @@ extension MainWindowController {
         return regions.first { focused.isDescendant(of: $0.1) }?.0
     }
 
+    /// The regions of the window's key-view loop after the toolbar, in DESIGN.md 3.32.5's order, each as the parts
+    /// `KeyViewLoop` reads in turn: the rail (the account tile, the tabs, the space column, then the + and the own
+    /// avatar), then the split's items as they sit, the list pane with its footer lines, the conversation card with
+    /// its composer's text view before the composer's buttons, the right card with its thread composer's the same way,
+    /// and any card the split holds between them (search's results).
+    func keyViewRegions() -> [[NSView]] {
+        let rail = shell.rail
+        var regions: [[NSView]] = [[rail.accountTile] + rail.tabTiles + [rail.spaceColumn, rail]]
+        for item in split.splitViewItems {
+            var parts: [NSView] = [item.viewController.view]
+            if item === split.listItem {
+                parts += item.bottomAlignedAccessoryViewControllers.map(\.view)
+            } else if item === split.conversationItem {
+                parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
+            } else if item === split.rightCardItem {
+                parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)
+            }
+            regions.append(parts)
+        }
+        return regions
+    }
+
+    /// A composer's parts of the key-view loop: its text view, then its box with the box's buttons.
+    private static func composerParts(text: NSView?, box: NSView) -> [NSView] {
+        (text.map { [$0] } ?? []) + [box]
+    }
+
+    /// The window's typing announcer: on the window's clock, poster and screen reader, speaking while keyboard focus is
+    /// in the shown conversation.
+    func makeTypingAnnouncer() -> TypingAnnouncer {
+        TypingAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: parts.poster) { [weak self] in
+            self?.conversationHasFocus ?? false
+        }
+    }
+
+    /// Whether keyboard focus is in the shown conversation: its transcript or its composer.
+    var conversationHasFocus: Bool {
+        focusedRegion == .conversation || focusedRegion == .composer
+    }
+
     /// The control each region drawn now takes focus on.
     func regionTargets() -> [FocusRegion: NSView] {
         var targets: [FocusRegion: NSView] = [:]
