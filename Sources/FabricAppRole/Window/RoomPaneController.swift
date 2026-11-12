@@ -325,6 +325,11 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .cancelUpload:
+            if case .outgoing(let echo) = item.content {
+                discardOutgoing(echo.transaction, timeline)
+            }
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
             break
         }
@@ -362,7 +367,7 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
             break
         }
     }
@@ -397,7 +402,7 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .saveToFile:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .saveToFile, .cancelUpload:
             break
         }
     }

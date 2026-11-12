@@ -2912,6 +2912,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    case actionCancelUpload
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -7150,6 +7153,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaNotSaved:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save the file there. Choose another place and try again."),
+            ])
+        case .actionCancelUpload:
+            L10nTemplate(segments: [
+                .literal("Cancel Upload"),
             ])
         }
     }
@@ -15196,5 +15203,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaNotSaved(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaNotSaved, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCancelUpload, arguments: [])
     }
 }

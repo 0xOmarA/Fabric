@@ -3169,3 +3169,6 @@
 
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
+
+/* The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message. */
+"actionCancelUpload" = "Cancel Upload";
