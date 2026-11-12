@@ -33,8 +33,9 @@
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
 #   unit         every library's tests but the app role's (`ui` runs those) plus the tooling tests. Each unit test
 #                bundle (the bundle of every test target of Package.swift, scripts/test-targets.py, but the
-#                targets another suite runs whole, NON_UNIT_BUNDLES; a bundle of the build folder that no current target
-#                has is left out and named, and a target without a bundle fails the run) is its own test process,
+#                targets another suite runs whole, NON_UNIT_BUNDLES, and only the targets a caller's --filter names
+#                when it names targets, `user_targets`; a bundle of the build folder that no current target has is left
+#                out and named, and a selected target without a bundle fails the run) is its own test process,
 #                launched directly through SwiftPM's swiftpm-testing-helper as `swift test` launches it, at most
 #                FABRIC_UNIT_BUNDLE_WIDTH (4) at a time, each in a numbered place (0 to the width less one; stderr
 #                says `<Bundle> takes place N` and `<Bundle> gives back place N`, so a stuck run shows which bundles
@@ -78,6 +79,15 @@
 # a time in numbered places, as unit's bundles do, and each writes its own log, event stream and xUnit report.
 # --print-calls prints one line per process of such a suite (its label and selection), and one line for `unit` as
 # before.
+#
+# What a run builds (`plan_build`): a run of one suite whose calls launch their own test processes (unit, integration,
+# interop, calls, system, ui, locale and design, when `direct_apply` holds) builds only the test targets it will launch,
+# one `swift build --target <Target>` each, and the executables their tests start (RUNTIME_EXECUTABLES), so a run of
+# one suite never compiles the other suites' targets and a bundle missing from the build folder stops only a run that
+# launches it. A caller's --filter that names targets (`user_targets`: `FabricSyncTests`, `^FabricSyncTests\.Foo`)
+# narrows `unit`, and any other such suite, to those targets' bundles, so it builds and launches only them. `all`,
+# `cost`, `report`, the opt-in suites and every run that still makes `swift test` calls (FABRIC_UNIT_BUNDLE_WIDTH=1,
+# --coverage), which needs every bundle, build the whole package with its tests (`swift build --build-tests`).
 #
 # `all` runs its suites side by side when they launch their own processes (FABRIC_SUITE_WIDTH, default every suite of
 # `all`, at a time; 1 or `direct_apply` false runs them one after another, as `swift test` calls must): each suite in a
@@ -392,6 +402,10 @@ swift_test() {
     local label="$1" suite="$1" serial=(); shift
     [[ $COST -eq 1 ]] && label="cost-$label"
     [[ $COST -eq 1 ]] && serial=("${COST_SERIAL[@]}")
+    if [[ $PLAN -eq 1 ]]; then
+        plan_call "$suite" "$label" "$@"
+        return
+    fi
     if direct_suite "$suite" && direct_apply; then
         direct_entries "$label" "$(suite_word "$suite")" "$@"
         if [[ $PRINT_CALLS -eq 1 ]]; then
@@ -510,30 +524,63 @@ helper_arguments() {
     done
 }
 
-# unit_bundles: sets UNIT_BUNDLES to the unit bundles in launch order: those of UNIT_LONG_BUNDLES first, in its
-# order, then the others by name. A unit bundle is a test target of Package.swift (scripts/test-targets.py, from its
-# cached dump of the manifest) that is not one of NON_UNIT_BUNDLES, as `swift test` runs only the package's current
-# test products: a bundle that the build folder (BIN_PATH) still holds for a removed or renamed target, or from a
-# build of another branch, is left out and named, since it would run old tests against this tree. Fails, saying why, when the manifest's test targets cannot be read or a unit
-# target has no bundle in the build folder (its tests would silently not run).
-unit_bundles() {
-    local path name listing targets=() all=() long stale=() missing=()
-    UNIT_BUNDLES=()
+# unit_targets: sets UNIT_TARGETS to the unit test targets: every test target of Package.swift (scripts/test-targets.py,
+# from its cached dump of the manifest) but NON_UNIT_BUNDLES, and of those only the ones the caller's --filter names
+# when every filter names a target (`user_targets`); sets ALL_TEST_TARGETS to every test target. Fails, saying why,
+# when the manifest's test targets cannot be read.
+unit_targets() {
+    local listing name
+    UNIT_TARGETS=() ALL_TEST_TARGETS=()
     listing="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-targets.py" --repo "$REPO_ROOT")" \
         || { echo "test.sh: cannot read the package's test targets (scripts/test-targets.py)" >&2; return 1; }
     while IFS= read -r name; do
-        [[ -n "$name" ]] && targets+=("$name")
+        [[ -n "$name" ]] && ALL_TEST_TARGETS+=("$name")
     done <<< "$listing"
-    [[ ${#targets[@]} -gt 0 ]] || { echo "test.sh: Package.swift names no test target" >&2; return 1; }
+    [[ ${#ALL_TEST_TARGETS[@]} -gt 0 ]] || { echo "test.sh: Package.swift names no test target" >&2; return 1; }
+    user_targets "${ALL_TEST_TARGETS[@]}"
+    for name in "${ALL_TEST_TARGETS[@]}"; do
+        case " ${NON_UNIT_BUNDLES[*]} " in *" $name "*) continue ;; esac
+        [[ ${#USER_TARGETS[@]} -eq 0 ]] || case " ${USER_TARGETS[*]} " in *" $name "*) ;; *) continue ;; esac
+        UNIT_TARGETS+=("$name")
+    done
+}
+
+# user_targets KNOWN...: sets USER_TARGETS to the test targets the caller's --filter patterns name when every one of
+# them names one of KNOWN (the pattern is the target's name, or starts with it, after an optional `^`, followed by `.`
+# or `\.`, as a test's ID starts with its module), and empties it otherwise: a pattern such as `SyncEngineYieldTests`
+# names a suite, not a target. A run narrowed that way launches only those targets' bundles and builds only them (see
+# the header); a pattern that names no target narrows every bundle of the suite instead.
+user_targets() {
+    local pattern target='^\^?([A-Za-z][A-Za-z0-9_]*)(\\?\.|$)'
+    USER_TARGETS=()
+    for pattern in ${USER_FILTERS[@]+"${USER_FILTERS[@]}"}; do
+        if [[ "$pattern" =~ $target ]] && case " $* " in *" ${BASH_REMATCH[1]} "*) true ;; *) false ;; esac; then
+            case " ${USER_TARGETS[*]-} " in *" ${BASH_REMATCH[1]} "*) ;; *) USER_TARGETS+=("${BASH_REMATCH[1]}") ;; esac
+        else
+            USER_TARGETS=()
+            return 0
+        fi
+    done
+}
+
+# unit_bundles: sets UNIT_BUNDLES to the bundles of UNIT_TARGETS (`unit_targets`) in launch order: those of
+# UNIT_LONG_BUNDLES first, in its order, then the others by name. Only the package's current test targets run, as with
+# `swift test`: a bundle that the build folder (BIN_PATH) still holds for a removed or renamed target, or from a build
+# of another branch, is left out and named, since it would run old tests against this tree. Fails, saying why, when
+# the manifest's test targets cannot be read or a selected unit target has no bundle in the build folder (its tests
+# would silently not run); a target the caller's filter leaves out needs none.
+unit_bundles() {
+    local path name all=() long stale=() missing=()
+    UNIT_BUNDLES=()
+    unit_targets || return 1
     for path in "$BIN_PATH"/*.xctest; do
         [[ -d "$path" ]] || continue
         name="${path##*/}"; name="${name%.xctest}"
-        case " ${targets[*]} " in *" $name "*) ;; *) stale+=("$name") ;; esac
+        case " ${ALL_TEST_TARGETS[*]} " in *" $name "*) ;; *) stale+=("$name") ;; esac
     done
     [[ ${#stale[@]} -eq 0 ]] \
         || echo "test.sh: NOTICE unit leaves out bundles of no test target of Package.swift: ${stale[*]}" >&2
-    for name in "${targets[@]}"; do
-        case " ${NON_UNIT_BUNDLES[*]} " in *" $name "*) continue ;; esac
+    for name in ${UNIT_TARGETS[@]+"${UNIT_TARGETS[@]}"}; do
         if [[ -d "$BIN_PATH/$name.xctest" ]]; then all+=("$name"); else missing+=("$name"); fi
     done
     [[ ${#missing[@]} -eq 0 ]] \
@@ -816,6 +863,18 @@ direct_entries() {
             case " ${bundles[*]-} " in *" $bundle "*) ;; *) bundles+=("$bundle") ;; esac
         done
     fi
+    # A caller's --filter that names targets leaves the suite's other bundles out (`user_targets`); the targets are the
+    # folders of Tests/ and the suite's own bundles.
+    local known=() folder
+    for folder in "$REPO_ROOT"/Tests/*/; do [[ -d "$folder" ]] && { folder="${folder%/}"; known+=("${folder##*/}"); }; done
+    user_targets ${known[@]+"${known[@]}"} ${bundles[@]+"${bundles[@]}"}
+    if [[ ${#USER_TARGETS[@]} -gt 0 ]]; then
+        local kept=()
+        for bundle in ${bundles[@]+"${bundles[@]}"}; do
+            case " ${USER_TARGETS[*]} " in *" $bundle "*) kept+=("$bundle") ;; esac
+        done
+        bundles=(${kept[@]+"${kept[@]}"})
+    fi
     # Each process as `<bundle><TAB><n or empty><TAB><joined selection>`, its label settled once the count is known.
     for bundle in ${bundles[@]+"${bundles[@]}"}; do
         count=1
@@ -860,6 +919,49 @@ direct_entries() {
             ENTRY_LABELS+=("$label-$bundle${number:+-$number}"); ENTRY_NAMES+=("$bundle${number:+-$number}")
         fi
     done
+}
+
+# plan_call SUITE LABEL ARGS...: what one call of a planned run (PLAN, see `plan_build`) needs built: the bundles of a
+# call that launches its own test processes (`direct_entries`; `unit_targets` for unit) and the executables their tests
+# start (RUNTIME_EXECUTABLES), added to PLANNED_TARGETS; a `swift test` call needs every bundle (PLAN_FULL).
+plan_call() {
+    local suite="$1" label="$2" target entry; shift 2
+    if [[ "$suite" == unit ]] && unit_bundles_apply; then
+        unit_targets || return 1
+        PLANNED_TARGETS+=(${UNIT_TARGETS[@]+"${UNIT_TARGETS[@]}"})
+    elif direct_suite "$suite" && direct_apply; then
+        direct_entries "$label" "$(suite_word "$suite")" "$@"
+        PLANNED_TARGETS+=(${ENTRY_BUNDLES[@]+"${ENTRY_BUNDLES[@]}"})
+    else
+        PLAN_FULL=1
+        return 0
+    fi
+    for target in ${PLANNED_TARGETS[@]+"${PLANNED_TARGETS[@]}"}; do
+        for entry in "${RUNTIME_EXECUTABLES[@]}"; do
+            [[ "${entry%%:*}" == "$target" ]] && PLANNED_TARGETS+=(${entry#*:})
+        done
+    done
+    return 0
+}
+
+# plan_build: sets BUILD_TARGETS to the targets this run builds, one `swift build --target` each, or leaves it empty
+# for the whole package (`swift build --build-tests`; see the header). Only a run of one suite that launches its own
+# test processes is planned: the suite is walked once with PLAN set, which runs nothing and only collects its calls'
+# targets (`plan_call`). `all`, `cost`, `report` and the opt-in suites build everything.
+plan_build() {
+    local target
+    BUILD_TARGETS=() PLANNED_TARGETS=() PLAN_FULL=0
+    case "$SUITE" in
+        unit | integration | interop | calls | system | ui | locale) PLAN=1; run_suite "$SUITE" || PLAN_FULL=1; PLAN=0 ;;
+        design) PLAN=1; design_suite || PLAN_FULL=1; PLAN=0 ;;
+        *) return 0 ;;
+    esac
+    [[ $PLAN_FULL -eq 0 ]] || return 0
+    for target in ${PLANNED_TARGETS[@]+"${PLANNED_TARGETS[@]}"}; do
+        case " ${BUILD_TARGETS[*]-} " in *" $target "*) ;; *) BUILD_TARGETS+=("$target") ;; esac
+    done
+    # A run that launches nothing still needs one target built, for the build folder's path.
+    [[ ${#BUILD_TARGETS[@]} -gt 0 ]] || BUILD_TARGETS=(FabricCoreTests)
 }
 
 # print_entries: prints each test process of ENTRY_* as --print-calls does a call (see the header): its label, then its
@@ -915,6 +1017,12 @@ NON_UNIT_BUNDLES=(
     FabricIntegrationTests FabricCapabilityTests FabricInteropTests FabricSystemTests FabricUITests FabricAppRoleTests FabricDesignTests
     FabricPlatformChecks
 )
+# The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]` (FabricHost through
+# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it): a planned build (`plan_build`) builds them with the
+# target, which does not depend on them. FabricToolingTests checks the table against the targets' sources.
+RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost")
+# Set while `plan_build` walks a suite: `swift_test` collects targets instead of running anything.
+PLAN=0
 # The unit bundles launched before the others, longest first by their measured times (Search, Runtime, Sync, Notify,
 # Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
 # about when its longest bundle does. An order only: a name that no bundle has is passed over.
@@ -966,7 +1074,7 @@ run_suite() {
             # The sharded design run (see the header): one call per shard, or the one --shard names; when the shards
             # launch their own test processes, all of them in one pool, side by side.
             local entry status=0 labels=() names=() bundles=() arguments=()
-            if [[ $PRINT_CALLS -eq 0 ]] && direct_apply; then
+            if [[ $PRINT_CALLS -eq 0 && $PLAN -eq 0 ]] && direct_apply; then
                 for entry in "${DESIGN_SHARDS[@]}"; do
                     [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
                     direct_entries "design-${entry%%$'\t'*}" "" --filter "${entry#*$'\t'}"
@@ -1313,7 +1421,15 @@ done
 
 # `report` alone needs only its release build (`run_suite report`), so it skips the debug one.
 if [[ "$SUITE" != report ]]; then
-    (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
+    plan_build || fail "cannot plan the build"
+    if [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
+        (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
+    else
+        echo "test.sh: building only ${BUILD_TARGETS[*]}" >&2
+        for target in "${BUILD_TARGETS[@]}"; do
+            (cd "$REPO_ROOT" && swift build --target "$target" "${SWIFT_FLAGS[@]}") || fail "swift build --target $target failed"
+        done
+    fi
     BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
     export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
 fi
