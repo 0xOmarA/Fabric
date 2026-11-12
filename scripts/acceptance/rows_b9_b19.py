@@ -191,7 +191,7 @@ def b19(t: Row) -> None:
     carol.join(room)
     feed = Feed(carol, [room])
     try:
-        t.wait("bob's first sync", feed.ready, 30)
+        t.wait("carol's first sync", feed.ready, 30)
         b19_others(t, app, bob, room)
         b19_own(t, app, alice, bob, room, name, feed)
     finally:
@@ -234,7 +234,7 @@ def open_account_settings(t: Row, app: kit.App) -> None:
 
 def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: str, name: str, feed: Feed) -> None:
     """The app's user is online on the server while it runs; a status set in Settings reaches the server; with
-    Show when I'm online turned off the server shows her offline and bob's sync never sees her online again, also
+    Show when I'm online turned off the server shows her offline and carol's sync never sees her online again, also
     after a relaunch."""
     seen = t.wait("the server to show alice online", lambda: presence(bob, alice.user_id).get("presence") == "online"
                   and presence(bob, alice.user_id), 30)
@@ -246,7 +246,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     shown = t.wait("the server to show alice's status", lambda: (
         lambda p: p if p.get("status_msg") == status else None)(presence(bob, alice.user_id)), 30)
     t.check(shown.get("presence") == "online", f"after the Status field was set the server shows alice as {shown}")
-    t.wait("bob's sync to carry alice's status", lambda: [c for _, c in feed.presence_of(alice.user_id)
+    t.wait("carol's sync to carry alice's status", lambda: [c for _, c in feed.presence_of(alice.user_id)
                                                           if c.get("status_msg") == status], 30)
     switched = time.monotonic()
     app.press("role=AXCheckBox;label=Show when I'm online")
@@ -258,7 +258,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     # The app keeps syncing: bob's message reaching the open conversation proves at least one more /sync.
     text = f"still here {secrets.token_hex(3)}"
     bob.send_text(room, text)
-    t.wait("the app's own sync to take bob's message", lambda: [m for m in alice.texts(room) if m["body"] == text], 10)
+    steps.wait_shows(t, app, text, timeout=30)
     app.quit(30)
     relaunched = t.launch(agent=False)
     t.wait("the relaunched app to sync (connected to the server)",
@@ -271,7 +271,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     online = [(round(when - after_off, 1), c) for when, c in feed.presence_of(alice.user_id, after_off)
               if c.get("presence") != "offline"]
     t.check(not online and presence(bob, alice.user_id).get("presence") == "offline",
-            f"with Show when I'm online off, across more syncs and a relaunch, bob's sync saw no presence of alice "
+            f"with Show when I'm online off, across more syncs and a relaunch, carol's sync saw no presence of alice "
             f"other than offline ({online or 'none'}) and the server still shows {presence(bob, alice.user_id)}")
 
 
