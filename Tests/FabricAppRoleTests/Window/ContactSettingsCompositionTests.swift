@@ -3,10 +3,13 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -180,6 +183,72 @@ struct ContactSettingsCompositionTests {
         #expect(try bodies.first?.decode(String.self, at: "address") == "ada@example.org")
         #expect(try bodies.first?.decode(String.self, at: "medium") == "email")
         #expect(bodies.first?["id_server"] == nil)
+    }
+
+    /// Account Information draws a remove button on each listed address where the server lets the account change its
+    /// addresses; pressing it asks "Remove ada@example.org?" on the Settings window, and once confirmed the address is
+    /// removed with `delete3pidFromAccount`, and the identity server's `no-support` unbind is said under the card.
+    ///
+    /// Weaker oracle: tuwunel refuses every change of an account's addresses (`m.3pid_changes` off), so the scripted
+    /// homeserver answers here and the oracle is the request the window's button sent, not a server's list.
+    @Test func removeButtonOfAListedAddressAsksThenRemovesIt() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(
+            .get, "/_matrix/client/v3/account/3pid", status: 200,
+            body: #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1700000000000,"added_at":1700000000001}]}"#)
+        transport.answer(.post, "/_matrix/client/v3/account/3pid/delete", status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
+        let key = open.account.key
+        let pane = SettingsPane.account(key, tab: .accountInformation)
+        open.window.openSettings(pane)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: pane)
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.removesContacts && form.facts.contacts == .listed(["ada@example.org"]) }
+        let offered = form.facts.removesContacts
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        form.perform(.removeContact("ada@example.org"))
+        await open.scene.settle { form.facts.failure(of: .contacts) != nil }
+        let bodies = try transport.requests(.post, "/_matrix/client/v3/account/3pid/delete").map { try JSONDocument.parse($0.body).root }
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        let line = form.facts.failure(of: .contacts)?.sentence
+        await open.close()
+
+        // Assert
+        #expect(offered)
+        #expect(asked == [L10n.contactRemoveQuestion(address: "ada@example.org")])
+        #expect(bodies.count == 1)
+        #expect(try bodies.first?.decode(String.self, at: "address") == "ada@example.org")
+        #expect(line == L10n.contactMayStillBeLinked(address: "ada@example.org"))
+    }
+
+    /// Without `m.3pid_changes` the listed addresses have no remove button.
+    @Test func addressesHaveNoRemoveButtonWhereTheServerForbidsChanges() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: #"{"m.3pid_changes":{"enabled":false}}"#))
+        await open.waitUntilOwned()
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/account/3pid", status: 200,
+            body: #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1700000000000,"added_at":1700000000001}]}"#)
+        let key = open.account.key
+        let pane = SettingsPane.account(key, tab: .accountInformation)
+
+        // Act
+        open.window.openSettings(pane)
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: pane)
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.contacts == .listed(["ada@example.org"]) }
+        let facts = form.facts
+        await open.close()
+
+        // Assert
+        #expect(facts.contacts == .listed(["ada@example.org"]))
+        #expect(!facts.removesContacts)
     }
 
     /// "Show when I'm online" reads the stored choice (shown until the user chooses), records `offline` for the owner

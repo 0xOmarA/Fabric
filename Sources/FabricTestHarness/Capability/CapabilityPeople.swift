@@ -118,6 +118,25 @@ extension CapabilityServer {
         return tokens
     }
 
+    /// What tuwunel answers a password `POST /login` of `user` with `password`: whether the account still signs in (a
+    /// deactivated one is refused `M_USER_DEACTIVATED`). A login that succeeds makes a device, which it signs out again.
+    package func passwordLogin(of user: UserId, password: String) async throws(HarnessFailure) -> CapabilityTokenStanding {
+        let path = "/_matrix/client/v3/login"
+        let body: JSONValue = [
+            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.rawValue)], "password": .string(password),
+        ]
+        let http = HarnessHTTP(baseURL: tenant.serverURL)
+        let response = try await http.send(RawAdminRequest(method: .post, path: path, body: body))
+        guard (200..<300).contains(response.status) else {
+            let errcode = try? response.document().root.decodeIfPresent(String.self, at: "errcode")
+            return .refused(status: response.status, errcode: errcode ?? nil)
+        }
+        let root = try response.document().root
+        let token = try Self.decoded("the login answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "access_token") }
+        _ = try await http.send(RawAdminRequest(method: .post, path: "/_matrix/client/v3/logout"), bearer: token)
+        return .valid
+    }
+
     /// What tuwunel answers `GET /account/whoami` with `token`: whether the token still signs anyone in.
     package func whoami(token: String) async throws(HarnessFailure) -> CapabilityTokenStanding {
         let path = "/_matrix/client/v3/account/whoami"
