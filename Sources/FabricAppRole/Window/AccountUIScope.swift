@@ -306,6 +306,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseDate(latest: latest, calendar: calendar, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for the person to write to for the account; as `confirm`.
     package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
         ask(.question) { [prompts] answered in

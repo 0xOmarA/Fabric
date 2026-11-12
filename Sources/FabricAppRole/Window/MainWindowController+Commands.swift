@@ -61,6 +61,8 @@ extension MainWindowController: MenuCommandHandling {
             session?.shownRoom != nil && lockedSlots.state == .active
         case .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil && lockedSlots.state == .active
+        case .jumpToDate:
+            canJumpToDate
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
             .forgetConversation:
             canPerformMenuItem(command)
@@ -133,6 +135,7 @@ extension MainWindowController: MenuCommandHandling {
             performMenuItem(command)
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
+        case .jumpToDate: jumpToDate()
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)

@@ -172,6 +172,12 @@ final class ScriptedPrompts: WindowPrompting {
     var conversation: RoomId?
     /// The conversations each Forward… chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// The day the user picks when Jump to Date… asks.
+    var date = DateAnswer.cancelled
+    /// The latest day each Jump to Date… calendar offered, in order.
+    private(set) var dateLimits: [Date] = []
+    /// The calendar each Jump to Date… calendar was drawn in, in order.
+    private(set) var dateCalendars: [Calendar] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -204,6 +210,14 @@ final class ScriptedPrompts: WindowPrompting {
         } else {
             answer(.cancelled)
         }
+        return .gone
+    }
+
+    /// Records the calendar's limit and picks `date`.
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        dateLimits.append(latest)
+        dateCalendars.append(calendar)
+        answer(date)
         return .gone
     }
 

@@ -41,6 +41,9 @@ package protocol WindowPrompting: AnyObject {
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
+    @discardableResult
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -120,6 +123,13 @@ extension WindowPrompting {
         confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
     }
 
+    /// Chooses no day (askers that draw no calendar).
+    @discardableResult
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
@@ -181,6 +191,14 @@ nonisolated package enum ReactionChoice: Sendable, Equatable {
 nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
+    /// The user chose none.
+    case cancelled
+}
+
+/// The day Jump to Date… opens the conversation at.
+nonisolated package enum DateAnswer: Sendable, Equatable {
+    /// A moment of this day.
+    case chosen(Date)
     /// The user chose none.
     case cancelled
 }
@@ -266,7 +284,7 @@ package final class SheetPrompts: WindowPrompting {
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
     /// forward where it must be (`PromptWindows.bringForward(toAskOn:)`); `ended` hears the response once. The prompt it
     /// returns ends the sheet as Cancel does when dismissed.
-    private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+    func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
         windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window

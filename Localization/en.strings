@@ -894,6 +894,24 @@
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
 
+/* Title of the sheet Jump to Date… opens, over a calendar. */
+"jumpToDateTitle" = "Jump to date";
+
+/* What choosing a day in Jump to Date… does. */
+"jumpToDateDetail" = "The conversation opens at the first message sent on or after the day you choose.";
+
+/* The button of the Jump to Date… sheet that shows the conversation at the chosen day. */
+"jumpToDateConfirm" = "Jump";
+
+/* Accessibility label of the Jump to Date… sheet's calendar. */
+"jumpToDateCalendar" = "Day to jump to";
+
+/* Message when no message was sent on or after the day the user chose to jump to. */
+"jumpToDateNothingAfter" = "There are no messages on or after that day.";
+
+/* Message when the jump to a date could not be done. */
+"jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 

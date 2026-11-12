@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "0963fa31720d2de4789bcfd72a4fc1e0ba25bc6c284045c293ec26c0fb7056cd"
+    package static let baseDigest = "fb1a2f8652760a9c9b4b1a34deedb8740e3e190125a7b611b8f1b25f6d979a76"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -850,6 +850,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Conversation menu item that asks for a date and shows the conversation there.
     case menuJumpToDate
+
+    /// Title of the sheet Jump to Date… opens, over a calendar.
+    case jumpToDateTitle
+
+    /// What choosing a day in Jump to Date… does.
+    case jumpToDateDetail
+
+    /// The button of the Jump to Date… sheet that shows the conversation at the chosen day.
+    case jumpToDateConfirm
+
+    /// Accessibility label of the Jump to Date… sheet's calendar.
+    case jumpToDateCalendar
+
+    /// Message when no message was sent on or after the day the user chose to jump to.
+    case jumpToDateNothingAfter
+
+    /// Message when the jump to a date could not be done.
+    case jumpToDateFailed
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -3965,6 +3983,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuJumpToDate:
             L10nTemplate(segments: [
                 .literal("Jump to Date…"),
+            ])
+        case .jumpToDateTitle:
+            L10nTemplate(segments: [
+                .literal("Jump to date"),
+            ])
+        case .jumpToDateDetail:
+            L10nTemplate(segments: [
+                .literal("The conversation opens at the first message sent on or after the day you choose."),
+            ])
+        case .jumpToDateConfirm:
+            L10nTemplate(segments: [
+                .literal("Jump"),
+            ])
+        case .jumpToDateCalendar:
+            L10nTemplate(segments: [
+                .literal("Day to jump to"),
+            ])
+        case .jumpToDateNothingAfter:
+            L10nTemplate(segments: [
+                .literal("There are no messages on or after that day."),
+            ])
+        case .jumpToDateFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't jump to that day. Try again in a moment."),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -9148,6 +9190,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuJumpToDate(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuJumpToDate, arguments: [])
+    }
+
+    /// Title of the sheet Jump to Date… opens, over a calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateTitle, arguments: [])
+    }
+
+    /// What choosing a day in Jump to Date… does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateDetail, arguments: [])
+    }
+
+    /// The button of the Jump to Date… sheet that shows the conversation at the chosen day.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateConfirm, arguments: [])
+    }
+
+    /// Accessibility label of the Jump to Date… sheet's calendar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateCalendar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateCalendar, arguments: [])
+    }
+
+    /// Message when no message was sent on or after the day the user chose to jump to.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateNothingAfter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateNothingAfter, arguments: [])
+    }
+
+    /// Message when the jump to a date could not be done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func jumpToDateFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.jumpToDateFailed, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
