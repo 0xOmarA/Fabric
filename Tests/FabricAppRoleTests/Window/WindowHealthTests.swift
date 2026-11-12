@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestTime
 import FabricUI
@@ -15,7 +16,7 @@ import Testing
 
 /// What the window draws of an account's trouble (DESIGN.md 3.20.4, 3.20.5, 3.20.6): one card by the ranking, a pinned
 /// usage-limit notice standing for a resource limit, the notices' line under a higher card, nothing but lines while
-/// the account is locked, and the migration's line at the footer's foot.
+/// the account is locked, the list's stream standing as one tier-1 line, and the migration's line at the footer's foot.
 @MainActor
 struct WindowHealthTests {
     /// The account's wording.
@@ -95,5 +96,58 @@ struct WindowHealthTests {
         #expect(drawn.card == nil)
         #expect(whileLocked.banner?.fact == .delivery(problem))
         #expect(!whileLocked.lines.contains { $0.text == "Notifications are off for Fabric" })
+    }
+
+    /// The list's stream standing is a footer line [C36] drawn once and one way, worded from the board's standing
+    /// (DESIGN.md 3.20.2, ES 1.8.3, MAP §21; F18 and F19 of the W14.15 review): the server out of reach while the
+    /// network path is up (`serverUnreachable`) reads "Can't reach example.org · Fabric will keep trying" with the
+    /// outline triangle, at once, in place of the offline line, never "Offline · Fabric will reconnect"; no path
+    /// (`noPath`) adds nothing, so the line is the path's own, after its 3 s grace, drawn once, and nothing while the
+    /// path's return waits for an answer; while the path is gone an unreachable server adds nothing beside the path's
+    /// line; server trouble adds no line of the list's; catching up adds no line of its own, the catch-up's progress line
+    /// says it once it lasts; the first sync's skeleton reads "Loading rooms…"; a live list adds nothing; a restricted
+    /// account adds nothing (its card or line says why the list is not current); the migration's line stays the last.
+    @Test func listFreshnessIsAFooterLineDrawnOnce() throws {
+        // Arrange
+        let updating = StreamStanding.answering(.catchingUp(since: try CommitSeq(3)))
+        let quiet = HealthTiers.none
+        let networkOffline = HealthTiers(card: nil, lines: [.offline], catchingUp: nil)
+        let preparing = HealthTiers(card: nil, lines: [], catchingUp: .serverPreparing)
+        let canNotReach = HealthLine(glyph: .weather, text: "Can't reach example.org · Fabric will keep trying")
+        let pathLine = HealthLine(glyph: .offline, text: "Offline · Fabric will reconnect")
+        let draw = { (tiers: HealthTiers, restriction: RestrictionFact, migration: MigrationProgress, standing: StreamStanding, pathOffline: Bool) in
+            WindowHealth.drawn(
+                tiers: tiers, restriction: restriction, notices: [], dismissedNotices: [], migration: migration, wording: Self.wording,
+                standing: standing, pathOffline: pathOffline
+            ).lines
+        }
+
+        // Act
+        let live = draw(quiet, .unrestricted, .none, .answering(.live), false)
+        let unreachable = draw(quiet, .unrestricted, .none, .serverUnreachable, false)
+        let troubled = draw(quiet, .unrestricted, .none, .serverTrouble(.live), false)
+        let noPath = draw(networkOffline, .unrestricted, .none, .noPath, true)
+        let inTheGrace = draw(quiet, .unrestricted, .none, .noPath, true)
+        let reconnecting = draw(quiet, .unrestricted, .none, .noPath, false)
+        let unreachableWithoutPath = draw(networkOffline, .unrestricted, .none, .serverUnreachable, true)
+        let catchingUp = draw(quiet, .unrestricted, .none, updating, false)
+        let withProgress = draw(preparing, .unrestricted, .none, updating, false)
+        let loading = draw(quiet, .unrestricted, .none, .answering(.neverLoaded), false)
+        let migrating = draw(quiet, .unrestricted, .running(processed: 3, total: 6), .serverUnreachable, false)
+        let suspended = draw(quiet, .restricted(.suspended, reason: nil), .none, .serverUnreachable, false)
+
+        // Assert
+        #expect(live.isEmpty)
+        #expect(unreachable == [canNotReach])
+        #expect(troubled.isEmpty)
+        #expect(noPath == [pathLine])
+        #expect(inTheGrace.isEmpty)
+        #expect(reconnecting.isEmpty)
+        #expect(unreachableWithoutPath == [pathLine])
+        #expect(catchingUp.isEmpty)
+        #expect(withProgress == [HealthLine(glyph: .waiting, text: "Your server is preparing your messages…")])
+        #expect(loading == [HealthLine(glyph: .waiting, text: L10n.roomListLoading())])
+        #expect(migrating.map(\.text) == ["Can't reach example.org · Fabric will keep trying", "Updating your messages… 50%"])
+        #expect(suspended.isEmpty)
     }
 }

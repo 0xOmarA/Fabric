@@ -75,6 +75,10 @@ final class DesignScene {
     let system: AppSystem
     /// The AppKit parts.
     let parts: InterfaceParts
+    /// The display options Fabric's drawing follows, injected as DESIGN.md 5.3 says: each render sets them from its
+    /// request (set C's Increase Contrast, set D's Reduce Transparency), so no render reads the Mac's own settings and an
+    /// increased-contrast render draws Fabric's increased-contrast values, which no offscreen appearance reports (5.4).
+    let displayOptions = DisplayOptionsSource.fixed(.standard)
     /// The composed app role.
     let composition: AppComposition
     /// Noor's account on `example.org` as registration left it: the corpus writes her room profile with its device,
@@ -174,8 +178,8 @@ final class DesignScene {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time), sounds: SilentAlertSounds(),
-            capture: .silent())
+            appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time),
+            displayOptions: displayOptions, sounds: SilentAlertSounds(), capture: .silent())
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         if let template {
             noorAccount = template.noorAccount
@@ -622,18 +626,22 @@ final class DesignScene {
 
     /// Renders the main window as `request` says into `run`, once it shows what its models hold.
     ///
-    /// The window takes the request's appearance and size inside a scene operation first, so what follows them (the
-    /// transcript restyles for light and dark and prepares its rows again; a new width measures them again) is done
-    /// before the wait, and the renderer then sets the same appearance and size and nothing changes while it draws.
+    /// The window takes the request's appearance, display options and size inside a scene operation first, so what
+    /// follows them (the transcript restyles for light and dark and prepares its rows again; a new width measures them
+    /// again; Increase Contrast gives the cards their edge) is done before the wait, and the renderer then sets the same
+    /// appearance and size and nothing changes while it draws.
     func render(_ request: RenderRequest, into run: RenderRunFolder) async throws -> RenderOutput {
         guard let window else {
             throw DesignSceneFailure.noWindow
         }
         let appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
         let size = NSSize(width: request.key.size.width, height: request.key.size.height)
-        if window.appearance?.name != appearance?.name || window.frame.size != size {
+        let options = Self.displayOptions(of: request)
+        if window.appearance?.name != appearance?.name || window.frame.size != size || displayOptions.options != options {
+            let source = displayOptions
             await operate("scene.renderAppearance") {
                 window.appearance = appearance
+                source.set(options)
                 if window.frame.size != size {
                     window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
                 }
@@ -779,14 +787,27 @@ final class DesignScene {
             return try await render(request, into: run)
         }
         let appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
-        if window.appearance?.name != appearance?.name {
+        let options = Self.displayOptions(of: request)
+        if window.appearance?.name != appearance?.name || displayOptions.options != options {
+            let source = displayOptions
             await operate("scene.renderAppearance") {
                 window.appearance = appearance
+                source.set(options)
                 window.layoutIfNeeded()
             }
         }
         await rest()
         return try WindowRenderer.render(window, request, into: run)
+    }
+
+    /// The display options Fabric's drawing takes for `request` (DESIGN.md 5.3): its flags, which an increased-contrast
+    /// key's request always sets for Increase Contrast.
+    static func displayOptions(of request: RenderRequest) -> DisplayOptions {
+        let flags = request.displayOptions
+        return DisplayOptions(
+            transparency: flags.reduceTransparency == .on ? .reduced : .standard,
+            contrast: flags.increaseContrast == .on || request.key.contrast == .high ? .increased : .standard,
+            motion: flags.reduceMotion == .on ? .reduced : .standard, differentiation: flags.differentiateWithoutColour == .on ? .withoutColour : .colour)
     }
 
     /// The media reads the worlds received (downloads and thumbnails on the authenticated media routes), each with the

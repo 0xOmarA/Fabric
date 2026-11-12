@@ -2,14 +2,12 @@ package import AppKit
 internal import FabricStrings
 
 /// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
-/// above every section but the first. In dark, as the owner's dark capture (owner-02): Slack's filled caret (pointing
-/// down, right when collapsed) centred on the rows' glyph column at x 30, then the name in 15 pt Regular `listText` at
-/// x 48, on the rows' names; a collapsed section that holds an unread row reads Bold in `listTextUnread`. In light, as the
-/// owner's light capture (owner-01): the name in 15 pt Bold `listTextUnread` from x 20, flush with the rows' glyph
-/// column, and no caret at rest; the caret shows centred at x 13, before the name, while the header is hovered or holds
-/// the keyboard cursor, as Slack's hovered header shows its triangle (sidebar/059), and always on a collapsed section, so
-/// its state still reads. A click anywhere on it collapses or expands the section; it has no menu. In a right-to-left
-/// language both are measured from the right edge and a collapsed section's caret points left, toward the name.
+/// above every section but the first. One treatment in light and dark, as Slack's sidebar draws its sections in both
+/// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred on the rows'
+/// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names; a collapsed section that
+/// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
+/// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
+/// and a collapsed section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
@@ -114,12 +112,10 @@ package final class SidebarSectionHeaderView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let light = !appearance.isDark
-        let bold = light || (header.collapsed && header.unread)
+        let bold = header.collapsed && header.unread
         let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
         chevron.pointsAhead = header.collapsed
         chevron.colour = colour
-        chevron.isHidden = light && !header.collapsed && !hovered && !keyboardFocused
         label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
         label.textColor = colour
         setAccessibilityLabel(
@@ -151,10 +147,9 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         let pitch = bounds.height - gap
         let centreY = gap + pitch / 2
         let side = SectionCaretView.side
-        let light = !DesignAppearance(effectiveAppearance, contrast: .standard).isDark
-        let caretCentre = light ? Self.lightCaretCentre : FabricMetric[.listChevronCentre]
+        let caretCentre = FabricMetric[.listChevronCentre]
         chevron.frame = NSRect(x: caretCentre - side / 2, y: (centreY - side / 2).rounded(), width: side, height: side)
-        let x = (light ? Self.lightLabel : FabricMetric[.listSectionLabel]) - Self.labelPadding
+        let x = FabricMetric[.listSectionLabel] - Self.labelPadding
         label.sizeToFit()
         label.frame = NSRect(
             x: x, y: (centreY - label.frame.height / 2).rounded(), width: min(label.frame.width, max(bounds.width - x - FabricMetric[.listTrailingInset], 0)),
@@ -242,18 +237,6 @@ package final class SidebarSectionHeaderView: NSTableRowView {
 
     /// The padding a label's cell keeps before its text, so the text itself starts at `listSectionLabel`.
     private static let labelPadding: CGFloat = 2
-
-    /// In light, the name's leading edge: the rows' glyph column (owner-01: section names start where the rows' avatars
-    /// do).
-    static var lightLabel: CGFloat {
-        MetricToken.listGlyphColumn.numbers[0]
-    }
-
-    /// In light, the caret's centre while it shows: in the 12 pt between the hover pill's edge and the name, as Slack's
-    /// hovered header draws its triangle one column before the name (sidebar/059).
-    static var lightCaretCentre: CGFloat {
-        (FabricMetric[.listRowInset] + lightLabel) / 2 - 1
-    }
 }
 
 /// Slack's section caret: a filled triangle 7 pt wide and 4.5 pt deep pointing down, or the same pointing toward the
@@ -969,67 +952,6 @@ package final class ListHeaderButton: KeyStopButton {
     package override func mouseExited(with event: NSEvent) {
         hovered = false
         restyle()
-    }
-}
-
-/// The list pane's status line at its foot ("Catching up…", the offline line, "Loading rooms"): one line of 12 pt
-/// `listMeta` 16 pt from both edges, so it reads on the pane's wash in light and dark (2.9.5: everything on the pane
-/// draws the list roles), re-resolved when the appearance changes.
-package final class ListStatusLine: NSView {
-    /// The text.
-    private let label = RowLabel()
-
-    /// An empty line.
-    package override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        addSubview(label)
-        setAccessibilityElement(false)
-        setAccessibilityRole(.staticText)
-        restyle()
-    }
-
-    /// Views are built in code only.
-    package required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// The text shown, if any.
-    package var text: String? {
-        label.stringValue.isEmpty ? nil : label.stringValue
-    }
-
-    /// The colour the text draws in (tests read it back).
-    package var textColor: NSColor? {
-        label.textColor
-    }
-
-    /// Shows `text`, or nothing.
-    package func show(_ text: String?) {
-        label.stringValue = text ?? ""
-        restyle()
-        setAccessibilityElement(text != nil)
-        setAccessibilityLabel(text)
-        needsLayout = true
-    }
-
-    /// The label 16 pt from both edges, centred.
-    package override func layout() {
-        super.layout()
-        label.sizeToFit()
-        let height = label.frame.height
-        label.frame = NSRect(x: 16, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - 32, 0), height: height)
-    }
-
-    /// Re-resolves the colour in the new appearance.
-    package override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        restyle()
-    }
-
-    /// The font and `listMeta` in the current appearance.
-    private func restyle() {
-        label.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
-        label.textColor = FabricColor.resolved(.listMeta, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color
     }
 }
 
