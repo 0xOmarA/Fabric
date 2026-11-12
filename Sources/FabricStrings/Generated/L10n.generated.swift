@@ -2891,6 +2891,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
     case roomPreviewRecentMessages
 
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    case spaceRemoveFromSpace
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -7101,6 +7104,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewRecentMessages:
             L10nTemplate(segments: [
                 .literal("Recent messages"),
+            ])
+        case .spaceRemoveFromSpace:
+            L10nTemplate(segments: [
+                .literal("Remove from Space"),
             ])
         }
     }
@@ -15091,5 +15098,13 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceRemoveFromSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceRemoveFromSpace, arguments: [])
     }
 }

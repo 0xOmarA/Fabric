@@ -3148,3 +3148,6 @@
 
 /* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
 "roomPreviewRecentMessages" = "Recent messages";
+
+/* The space browser: a row's context menu item that takes the conversation out of the space. */
+"spaceRemoveFromSpace" = "Remove from Space";
