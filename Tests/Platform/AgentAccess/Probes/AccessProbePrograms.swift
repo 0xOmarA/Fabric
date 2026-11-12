@@ -27,10 +27,8 @@ enum AccessProbePrograms {
         let relaySources = try relaySourceFiles()
         try Processes.tool(
             "/usr/bin/xcrun",
-            [
-                "swiftc", "-swift-version", "5", "-enable-upcoming-feature", "InternalImportsByDefault", "-enable-upcoming-feature",
-                "ExistentialAny", "-O", "-module-name", "FabricMCPRelay", "-package-name", "forging", "-parse-as-library",
-                "-o", output.path(),
+            ["swiftc"] + strictSettings + [
+                "-O", "-module-name", "FabricMCPRelay", "-package-name", "forging", "-parse-as-library", "-o", output.path(),
             ] + relaySources + [main.path()])
         let identity = try ScratchIdentity.standard.signingIdentity()
         try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "--options", "runtime", "-i", identifier, output.path()])
@@ -51,6 +49,15 @@ enum AccessProbePrograms {
     static func nameClaimer() throws(PlatformCheckError) -> URL {
         try compileC(nameClaimerSource, named: "name-claimer")
     }
+
+    /// The compiler settings Package.swift gives every Swift target (`strict`), so the forging client, which no target
+    /// of the package compiles, is held to the same rules: Swift 6 language mode with its upcoming features, strict
+    /// memory safety (every unsafe construct marked `unsafe`) and every warning an error.
+    static let strictSettings = [
+        "-swift-version", "6", "-enable-upcoming-feature", "ExistentialAny", "-enable-upcoming-feature", "InternalImportsByDefault",
+        "-enable-upcoming-feature", "MemberImportVisibility", "-enable-upcoming-feature", "NonisolatedNonsendingByDefault",
+        "-enable-upcoming-feature", "InferIsolatedConformances", "-strict-memory-safety", "-warnings-as-errors",
+    ]
 
     /// The platform application the AA-P13 exec leg turns into: Apple's background-only Image Events, which shows
     /// nothing and does nothing unless scripted.
@@ -90,9 +97,15 @@ enum AccessProbePrograms {
     /// listener that fails it reads `unverified`), `--stay` (keep the connection after the answer until the agent
     /// closes it). It sends one modern `tools/list` and prints `answer <line>`, `close <reason>`, `unavailable`,
     /// `unverified` or `ended` on stdout.
+    ///
+    /// It is compiled with `strictSettings`, and lint cannot see into this string, so its unsafe calls are listed here:
+    /// `kevent` (a `struct kevent` passed by pointer, the exec watch on the parent), `proc_pidpath` (fills a buffer with
+    /// the parent's executable path) and `PropertyListSerialization.propertyList(from:format:)` (its `format` argument is
+    /// an out-pointer, passed as nil). It has no `@unchecked Sendable` and no `nonisolated(unsafe)`.
     private static let forgingClientSource = #"""
         import Darwin
         import Foundation
+        import Synchronization
 
         @main
         enum ForgingClient {
@@ -174,31 +187,31 @@ enum AccessProbePrograms {
                     exit(71)
                 }
                 defer { close(queue) }
-                var change = kevent(
+                var change = unsafe kevent(
                     ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: UInt32(NOTE_EXEC) | UInt32(NOTE_EXIT), data: 0,
                     udata: nil)
-                guard kevent(queue, &change, 1, nil, 0, nil) == 0 else {
+                guard unsafe kevent(queue, &change, 1, nil, 0, nil) == 0 else {
                     exit(71)
                 }
                 while resolved(executablePath(of: pid)) != resolved(target) {
-                    var event = kevent()
-                    guard kevent(queue, nil, 0, &event, 1, nil) == 1, event.fflags & UInt32(NOTE_EXIT) == 0 else {
+                    var event = unsafe kevent()
+                    guard unsafe kevent(queue, nil, 0, &event, 1, nil) == 1, unsafe event.fflags & UInt32(NOTE_EXIT) == 0 else {
                         report("ended")
                         exit(0)
                     }
-                    guard kevent(queue, &change, 1, nil, 0, nil) == 0 else {
+                    guard unsafe kevent(queue, &change, 1, nil, 0, nil) == 0 else {
                         exit(71)
                     }
                 }
             }
 
             static func resolved(_ path: String) -> String {
-                URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
             }
 
             static func executablePath(of pid: Int32) -> String {
                 var buffer = [CChar](repeating: 0, count: 4 * 1024)
-                let length = buffer.withUnsafeMutableBufferPointer { proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
+                let length = buffer.withUnsafeMutableBufferPointer { unsafe proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
                 guard length > 0 else {
                     return ""
                 }
@@ -215,7 +228,7 @@ enum AccessProbePrograms {
             static func helloBody(parent: Int32, extra: Bool) -> Data {
                 let plain = body(.hello(BridgeHello(mode: .standard, parent: parent, relay: RelayIdentity.random(), resumed: false)))
                 guard extra,
-                    var top = try? PropertyListSerialization.propertyList(from: plain, format: nil) as? [String: Any],
+                    var top = try? unsafe PropertyListSerialization.propertyList(from: plain, format: nil) as? [String: Any],
                     var hello = top["hello"] as? [String: Any],
                     var fields = hello["_0"] as? [String: Any]
                 else {
@@ -233,89 +246,140 @@ enum AccessProbePrograms {
             }
         }
 
-        final class ProbeConnection: @unchecked Sendable {
-            private let connection: NSXPCConnection
-            private var received: [Data] = []
-            private let lock = NSCondition()
-            private var bodies = FrameBodies()
-            private var ready: [AgentFrame] = []
-            private var ended = false
+        /// The probe's connection to the agent. Its connection lives in a lock, as the bridge's own session keeps it, and
+        /// what arrived waits in a lock whose changes `arrival` signals, so the type is Sendable without opting out of
+        /// the compiler's checks.
+        final class ProbeConnection: Sendable {
+            private let connection = Mutex<NSXPCConnection?>(nil)
+            private let inbox = Mutex(Inbox())
+            private let arrival = NSCondition()
 
             init(service: String, requirement: String) {
-                connection = NSXPCConnection(machServiceName: service, options: [])
-                connection.remoteObjectInterface = AgentAccessInterfaces.agentEnd()
-                if !requirement.isEmpty {
-                    connection.setCodeSigningRequirement(requirement)
+                connection.withLock { stored in
+                    let connection = NSXPCConnection(machServiceName: service, options: [])
+                    connection.remoteObjectInterface = AgentAccessInterfaces.agentEnd()
+                    if !requirement.isEmpty {
+                        connection.setCodeSigningRequirement(requirement)
+                    }
+                    connection.invalidationHandler = { [weak self] in
+                        self?.change { $0.ended = true }
+                    }
+                    connection.resume()
+                    stored = connection
                 }
-                let lock = lock
-                connection.invalidationHandler = { [weak self] in
-                    lock.lock()
-                    self?.ended = true
-                    lock.broadcast()
-                    lock.unlock()
-                }
-                connection.resume()
             }
 
             func ping() -> String {
-                let answer = NSCondition()
-                var outcome = ""
-                let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-                    answer.lock()
-                    outcome = (error as NSError).code == NSXPCConnectionCodeSigningRequirementFailure ? "unverified" : "unavailable"
-                    answer.broadcast()
-                    answer.unlock()
-                } as? any AgentAccessAgentEnd
-                proxy?.ping {
-                    answer.lock()
-                    if outcome.isEmpty {
-                        outcome = "answered"
+                let answer = PingAnswer()
+                connection.withLock { stored in
+                    let proxy = stored?.remoteObjectProxyWithErrorHandler { error in
+                        let refused = (error as NSError).code == NSXPCConnectionCodeSigningRequirementFailure
+                        answer.give(refused ? "unverified" : "unavailable", replacing: true)
+                    } as? any AgentAccessAgentEnd
+                    proxy?.ping {
+                        answer.give("answered", replacing: false)
                     }
-                    answer.broadcast()
-                    answer.unlock()
                 }
-                answer.lock()
-                let deadline = Date().addingTimeInterval(20)
-                while outcome.isEmpty, answer.wait(until: deadline) {}
-                let result = outcome.isEmpty ? "unanswered" : outcome
-                answer.unlock()
-                return result
+                return answer.wait(until: Date().addingTimeInterval(20))
             }
 
             func deliver(_ body: Data) {
-                (connection.remoteObjectProxy as? any AgentAccessAgentEnd)?.deliver(body)
+                connection.withLock { stored in
+                    (stored?.remoteObjectProxy as? any AgentAccessAgentEnd)?.deliver(body)
+                }
             }
 
             func startReceiving() {
-                (connection.remoteObjectProxy as? any AgentAccessAgentEnd)?.receive { [weak self] data in
-                    guard let self else {
-                        return
+                connection.withLock { stored in
+                    (stored?.remoteObjectProxy as? any AgentAccessAgentEnd)?.receive { [weak self] data in
+                        guard let self else {
+                            return
+                        }
+                        change { $0.received.append(data) }
+                        startReceiving()
                     }
-                    lock.lock()
-                    received.append(data)
-                    lock.broadcast()
-                    lock.unlock()
-                    startReceiving()
                 }
             }
 
             func nextFrame(before deadline: Date) -> AgentFrame? {
-                lock.lock()
-                defer { lock.unlock() }
-                while ready.isEmpty {
-                    if !received.isEmpty {
-                        let data = received.removeFirst()
-                        guard let cut = try? bodies.consume(data) else {
+                arrival.lock()
+                defer { arrival.unlock() }
+                while true {
+                    switch inbox.withLock({ $0.next() }) {
+                    case .frame(let frame):
+                        return frame
+                    case .broken:
+                        return nil
+                    case .waiting(let ended):
+                        guard !ended, arrival.wait(until: deadline) else {
                             return nil
                         }
-                        ready += cut.compactMap { try? FrameCodec.decode(AgentFrame.self, from: $0) }
-                        continue
-                    }
-                    guard !ended, lock.wait(until: deadline) else {
-                        return nil
                     }
                 }
-                return ready.removeFirst()
+            }
+
+            /// Changes what arrived and wakes `nextFrame`.
+            private func change(_ body: (inout Inbox) -> Void) {
+                arrival.lock()
+                inbox.withLock { body(&$0) }
+                arrival.broadcast()
+                arrival.unlock()
+            }
+        }
+
+        /// The bodies the agent sent, the frames cut from them and not yet read, and whether the connection ended.
+        struct Inbox {
+            var received: [Data] = []
+            var bodies = FrameBodies()
+            var ready: [AgentFrame] = []
+            var ended = false
+
+            /// The next frame, cutting received bodies as needed; `broken` when a body cannot be cut.
+            mutating func next() -> InboxStep {
+                while ready.isEmpty {
+                    guard !received.isEmpty else {
+                        return .waiting(ended: ended)
+                    }
+                    let data = received.removeFirst()
+                    guard let cut = try? bodies.consume(data) else {
+                        return .broken
+                    }
+                    ready += cut.compactMap { try? FrameCodec.decode(AgentFrame.self, from: $0) }
+                }
+                return .frame(ready.removeFirst())
+            }
+        }
+
+        /// What `Inbox.next()` found.
+        enum InboxStep {
+            case frame(AgentFrame)
+            case broken
+            case waiting(ended: Bool)
+        }
+
+        /// The answer of the first call, given by XPC's reply or error handler and read by the waiting main thread.
+        final class PingAnswer: Sendable {
+            private let outcome = Mutex("")
+            private let changed = NSCondition()
+
+            /// Records `text`; with `replacing` false an answer given before stays.
+            func give(_ text: String, replacing: Bool) {
+                changed.lock()
+                outcome.withLock { current in
+                    if replacing || current.isEmpty {
+                        current = text
+                    }
+                }
+                changed.broadcast()
+                changed.unlock()
+            }
+
+            /// The answer once one is given, or `unanswered` when `deadline` passes first.
+            func wait(until deadline: Date) -> String {
+                changed.lock()
+                defer { changed.unlock() }
+                while outcome.withLock({ $0.isEmpty }), changed.wait(until: deadline) {}
+                return outcome.withLock { $0.isEmpty ? "unanswered" : $0 }
             }
         }
         """#
