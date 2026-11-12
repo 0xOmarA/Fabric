@@ -43,6 +43,7 @@ package struct SignalWireFormat: Sendable, Equatable {
         case .activationRequested: wire(.activationRequested, sender)
         case .logExportRequested: wire(.logExportRequested, sender)
         case .agentAccessChanged: wire(.agentAccessChanged, sender)
+        case .quitRequested: wire(.quitRequested, sender)
         }
     }
 
@@ -67,6 +68,7 @@ package struct SignalWireFormat: Sendable, Equatable {
         case .activationRequested: return Self.global(rest, sender, .activationRequested)
         case .logExportRequested: return Self.global(rest, sender, .logExportRequested)
         case .agentAccessChanged: return Self.global(rest, sender, .agentAccessChanged)
+        case .quitRequested: return Self.global(rest, sender, .quitRequested)
         }
     }
 
@@ -173,6 +175,8 @@ enum SignalKind: String, CaseIterable, Sendable {
     case logExportRequested
     /// `agentAccessChanged`.
     case agentAccessChanged
+    /// `quitRequested`.
+    case quitRequested
 }
 
 /// Lower-case hex text of bytes, for the random tokens of this module.

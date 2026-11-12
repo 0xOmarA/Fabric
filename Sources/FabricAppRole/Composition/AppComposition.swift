@@ -773,6 +773,9 @@ package final class AppComposition {
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
+                    case .quitRequested:
+                        Log.launch.notice("the agent passed on a request to quit Fabric")
+                        self.parts.activator.requestQuit()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
                         .agentAccessChanged:
                         break
@@ -1140,6 +1143,8 @@ extension AgentRegistrar {
         do {
             let state = try await reconcile()
             Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+        } catch .cancelled {
+            Log.platform.notice("agent registration stopped with its task; the background item stays as it was")
         } catch {
             Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
         }

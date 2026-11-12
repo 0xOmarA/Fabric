@@ -58,6 +58,34 @@ package enum StopRequest: Sendable, Equatable {
     case applicationTermination
 }
 
+/// Requests to quit Fabric that reached the headless role instead of the app (a script's, the Dock's or Activity
+/// Monitor's `quit`: both roles share the bundle identifier), passed on to the app as `quitRequested` by a child of the
+/// agent's main task (`AgentMain`).
+package final class QuitRelayFeed: Sendable {
+    /// The stream the relay reads.
+    package let requests: TrackedStream<QuitRelayRequest>
+    /// Feeds `requests`.
+    private let continuation: TrackedStream<QuitRelayRequest>.Continuation
+
+    /// An empty feed.
+    package init() {
+        let pair = TrackedStream<QuitRelayRequest>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        requests = pair.stream
+        continuation = pair.continuation
+    }
+
+    /// Adds a request to quit Fabric.
+    package func send() {
+        continuation.yield(.quitFabric)
+    }
+}
+
+/// What the headless role passes on to the app.
+package enum QuitRelayRequest: Sendable, Equatable {
+    /// Quit Fabric, as its Quit menu item does.
+    case quitFabric
+}
+
 /// Activations the delegate receives (a Finder or Dock open of the bundle, a URL open), handed to the relay's cold path
 /// by a child of the agent's main task (PN 1.8.7).
 package final class ActivationFeed: Sendable {

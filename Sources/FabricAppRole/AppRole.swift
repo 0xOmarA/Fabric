@@ -285,14 +285,23 @@ enum AppMain {
             await composition.activated()
             await composition.queue.checkRequests()
         case .terminate:
-            guard case .quit = await composition.confirmQuit() else {
-                application.reply(toApplicationShouldTerminate: false)
-                return
-            }
-            switch await composition.quit() {
-            case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
-            case .stopping: break
-            }
+            await terminate(.quitFabric, composition: composition, application: application)
+        case .sessionEnds:
+            await terminate(.sessionEnds, composition: composition, application: application)
+        }
+    }
+
+    /// Asks before quitting when `request` lets it (`confirmQuit(_:)`), then stops the composition, replying at once when
+    /// nothing runs; otherwise `runComposition` replies when it ended.
+    @MainActor
+    private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: any TerminationReplying) async {
+        guard case .quit = await composition.confirmQuit(request) else {
+            application.reply(toApplicationShouldTerminate: false)
+            return
+        }
+        switch await composition.quit() {
+        case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
+        case .stopping: break
         }
     }
 }

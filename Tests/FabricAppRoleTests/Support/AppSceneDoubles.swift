@@ -835,6 +835,8 @@ final class RecordedMilestones: LaunchRecording {
 final class RecordedActivations: ApplicationActivating {
     /// The number of requests.
     private(set) var count = 0
+    /// The number of requests to quit.
+    private(set) var quitRequests = 0
 
     /// None yet.
     init() {}
@@ -842,6 +844,11 @@ final class RecordedActivations: ApplicationActivating {
     /// Counts the request.
     func activateForDestination() {
         count += 1
+    }
+
+    /// Counts the request to quit.
+    func requestQuit() {
+        quitRequests += 1
     }
 }
 

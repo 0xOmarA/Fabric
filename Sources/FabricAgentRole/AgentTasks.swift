@@ -87,7 +87,7 @@ package struct StandingSignals: Sendable {
             case .accountsChanged, .agentStatusChanged:
                 events.send(.standingMayHaveChanged)
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested, .agentAccessChanged:
+                .logExportRequested, .agentAccessChanged, .quitRequested:
                 break
             }
         }
