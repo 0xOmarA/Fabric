@@ -390,8 +390,8 @@ package final class UnreadDotView: NSView {
     }
 }
 
-/// The typing dots (C29, C59): three 3 pt dots, 2 pt apart (13 pt wide), cycling over `typingCycle` with phases 0,
-/// 0.2 and 0.4 s between 35 and 100 percent opacity; still at 60 percent under Reduce Motion.
+/// The typing dots (C29, C59): three 3 pt dots, 2 pt apart (13 pt wide; the typing line's are 4 pt), cycling over
+/// `typingCycle` with phases 0, 0.2 and 0.4 s between 35 and 100 percent opacity; still at 60 percent under Reduce Motion.
 package final class TypingDotsView: NSView {
     /// The dots, leading first.
     package let dots: [CALayer] = (0..<3).map { _ in CALayer() }
@@ -401,17 +401,20 @@ package final class TypingDotsView: NSView {
     package let motion: MotionSetting
     /// The display options' contrast: the role's increased-contrast value under Increase Contrast (2.9.9).
     package let contrast: ContrastSetting
+    /// One dot's diameter: `dot` in a list row's trailing slot, 4 pt in the typing line (C59).
+    package let diameter: CGFloat
 
-    /// Typing dots in `role`.
-    package init(role: PaintRole = .theme(.listMeta), motion: MotionSetting, contrast: ContrastSetting = .standard) {
+    /// Typing dots of `diameter` in `role`.
+    package init(role: PaintRole = .theme(.listMeta), motion: MotionSetting, contrast: ContrastSetting = .standard, diameter: CGFloat = TypingDotsView.dot) {
         self.role = role
         self.motion = motion
         self.contrast = contrast
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.dot))
+        self.diameter = diameter
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.width(of: diameter), height: diameter))
         wantsLayer = true
         for (index, dot) in dots.enumerated() {
-            dot.frame = CGRect(x: CGFloat(index) * (Self.dot + Self.gap), y: 0, width: Self.dot, height: Self.dot)
-            dot.cornerRadius = Self.dot / 2
+            dot.frame = CGRect(x: CGFloat(index) * (diameter + Self.gap), y: 0, width: diameter, height: diameter)
+            dot.cornerRadius = diameter / 2
             layer?.addSublayer(dot)
         }
         setAccessibilityElement(false)
@@ -428,7 +431,12 @@ package final class TypingDotsView: NSView {
     /// The gap between dots.
     package static let gap: CGFloat = 2
     /// The whole width, 13 pt.
-    package static let width: CGFloat = 3 * dot + 2 * gap
+    package static let width: CGFloat = width(of: dot)
+
+    /// The whole width of three dots of `diameter` with their gaps.
+    package static func width(of diameter: CGFloat) -> CGFloat {
+        3 * diameter + 2 * gap
+    }
 
     /// The moment of the cycle the dots' model values hold, the leading dot's peak: what a still capture of animating
     /// dots shows (renders draw model values), so it reads as the wave at full strength rather than three dots at the

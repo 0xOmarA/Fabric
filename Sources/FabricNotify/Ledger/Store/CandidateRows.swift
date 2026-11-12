@@ -284,7 +284,7 @@ enum CandidateStore {
         .changes([.notificationLedger: [.room(room)]])
     }
 
-    /// Inserts `row`.
+    /// Inserts `row`, logging it when it is never to be shown (`NotificationLog.decided`).
     static func insert(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let age: AgeKnowledge = row.ageMilliseconds == nil ? .notReportedByServer : .known
         try txn.execute(
@@ -294,6 +294,7 @@ enum CandidateStore {
                 row.arrivalCommit, row.arrival, row.episode, age, row.ageMilliseconds, row.state.code, row.state.presentationColumn?.rawValue,
                 row.summary?.generation, row.summary?.revision, row.state.reasonColumn),
             effect: effect(roomId))
+        NotificationLog.decided(row, roomId: roomId)
     }
 
     /// Records that candidate `key` joined a summary generation: its state becomes `summarised` with `membership`.
@@ -305,7 +306,7 @@ enum CandidateStore {
             effect: effect(roomId))
     }
 
-    /// Writes the state of `row`.
+    /// Writes the state of `row`, logging it when it is never to be shown or was taken back (`NotificationLog.decided`).
     static func update(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
             CandidateStateWrite.update,
@@ -313,5 +314,6 @@ enum CandidateStore {
                 row.state.code, row.state.presentationColumn?.rawValue, row.summary?.generation, row.summary?.revision, row.state.reasonColumn,
                 row.room, row.subject),
             effect: effect(roomId))
+        NotificationLog.decided(row, roomId: roomId)
     }
 }

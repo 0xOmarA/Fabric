@@ -155,8 +155,8 @@ package enum CustodyUndecided: Sendable, Equatable {
 }
 
 extension CustodyVerdict {
-    /// The case name, for logs (the payloads carry a key and are never logged).
-    var caseName: String {
+    /// The case name, for logs (the payloads carry a key, the store's ID and its key check, and are never logged).
+    package var caseName: String {
         switch self {
         case .usable: "usable"
         case .waitingForKey: "waitingForKey"

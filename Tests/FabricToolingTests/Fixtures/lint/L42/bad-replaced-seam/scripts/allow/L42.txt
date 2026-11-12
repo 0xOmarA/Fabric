@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Tests/FabricCapabilityTests/:choose  # boundary: the system's open panel, which the fixture's composition offers no part for

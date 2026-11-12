@@ -209,6 +209,11 @@ struct ChosenFile: FileChoosing {
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         chosen(nil)
     }
+
+    /// No picture.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
 }
 
 /// Frame sources the test drives by hand, one per window, standing in for the display link.
@@ -500,6 +505,8 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Sends no tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {}
 
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}

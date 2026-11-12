@@ -263,6 +263,27 @@ package enum ResponseOutcome: Sendable, Equatable {
     case submitted(CommandKindID)
     /// Recorded a command, then opened the UI.
     case submittedThenActivated(CommandKindID, ActivationTarget)
+
+    /// The outcome as a log line shows it (backbone 7.2, 7.3): the case and the command's kind, never the destination,
+    /// whose URL holds account keys, room and event identifiers and, for agent access, a step's secret token.
+    package var logName: String {
+        switch self {
+        case .nothing: "nothing"
+        case .activated(let target): "activated(\(target.logName))"
+        case .submitted(let kind): "submitted(\(kind.rawValue))"
+        case .submittedThenActivated(let kind, let target): "submittedThenActivated(\(kind.rawValue), \(target.logName))"
+        }
+    }
+}
+
+extension ActivationTarget {
+    /// Which kind of target, for logs.
+    var logName: String {
+        switch self {
+        case .url: "destination"
+        case .lastState: "lastState"
+        }
+    }
 }
 
 /// The UI role's in-process navigation (ES): destinations are queued until the store and window are ready.
