@@ -19,9 +19,11 @@ extension MainWindowController {
     /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let admin = session.surface.admin.roomSettings
+        let upgrader = session.surface.admin.upgrader
         session.ui.spawn { [weak self, weak tab, weak session] _ in
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
+            let plan = await upgrader.plan(of: room)
             guard let self, let tab, let session, self.session === session, self.details.room == room else {
                 return
             }
@@ -32,6 +34,9 @@ extension MainWindowController {
             }
             if case .read(.known(let addresses)) = addresses {
                 cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+            }
+            if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
+                cards.append(upgrade)
             }
             tab.adminActions = actions
             tab.appendix = cards

@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "2be97ed8a41c101dc784e45fa62d18ee3472d15f859f404c3e97d1e78e54da49"
+    package static let baseDigest = "cf9eda211344da7d992888deb085ce6984d6117a5753b243af4f4c8321dc9def"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1057,6 +1057,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message when a permission or address change is refused.
     case roomAdminRefused
+
+    /// Title of Room Settings' card of the conversation's room version and its upgrade.
+    case roomUpgradeTitle
+
+    /// Label of the conversation's room version.
+    case roomUpgradeVersion
+
+    /// The conversation's room version.
+    case roomUpgradeVersionValue
+
+    /// What upgrading the conversation does, under its room version, when an upgrade is offered.
+    case roomUpgradeLine
+
+    /// Action that upgrades the conversation.
+    case roomUpgradeAction
+
+    /// The question before upgrading the conversation.
+    case roomUpgradeQuestion
+
+    /// What upgrading does, in the question before it.
+    case roomUpgradeDetail
+
+    /// The button that upgrades the conversation.
+    case roomUpgradeConfirm
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -4547,6 +4571,43 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminRefused:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't make that change. You may no longer have permission to."),
+            ])
+        case .roomUpgradeTitle:
+            L10nTemplate(segments: [
+                .literal("Upgrade"),
+            ])
+        case .roomUpgradeVersion:
+            L10nTemplate(segments: [
+                .literal("Room version"),
+            ])
+        case .roomUpgradeVersionValue:
+            L10nTemplate(segments: [
+                .literal("Version "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .roomUpgradeLine:
+            L10nTemplate(segments: [
+                .literal("Version "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is newer. Upgrading moves the conversation to a new one on that version, with the same name, settings and people invited."),
+            ])
+        case .roomUpgradeAction:
+            L10nTemplate(segments: [
+                .literal("Upgrade Conversation…"),
+            ])
+        case .roomUpgradeQuestion:
+            L10nTemplate(segments: [
+                .literal("Upgrade this conversation?"),
+            ])
+        case .roomUpgradeDetail:
+            L10nTemplate(segments: [
+                .literal("Fabric creates a new conversation on room version "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" with the same name and settings, and takes you there. This one stays readable but closes: nobody can send to it, and everyone in it is pointed to the new one. You can't undo this."),
+            ])
+        case .roomUpgradeConfirm:
+            L10nTemplate(segments: [
+                .literal("Upgrade"),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -10403,6 +10464,73 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminRefused(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminRefused, arguments: [])
+    }
+
+    /// Title of Room Settings' card of the conversation's room version and its upgrade.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeTitle, arguments: [])
+    }
+
+    /// Label of the conversation's room version.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeVersion, arguments: [])
+    }
+
+    /// The conversation's room version.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeVersionValue(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeVersionValue, arguments: [.plain(version)])
+    }
+
+    /// What upgrading the conversation does, under its room version, when an upgrade is offered.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeLine(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeLine, arguments: [.plain(version)])
+    }
+
+    /// Action that upgrades the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeAction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeAction, arguments: [])
+    }
+
+    /// The question before upgrading the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeQuestion, arguments: [])
+    }
+
+    /// What upgrading does, in the question before it.
+    ///
+    /// - Parameters:
+    ///   - version: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeDetail(version: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeDetail, arguments: [.plain(version)])
+    }
+
+    /// The button that upgrades the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomUpgradeConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomUpgradeConfirm, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.

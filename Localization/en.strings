@@ -1110,6 +1110,33 @@
 /* Message when a permission or address change is refused. */
 "roomAdminRefused" = "Fabric couldn't make that change. You may no longer have permission to.";
 
+/* Title of Room Settings' card of the conversation's room version and its upgrade. */
+"roomUpgradeTitle" = "Upgrade";
+
+/* Label of the conversation's room version. */
+"roomUpgradeVersion" = "Room version";
+
+/* The conversation's room version. */
+/* @args version:text */
+"roomUpgradeVersionValue" = "Version %1$@";
+
+/* What upgrading the conversation does, under its room version, when an upgrade is offered. */
+/* @args version:text */
+"roomUpgradeLine" = "Version %1$@ is newer. Upgrading moves the conversation to a new one on that version, with the same name, settings and people invited.";
+
+/* Action that upgrades the conversation. */
+"roomUpgradeAction" = "Upgrade Conversation…";
+
+/* The question before upgrading the conversation. */
+"roomUpgradeQuestion" = "Upgrade this conversation?";
+
+/* What upgrading does, in the question before it. */
+/* @args version:text */
+"roomUpgradeDetail" = "Fabric creates a new conversation on room version %1$@ with the same name and settings, and takes you there. This one stays readable but closes: nobody can send to it, and everyone in it is pointed to the new one. You can't undo this.";
+
+/* The button that upgrades the conversation. */
+"roomUpgradeConfirm" = "Upgrade";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 
