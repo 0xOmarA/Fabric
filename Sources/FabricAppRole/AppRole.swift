@@ -61,7 +61,7 @@ package enum AppRole {
             await RoleLockTaker(time: time).takeAppLock(paths)
         }
         let start = InstanceStartup.start(
-            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(),
+            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(namespace: options.signalNamespace),
             recording: recording
         ) { lock in
             InterfaceLaunch(lock: lock)
@@ -74,7 +74,7 @@ package enum AppRole {
         case .interface(let launch):
             runInterface(
                 application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
-                time: time, bound: bound)
+                time: time, bound: bound, paths: paths)
         }
     }
 
@@ -97,7 +97,7 @@ package enum AppRole {
     @MainActor
     private static func runInterface(
         application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
-        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound
+        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
@@ -118,7 +118,7 @@ package enum AppRole {
             recording.record(.suiteBrowser("loopback"))
         }
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, browser: options.browser),
+            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser),
             interval: interval, signIn: options.signIn,
             call: options.call,
             scenario: scenario)

@@ -29,6 +29,8 @@ nonisolated enum CallType {
     static var status: NSFont { FabricFont.font(size: 12, weight: .semibold, design: .monospacedDigits) }
     /// The held label over the stage: 22 pt Bold.
     static var held: NSFont { FabricFont.font(size: 22, weight: .bold, design: .standard) }
+    /// A key of the call's keypad: 22 pt Regular with digits of one width.
+    static var keypadKey: NSFont { FabricFont.font(size: 22, weight: .regular, design: .monospacedDigits) }
     /// The ring mirror's sentence: 15 pt, the caller's name in Bold.
     static var mirrorSentence: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
     /// The ring mirror's caller: 15 pt Bold.

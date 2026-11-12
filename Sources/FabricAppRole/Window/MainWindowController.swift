@@ -140,6 +140,8 @@ package final class MainWindowController: NSWindowController {
     /// The store page's following of the display options, while it is up: Increase Contrast turned on or off gives the
     /// page that contrast's colours.
     private var storePageOptions: DisplayOptionsRegistration?
+    /// The typing line's following of the display options (C59: its dots are still under Reduce Motion).
+    private var typingLineOptions: DisplayOptionsRegistration?
     /// The account the window showed when it left (`forget(_:)`), until the window shows another account or the
     /// sign-in: the composition moves on from it to the next account in the menu's order (3.19).
     package private(set) var departedShownAccount: AccountKey?
@@ -248,6 +250,10 @@ package final class MainWindowController: NSWindowController {
     /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
     /// running.
     package let moderations = OrderedJobs()
+    /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
+    /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
+    package private(set) lazy var toasts = ToastPresenter(
+        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
@@ -345,6 +351,7 @@ package final class MainWindowController: NSWindowController {
         window.toolbarContent = toolbar.band
         toolbar.window = window
         window.setContentSize(Self.initialSize)
+        header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
@@ -434,6 +441,12 @@ package final class MainWindowController: NSWindowController {
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }
+        let typingLine = pane.composerSurface.typingLine
+        typingLine.poster = parts.poster
+        typingLine.options = shell.options.options
+        typingLineOptions = shell.options.observe { [weak typingLine] options in
+            typingLine?.options = options
+        }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
         }
@@ -460,7 +473,7 @@ package final class MainWindowController: NSWindowController {
             guard let self, composer === self.threadCard.composer else {
                 return nil
             }
-            return self.threadCard.timeline.model
+            return self.threadCard.composerTimeline
         }
         pane.sendAsFile = { [weak self] file, placement, transaction, timeline in
             self?.sendAsFile(file, placement: placement, replacing: transaction, in: timeline)

@@ -1,4 +1,3 @@
-import CryptoKit
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -85,20 +84,8 @@ struct StringsGeneratorTests {
         MalformedInput(name: "missing semicolon", contents: "/* One. */\n\"a\" = \"x\"\n", reason: "expected \";\""),
     ]
 
-    /// BB G7: the digest stamped into the generated file is the SHA-256 of the strings file as it is now, so
-    /// editing the strings without running the generator fails.
-    @Test func generatedStampMatchesTheBaseStringsFile() throws {
-        // Arrange
-        let contents = try Data(contentsOf: StringsFixtures.baseStrings)
-
-        // Act
-        let digest = SHA256.hash(data: contents).map { (($0 < 16 ? "0" : "") + String($0, radix: 16)) }.joined()
-
-        // Assert
-        #expect(digest == L10nStamp.baseDigest)
-    }
-
-    /// The checked-in generated file is byte for byte what the generator produces from the strings file.
+    /// BB G7's stamp test: the checked-in generated file is byte for byte what the generator produces from the
+    /// strings file, so editing the strings without running the generator fails.
     @Test func checkedInGeneratedFileIsWhatTheGeneratorProduces() throws {
         // Arrange
         let arguments = [StringsFixtures.generator.path(), "--check"]
@@ -109,6 +96,43 @@ struct StringsGeneratorTests {
         // Assert
         #expect(result.status == 0)
         #expect(result.output == "")
+    }
+
+    /// An entry added between two others only adds lines to the generated file: every line generated before
+    /// stays, in order. Nothing in the file is computed from the strings file as a whole, so two branches that
+    /// each add a string in a different place merge without a conflict in the generated file.
+    @Test func addingAnEntryOnlyAddsItsOwnLines() throws {
+        // Arrange
+        let directory = try TestScratch.newFolder(named: "strings")
+        let first = "/* The first line. */\n\"first\" = \"First\";\n"
+        let added = "/* The added line. */\n/* @args who:user */\n\"added\" = \"Added by %1$@\";\n"
+        let last = "/* The last line. */\n\"last\" = \"Last\";\n"
+        let before = directory.appending(path: "before.strings")
+        let after = directory.appending(path: "after.strings")
+        try (first + "\n" + last).write(to: before, atomically: true, encoding: .utf8)
+        try (first + "\n" + added + "\n" + last).write(to: after, atomically: true, encoding: .utf8)
+        let beforeSwift = directory.appending(path: "before.swift")
+        let afterSwift = directory.appending(path: "after.swift")
+
+        // Act
+        let beforeResult = try StringsFixtures.runGenerator(input: before, output: beforeSwift)
+        let afterResult = try StringsFixtures.runGenerator(input: after, output: afterSwift)
+        let beforeLines = try String(contentsOf: beforeSwift, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        let afterLines = try String(contentsOf: afterSwift, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        var rest = afterLines[...]
+        let kept = beforeLines.allSatisfy { line in
+            guard let index = rest.firstIndex(of: line) else { return false }
+            rest = rest[(index + 1)...]
+            return true
+        }
+
+        // Assert
+        #expect(beforeResult.status == 0)
+        #expect(afterResult.status == 0)
+        #expect(kept)
+        #expect(afterLines.count > beforeLines.count)
     }
 
     /// `--check` fails with a message when the output file is stale and leaves it untouched.

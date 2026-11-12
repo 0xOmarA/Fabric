@@ -14,10 +14,13 @@
 # Localization/en.strings). The generator is strict: a malformed file, a placeholder that is not %N$@ or %N$d,
 # arguments that disagree with the placeholders, a duplicate or Swift-reserved key, or an entry without a
 # description stops generation with the file, line and reason on standard error and exit status 1, so the
-# typed functions can never disagree with the base format. The generated file carries the SHA-256 of the input
-# (BB G7 stamp), which FabricStringsTests recomputes.
+# typed functions can never disagree with the base format. FabricStringsTests is the stamp test (BB G7): it runs
+# this script with --check, so a checked-in file that differs from what the strings file generates fails.
+#
+# The output holds nothing computed from the file as a whole (no digest, no count): adding, changing or removing
+# one entry changes only that entry's lines, so two branches that each add strings in different places merge
+# without a conflict in the generated file, as they do in the strings file.
 
-require 'digest'
 require 'optparse'
 
 ROOT = File.expand_path('..', __dir__)
@@ -308,13 +311,12 @@ class SwiftWriter
     'int' => 'The integer for `%%%d$d`.'
   }.freeze
 
-  def initialize(entries, digest)
+  def initialize(entries)
     @entries = entries
-    @digest = digest
   end
 
   def render
-    [header, stamp, keys, entry_points].join
+    [header, keys, entry_points].join
   end
 
   private
@@ -344,20 +346,6 @@ class SwiftWriter
       // and run the script again.
 
       package import FabricCore
-
-    SWIFT
-  end
-
-  def stamp
-    <<~SWIFT
-      /// The digest of the strings file that this file was generated from (backbone G7).
-      ///
-      /// The stamp test recomputes the SHA-256 of `Localization/en.strings` and compares it with
-      /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
-      package enum L10nStamp {
-          /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-          package static let baseDigest = "#{@digest}"
-      }
 
     SWIFT
   end
@@ -433,7 +421,7 @@ def run(options)
   raise StringsError.new(1, 'the strings file is not valid UTF-8') unless input.valid_encoding?
 
   entries = Catalog.build(StringsParser.new(input).parse)
-  generated = SwiftWriter.new(entries, Digest::SHA256.hexdigest(input)).render
+  generated = SwiftWriter.new(entries).render
   current = File.exist?(options[:output]) ? File.binread(options[:output]).force_encoding(Encoding::UTF_8) : nil
   if options[:check]
     return if current == generated

@@ -13,7 +13,11 @@
 #   parameter's default value included;
 # - any of them through a typealias the scanned files declare (`typealias Uploader = FabricCore.Uploader`), or one a
 #   followed helper target declares (`package typealias Engine = SendEngine` in FabricTestDoubles), named by the
-#   production type it stands for.
+#   production type it stands for;
+# - a closure assigned to a property, `x.name = {`: a capability test that replaces a seam of what the composition
+#   built (a page's `showAsk`, a surface's `choose`) skips the production code behind it, so a broken popover or panel
+#   passes; the test answers such a seam through the composition's test column (`InterfaceParts`' presentation and
+#   chooser) instead. Its symbol is the property's name.
 #
 # The types are read from every Swift file of Sources/ outside the test-side targets (Lint::SwiftText's test support,
 # FabricHostKit, FabricAgentAccessFixtures and the executables FabricBench, FabricHost and FabricPlatformProbe): each
@@ -104,6 +108,14 @@ my $TOP = qr/(?<![A-Za-z0-9_.@])(struct|enum|class|actor|extension|protocol|type
 
 # A name the code uses.
 my $IDENTIFIER = qr/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)/a;
+
+# A closure assigned to a property: the property's name, `=` (not `==`) and an opening brace.
+my $REPLACES = qr/\.\s*([a-z][A-Za-z0-9_]*)\s*=(?!=)\s*\{/a;
+
+# The message tail of a replaced closure.
+my $REPLACED_WHY = 'a capability test answers a seam through the composition\'s test column (InterfaceParts\' presentation, chooser '
+    . 'and prompts), never by replacing the closure the composition set, which skips the production code behind it; list the '
+    . 'property in scripts/allow/L42.txt only when it stands where macOS answers (PLAN W15.2)';
 
 # The message tail every finding shares.
 my $WHY = 'a capability test obtains what it tests from the shipping composition root and drives it through its window or '
@@ -247,9 +259,13 @@ return {
         if ($rel =~ $SCANNED) {
             my %refs;
             $refs{$1} = 1 while $string =~ /$IDENTIFIER/g;
+            my @replacements;
+            while ($string =~ /$REPLACES/g) {
+                push @replacements, [Lint::SwiftText::line_of($text, $-[1]), $1];
+            }
             return ([], {
                 kind => 'constructs', declarations => $declarations,
-                constructions => [map { [@$_[0 .. 2]] } @constructions], refs => [sort keys %refs],
+                constructions => [map { [@$_[0 .. 2]] } @constructions], replacements => \@replacements, refs => [sort keys %refs],
             });
         }
         my @starts = chunks($string);
@@ -309,6 +325,10 @@ return {
         my (%reached, @queue);
         for my $user (sort { $a->[0] cmp $b->[0] } @users) {
             my ($rel, $value) = @$user;
+            for my $replacement (@{ $value->{replacements} || [] }) {
+                my ($line, $name) = @$replacement;
+                push @findings, [$rel, $line, $name, "$name is replaced here by a closure of the test; $REPLACED_WHY"];
+            }
             for my $construction (@{ $value->{constructions} }) {
                 my ($line, $name, $qualifier) = @$construction;
                 my ($subject, $declaring) = @{ subject($name, $qualifier, \%scanned, \%world) // next };

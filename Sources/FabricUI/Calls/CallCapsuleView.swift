@@ -8,7 +8,8 @@ package import FabricCore
 /// (`callDockBar`: #512052 light, #211225 dark). At its leading end, 16 pt in: Slack's outlined headphones, 20 pt wide,
 /// and 8 pt after them "Call with Ava Chen" in 17 pt Bold white. At its trailing end, 16 pt in and 8 pt apart: Show Call
 /// Window (Slack's pop-out: a square holding an arrow in front of a hatched square behind it) and the red Leave. Like
-/// Slack's bar it has no microphone; the call window holds the call's controls.
+/// Slack's bar it has no microphone; the call window holds the call's controls. VoiceOver reads the bar as a group named
+/// for the call and its duration, holding Show Call Window and Leave under their own names.
 ///
 /// ```swift
 /// let bar = CallCapsuleView(name: name, face: face, duration: "1:02") { control in … }
@@ -54,6 +55,8 @@ package final class CallCapsuleView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.height))
         wantsLayer = true
         identifier = CallRegion.callCapsule
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
         glyph.imageScaling = .scaleNone
         glyph.image = SlackGlyph.headphones.image(width: Self.headphones, label: "")
         glyph.hideFromVoiceOver()
@@ -70,6 +73,7 @@ package final class CallCapsuleView: NSView {
         showWindowButton.identifier = NSUserInterfaceItemIdentifier("callCapsule.showWindow")
         showWindowButton.image = Self.popOutImage()
         showWindowButton.toolTip = CallStrings.showCallWindow
+        showWindowButton.setVoiceOverLabel(CallStrings.showCallWindow)
         [glyph, title, showWindowButton, endButton].forEach(addSubview)
         show(name: name, face: face, duration: duration)
         paint()
@@ -90,10 +94,11 @@ package final class CallCapsuleView: NSView {
         CallGlyph.popOut(side: popOutSide, label: CallStrings.showCallWindow)
     }
 
-    /// Shows the peer and the call's duration, which Show Call Window speaks.
+    /// Shows the peer and the call's duration, which the bar's group speaks ("Call with Ava Chen, 12:04"); Show Call
+    /// Window keeps its own name, which its tooltip starts with (3.32.3).
     package func show(name: UserText, face: AvatarContent, duration: String) {
         title.stringValue = CallStrings.windowTitle(with: name)
-        showWindowButton.setVoiceOverLabel("\(CallStrings.inCallLabel(name)), \(duration)")
+        setAccessibilityLabel("\(CallStrings.inCallLabel(name)), \(duration)")
         needsLayout = true
     }
 
@@ -134,11 +139,12 @@ package final class CallCapsuleView: NSView {
     /// Whether the bar is leaving: it fades out, takes no clicks and hides its controls from VoiceOver.
     package private(set) var isLeaving = false
 
-    /// The bar leaves: its controls go at once, its fill fades.
+    /// The bar leaves: its controls go at once, its fill fades, and its group leaves VoiceOver with them.
     package func leave() {
         isLeaving = true
         alphaValue = 0
         subviews.forEach { $0.isHidden = true }
+        setAccessibilityElement(false)
     }
 
     /// A leaving bar takes no clicks.

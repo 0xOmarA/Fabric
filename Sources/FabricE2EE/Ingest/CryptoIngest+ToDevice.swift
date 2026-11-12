@@ -16,6 +16,8 @@ extension CryptoIngest {
         _ events: [Decoded<ToDeviceEvent>], context: IngestContext, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ToDeviceSummary {
         var summary = ToDeviceSummary()
+        let interval = events.isEmpty ? nil : Signposts.begin(.cryptoToDevice)
+        defer { interval?.end() }
         guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
             Log.crypto.fault("to-device events before the Olm account exists; \(events.count, privacy: .public) skipped")
             summary.ignored = events.count

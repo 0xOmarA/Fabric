@@ -33,15 +33,9 @@ final class CapabilityScenario {
     }
 
     /// Runs `body` in a new scenario for the test `test` of `file` (the calling test's own by default, which names the
-    /// tenant), then ends it.
-    static func run(test: String = #function, file: String = #fileID, _ body: (CapabilityScenario) async throws -> Void) async throws {
-        try await run(test: test, file: file, configuration: .standard, body)
-    }
-
-    /// Runs `body` in a new scenario on a tenant of `configuration`'s shared server (a server that signs in through the
-    /// stand-in identity provider, for one), then ends it.
+    /// tenant) on a tenant configured as `configuration`, then ends it.
     static func run(
-        test: String = #function, file: String = #fileID, configuration: ServerConfiguration, _ body: (CapabilityScenario) async throws -> Void
+        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, _ body: (CapabilityScenario) async throws -> Void
     ) async throws {
         let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration))
         let outcome: Result<Void, any Error>

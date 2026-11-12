@@ -27,7 +27,7 @@ use strict;
 use warnings;
 use Lint::SwiftText;
 
-# The packages that may own L22 debt (lint --debt-owner): those whose files held the hits when the rule was seeded.
+# The names that may own L22 debt: those whose files held the hits when the rule was seeded.
 my @OWNERS = qw(C-AGENT C-APP C-MEDIA-VOIP-NOTIFY P-LATENCY-UI);
 
 # The message of a finding in a loop over an async sequence, up to the remedy.

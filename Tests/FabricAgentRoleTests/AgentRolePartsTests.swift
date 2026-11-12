@@ -2,6 +2,7 @@ import FabricAccount
 import FabricAgentRole
 import FabricCore
 import FabricNotify
+import FabricPlatform
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
@@ -53,7 +54,9 @@ struct AgentRolePartsTests {
         // Arrange
         let production = try Self.bundle(named: "Production", suite: .none)
         let suite = try Self.bundle(named: "Suite", suite: "gui")
-        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7", "FABRIC_DATA_JOB": "footprint"]
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7", "FABRIC_DATA_JOB": "footprint", AgentJobChoice.variable: "app.fabric.run7",
+        ]
         let time = ManualTimeSource().timeSource
 
         // Act
@@ -72,6 +75,11 @@ struct AgentRolePartsTests {
         #expect(suiteDefaults.root == .channel)
         #expect(suiteDefaults.keychain == .channel)
         #expect(suiteDefaults.dataJob == .released)
+        #expect(productionOptions.agentJob == .bundleItem)
+        #expect(productionOptions.signalNamespace == BuildIdentity.bundleIdentifier)
+        #expect(suiteOptions.agentJob == .launchdJob(label: "app.fabric.run7", root: URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
+        #expect(suiteOptions.signalNamespace == DistributedProcessSignals.namespace(root: URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
+        #expect(suiteDefaults.agentJob == .bundleItem)
     }
 
     /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.

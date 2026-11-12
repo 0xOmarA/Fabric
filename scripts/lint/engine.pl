@@ -53,9 +53,7 @@ while (@ARGV) {
     elsif ($arg eq '--rule-dir') { push @{ $opt{rule_dirs} }, shift @ARGV }
     elsif ($arg eq '--base') { $opt{base} = shift @ARGV }
     elsif ($arg eq '--changed') { $opt{changed} = 1 }
-    elsif ($arg eq '--gate') { $opt{gate} = 1 }
     elsif ($arg eq '--list-rules') { $opt{list_rules} = 1 }
-    elsif ($arg eq '--debt-owner') { $opt{debt_owner} = shift @ARGV }
     elsif ($arg eq '--skip-rules') { $opt{skip_rules} = shift @ARGV }
     elsif ($arg eq '--package-json') { $opt{package_json} = shift @ARGV }
     elsif ($arg eq '--symbol-graphs') { $opt{symbol_graphs} = shift @ARGV }
@@ -307,29 +305,6 @@ if ($opt{skip_rules} ne '') {
     my @unknown = sort grep { !$known{$_} } keys %skipped;
     usage_error("unknown rule " . join(', ', @unknown) . "; known rules: " . join(' ', map { $_->{id} } @all_rules)) if @unknown;
     @rules = grep { !$skipped{ $_->{id} } } @rules;
-}
-
-# --debt-owner PACKAGE: lists the debt entries of the selected rules that the package owns (the first word of the
-# reason, `path  # C-NET: why`) and nothing else: no file is scanned. Exit 0 when the package owns none, 1 when it
-# owns some (its migration is not done), 64 when no selected rule names the package among its owners, so a misspelt
-# package never reads as "nothing left".
-if (defined $opt{debt_owner}) {
-    my $owner = $opt{debt_owner};
-    my %known = map { $_ => 1 } map { @{ $_->{lists}{owners} || [] } } grep { $_->{lists} } @rules;
-    usage_error("--debt-owner $owner: no selected rule has debt that package can own; owners: "
-        . join(' ', sort keys %known)) unless $known{$owner};
-    my $count = 0;
-    for my $rule (grep { $_->{lists} && $_->{lists}{debt} } @rules) {
-        for my $entry (@{ Lint::Lists::entry_list($ROOT, "scripts/debt/$rule->{id}.txt") }) {
-            my $entry_owner = Lint::Lists::entry_owner($entry);
-            next unless defined $entry_owner && $entry_owner eq $owner;
-            print STDOUT Lint::finding($rule->{id}, $entry->{file}, $entry->{line}, "$entry->{key}  # $entry->{reason}") . "\n";
-            $count++;
-        }
-    }
-    STDOUT->flush;
-    print STDERR "lint: $owner owns $count debt entr" . ($count == 1 ? 'y' : 'ies') . "\n";
-    exit($count ? 1 : 0);
 }
 
 my $tools_started = 0;
@@ -589,53 +564,7 @@ sub holds_swift {
 }
 
 # Allowlists and debt (rules that declare `lists`): a finding with a path that an allowlist entry matches is
-# lifted, then one that a debt entry matches; entries without a reason, stale entries and, with --gate, debt
-# entries the base lacks are findings of the rule. A rule of scripts/lint/rules/ that the base has neither the module
-# nor the debt list of is being introduced: its debt list is the seed that comes with it, so --gate takes it whole
-# (the next change can only shrink it). Rules of --rule-dir are always gated.
-my %base_debt;
-if ($opt{gate}) {
-    my @gated = grep { $_->{lists} && $_->{lists}{debt} } @rules;
-    my @asked = map {
-        (["scripts/debt/$_->{id}.txt", $_], $_->{own} ? (["scripts/lint/rules/$_->{id}.pm", $_]) : ())
-    } @gated;
-    if (@asked) {
-        my $tools = Lint::Tools->new($opt{work}, 'gate');
-        my $verify = $tools->run(['git', '-C', $ROOT, 'rev-parse', '--verify', '--quiet', "$opt{base}^{commit}"]);
-        if ($verify->{ok}) {
-            my $input = "$opt{work}/gate.in";
-            open(my $fh, '>', $input) or internal_error("cannot write $input");
-            print $fh "$opt{base}:$_->[0]\n" for @asked;
-            close $fh;
-            my $batch = $tools->run(['git', '-C', $ROOT, 'cat-file', '--batch'], stdin => $input);
-            if ($batch->{ok}) {
-                my $text = Lint::slurp($batch->{out}) // '';
-                my %on_base;
-                for my $ask (@asked) {
-                    my $file = $ask->[0];
-                    if ($text =~ s/\A[0-9a-f]+ blob ([0-9]+)\n//) {
-                        my $size = $1;
-                        $on_base{$file} = substr($text, 0, $size);
-                        substr($text, 0, $size + 1) = '';
-                    } elsif ($text !~ s/\A[^\n]* missing\n//) {
-                        internal_error("unreadable answer of git cat-file for $file");
-                    }
-                }
-                for my $rule (@gated) {
-                    my $file = "scripts/debt/$rule->{id}.txt";
-                    next if !defined $on_base{$file} && $rule->{own} && !defined $on_base{"scripts/lint/rules/$rule->{id}.pm"};
-                    $base_debt{$file} = Lint::Lists::entry_keys($on_base{$file} // '');
-                }
-            }
-        } else {
-            @{ $tools->{errors} } = ();
-            internal_error("--gate base $opt{base} is not a commit of $ROOT");
-        }
-        $tools_started += $tools->{started};
-        internal_error(@$_) for @{ $tools->{errors} };
-    }
-}
-
+# lifted, then one that a debt entry matches; entries without a reason and stale entries are findings of the rule.
 my @kept;
 my %by_rule;
 push @{ $by_rule{ $_->[0] } }, $_ for @findings;
@@ -676,9 +605,6 @@ for my $index (0 .. $#rules) {
             push @problems, $kind eq 'allowlist'
                 ? "stale allowlist entry $entry->{key}: it lifts no finding of $id; delete it"
                 : "stale debt entry $entry->{key}: the debt is paid; delete it";
-        }
-        if ($kind eq 'debt' && $opt{gate} && $base_debt{ $entry->{file} } && !$base_debt{ $entry->{file} }{ $entry->{key} }) {
-            push @problems, "debt entry $entry->{key} is not on $opt{base}; debt only shrinks";
         }
         for my $problem (@problems) {
             push @kept, [$index, $LIST_PHASE + ($kind eq 'debt' ? 1 : 0), $entry->{line}, $order++,

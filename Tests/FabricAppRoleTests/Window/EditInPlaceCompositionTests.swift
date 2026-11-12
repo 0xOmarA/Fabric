@@ -10,17 +10,17 @@ import FabricUI
 import FabricWork
 import Testing
 
-/// Edit in place through the production composition (DESIGN.md C61, Slack's `composer/047`): Edit Message opens the
-/// message's own small box in its row with Cancel and Save Changes, the conversation's box stays live with its draft, and
-/// Save Changes records one replacement and takes the editor away with the draft untouched. The box's own typing
+/// Edit in place through the production composition (DESIGN.md C61, Slack's `message-actions/033`): Edit Message opens the
+/// message's own box in its row with Cancel and Save, the conversation's box stays live with its draft, and
+/// Save records one replacement and takes the editor away with the draft untouched. The box's own typing
 /// notices are left out of the commands compared.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EditInPlaceCompositionTests {
     /// With "half a thought" typed in the conversation's box, Edit Message on an own message shows the editor in the
-    /// message's row: in the text column, from 2 pt above the avatar's top, the row as tall as the editor and its
-    /// buttons with 10 pt under them; focus in the editor; the box keeps its draft, writes a new message and tints Send.
-    /// Save Changes records exactly one replacement of the message, the editor goes, the row takes its own height back,
+    /// message's row: its box's edge on the text column, its top level with the avatar's, the row as tall as the box
+    /// with 8 pt under it; focus in the editor; the box keeps its draft, writes a new message and tints Send.
+    /// Save records exactly one replacement of the message, the editor goes, the row takes its own height back,
     /// focus returns to the box, and the draft is still there.
     @Test func editInPlaceKeepsTheDraftAndRecordsOneReplacement() async throws {
         // Arrange
@@ -59,8 +59,8 @@ struct EditInPlaceCompositionTests {
 
         // Assert
         #expect(editing.text == "see you at nine" && editing.focused)
-        #expect(editing.editor.minX == TimelineRowMetrics.textLeading - InlineEditorView.textInset && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop - 2)
-        #expect(editing.row.height == TimelineRowMetrics.runTop - 2 + editing.height + 10)
+        #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop)
+        #expect(editing.row.height == TimelineRowMetrics.runTop + editing.height + 8)
         #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)
         #expect(after.editor == nil && after.drawn == nil && after.row == restingHeight)
         #expect(after.draft == "half a thought" && focusedBack)
@@ -100,7 +100,7 @@ struct EditInPlaceCompositionTests {
 
     /// Up in the empty box while the newest own message is loaded but scrolled out of view above the list (thirty later
     /// messages from Alice follow it): the list scrolls until the whole edited row shows, so the focused editor, its
-    /// band and Cancel and Save Changes are all in the viewport, as Slack brings the edited message into view.
+    /// bar and Cancel and Save are all in the viewport, as Slack brings the edited message into view.
     @Test func upBringsAnOwnMessageAboveTheViewportIntoView() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -134,7 +134,7 @@ struct EditInPlaceCompositionTests {
     }
 
     /// Up right after sending, with the list following the newest message: the newest row grows downward by the editor's
-    /// band and its buttons, and the list keeps following it, so Cancel and Save Changes stay in view; when the edit takes
+    /// box, and the list keeps following it, so the box's Cancel and Save stay in view; when the edit takes
     /// a second line the row grows again and still ends inside the viewport, with the list still at its end.
     @Test func upAtTheLiveEdgeKeepsTheGrowingRowInView() async throws {
         // Arrange

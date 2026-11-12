@@ -374,7 +374,9 @@ package enum HealthLinePalette: Sendable {
 }
 
 /// One footer row (C36): 28 pt (36 with a progress bar); the glyph at 13 pt centred in x 16 to 34; the sentence from
-/// x 42 in 12.5 pt, one line, tail-truncated before the button, its whole sentence in the tooltip; at most one action,
+/// x 42 in 12.5 pt, on one line where it fits and on two where the pane is too narrow for it, as Slack's sidebar foot
+/// lines wrap (the row as tall as its lines, the glyph on the first), tail-truncated after the second, its whole
+/// sentence in the tooltip; at most one action,
 /// drawn as Slack draws its sidebar's links ("Learn more" under the sidebar's trial card, `sidebar/057`): 12.5 pt Lato
 /// Bold, underlined, in the pane's text colour (Fabric's `link` blue in the drawn list of every line), never the
 /// system's push button, its trailing edge 16 pt from the pane's edge, no key equivalent.
@@ -491,13 +493,16 @@ package final class HealthLineRowView: NSView {
         true
     }
 
-    /// The row's height in a pane `width` wide: 28 pt, 36 pt with a bar, or the sentence and the button under it when
-    /// the two do not fit on one line.
+    /// The row's height in a pane `width` wide: 28 pt, 36 pt with a bar, the sentence and the button under it when
+    /// the two do not fit on one line, or the sentence's two lines when it does not fit on one.
     package func rowHeight(forWidth width: CGFloat) -> CGFloat {
-        guard let stacked = stackedLayout(forWidth: width) else {
-            return bar == nil ? Self.height : Self.progressHeight
+        if let stacked = stackedLayout(forWidth: width) {
+            return stacked.button.maxY + 7
         }
-        return stacked.button.maxY + 7
+        if let wrapped = wrappedLabel(forWidth: width) {
+            return wrapped.maxY + 7
+        }
+        return bar == nil ? Self.height : Self.progressHeight
     }
 
     /// The row's height at its own width.
@@ -524,6 +529,24 @@ package final class HealthLineRowView: NSView {
         return (labelFrame, buttonFrame)
     }
 
+    /// The sentence's frame when a line without a button or a bar does not fit its sentence on one line at `width`: up
+    /// to two lines from x 42 to the edge less 16, from 7 pt below the row's top, as Slack's sidebar foot lines wrap
+    /// (`sidebar/041`); nil when the sentence fits.
+    func wrappedLabel(forWidth width: CGFloat) -> CGRect? {
+        guard button == nil, bar == nil, line != nil else {
+            return nil
+        }
+        let textWidth = max(width - 42 - 16, 0)
+        // The label's cell keeps 2 pt of padding on each side of its text.
+        let natural = label.attributedStringValue.size().width.rounded(.up) + 4
+        guard natural > textWidth else {
+            return nil
+        }
+        let measured = label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: 200)).height.rounded(.up) ?? 16
+        let twoLines = (2 * NSLayoutManager().defaultLineHeight(for: FabricFont.font(.healthLine))).rounded(.up)
+        return CGRect(x: 42, y: 7, width: textWidth, height: min(measured, twoLines))
+    }
+
     /// Adds the parts and the row's accessibility group.
     private func configure(label text: String) {
         for view in [glyph, label] + [button].compactMap({ $0 }) {
@@ -540,7 +563,7 @@ package final class HealthLineRowView: NSView {
         applyColours()
     }
 
-    /// The sentence's label: one line, tail-truncated.
+    /// The sentence's label: up to two lines, the last tail-truncated.
     private static func label(_ text: String, palette: HealthLinePalette) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         var attributes = FabricFont.attributes(.healthLine)
@@ -604,11 +627,19 @@ package final class HealthLineRowView: NSView {
         let glyphSize = (glyph as? NSProgressIndicator) != nil ? CGSize(width: 13, height: 13) : glyph.fittingSize
         glyph.frame = CGRect(
             x: (25 - glyphSize.width / 2).rounded(), y: ((lineHeight - glyphSize.height) / 2).rounded(), width: glyphSize.width, height: glyphSize.height)
+        let firstLineGlyph = { (label: CGRect) -> CGFloat in
+            (label.minY + (FabricFont.font(.healthLine).ascender - FabricFont.font(.healthLine).capHeight / 2) - glyphSize.height / 2).rounded()
+        }
         if let stacked = stackedLayout(forWidth: bounds.width), let button {
-            glyph.frame.origin.y = (stacked.label.minY + (FabricFont.font(.healthLine).ascender - FabricFont.font(.healthLine).capHeight / 2)
-                - glyphSize.height / 2).rounded()
+            glyph.frame.origin.y = firstLineGlyph(stacked.label)
             label.frame = stacked.label
             button.frame = stacked.button
+            applyColours()
+            return
+        }
+        if let wrapped = wrappedLabel(forWidth: bounds.width) {
+            glyph.frame.origin.y = firstLineGlyph(wrapped)
+            label.frame = wrapped
             applyColours()
             return
         }
@@ -881,10 +912,16 @@ package final class HealthLinesViewController: NSSplitViewItemAccessoryViewContr
         }
     }
 
+    /// Told the footer's height whenever it changes (0 with no line), so the list pane keeps its "Unread mentions"
+    /// capsule 8 pt above the top line (3.4.8).
+    package var heightFollower: (CGFloat) -> Void = { _ in }
+
     /// Follows the footer's height.
     private func follow() {
         let width = footer.bounds.width > 0 ? footer.bounds.width : MainSplitViewController.listWidth
-        height?.constant = footer.contentHeight(forWidth: width)
+        let content = footer.contentHeight(forWidth: width)
+        height?.constant = content
+        heightFollower(content)
         isHidden = footer.rows.isEmpty
         footer.needsLayout = true
         parent?.view.needsLayout = true

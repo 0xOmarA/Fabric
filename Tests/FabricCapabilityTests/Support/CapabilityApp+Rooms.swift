@@ -131,6 +131,28 @@ extension CapabilityApp {
         }
     }
 
+    /// Chooses Choose Photo… in the open Name and Photo sheet's Edit menu, which asks the open panel (`files.picture`
+    /// answers it) for a picture; returns once the sheet decoded it and shows it.
+    func choosePhoto(in sheet: SettingsEditSheet) async throws {
+        let menu = sheet.photoMenu()
+        guard let index = menu.items.firstIndex(where: { $0.title == FormsCopy.choosePhoto }) else {
+            throw CapabilityFailure.noForm("the photo's Choose Photo…")
+        }
+        await act { menu.performActionForItem(at: index) }
+        try await settle("the chosen photo in the sheet") { sheet.photo != .unchanged || sheet.photoProblem != nil }
+        if let problem = sheet.photoProblem {
+            throw CapabilityFailure.rested("the chosen photo", report: problem)
+        }
+    }
+
+    /// Presses the Settings tab's link or action titled `title` (Turn On Encryption…), as a click does.
+    func pressSettingsLink(_ title: String, in tab: RoomSettingsTabController) async throws {
+        guard let button = tab.view.descendants(of: LinkButton.self).first(where: { $0.title == title }) else {
+            throw CapabilityFailure.noForm("the Settings tab's \(title)")
+        }
+        await act { Self.press(button) }
+    }
+
     /// Chooses `title` in the Settings tab's `field` sheet (Who Can Join, Who Can Read History) and saves; returns once
     /// the save has a result for every change.
     func choose(_ title: String, for field: SettingsChoice, in tab: RoomSettingsTabController) async throws {

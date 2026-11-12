@@ -95,6 +95,10 @@ nonisolated enum CallStrings {
     static var endedSignalling: String { L10n.callEndedSignalling() }
     /// The more menu's hold item.
     static var holdCall: String { L10n.callHoldCall() }
+    /// The more menu's keypad item.
+    static var showKeypad: String { L10n.callShowKeypad() }
+    /// The keypad's accessibility label.
+    static var keypad: String { L10n.callKeypad() }
     /// The more menu's resume item.
     static var resumeCall: String { L10n.callResumeCall() }
     /// This side holds the call.

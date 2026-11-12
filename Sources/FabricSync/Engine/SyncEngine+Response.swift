@@ -15,6 +15,8 @@ extension SyncEngine {
     /// cancellation of byte-less requests), since the published totals count body bytes only and reach the watch
     /// through a task of their own, which a yield can outrun.
     func issue(_ plan: RequestPlan) async -> IssueOutcome {
+        let interval = Signposts.begin(.syncRequest)
+        defer { interval.end() }
         let trace = TraceID.random()
         let started = clock.elapsed()
         let watch = ByteWatch()
@@ -87,11 +89,14 @@ extension SyncEngine {
         parts.observer.activity(.applying)
         let jitter = parts.jitter.next()
         let reader: JSONStreamReader
+        let parse = Signposts.begin(.syncParse)
         do {
             reader = try await Self.indexBody(received.value.body, layout: parts.budget.streamLayout)
         } catch {
+            parse.end()
             return .failed(failures.unreadableResponse(jitter: jitter))
         }
+        parse.end()
         if case .fail = SyncCrashPoints.afterParse.reach() {
             return .failed(failures.storage(SyncCrashPoints.injected(SyncCrashPoints.afterParse), jitter: jitter))
         }
@@ -151,6 +156,8 @@ extension SyncEngine {
         while true {
             let next: SyncUnit?
             do {
+                let normalize = Signposts.begin(.syncNormalize)
+                defer { normalize.end() }
                 next = try cursor.next()
             } catch {
                 return .failed(decision(for: error, jitter: jitter))
@@ -161,11 +168,17 @@ extension SyncEngine {
             if case .stopping(let reason) = stop.current, !reason.finishesFlowingResponse {
                 return .stopped(reason)
             }
+            let segment = Signposts.begin(.syncSegment)
+            defer { segment.end() }
             let current = ledger
             let delivery = ApplyDelivery.stream(response)
+            let prepare = Signposts.begin(.syncPrepare)
             let prepared = await readBackMemberships(of: unit, trace: response.trace)
+            prepare.end()
             let watch = Stopwatch.start()
             do {
+                let commit = Signposts.begin(.syncCommit)
+                defer { commit.end() }
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
                 ) { txn throws(StoreFailure) in

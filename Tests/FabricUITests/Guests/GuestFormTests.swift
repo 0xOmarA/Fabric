@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestTime
+import Synchronization
 import Testing
 
 @testable import FabricUI
@@ -86,13 +87,18 @@ struct GuestFormTests {
 }
 
 /// A directory that records the queries it was asked and answers each with an empty page.
-private final class RecordingDirectory: RoomDirectorySearching, @unchecked Sendable {
-    /// The queries asked, in order (main actor only: the model asks from it).
-    private(set) var queries: [DirectoryQuery] = []
+private final class RecordingDirectory: RoomDirectorySearching {
+    /// The queries asked so far, in order, behind a lock, since the model may ask from any thread.
+    private let asked = Mutex<[DirectoryQuery]>([])
+
+    /// The queries asked, in order.
+    var queries: [DirectoryQuery] {
+        asked.withLock { $0 }
+    }
 
     /// Records the query and answers an empty page.
     func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
-        await MainActor.run { queries.append(query) }
+        asked.withLock { $0.append(query) }
         return .page(DirectoryPage(rooms: [], nextBatch: nil))
     }
 

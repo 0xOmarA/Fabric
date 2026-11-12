@@ -7,6 +7,7 @@
 /// | recovery key | 48 base58 characters starting `Es`, written together or in groups of four separated by single spaces (the spec's key representation, EI 1.25) | `<redacted recovery key>` |
 /// | prefixed token | `syt_`, `syr_`, `mat_`, `mar_`, `mct_` or `mcr_` followed by token characters | `<redacted token>` |
 /// | bare token | a run of 32 or more token characters (letters, digits, `-`, `_`, `.`, `~`, `+`, `/`, `=`) holding an upper-case letter, a lower-case letter and a digit | `<redacted token>` |
+/// | byte array | 16 or more decimal numbers of at most three digits separated by commas: how `String(describing:)` prints a `[UInt8]` field (a store ID, a key check, a digest) of a value logged as public | `<redacted bytes>` |
 ///
 /// Fabric's own identifiers in logs (lower-case hex keys and build IDs, nids, hash-masked values of 24 characters)
 /// have none of these shapes and survive the scan; a homeserver's random access token (tuwunel: 32 mixed-case
@@ -20,14 +21,23 @@ package enum LogExportSecretScanner {
     package static let recoveryKeyReplacement = "<redacted recovery key>"
     /// What replaces a token.
     package static let tokenReplacement = "<redacted token>"
+    /// What replaces a printed byte array.
+    package static let bytesReplacement = "<redacted bytes>"
 
     /// `text` with every secret-shaped string replaced.
     package static func redact(_ text: String) -> String {
         let withoutKeys = text.replacing(recoveryKey) { _ in recoveryKeyReplacement }
         let withoutPrefixed = withoutKeys.replacing(prefixedToken) { _ in tokenReplacement }
-        return withoutPrefixed.replacing(bareToken) { match in
+        let withoutTokens = withoutPrefixed.replacing(bareToken) { match in
             isMixed(match.output) ? tokenReplacement : String(match.output)
         }
+        return withoutTokens.replacing(byteArray) { _ in bytesReplacement }
+    }
+
+    /// A printed byte array: 16 or more numbers of one to three digits, each after the first preceded by a comma and
+    /// optional spaces (`[12, 0, 255, …]` as reflection prints a `[UInt8]`).
+    static var byteArray: Regex<Substring> {
+        #/\b[0-9]{1,3}(?:, *[0-9]{1,3}){15,}\b/#
     }
 
     /// The spec's recovery key representation: `Es` and 46 more base58 characters, optionally grouped by fours.

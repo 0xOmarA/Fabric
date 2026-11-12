@@ -8,6 +8,11 @@ internal import Foundation
 /// Everything else in the target uses Core Text's value-returning functions, which strict memory safety accepts.
 /// Each function here wraps one pointer-based call, returns Swift values, and keeps every pointer inside its own
 /// scope, so no caller ever holds one.
+///
+/// Safety: every buffer Core Text fills is a local array sized from the run's glyph count or a local value, read only
+/// inside its call; the colour is narrowed to `CGColor` only after its type identifier says it is one; and a run
+/// delegate's reference is retained once and released once, by the delegate's own deallocation callback or at once when
+/// Core Text refuses the delegate.
 enum CoreTextBridge {
     /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
     /// through out-pointers.

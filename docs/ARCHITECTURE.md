@@ -18,8 +18,6 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 | `architecture/30-e2ee-and-identity.md` (EI) | Olm, Megolm, keys, device lists, decryption, verification, cross-signing, secret storage, backup, Keychain custody, credentials, login, logout. |
 | `architecture/40-edge-and-surface.md` (ES) | Endpoints, request coordinator, auth edge, media, calls and WebRTC, rich text, all UI, launch, budgets harness, bundle assembly, test infrastructure. |
 | `architecture/50-agent-access.md` (AA) | Agent access: the always-on MCP server in the agent role, its `fabric-mcp` bridge and XPC transport, client approval and scopes, the tool framework and registry, every mechanism with its fixture tool, events, resources, errors, the activity log, budgets, the initial tools, the test kit and generic tests, adding a tool. |
-| `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks; round two in `attacks/round2/` and round three in `attacks/round3/`, each with `RESOLUTION-*.md`; the round-three integration pass in `attacks/round3/INTEGRATION.md`. |
-| `PLAN.md` | Waves of work packages with tests, spec coverage and failure-mode ownership. |
 
 ## 1. The system on one page
 
@@ -134,7 +132,7 @@ while an MCP client runs it.
 | Local push evaluation and counts over decrypted content; server counts as hints (PN 1.6, DC 11) | Law 17 (C4, C42). |
 | Search as a blind-token FTS5 projection in the account store (DC 14) | One store, one key, same transactions; encrypted rooms searchable (C95, C96). |
 | AppKit for custom and high-volume surfaces, SwiftUI only for standard-control forms; `NSTextView` composer (ES 1.8) | Law 18: native input methods and accessibility (C102, C103). |
-| WebRTC M154 binary framework is the only third-party code, constructed only in the UI role (BB 1.4, ES 1.6) | Owner decision; the agent role stays small (C80). |
+| WebRTC M154 binary framework carries calls and is constructed only in the UI role (BB 1.4, ES 1.6). It is the only third-party code in the app today; that was the previous lead's choice, not a rule: trusted dependencies are allowed (docs/REQUIREMENTS.md, Owner decisions) | The agent role stays small (C80). |
 | An always-on MCP server in the agent role, with a stdio helper over an XPC Mach service, approval in Fabric's own sheet of the client app the agent measures from the kernel's parent record, typed tool definitions whose schemas come from Swift types, durable commands for every write, a long-poll event tool beside every push route, and an activity log (AA) | Requirement 10: agents use Fabric while the app is closed, later tools are trivial to add and test, and nothing reaches Fabric's data without the user's approval. |
 | Tests only against tuwunel, matrix-nio, vodozemac and aiortc (and the official MCP Python SDK for agent access); weaker oracles labelled (BB 11, each document's section 4) | Requirement 5 and the owner's test-peer decision. |
 
@@ -286,11 +284,11 @@ or acceptance tests named in that document, written with the document's prefix (
 ### 4.3 Round two
 
 Round-two breaks and the owner decisions (Apple Development signing, the agent
-as the headless role of one bundle) are resolved in
-`architecture/attacks/round2/RESOLUTION-data-core.md` (backbone and data core),
-`RESOLUTION-notifications.md` and `RESOLUTION-e2ee-edge-plan.md`. The rows below
-name the mechanism and the acceptance tests that prove it; the full list of
-breaks and their regression tests is in the resolution files.
+as the headless role of one bundle) changed the mechanisms below. The rows name
+the mechanism and the acceptance tests that prove it. The review files and their
+resolutions (`RESOLUTION-data-core.md`, `RESOLUTION-notifications.md`,
+`RESOLUTION-e2ee-edge-plan.md`) are in git history:
+`git show 840fb559f:docs/architecture/attacks/round2/`.
 
 | Change | Mechanism | Regression tests |
 |--------|-----------|------------------|
@@ -304,9 +302,9 @@ breaks and their regression tests is in the resolution files.
 
 ### 4.4 Round three
 
-Round-three breaks are resolved in `architecture/attacks/round3/RESOLUTION-*.md`
-(one file per fixer). The rows below name the mechanisms that changed and the
-tests that prove them.
+Round-three breaks changed the mechanisms below; the rows name them and the
+tests that prove them. The review and resolution files are in git history:
+`git show 840fb559f:docs/architecture/attacks/round3/`.
 
 | Change | Mechanism | Regression tests |
 |--------|-----------|------------------|
@@ -325,5 +323,4 @@ tests that prove them.
 | Spill files and terminal intents (R3-INTEGRITY-06, -10, R3-PERFORMANCE-03, -07) | Spill files are scratch that readers refetch when missing, emptied at every acquisition; failed and cancelled intents never block a successor; intents carry a payload version (BB 2.1, 3.2, 4.2; DC 6.5, 6.9, 16) | DC `repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot`, `bootstrapChunkInterruptedByAcquisitionReRunsFromPending`, `spilledCatchUpKeepsOneSpillFileAcrossCrashesUntilItsFinalUnitOrTheNextAcquisition`, `refusedSnapshotFailsTheRepairAndTheNextReportQueuesOneThatRestoresTheState`, `unknownIntentPayloadVersionIsNeitherRunNorWritten`, BB-A30 |
 | Crash loop on one catch-up (R3-PERFORMANCE-08) | A persisted count of agent deaths at one position and build raises `catchUpKeepsFailing` and stops acquisition until either changes (BB 6.4; PN 1.10.2) | PN-S59 |
 | Activation and prefix sweep (R3-NOTIFICATIONS-09, -11, R3-INTEGRITY-08) | Every UI-role process stays `.accessory` until it holds `app.lock`; activation rows live 30 s and are consumed by an in-memory position; the sweep covers only accounts that may not own (PN 1.8.5, 1.8.7, 1.13; ES 1.9) | PN-S41, PN-S57 |
-| Plan order (R3-PERFORMANCE-09, R2-PERFORMANCE-15) | Wave 13 for checks that need the bundled app; tests needing two packages of one wave owned by the next package that has both (PLAN 1, 3) | PLAN section 3 |
 

@@ -13,6 +13,11 @@ internal import WebRTC
 /// let buffer = try SyntheticFrameSource.pixelBuffer(counter: 7, size: .synthetic)
 /// SyntheticFrameSource.reading(of: frame.buffer.toI420()) == .counter(7)
 /// ```
+///
+/// Safety: writes stay inside the locked buffer this file created: rows are `bytesPerRow` apart and each fill ends
+/// within the row's `width` × 4 bytes; reads touch only the 3 × 3 patches around the centres of the four coded bands'
+/// cells, which the size guard (at least two pixels per cell, `strideY` at least the width) keeps inside the `strideY`
+/// × `height` luma plane.
 enum SyntheticFrameSource {
     /// The byte value of a white, black and grey BGRA channel.
     private static let white: UInt8 = 0xFF

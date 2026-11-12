@@ -73,7 +73,7 @@ struct FilePanelsTests {
         #expect(answers == [destination, nil])
     }
 
-    /// Choose Photo… in an account's form runs an open panel for one file as a sheet on the window it is given (the
+    /// Choose Photo… in an account's form runs an open panel for one picture as a sheet on the window it is given (the
     /// Settings window the form is in); the chosen file becomes the photo, and a cancelled panel does nothing.
     @Test func accountFormsChoosePhotoIsASheetOnItsWindow() throws {
         // Arrange
@@ -84,11 +84,11 @@ struct FilePanelsTests {
         let window = ShownWindow.make()
 
         // Act
-        AccountFormModel(facts: facts, panels: choosing.panels) { performed.append($0) }.choosePhoto(on: window)
-        AccountFormModel(facts: facts, panels: cancelling.panels) { performed.append($0) }.choosePhoto(on: window)
+        AccountFormModel(facts: facts, chooser: PanelFileChooser(panels: choosing.panels)) { performed.append($0) }.choosePhoto(on: window)
+        AccountFormModel(facts: facts, chooser: PanelFileChooser(panels: cancelling.panels)) { performed.append($0) }.choosePhoto(on: window)
 
         // Assert
-        #expect(choosing.asked == [.openFile] && cancelling.asked == [.openFile])
+        #expect(choosing.asked == [.openPicture] && cancelling.asked == [.openPicture])
         #expect((choosing.windows + cancelling.windows).allSatisfy { $0 === window })
         #expect(performed == [.choosePhoto(Self.picture)])
     }

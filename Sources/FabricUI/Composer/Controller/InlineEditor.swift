@@ -3,11 +3,11 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricSync
 
-/// One message edited in place (DESIGN.md C61), as Slack edits (`composer/047`): an edit composer of its own, built from
+/// One message edited in place (DESIGN.md C61), as Slack edits (`message-actions/033`): an edit composer of its own, built from
 /// the conversation's (`ComposerController.makeEditor(for:)`), drawn by an `InlineEditorView` in the message's row. The
 /// conversation's box stays live and keeps its draft; nothing typed in either reaches the other.
 ///
-/// Return or Save Changes sends the one `m.replace` (an unchanged text sends nothing; the text is never read as a slash
+/// Return or Save sends the one `m.replace` (an unchanged text sends nothing; the text is never read as a slash
 /// command); Escape or Cancel leaves the message as it was. Either way `onEnd` is called once, when the edit composer is
 /// back at rest: after the edit was recorded, or at once for a cancel. A send that fails keeps the editor open with the
 /// text back in it and the reason under the box. Return on an emptied edit asks the host to delete the message
@@ -76,11 +76,6 @@ package final class InlineEditor {
         isEditing && composer.textView.document != composer.loadedEdit
     }
 
-    /// Whether a save is being built or recorded now, so whether its text lands is not known yet.
-    package var isSaving: Bool {
-        composer.model.phase != .editing
-    }
-
     /// Whether the edit composer still edits the message: false once a save was recorded or the edit was cancelled, even
     /// while the editor was kept away from its row.
     package var isEditing: Bool {
@@ -88,10 +83,12 @@ package final class InlineEditor {
     }
 
     /// The host takes the editor away without a save or a cancel (another edit, another room or thread, the message
-    /// removed, the room's composer replaced by a bar): the suggestions panel goes with it, and `onEnd` is never called.
+    /// removed, the room's composer replaced by a bar): the suggestions panel and the emoji picker go with it, and `onEnd`
+    /// is never called.
     package func close() {
         ended = true
         composer.autocomplete.dismiss()
+        composer.emojiPicker?.close()
     }
 
     /// The edit is shown again beside `origin`, the composer its conversation or thread has now (an edit kept while
@@ -102,7 +99,7 @@ package final class InlineEditor {
         ended = false
     }
 
-    /// Save Changes: sends the edit as Return does; an unchanged text ends the edit with nothing sent.
+    /// Save: sends the edit as Return does; an unchanged text ends the edit with nothing sent.
     package func save() {
         composer.send()
     }

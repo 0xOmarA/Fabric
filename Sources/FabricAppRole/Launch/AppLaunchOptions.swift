@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricPlatform
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -10,9 +11,10 @@ package import Foundation
 /// | Setting | Effect |
 /// |---------|--------|
 /// | `FABRIC_DATA_ROOT=<folder>` (environment) | the data root and cache root of the run, as the agent role reads it |
-/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2) |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), never the login keychain |
 /// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
+/// | `FABRIC_AGENT_LABEL=<label>` (environment, with `FABRIC_DATA_ROOT`) | the registrar runs the agent as a launchd job of that label with its plist in the data root (`AgentJobChoice`), never the bundle's Login Items entry |
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
 /// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
@@ -41,6 +43,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let keychain: AppKeychainChoice
     /// Whether the agent registrar runs.
     package let registration: AgentRegistrationChoice
+    /// Which background item the registrar registers.
+    package let agentJob: AgentJobChoice
     /// Where launch milestones are reported.
     package let report: SuiteReportChoice
     /// The benchmark scenario to run, if any.
@@ -68,11 +72,12 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, browser: AppBrowser = .system
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system
     ) {
         self.root = root
         self.keychain = keychain
         self.registration = registration
+        self.agentJob = agentJob
         self.report = report
         self.scenario = scenario
         self.selfTest = selfTest
@@ -135,9 +140,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case "loopback": .loopback(account: environment["FABRIC_SUITE_BROWSER_ACCOUNT"] ?? "")
             default: .system
             }
+        let agentJob: AgentJobChoice =
+            switch root {
+            case .folder(let folder): .suite(environment: environment, root: folder)
+            case .channel: .bundleItem
+            }
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, browser: browser)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser)
     }
 
     /// The data root's paths.
@@ -155,6 +165,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         switch keychain {
         case .channel: .channel(BuildIdentity.channel)
         case .testRun(let run): .testRun(run)
+        }
+    }
+
+    /// The namespace of the process signals: the channel's, or one of the suite's own data root
+    /// (`DistributedProcessSignals.namespace(root:)`), so suite runs on one Mac never wake each other.
+    package var signalNamespace: String {
+        switch root {
+        case .channel: DistributedProcessSignals.namespace(root: nil)
+        case .folder(let folder): DistributedProcessSignals.namespace(root: folder)
         }
     }
 

@@ -170,7 +170,7 @@ struct PipelineOwner: Sendable {
         let reconciler = PresentationReconciler(
             parts: ReconcilerParts(
                 account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-                renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: BuildStamp(bytes: [1]), list: .shared, health: nil,
+                renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: BuildStamp(bytes: [1]), list: .shared, poster: .agent, health: nil,
                 activity: NoActivityAssertions()),
             time: time.timeSource)
         try await reconciler.prepare()
