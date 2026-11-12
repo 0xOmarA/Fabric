@@ -695,7 +695,7 @@ def j3(t: Row) -> None:
     categories = sorted({line[3] for line in lines if int(line[1]) in agents.pids})
     t.check(bool(agent_lines), f"lines of the background agent: {agent_lines or 'none'} (agent pids seen: "
                                f"{sorted(agents.pids)}); categories {', '.join(categories)}")
-    answered = log_show(t.wall_start, pids_predicate(list(agents.pids)) + ' AND eventMessage BEGINSWITH "log export:"')
+    answered = [e for e in log_show(t.wall_start, pids_predicate(list(agents.pids)) + ' AND eventMessage BEGINSWITH "log export:"') if e.get("eventMessage")]
     t.note("the agent answered the app's request: " + "; ".join(e["eventMessage"] for e in answered)
            if answered else "the agent logged no answer to an export request: the app read every process itself "
                             "(OSLogStore.local())")
