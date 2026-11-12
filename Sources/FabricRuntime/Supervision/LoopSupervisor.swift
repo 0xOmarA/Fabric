@@ -9,11 +9,14 @@ internal import os
 /// loop is retried under the same backoff, the problem cleared by the first progress of a later run (a credential
 /// refresh or freed disk space resumes it without a new lease). `ownershipLost` ends supervision with
 /// `SupervisionEnd.ownershipLost`, which tears the account's runtime down. A loop that returns has stopped on the
-/// runtime's request (a yield, a quit), so supervision ends normally. A restart trigger (the watchdog of the sync
-/// loop) cancels the running instance and starts a new one at once, logged at `fault`.
+/// runtime's request (a yield, a quit), so supervision ends normally. A loop that obeys a stop of its own rather than
+/// cancellation (the sync engine's `SyncStopSwitch`) is supervised with that stop: one requested before or during a
+/// restart backoff ends supervision at once, with no further run, since that run would only return. A
+/// restart trigger (the watchdog of the sync loop) cancels the running instance and starts a new one at once, logged
+/// at `fault`.
 ///
 /// ```swift
-/// try await supervisor.supervise(restarts: watchdog) { liveness in SyncLoop(parts: parts(liveness), stop: stop) }
+/// try await supervisor.supervise(restarts: watchdog, stop: stop) { liveness in SyncLoop(parts: parts(liveness), stop: stop) }
 /// ```
 package struct LoopSupervisor: Sendable {
     /// The account.
@@ -36,9 +39,11 @@ package struct LoopSupervisor: Sendable {
         self.jitter = jitter
     }
 
-    /// Runs loops made by `make` until the calling task is cancelled, a loop returns, or ownership is lost.
+    /// Runs loops made by `make` until the calling task is cancelled, a loop returns, `stop` is requested while no run
+    /// is in progress, or ownership is lost.
     package func supervise<Loop: SupervisedLoop>(
-        restarts: any RestartTrigger = NoRestartTrigger(), _ make: @escaping @Sendable (LivenessReporter) -> Loop
+        restarts: any RestartTrigger = NoRestartTrigger(), stop: (any SupervisionStop)? = nil,
+        _ make: @escaping @Sendable (LivenessReporter) -> Loop
     ) async throws(SupervisionEnd) {
         var attempt = RetryAttempt.first
         var problem = ReportedProblem.none
@@ -66,12 +71,27 @@ package struct LoopSupervisor: Sendable {
                 Log.sync.error(
                     "loop \(Loop.name.rawValue, privacy: .public) failed (\(failure.name.rawValue, privacy: .public)); restarting after backoff")
             }
-            do {
-                try await clock.sleep(for: RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: jitter.next()))
-            } catch {
+            guard await waitOut(RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: jitter.next()), unless: stop) else {
                 return
             }
             attempt = attempt.next
+        }
+    }
+
+    /// Waits out a restart backoff of `delay`: `true` once it elapsed, `false` when supervision ends instead because the
+    /// calling task was cancelled or `stop` was requested (at once when it already was).
+    private func waitOut(_ delay: Duration, unless stop: (any SupervisionStop)?) async -> Bool {
+        guard let stop else {
+            do {
+                try await clock.sleep(for: delay)
+                return true
+            } catch {
+                return false
+            }
+        }
+        switch await stop.sleep(for: delay, on: clock) {
+        case .deadline: return true
+        case .signalled, .cancelled: return false
         }
     }
 
@@ -124,6 +144,16 @@ package struct LoopSupervisor: Sendable {
 package enum SupervisionEnd: Error, Sendable, Equatable {
     /// The writer was fenced: this process lost the account.
     case ownershipLost
+}
+
+/// The stop of a loop that ends on its own switch rather than by cancellation (the sync engine's `SyncStopSwitch`,
+/// DC 6.3 step 5): the supervisor's wait between two runs ends when it is requested, so a yield or a quit that comes
+/// while a failed run's backoff is waited out (the session ended at a retirement, say) ends the supervision at once
+/// rather than after the backoff.
+package protocol SupervisionStop: Sendable {
+    /// Waits `delay` on `clock` or until the stop is requested, whichever comes first: `signalled` (at once when it
+    /// already is), `deadline`, or `cancelled` when the calling task was cancelled.
+    func sleep(for delay: Duration, on clock: OpenedClock) async -> TimedWake
 }
 
 /// What asks the supervisor to restart a running loop (the sync loop's watchdog).
