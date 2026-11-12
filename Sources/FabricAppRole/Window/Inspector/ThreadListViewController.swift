@@ -121,7 +121,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         table.reloadData()
     }
 
-    /// The text of a thread's row: its root and its reply count.
+    /// The text of a thread's row: its root, its reply count, and whether it has unread replies.
     package func text(of item: ThreadListItem) -> String {
         let root: String =
             switch item.root {
@@ -139,7 +139,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             case .exact(let count): AppCopy.threadReplies(count)
             case .approximate(let count): AppCopy.threadRepliesAtLeast(count)
             }
-        return "\(root)\n\(replies)"
+        let unread = ThreadUnreadWords.of(item.unread)
+        return unread.isEmpty ? "\(root)\n\(replies)" : "\(root)\n\(replies) · \(unread)"
     }
 
     /// Asks for one frame unless one is asked for.
@@ -165,7 +166,8 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return nil
         }
         let label = NSTextField(wrappingLabelWithString: text(of: displayed[row]))
-        label.font = Self.textFont
+        // A thread with unread replies reads bold, as Slack's unread threads do.
+        label.font = displayed[row].unread == .read ? Self.textFont : FabricFont.font(size: 15, weight: .bold, design: .standard)
         label.textColor = FabricColor.color(.bodyText)
         label.maximumNumberOfLines = 2
         label.lineBreakMode = .byTruncatingTail

@@ -179,8 +179,9 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
     /// How many pages of stored roots one read looks through at most to fill its page with the threads that show.
     package static let scanPages = 4
 
-    /// Relations (thread summaries), the timeline, decryptions and redactions of roots, and member names.
-    private static let rowInputs: Set<InputKind> = [.relations, .timeline, .decryption, .redactions, .summary]
+    /// Relations (thread summaries), the timeline, decryptions and redactions of roots, member names, and the unread
+    /// counts a thread's unread mark is read from.
+    private static let rowInputs: Set<InputKind> = [.relations, .timeline, .decryption, .redactions, .summary, .unreadCounts]
 
     /// The inputs a thread row is made of, account data, which concerns the list only when marked at its room (an
     /// ignored-user change, DC 9.9), and trust, which decides a decrypted root's authenticity at read time.
@@ -220,7 +221,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 guard case .summary(let summary) = try RelationsRead.threadSummary(of: row.root, in: snapshot) else {
                     continue
                 }
-                shown.append(ShownRoot(id: row.root, summary: summary, scanned: scanned))
+                shown.append(ShownRoot(id: row.root, nid: row.rootNid, summary: summary, scanned: scanned))
             }
             guard rows.count == limit else {
                 break
@@ -231,7 +232,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         for root in Self.newestFirst(shown).prefix(limit) {
             let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(root.id, in: snapshot)
             names = read.names
-            roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary))
+            let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: nid.value, snapshot: snapshot)
+            roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary, unread: unread))
         }
         return ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
     }
@@ -247,7 +249,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         let items = page.roots.map { root -> ThreadListItem in
             ThreadListItem(
                 id: root.id, root: classifier.referenced(root.root), replies: root.summary.replies, participation: root.summary.participation,
-                latest: root.summary.latest)
+                latest: root.summary.latest, unread: root.unread)
         }
         let diff: ListDiff =
             switch prior {
@@ -287,6 +289,8 @@ nonisolated package struct ThreadListPage: Sendable {
 nonisolated private struct ShownRoot {
     /// The root.
     let id: EventId
+    /// The root's event integer.
+    let nid: Int64
     /// Its shown summary.
     let summary: ThreadSummary
     /// Its position in the stored order, from 1.
@@ -301,6 +305,8 @@ nonisolated package struct ThreadRoot: Sendable {
     package let root: ReferencedSource
     /// Its thread summary.
     package let summary: ThreadSummary
+    /// Whether the thread has replies the user has not read.
+    package let unread: ThreadUnreadMark
 }
 
 /// One thread as the list shows it.
@@ -315,6 +321,8 @@ nonisolated package struct ThreadListItem: Sendable, Identifiable, Equatable {
     package let participation: Participation
     /// The newest reply.
     package let latest: EventId
+    /// Whether the thread has replies the user has not read.
+    package let unread: ThreadUnreadMark
 }
 
 /// What the thread list's builder produces.
@@ -340,7 +348,7 @@ nonisolated enum ThreadRootsQuery: StoreQuery {
     /// The SQL; the sender probe seeks the primary key of `ignored_user`.
     var sql: StaticString {
         """
-        SELECT er.event_id, s.activity_commit
+        SELECT er.event_id, s.activity_commit, s.root_nid
         FROM thread_summary AS s
         JOIN event_ref AS er ON er.event_nid = s.root_nid
         LEFT JOIN event AS e ON e.event_nid = s.root_nid
@@ -363,14 +371,17 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
     let root: EventId
     /// The commit that stored its newest reply, ignored or not.
     let activityCommit: Int64
+    /// The root's event integer.
+    let rootNid: Int64
 
-    /// Decodes `event_id, activity_commit`.
+    /// Decodes `event_id, activity_commit, root_nid`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let root = try? EventId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
         }
         self.root = root
         activityCommit = try row.int64(1)
+        rootNid = try row.int64(2)
     }
 }
 

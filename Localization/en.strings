@@ -912,6 +912,12 @@
 /* Message when the jump to a date could not be done. */
 "jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
 
+/* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
+"threadNewReplies" = "New replies";
+
+/* Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar. */
+"threadMentionsYou" = "Mentions you";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 

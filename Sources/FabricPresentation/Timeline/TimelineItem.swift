@@ -335,13 +335,16 @@ nonisolated package struct RepliesSummary: Sendable, Hashable {
     /// The local calendar day of the latest reply, which the replies bar measures from today as Slack's "Last reply today
     /// at 9:46 AM" or "3 days ago" does; nil when the calendar names none.
     package let stamp: DayStamp?
+    /// Whether the thread has replies the user has not read.
+    package let unread: ThreadUnreadMark
 
     /// A summary from its parts.
-    package init(repliers: [ThreadReplier], day: String, time: String, stamp: DayStamp? = nil) {
+    package init(repliers: [ThreadReplier], day: String, time: String, stamp: DayStamp? = nil, unread: ThreadUnreadMark = .read) {
         self.repliers = repliers
         self.day = day
         self.time = time
         self.stamp = stamp
+        self.unread = unread
     }
 }
 

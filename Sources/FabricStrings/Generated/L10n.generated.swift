@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "fb1a2f8652760a9c9b4b1a34deedb8740e3e190125a7b611b8f1b25f6d979a76"
+    package static let baseDigest = "29c9725f0b81bb77b92c8b0a6b0f7bc84997df72196eaa602554dfd54f4d23ca"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -868,6 +868,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message when the jump to a date could not be done.
     case jumpToDateFailed
+
+    /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.
+    case threadNewReplies
+
+    /// Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar.
+    case threadMentionsYou
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -4007,6 +4013,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .jumpToDateFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't jump to that day. Try again in a moment."),
+            ])
+        case .threadNewReplies:
+            L10nTemplate(segments: [
+                .literal("New replies"),
+            ])
+        case .threadMentionsYou:
+            L10nTemplate(segments: [
+                .literal("Mentions you"),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -9238,6 +9252,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func jumpToDateFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.jumpToDateFailed, arguments: [])
+    }
+
+    /// Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadNewReplies(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadNewReplies, arguments: [])
+    }
+
+    /// Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadMentionsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadMentionsYou, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
