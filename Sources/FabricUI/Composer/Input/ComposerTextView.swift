@@ -125,6 +125,17 @@ package final class ComposerTextView: NSTextView {
         react(toInserted: (string as? NSAttributedString)?.string ?? (string as? String) ?? "")
     }
 
+    /// Takes a value set through Accessibility (Voice Control, a switch-control keyboard, the acceptance runner) as typed
+    /// text replacing the message: through `insertText`, so the shortcuts and the controller follow it as they follow a
+    /// keystroke. AppKit's own path put the text in the storage without a change the composer heard, so Send sent nothing.
+    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+        guard let text = accessibilityValue as? String else {
+            super.setAccessibilityValue(accessibilityValue)
+            return
+        }
+        insertText(text, replacementRange: NSRange(location: 0, length: (string as NSString).length))
+    }
+
     /// Says the storage changed, an input method's marked text included; then reacts to a committed change that is
     /// not an insertion (a deletion, an autocorrection, a paste): nothing happens while text is marked or while the
     /// composer applies its own edit.
