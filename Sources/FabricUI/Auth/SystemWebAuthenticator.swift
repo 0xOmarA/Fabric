@@ -33,25 +33,36 @@ package final class SystemWebAuthenticator: WebAuthenticator {
         self.starter = starter
     }
 
-    /// Presents `request.url` and returns how the session ended.
+    /// Presents `request.url` and returns how the session ended. Cancelling the calling task (the sign-in's Cancel, a
+    /// quit) closes the sheet and ends the call as `.cancelledByUser`, so no browser window outlives the attempt that
+    /// opened it and the next attempt can open its own.
     package func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
         guard pending == nil else {
             throw .alreadyInProgress
         }
-        let end = await ExternalWait.wait(on: "ui.webAuthentication") { (resumer: TrackedResumer<WebAuthSessionEnd?, Never>) in
+        var started = false
+        let outcome = await ExternalWait.wait(on: "ui.webAuthentication", endingOnCancelWith: SessionOutcome.abandoned) {
+            (resumer: TrackedResumer<SessionOutcome, Never>) in
             pending = PendingSession(request: request, resumer: resumer)
-            let presented = starter.start(request) { [weak self] end in
-                self?.finish(with: end)
+            started = starter.start(request) { [weak self] end in
+                self?.finish(with: .ended(end))
             }
-            if !presented {
-                finish(with: nil)
+            if !started {
+                finish(with: .unpresented)
             }
         }
         pending = nil
-        guard let end else {
+        switch outcome {
+        case .ended(let end):
+            return try Self.result(of: end, for: request.completion)
+        case .unpresented:
             throw .presentationUnavailable
+        case .abandoned:
+            if started {
+                starter.cancel()
+            }
+            throw .cancelledByUser
         }
-        return try Self.result(of: end, for: request.completion)
     }
 
     /// Hands a URL that `application(_:open:)` received to the pending session. Returns whether the session took it:
@@ -64,12 +75,18 @@ package final class SystemWebAuthenticator: WebAuthenticator {
             return false
         }
         starter.cancel()
-        finish(with: .callback(url))
+        finish(with: .ended(.callback(url)))
         return true
     }
 
+    /// Closes the open sheet, if any, and ends the waiting call as `.cancelledByUser`: the app is quitting, and no
+    /// browser window may stay open for an attempt that can no longer finish.
+    package func closeSession() {
+        finish(with: .abandoned)
+    }
+
     /// Ends the pending session once; a later end of the same session is ignored.
-    private func finish(with end: WebAuthSessionEnd?) {
+    private func finish(with end: SessionOutcome) {
         guard let session = pending?.resumer else {
             return
         }
@@ -93,11 +110,21 @@ private struct PendingSession {
     /// What was asked for.
     let request: WebAuthRequest
     /// Resumes the caller; `nil` once the session ended, so it ends exactly once.
-    var resumer: TrackedResumer<WebAuthSessionEnd?, Never>?
+    var resumer: TrackedResumer<SessionOutcome, Never>?
 
     /// A pending session of `request`.
-    init(request: WebAuthRequest, resumer: TrackedResumer<WebAuthSessionEnd?, Never>) {
+    init(request: WebAuthRequest, resumer: TrackedResumer<SessionOutcome, Never>) {
         self.request = request
         self.resumer = resumer
     }
+}
+
+/// How the wait for one session ended.
+private enum SessionOutcome: Sendable {
+    /// The system ended the session.
+    case ended(WebAuthSessionEnd)
+    /// No window could present it.
+    case unpresented
+    /// The caller was cancelled while it waited; the sheet is to be closed.
+    case abandoned
 }

@@ -250,8 +250,8 @@ package final class AppComposition {
         phase = .failed
     }
 
-    /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops and the stops are in its
-    /// inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
+    /// The app is quitting (`applicationShouldTerminate`): a browser sheet of a sign-in or re-authentication closes, the
+    /// shown account's typing stops and the stops are in its inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and the launch's wait for its first frame ends at once, so
     /// `run(_:)` returns whether or not a display ever showed the window.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
@@ -263,6 +263,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            signIn?.authenticator.closeSession()
+            sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
             guard let process else {
                 return .nothingToStop

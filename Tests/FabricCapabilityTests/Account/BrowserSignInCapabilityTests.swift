@@ -108,6 +108,43 @@ struct BrowserSignInCapabilityTests {
         }
     }
 
+    /// While the sheet is open the page offers Cancel; pressing it closes the sheet (the app cancels the browser
+    /// session, so no browser window stays open for an attempt that can no longer finish), returns to the methods with no
+    /// notice and leaves nothing waiting: pressing Google again opens a new sheet, which signs in.
+    @Test func cancelOnThePageClosesTheSheetAndTheNextAttemptSignsIn() async throws {
+        let google = try await StandInIdentityProvider.shared()
+        let configuration = try await google.configuration(providers: [.google], password: .notOffered)
+        try await CapabilityScenario.run(configuration: configuration) { scenario in
+            // Arrange
+            let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
+            try await google.addAccount(ada, to: .google)
+            let sheet = TestSheet()
+            let app = try await scenario.launchApp(sheet: sheet)
+            let flow = try await app.continueToMethods()
+            try await app.press("Google", on: flow, sheet: sheet)
+            let busy = await app.drawnPage(of: flow)
+
+            // Act
+            let cancel = try #require(busy.footer.leading)
+            await app.act { flow.perform(cancel.action) }
+            try await app.settle("the methods page after Cancel") { app.methodsShown(by: flow) != nil }
+            let afterCancel = app.methodsShown(by: flow)
+            let stillOpen = sheet.isOpen
+            try await app.press("Google", on: flow, sheet: sheet)
+            let callback = try await StandInBrowser().run(try sheet.openAddress(), choosing: .account(ada)).callback()
+            await app.act { sheet.returnCallback(callback) }
+            let session = try await app.signedInSession()
+
+            // Assert
+            #expect(cancel.action == .cancel)
+            #expect(sheet.closedByApp == 1)
+            #expect(!stillOpen)
+            #expect(afterCancel == MethodsShown(notice: nil))
+            #expect(sheet.opened.count == 2)
+            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+        }
+    }
+
     /// The person cancels on the provider's page: the provider redirects to tuwunel with `access_denied`, tuwunel shows
     /// its error and never redirects to the app, so the sheet stays on that page until the person closes it. The app
     /// then shows the methods page with no notice; no token was asked of the provider and nothing reached `POST /login`.
@@ -228,7 +265,7 @@ struct BrowserSignInCapabilityTests {
         }
     }
 
-    /// The person quits Fabric while the sheet is open (it closes with the app): the app quits. On the next launch on the
+    /// The person quits Fabric while the sheet is open: the app closes the sheet and quits. On the next launch on the
     /// same Mac the sign-in page shows; the browser's callback, which the dead attempt never received, arrives while the
     /// server's methods are shown (a browser outside the app handing it over late) and is never exchanged, although its
     /// login token is still good at the server; signing in from the methods page works. Nothing of the first attempt is
@@ -249,6 +286,7 @@ struct BrowserSignInCapabilityTests {
 
             // Act
             try await first.quit()
+            let closedAtQuit = firstSheet.closedByApp
             let sheet = TestSheet()
             let app = try await scenario.launchApp(on: mac, sheet: sheet)
             let methods = try await app.continueToMethods()
@@ -263,6 +301,7 @@ struct BrowserSignInCapabilityTests {
             let session = try await app.signedInSession()
 
             // Assert
+            #expect(closedAtQuit == 1)
             #expect(rested == MethodsShown(notice: nil))
             #expect(orphanLogins == 0)
             #expect(sheet.opened.count == 1)
