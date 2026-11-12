@@ -46,9 +46,11 @@ final class SecurityPeers {
         }
     }
 
-    /// A new person: a user of the tenant and their first nio device, its keys uploaded.
-    func person(prefix: String) async throws -> SecurityPeer {
-        try await device(try await server.registerUser(prefix: prefix))
+    /// A new person: a user of the tenant and their first nio device, its keys uploaded. With `keyDelivery`, the device
+    /// also loads the sync engine's key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`): a send that keeps a
+    /// session's key from one device, and that key's late release.
+    func person(prefix: String, keyDelivery: Bool = false) async throws -> SecurityPeer {
+        try await device(try await server.registerUser(prefix: prefix), keyDelivery: keyDelivery)
     }
 
     /// Another device of `account`'s user: a password login straight at tuwunel, then its nio client with its keys
@@ -68,10 +70,13 @@ final class SecurityPeers {
         return try await device(TestAccount(userID: account.userID, deviceID: login.0, accessToken: login.1, password: account.password))
     }
 
-    /// Starts nio with EI's drivers as `account`, uploads its keys and lets the driver capture to-device events.
-    private func device(_ account: TestAccount) async throws -> SecurityPeer {
-        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        let nio = try await NioPeer.start(account: account, homeserver: server.tenant.serverURL, extensions: [extensions])
+    /// Starts nio with EI's drivers (and the key-delivery commands with `keyDelivery`) as `account`, uploads its keys
+    /// and lets the driver capture to-device events.
+    private func device(_ account: TestAccount, keyDelivery: Bool = false) async throws -> SecurityPeer {
+        let peers = HarnessEnvironment.current.peersDirectory
+        let extensions = [peers.appending(path: "EI", directoryHint: .isDirectory)]
+            + (keyDelivery ? [peers.appending(path: "sync", directoryHint: .isDirectory)] : [])
+        let nio = try await NioPeer.start(account: account, homeserver: server.tenant.serverURL, extensions: extensions)
         started.append(nio)
         try await nio.syncOnce()
         _ = try await nio.peer.send("ext_ei_verify_drain")
