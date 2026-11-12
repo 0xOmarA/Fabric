@@ -9,13 +9,17 @@ stand-in. Its page is plain HTML with one button per account ("Continue as <name
 test's headless browser submits as a form and the real-bundle row presses through Accessibility.
 
 What this stand-in checks (each refusal is an OAuth error, logged, so a test that sends something wrong fails):
-``authorize`` refuses an unknown client and a ``redirect_uri`` that is not http on loopback with the path
-``/_matrix/client/unstable/login/sso/callback/<client_id>`` (tuwunel's callback, the only one a homeserver
-registers), and redirects ``unsupported_response_type``, ``invalid_scope`` (no ``openid``) and ``invalid_request``
-(no S256 ``code_challenge``) back with the ``state``. ``token`` takes each code once, within its lifetime, only from
-the client it was issued to, with that client's secret (form body or HTTP Basic), the same ``redirect_uri`` and a
-verifier whose S256 hash is the challenge. ``userinfo`` takes only an access token it issued. Pending requests are
-single use: a decision posted twice is refused.
+``authorize`` refuses an unknown client and a ``redirect_uri`` that is not http on loopback with a homeserver's
+callback path (tuwunel's ``/_matrix/client/unstable/login/sso/callback/<client_id>`` or Synapse's
+``/_synapse/client/oidc/callback``), and redirects ``unsupported_response_type``, ``invalid_scope`` (no ``openid``)
+and ``invalid_request`` (a ``code_challenge`` whose method is not S256) back with the ``state``. ``token`` takes each
+code once, within its lifetime, only from the client it was issued to, with that client's secret (form body or HTTP
+Basic), the same ``redirect_uri`` and, when the request had a challenge, a verifier whose S256 hash is it (PKCE is
+optional, as Google makes it for a client with a secret). ``userinfo`` takes only an access token it issued. Pending
+requests are single use: a decision posted twice is refused.
+
+The ID token is signed RS256 with a key made at start and published at ``jwks``, as Google does, so a homeserver that
+verifies it (Synapse) verifies a real signature. It needs the ``cryptography`` package (the harness's Python has it).
 
 One process serves many issuers, each under its own path (``http://127.0.0.1:<port>/<issuer>``), so one test can offer
 several identity providers.
@@ -50,11 +54,15 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
 # A code lives a minute, an access token an hour, a pending request ten minutes.
 CODE_LIFETIME = 60
 ACCESS_LIFETIME = 3600
 REQUEST_LIFETIME = 600
 CALLBACK_PREFIX = "/_matrix/client/unstable/login/sso/callback/"
+SYNAPSE_CALLBACK = "/_synapse/client/oidc/callback"
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 
@@ -81,7 +89,7 @@ class Issuer:
             "jwks_uri": f"{self.url}/jwks",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
-            "id_token_signing_alg_values_supported": ["HS256"],
+            "id_token_signing_alg_values_supported": ["RS256"],
             "scopes_supported": ["openid", "email", "profile"],
             "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
             "grant_types_supported": ["authorization_code"],
@@ -98,6 +106,15 @@ class Provider:
         self.issuers = {}
         self.log = []
         self.base = ""
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.kid = secrets.token_hex(8)
+
+    def jwks(self):
+        numbers = self.key.public_key().public_numbers()
+        def encoded(value):
+            return b64url(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+        return {"keys": [{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": self.kid, "n": encoded(numbers.n),
+                          "e": encoded(numbers.e)}]}
 
     def record(self, method, issuer, endpoint, status, error=None):
         with self.lock:
@@ -112,10 +129,9 @@ def b64url(data):
 
 
 def id_token(issuer, client, account, nonce):
-    """An ID token signed with the client secret (HS256, OpenID Connect Core 10.1); tuwunel reads the userinfo
-    endpoint, so the token is only there because a real provider sends one."""
+    """An ID token signed RS256 with the provider's key (OpenID Connect Core 10.1), whose public half ``jwks`` serves."""
     now = int(time.time())
-    header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    header = b64url(json.dumps({"alg": "RS256", "typ": "JWT", "kid": PROVIDER.kid}).encode())
     claims = {"iss": issuer.url, "sub": account["sub"], "aud": client["client_id"], "iat": now, "exp": now + ACCESS_LIFETIME}
     if nonce:
         claims["nonce"] = nonce
@@ -123,14 +139,14 @@ def id_token(issuer, client, account, nonce):
         if key in account:
             claims[key] = account[key]
     payload = b64url(json.dumps(claims).encode())
-    signature = hmac.new(client["client_secret"].encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
+    signature = PROVIDER.key.sign(f"{header}.{payload}".encode(), padding.PKCS1v15(), hashes.SHA256())
     return f"{header}.{payload}.{b64url(signature)}"
 
 
 def is_loopback_callback(redirect_uri, client_id):
     parts = urlsplit(redirect_uri)
-    return (parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS and parts.path == CALLBACK_PREFIX + client_id
-            and not parts.fragment)
+    return (parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS
+            and parts.path in (CALLBACK_PREFIX + client_id, SYNAPSE_CALLBACK) and not parts.fragment)
 
 
 def with_query(url, pairs):
@@ -181,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and endpoint == ".well-known/openid-configuration":
             return self.answer_json(200, issuer.configuration(), method, issuer.name, "discovery")
         if method == "GET" and endpoint == "jwks":
-            return self.answer_json(200, {"keys": []}, method, issuer.name, "jwks")
+            return self.answer_json(200, PROVIDER.jwks(), method, issuer.name, "jwks")
         if method == "GET" and endpoint == "authorize":
             return self.authorize(issuer, query)
         if method == "POST" and endpoint == "decide":
@@ -264,9 +280,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.redirect(with_query(redirect_uri, [("error", "invalid_scope")] + back), "GET", issuer.name,
                                  "authorize", "invalid_scope")
         challenge = one("code_challenge")
-        if not challenge or one("code_challenge_method") != "S256":
+        if challenge is not None and one("code_challenge_method") != "S256":
             return self.redirect(with_query(redirect_uri, [("error", "invalid_request"),
-                                                           ("error_description", "PKCE S256 is required")] + back),
+                                                           ("error_description", "only S256 challenges")] + back),
                                  "GET", issuer.name, "authorize", "invalid_request")
         request_id = secrets.token_urlsafe(24)
         with PROVIDER.lock:
@@ -358,7 +374,8 @@ class Handler(BaseHTTPRequestHandler):
         if (form.get("redirect_uri") or [""])[0] != issued["redirect_uri"]:
             return refuse(400, "invalid_grant", "redirect_uri differs from the authorization request")
         verifier = (form.get("code_verifier") or [""])[0]
-        if not verifier or b64url(hashlib.sha256(verifier.encode("ascii")).digest()) != issued["challenge"]:
+        if issued["challenge"] is not None and (
+                not verifier or b64url(hashlib.sha256(verifier.encode("ascii")).digest()) != issued["challenge"]):
             return refuse(400, "invalid_grant", "the PKCE verifier does not match the challenge")
         access = secrets.token_urlsafe(32)
         with PROVIDER.lock:

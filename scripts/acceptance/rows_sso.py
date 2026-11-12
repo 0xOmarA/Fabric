@@ -25,7 +25,6 @@ import json
 import re
 import secrets
 import subprocess
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +37,8 @@ import steps
 from kit import Fail, Row, row
 
 PROVIDER = kit.REPO / "Tests" / "Peers" / "sso" / "identity_provider.py"
+# The harness's Python: the provider signs its ID tokens with the `cryptography` package, which it has.
+PYTHON = kit.TOOLS / "venv" / "bin" / "python"
 CLIENT_ID = "fabric-google"
 CLIENT_SECRET = "stand-in-google-secret"
 
@@ -47,7 +48,7 @@ class StandInGoogle:
 
     def __init__(self, folder: Path):
         self.log_file = open(folder / "identity-provider.log", "w")
-        self.process = subprocess.Popen([sys.executable, "-I", str(PROVIDER)], stdin=subprocess.PIPE,
+        self.process = subprocess.Popen([str(PYTHON), "-I", str(PROVIDER)], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.log_file, text=True, start_new_session=True)
         ready = json.loads(self.process.stdout.readline())
         self.base = ready["data"]["base"]

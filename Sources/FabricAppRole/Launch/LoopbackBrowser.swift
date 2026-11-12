@@ -3,7 +3,7 @@ internal import FabricCore
 internal import FabricNet
 internal import FabricPresentation
 package import FabricUI
-internal import Foundation
+package import Foundation
 internal import os
 
 /// A suite bundle's stand-in for the system browser session (`AppBrowser.loopback`): the acceptance runner's way to
@@ -168,27 +168,33 @@ nonisolated struct LoopbackCookie: Sendable, Equatable {
 }
 
 /// One field of a form submission.
-nonisolated struct LoopbackFormField: Sendable, Equatable {
+nonisolated package struct LoopbackFormField: Sendable, Equatable {
     /// The name.
-    let name: String
+    package let name: String
     /// The value.
-    let value: String
+    package let value: String
+
+    /// A field of these parts.
+    package init(name: String, value: String) {
+        self.name = name
+        self.value = value
+    }
 }
 
 /// One form of a page.
-nonisolated struct LoopbackForm: Sendable, Equatable {
+nonisolated package struct LoopbackForm: Sendable, Equatable {
     /// Where it posts.
-    let action: String
+    package let action: String
     /// Its hidden fields.
-    let fields: [LoopbackFormField]
+    package let fields: [LoopbackFormField]
     /// Its first submit button.
-    let button: LoopbackFormField?
+    package let button: LoopbackFormField?
 }
 
 /// The markup the loopback browser reads: the stand-in provider's and tuwunel's forms and tuwunel's Continue link.
-nonisolated enum LoopbackForms {
+nonisolated package enum LoopbackForms {
     /// The `post` forms of `page`.
-    static func forms(in page: String) -> [LoopbackForm] {
+    package static func forms(in page: String) -> [LoopbackForm] {
         var forms: [LoopbackForm] = []
         for match in page.matches(of: formPattern) {
             let inner = String(match.output.2)
@@ -198,11 +204,13 @@ nonisolated enum LoopbackForms {
     }
 
     /// The target of the page's Continue link.
-    static func continueLink(in page: String) -> URL? {
-        guard let match = page.firstMatch(of: continuePattern) else {
-            return nil
+    package static func continueLink(in page: String) -> URL? {
+        for anchor in page.matches(of: anchorPattern) where anchor.output.2.contains("Continue") {
+            if let href = String(anchor.output.1).firstMatch(of: hrefPattern) {
+                return URL(string: unescape(String(href.output.1)))
+            }
         }
-        return URL(string: unescape(String(match.output.1)))
+        return nil
     }
 
     /// A form POST of `fields` to `action`, resolved against `page`.
@@ -229,9 +237,15 @@ nonisolated enum LoopbackForms {
         /<button type="submit" name="([^"]+)" value="([^"]+)"/
     }
 
-    /// tuwunel's Continue link.
-    private static var continuePattern: Regex<(Substring, Substring)> {
-        /<a href="([^"]+)">Continue<\/a>/
+    /// A link: its attributes and its content (tuwunel writes `<a href="...">Continue</a>`; a homeserver's confirmation
+    /// page may give the link more attributes or a button inside).
+    private static var anchorPattern: Regex<(Substring, Substring, Substring)> {
+        /<a\b([^>]*)>(.*?)<\/a>/.dotMatchesNewlines()
+    }
+
+    /// The `href` of a link's attributes.
+    private static var hrefPattern: Regex<(Substring, Substring)> {
+        /href="([^"]+)"/
     }
 
     /// The hidden inputs of a form's markup.

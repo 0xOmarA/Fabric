@@ -176,14 +176,19 @@ package final class StandInBrowser: Sendable {
 
     /// The target of a page's Continue link (tuwunel's interstitial before a custom-scheme callback).
     private static func continueLink(in page: String) -> URL? {
-        guard let match = page.firstMatch(of: continuePattern) else {
-            return nil
+        for anchor in page.matches(of: anchorPattern) where anchor.output.2.contains("Continue") {
+            if let href = String(anchor.output.1).firstMatch(of: hrefPattern) {
+                return URL(string: unescape(String(href.output.1)))
+            }
         }
-        return URL(string: unescape(String(match.output.1)))
+        return nil
     }
 
-    /// tuwunel's Continue link.
-    private static var continuePattern: Regex<(Substring, Substring)> { /<a href="([^"]+)">Continue<\/a>/ }
+    /// A link: its attributes and its content (tuwunel writes `<a href="...">Continue</a>`; a homeserver's confirmation
+    /// page may give the link more attributes or a button inside).
+    private static var anchorPattern: Regex<(Substring, Substring, Substring)> { /<a\b([^>]*)>(.*?)<\/a>/.dotMatchesNewlines() }
+    /// The `href` of a link's attributes.
+    private static var hrefPattern: Regex<(Substring, Substring)> { /href="([^"]+)"/ }
 
     /// A form POST of `fields` to `action`, resolved against `page`.
     private static func submission(of fields: [FormField], to action: String, from page: URL) -> URLRequest {
