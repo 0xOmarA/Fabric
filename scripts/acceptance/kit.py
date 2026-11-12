@@ -325,9 +325,10 @@ def check_accessibility() -> None:
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
 
-    def __init__(self, folder: Path, port: int):
+    def __init__(self, folder: Path, port: int, extra: Optional[List[str]] = None):
         self.folder = folder
         self.port = port
+        self.extra = extra or []
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
@@ -343,7 +344,7 @@ class Server:
             "admin_room_notices = false", "startup_netburst = false", "media_startup_check = false",
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
-            "log_colors = false", "client_sync_timeout_min = 0",
+            "log_colors = false", "client_sync_timeout_min = 0", *self.extra,
         ]) + "\n")
         log = open(self.folder / "tuwunel.log", "w")
         self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
@@ -482,6 +483,7 @@ class Row:
         self.started = time.monotonic()
         self.wall_start = datetime.now()
         self.watches: List[LogWatch] = []
+        self.cleanups: List[Callable[[], None]] = []
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -511,8 +513,9 @@ class Row:
 
     # Parts
 
-    def server(self) -> Server:
-        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+    def server(self, extra: Optional[List[str]] = None) -> Server:
+        """A tuwunel of the row's own; `extra` are more lines of its `[global]` configuration (a TURN server)."""
+        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers), extra)
         self.servers.append(server.start())
         return server
 
@@ -623,6 +626,11 @@ class Row:
         return [e for e in entries if "eventMessage" in e]
 
     def clean(self, keep: bool) -> None:
+        for cleanup in self.cleanups:
+            try:
+                cleanup()
+            except Exception as error:  # a peer that fails to stop never keeps the rest from being cleaned up
+                print(f"cleanup failed: {error}", flush=True)
         for watch in self.watches:
             watch.stop()
         for app in self.apps:
