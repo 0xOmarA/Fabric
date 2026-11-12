@@ -139,7 +139,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| K1 | No web view; WebRTC is the only third-party code. | not automated yet |
+| K1 | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project. | not automated yet |
 | K2 | Unsafe code only in the approved files. | not automated yet |
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
