@@ -344,13 +344,14 @@ struct CallShellCompositionTests {
     }
 
     /// While Fabric is active, a ring's mirror is placed over this window at the foot of the list pane: 8 pt after the
-    /// rail (x 80) and 8 pt above the footer's lines, or above the list pane's bottom edge while the footer shows none, as
-    /// a panel the main window hosts; when the footer gains a line (the offline line, 3 s after the network goes) the
-    /// mirror is placed again, 8 pt above the footer's lines.
+    /// rail (x 80) and 8 pt above the footer's lines (here the first sync's "Loading rooms…", the scene holding the
+    /// sync), or above the list pane's bottom edge while the footer shows none, as a panel the main window hosts; when
+    /// the footer gains a line (the login item awaiting approval, a tier-2 line on top) the mirror is placed again, 8 pt
+    /// above the footer's lines.
     @Test func ringMirrorSitsAtTheFootOfTheListPane() async throws {
         // Arrange
-        let events = ScriptedSystemEvents()
-        let open = try await OpenWindow.launch(rooms: 1, systemEvents: events)
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
         let calls = open.session.calls
         let room = open.rooms[0]
         let window = try #require(open.window.window)
@@ -364,9 +365,7 @@ struct CallShellCompositionTests {
         let lines = footer.lines.count
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
         let top = lines > 0 ? footer.convert(footer.bounds, to: nil).maxY : list.minY
-        events.goOffline()
-        await open.scene.settle { open.session.health.isOffline }
-        await open.scene.time.advance(by: MotionToken.offlineDelay.duration)
+        await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
         await open.scene.settle { footer.lines.count > lines }
         open.window.shell.view.layoutSubtreeIfNeeded()
         let moved = window.convertPoint(fromScreen: panel.panel.frame.origin)

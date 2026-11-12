@@ -31,6 +31,9 @@
 # Exit status: 0 recorded with no leak in a Fabric image, 1 a leak or a failed recording, 64 bad arguments, 69 a
 # required tool is missing.
 set -uo pipefail
+# A trace exports its os_signpost intervals, so the profiled process signposts even when the machine queue's quiet
+# setting (FABRIC_SIGNPOSTS=off, SignpostSwitch) reached this script.
+unset FABRIC_SIGNPOSTS
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"

@@ -31,15 +31,14 @@
 #   (Sources/FabricStore/Files/StoreFileKind.swift, read by this rule). A store kind has at most one such entry, so
 #   the rule counts them: a second entry for one kind is a finding, as is a kind the enum does not have. A `--changed`
 #   run judges the entries when either the allowlist or StoreFileKind.swift changed, so a renamed or removed case is
-#   caught by the change that makes it (scripts/test-runtime-edges.txt selects lint for that file).
+#   caught by the change that makes it.
 # - `harness:` the harness's own process verbs and their self-tests (the lifeline, the process controller, a peer's
 #   teardown escalation).
 # - `tooling:` the runner's and the scratch facility's stand-in tests.
 # - `opt-in:` a check of an opt-in suite (platform, gui), which drives the real system and never runs in a gating run.
 # - `real-process:` a test whose subject is a real process ending (a measured parent's exit), not a store's crash.
 #
-# L25's migration debt is paid: scripts/debt/L25.txt holds only its header, and as debt only shrinks
-# (`scripts/lint.sh --gate`) no entry can come back, so every kill or process-wide arming in test code is either
+# L25's migration debt is paid: scripts/debt/L25.txt holds only its header, so every kill or process-wide arming in test code is either
 # allowlisted with its tag or a finding.
 package Lint::Rule::L25;
 
@@ -49,8 +48,7 @@ use Lint::SwiftText;
 use Lint::Tags;
 
 # The packages that may own L25 debt: the unfinished ports that once had suites killing processes or arming crash
-# points process-wide. None owns an entry now; the list stays so a debt line's owner is still judged. A package that
-# lands leaves this list, so `--debt-owner` never names a finished one.
+# points process-wide. None owns an entry now; the list stays so a debt line's owner is still judged.
 our @OWNERS = qw(I-SYNC-ENGINE P-LATENCY-UI S-REAL-PROCESS);
 
 # The file that declares the store kinds whose real kills the allowlist counts.
@@ -64,30 +62,30 @@ my $IDENT = qr/[A-Za-z_][A-Za-z0-9_]*/a;
 # Code-view checks: pattern (its first group locates the finding), the name a finding gives it, its message.
 my @CODE_CHECKS = (
     [qr/(?<![A-Za-z0-9_])(CrashPoints)\s*\.\s*arm(?![A-Za-z0-9_])/a, 'CrashPoints.arm',
-        'arms a crash point for the whole test process, so every parallel test reaches it; arm a task-local scope with CrashPoints.withRules (docs/TESTING.md 2 "Crash injection")'],
+        'arms a crash point for the whole test process, so every parallel test reaches it; arm a task-local scope with CrashPoints.withRules'],
     [qr/(?<![A-Za-z0-9_])(CrashPoints)\s*\.\s*parse\s*\(/a, 'CrashPoints.parse',
-        'parses crash-point rule text into the process-wide rules a spawned host is armed with, and a rule without =fail kills it with SIGKILL; arm CrashScopeRule values in a task-local scope with CrashPoints.withRules (docs/TESTING.md 2 "Crash injection")'],
+        'parses crash-point rule text into the process-wide rules a spawned host is armed with, and a rule without =fail kills it with SIGKILL; arm CrashScopeRule values in a task-local scope with CrashPoints.withRules'],
     [qr/(?<![A-Za-z0-9_])action\s*:\s*(?:CrashPointAction\s*)?\.\s*(terminate)(?![A-Za-z0-9_])/a, 'terminate',
-        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead'],
     [qr/(?<![A-Za-z0-9_])CrashPointAction\s*\.\s*(terminate)(?![A-Za-z0-9_])/a, 'terminate',
-        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead'],
     [qr/\.\s*(terminating)\s*\(/a, 'terminate',
-        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'a terminating crash point kills the process with SIGKILL; halt a crash world in process instead'],
     [qr/(?<![A-Za-z0-9_])send\s*\(\s*(?:ProcessSignal\s*)?\.\s*(kill)\s*\)/a, 'send(.kill)',
-        'kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'kills a process with SIGKILL; halt a crash world in process instead'],
     [qr/(?<![A-Za-z0-9_])ProcessSignal\s*\.\s*(kill)(?![A-Za-z0-9_])/a, 'send(.kill)',
-        'kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'kills a process with SIGKILL; halt a crash world in process instead'],
 );
 
 # The message of a kill verb and of a `kill(` with SIGKILL.
-my $KILL_MESSAGE = 'kills a process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)';
+my $KILL_MESSAGE = 'kills a process with SIGKILL; halt a crash world in process instead';
 
 # String checks (the full view: comments gone, string literals kept).
 my @STRING_CHECKS = (
     [qr/"[^"\n]*?=(terminate)(?![A-Za-z0-9_])/a, 'terminate',
-        'crash-point rule text with =terminate kills the process with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'crash-point rule text with =terminate kills the process with SIGKILL; halt a crash world in process instead'],
     [qr/"(crashAt)"/a, 'crashAt',
-        'arms a host\'s process-wide crash points over its control line, and a rule without =fail kills it with SIGKILL; halt a crash world in process instead (docs/TESTING.md rule 5)'],
+        'arms a host\'s process-wide crash points over its control line, and a rule without =fail kills it with SIGKILL; halt a crash world in process instead'],
 );
 
 # ranges($string, $pattern): the [open, close] offsets of every block that $pattern's match opens with its last
@@ -197,7 +195,7 @@ sub allowlist_findings {
         if (!grep { $_ eq $kind } @$kinds) {
             $add->($entry, "allowlist entry $entry->{key} names store kind `$kind`, which is no case of StoreFileKind (" . join(', ', @$kinds) . ")");
         } elsif (defined $first{$kind}) {
-            $add->($entry, "allowlist entry $entry->{key} is a second real kill of store kind $kind (the first is line $first{$kind}); a store kind has at most one real SIGKILL test (docs/TESTING.md rule 5)");
+            $add->($entry, "allowlist entry $entry->{key} is a second real kill of store kind $kind (the first is line $first{$kind}); a store kind has at most one real SIGKILL test");
         } else {
             $first{$kind} = $entry->{line};
         }
@@ -274,7 +272,7 @@ return {
                 my ($name, $at) = ($1, $-[2]);
                 next unless $names->{$name};
                 next if inside($at, @teardown);
-                $add->($at, 'Process.terminate', 'ends a process before its work is done, used as a kill; halt a crash world in process instead, or end it in teardown (docs/TESTING.md rule 5)');
+                $add->($at, 'Process.terminate', 'ends a process before its work is done, used as a kill; halt a crash world in process instead, or end it in teardown');
             }
         }
         @findings = sort { $a->{at} <=> $b->{at} } @findings;

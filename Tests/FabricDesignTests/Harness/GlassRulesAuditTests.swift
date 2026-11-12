@@ -239,6 +239,43 @@ struct GlassRulesAuditTests {
         #expect(planted.allSatisfy { !$0.contains("hue") && !$0.isEmpty }, "\(planted)")
     }
 
+    /// The critic pass keeps the window's z-order: a glass capsule under a view drawn after it (the search suggestions
+    /// panel over the conversation header's star) stays under that view, which shows where the two cross, while a capsule
+    /// nothing covers is still painted as glass. Before the fix every platter was painted over everything.
+    @Test func criticPassKeepsAViewDrawnOverGlassOnTop() throws {
+        // Arrange
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let covered = GlassFixtures.capsule(frame: NSRect(x: 100, y: 600, width: 60, height: 28), control: true)
+        let open = GlassFixtures.capsule(frame: NSRect(x: 400, y: 600, width: 60, height: 28), control: true)
+        let panel = FixtureWindows.swatch(frame: NSRect(x: 80, y: 560, width: 200, height: 100), colour: Self.nsColour(hex: 0x2B2D31))
+        for view in [covered, open, panel] as [NSView] {
+            content.addSubview(view)
+        }
+        let key = try RenderKey(surface: "fixture", state: "glass-under-panel", appearance: .light)
+
+        // Act
+        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
+        let top = Int(content.bounds.height) - 614
+        let underPanel = output.criticPixels.colour(x: 130 * 2, y: top * 2)
+        let uncovered = output.criticPixels.colour(x: 430 * 2, y: top * 2)
+
+        // Assert
+        let panelColour = try #require(SRGBColour(hex: "#2B2D31"))
+        #expect(underPanel.map { Self.near($0, panelColour) } == true, "\(String(describing: underPanel?.hex))")
+        #expect(uncovered.map { Self.near($0, panelColour) } == false, "\(String(describing: uncovered?.hex))")
+        let covering = GlassEmulation.coveringViews(over: [covered], in: content)
+        let coveringOpen = GlassEmulation.coveringViews(over: [open], in: content)
+        #expect(covering.count == 1 && covering.first === panel, "\(covering.map { "\(type(of: $0)) \($0.frame)" })")
+        #expect(!coveringOpen.contains { $0 === panel }, "\(coveringOpen.map { "\(type(of: $0)) \($0.frame)" })")
+    }
+
+    /// Whether `colour` is `target` within two 8-bit levels in each channel.
+    static func near(_ colour: SRGBColour, _ target: SRGBColour) -> Bool {
+        abs(colour.red - target.red) <= 2.0 / 255 && abs(colour.green - target.green) <= 2.0 / 255 && abs(colour.blue - target.blue) <= 2.0 / 255
+    }
+
     /// An opaque sRGB colour from its hex value.
     static func nsColour(hex: Int) -> NSColor {
         NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)

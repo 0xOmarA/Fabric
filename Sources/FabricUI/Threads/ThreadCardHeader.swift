@@ -34,9 +34,9 @@ package final class ThreadCardHeader: NSView {
     /// A private room's padlock.
     package let padlock = NSImageView()
     /// ⋮.
-    private let more = NSButton()
+    private let more = KeyStopButton()
     /// Close.
-    private let close = NSButton()
+    private let close = KeyStopButton()
 
     /// An empty header.
     package init() {

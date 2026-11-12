@@ -98,9 +98,6 @@ Missing a message is a product failure, not a cosmetic bug.
   rule L2. Everything else compiles under strict memory safety.
 - Sync: classic `/v3/sync` only. Sliding sync (MSC4186, not in v1.19) is
   revisited only if first-sync benchmarks on large accounts miss their budget.
-- Process: the revised architecture gets one more three-agent attack round
-  before implementation. Implementation runs one agent per work package, each
-  in its own git worktree, plus one verifier per wave.
 
 - Signing and secrets: the owner installed Xcode so Fabric can be signed with
   a free Apple Development certificate (Personal Team, issued through Xcode's
@@ -315,12 +312,12 @@ system and nothing else.
 
 ## Test rules (owner, 2026-10-27)
 
-Owner decision 18 (`docs/design/owner-decisions.md`). `docs/TESTING.md` holds
-the full rules, the mechanisms that make them hold and the lint rules (L17 to
-L28) that enforce them. A rule here is never relaxed to make a test pass.
+Owner decision 18 (`docs/design/owner-decisions.md`). `scripts/lint.sh` holds
+the lint rules that enforce them. A rule here is never relaxed to make a test
+pass.
 
 - No flaky test exists. A test that passed and failed on the same tree of
-  develop is deleted the same day and recorded in `scripts/test-verdicts.txt`;
+  develop is deleted the same day;
   where its behaviour matters, a deterministic replacement is written under a
   new name. No retries, reruns alone, longer timeouts or load exemptions.
 - No test waits on real time. Timeouts, intervals, expiries, backoff,

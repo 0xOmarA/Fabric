@@ -344,6 +344,39 @@ struct HealthTierTests {
         #expect(narrow.button.minY >= narrow.label.maxY)
         #expect(narrow.label.minX == 42 && narrow.label.maxX == CGFloat(260 - 16))
     }
+
+    /// A line whose sentence does not fit the 260 pt pane wraps onto a second line instead of being cut ("Your server is
+    /// preparing your messag…" was cut at the default window's list width, F19 of the W14.15 review), as Slack's
+    /// sidebar foot lines wrap: the row grows past 28 pt, the sentence keeps x 42 to the edge less 16 and is two lines
+    /// tall, and the glyph sits on its first line; in a wide pane, and for a sentence that fits, the row stays one 28 pt
+    /// line. The footer is as tall as its rows and the 8 pt under them.
+    @Test func longSentenceWrapsOntoASecondLine() {
+        // Arrange
+        let long = HealthLine.catchingUp(.serverPreparing)
+        let row = HealthLineRowView(line: long, palette: .listPane) { _ in }
+        let short = HealthLineRowView(line: HealthLine.of(.offline, wording: Self.wording), palette: .listPane) { _ in }
+        let footer = HealthLinesView(actions: NoBannerActions())
+        let oneLine = NSLayoutManager().defaultLineHeight(for: FabricFont.font(.healthLine))
+
+        // Act
+        row.frame = CGRect(x: 0, y: 0, width: 260, height: row.rowHeight(forWidth: 260))
+        row.layout()
+        let narrow = (height: row.rowHeight(forWidth: 260), label: row.label.frame, glyph: row.glyph.frame)
+        row.frame = CGRect(x: 0, y: 0, width: 600, height: row.rowHeight(forWidth: 600))
+        row.layout()
+        let wide = row.rowHeight(forWidth: 600)
+        footer.show([long])
+
+        // Assert
+        #expect(narrow.height > HealthLineRowView.height)
+        #expect(narrow.label.minX == 42 && narrow.label.maxX == CGFloat(260 - 16))
+        #expect(narrow.label.height >= 2 * oneLine - 1, "\(narrow.label)")
+        #expect(narrow.label.maxY + 7 == narrow.height)
+        #expect(narrow.glyph.midY < narrow.label.minY + oneLine, "\(narrow.glyph) \(narrow.label)")
+        #expect(wide == HealthLineRowView.height)
+        #expect(short.rowHeight(forWidth: 260) == HealthLineRowView.height)
+        #expect(footer.contentHeight(forWidth: 260) == narrow.height + HealthLinesView.bottomInset)
+    }
 }
 
 /// Banner actions that do nothing.

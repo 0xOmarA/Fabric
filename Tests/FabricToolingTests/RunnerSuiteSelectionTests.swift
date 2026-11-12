@@ -105,7 +105,7 @@ struct RunnerSuiteSelectionTests {
         #expect(candidates.filter(selection.selects) == candidates)
     }
 
-    /// The `long` suite is gone (docs/TESTING.md: no test runs alone or for hours), so asking for it is refused like
+    /// The `long` suite is gone, so asking for it is refused like
     /// any other unknown suite instead of building and running nothing.
     @Test func longSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange
@@ -186,7 +186,7 @@ struct RunnerSuiteSelectionTests {
         ])
     }
 
-    /// `bench` is gone with the wall-clock Budget suites it ran (docs/PLAN.md: no `bench` suite; FabricBench runs in
+    /// `bench` is gone with the wall-clock Budget suites it ran (no `bench` suite; FabricBench runs in
     /// `report`), so asking for it is refused like any other unknown suite instead of building or running anything.
     @Test func benchSuiteIsRefusedAsAnUnknownSuite() async throws {
         // Arrange
@@ -317,6 +317,28 @@ struct RunnerSuiteSelectionTests {
 
         // Assert
         #expect((SampleTests.design + SampleTests.library).filter(selection.selects) == SampleTests.library)
+    }
+
+    /// GlassScreenCheck captures the probe shell's window on the real screen, the tests' one approved screen capture
+    /// (docs/design/owner-decisions.md, "Approved real devices in tests"), so it runs only in `platform --opt-in`: no
+    /// call of a default suite (`all`, `cost` and the suites they run, `design`) selects it. The platform suite's own
+    /// filter selects the sample, so the sample is shaped like the real check's ID.
+    @Test func noDefaultSuiteSelectsTheGlassScreenCheck() async throws {
+        // Arrange
+        let glass = SampleTests.glassScreenCheck
+        let suites = ["unit", "integration", "interop", "calls", "system", "ui", "locale", "design", "all", "cost"]
+
+        // Act
+        var selecting: [String] = []
+        for suite in suites {
+            for call in try await RunnerCalls.printed(suite) where try SwiftTestingSelection(words: call.arguments).selects(glass) {
+                selecting.append("\(suite): \(call.label)")
+            }
+        }
+
+        // Assert
+        #expect(try SwiftTestingSelection(words: ["--filter", "FabricPlatformChecks"]).selects(glass))
+        #expect(selecting == [])
     }
 
     /// A filter naming one test narrows `calls` to that test of the calls suites, although the suite's own pattern

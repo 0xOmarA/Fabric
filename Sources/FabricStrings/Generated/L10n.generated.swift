@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "d37407f856a533ea6f8438a56386556146f357011e0c1ce2b02bfebaf7ad9d78"
+    package static let baseDigest = "431be5b517a41af8d18b5d8207e1cc07fb833ef422d398e7d65763cbf76af3a0"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2348,19 +2348,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Footnote when the server answered that it does not search.
     case searchServerUnsupported
 
-    /// Title of the empty results state.
+    /// Title of the empty results state of every tab, as Slack's.
     case searchNoResultsTitle
 
-    /// Title of the Messages tab with no results.
-    case searchNoMessages
-
-    /// Title of the Conversations tab with no results.
-    case searchNoConversations
-
-    /// Title of the Files tab with no results.
-    case searchNoFiles
-
-    /// Sentence under every empty results state.
+    /// Sentence under every empty results state, as Slack's.
     case searchNoResultsHint
 
     /// Shown in place of the results when the local index cannot answer.
@@ -2699,6 +2690,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The profile's Local Time line.
     case detailsLocalTime
 
+    /// The profile's Local Time line when the person's time zone is ahead of the Mac's, with how far ("9 hours").
+    case detailsLocalTimeAhead
+
+    /// The profile's Local Time line when the person's time zone is behind the Mac's, with how far ("3 hours").
+    case detailsLocalTimeBehind
+
+    /// How far one time zone is from another when it is exactly one hour.
+    case detailsHourOne
+
+    /// How far one time zone is from another, in hours ("9", "5.5").
+    case detailsHoursMany
+
+    /// What VoiceOver reads for the profile's Local Time line.
+    case a11yLocalTime
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is ahead of the Mac's.
+    case a11yLocalTimeAhead
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is behind the Mac's.
+    case a11yLocalTimeBehind
+
     /// Title of the details page that explains a conversation's encryption.
     case detailsEncryptionPage
 
@@ -2785,6 +2797,87 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The space tile's menu item that opens the space's details.
     case menuSpaceDetails
+
+    /// The name the Settings window's modal header shows: Preferences, as Slack's does.
+    case settingsWindowTitle
+
+    /// The Settings window's close button, its accessibility label and tooltip.
+    case settingsClose
+
+    /// The Settings window's title while an account row of its pane list is chosen.
+    case settingsAccounts
+
+    /// The command row under the account rows of the Settings pane list.
+    case settingsAddAccount
+
+    /// The second line of a guest account's row in the Settings pane list.
+    case settingsGuest
+
+    /// Accessibility label of the Settings window's pane list.
+    case settingsPaneList
+
+    /// The Settings pane list's row and pane title for notifications.
+    case settingsPaneNotifications
+
+    /// The Settings pane list's row and pane title for the appearance of messages.
+    case settingsPaneAppearance
+
+    /// The Settings pane list's row and pane title for messages and media.
+    case settingsPaneMessagesAndMedia
+
+    /// The Settings pane list's row and pane title for calls.
+    case settingsPaneCalls
+
+    /// The Settings pane list's row and pane title for privacy and security.
+    case settingsPanePrivacyAndSecurity
+
+    /// The Settings pane list's row and pane title for agent access.
+    case settingsPaneAgents
+
+    /// The Settings pane list's row and pane title for storage.
+    case settingsPaneStorage
+
+    /// The Settings pane list's row and pane title for advanced settings.
+    case settingsPaneAdvanced
+
+    /// Settings › Messages & Media: the heading of the media section.
+    case settingsMedia
+
+    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    case settingsDownloadLabel
+
+    /// Settings › Messages & Media: the help under the download limit.
+    case settingsDownloadHelp
+
+    /// Settings › Messages & Media: the download limit's item that downloads no picture by itself.
+    case settingsDownloadNever
+
+    /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
+    case settingsDownloadUpTo
+
+    /// Settings › Messages & Media: the media cache line while its size is measured.
+    case settingsMediaCacheMeasuring
+
+    /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
+    case settingsMediaCacheUsage
+
+    /// Settings › Messages & Media: the media cache line when its size cannot be read.
+    case settingsMediaCacheUnreadable
+
+    /// Settings › Messages & Media: the button that clears downloaded media, after asking.
+    case settingsClearMediaCache
+
+    /// The setup window's first sign-in page: its title.
+    case setupSignInTitle
+
+    /// The setup window's first sign-in page: the line under its title.
+    case setupServerBody
+
+    /// The setup window's first sign-in page: the server field's placeholder.
+    case setupServerPlaceholder
+
+    /// The setup window's primary footer button on most pages.
+    case setupContinue
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -6204,23 +6297,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchNoResultsTitle:
             L10nTemplate(segments: [
-                .literal("No Results"),
-            ])
-        case .searchNoMessages:
-            L10nTemplate(segments: [
-                .literal("No Messages"),
-            ])
-        case .searchNoConversations:
-            L10nTemplate(segments: [
-                .literal("No Conversations"),
-            ])
-        case .searchNoFiles:
-            L10nTemplate(segments: [
-                .literal("No Files"),
+                .literal("Nothing turned up"),
             ])
         case .searchNoResultsHint:
             L10nTemplate(segments: [
-                .literal("Check the spelling or try a new search."),
+                .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
             ])
         case .searchUnavailable:
             L10nTemplate(segments: [
@@ -6443,31 +6524,31 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsFavouriteAdd:
             L10nTemplate(segments: [
-                .literal("Add to Favourites"),
+                .literal("Add to favourites"),
             ])
         case .detailsFavouriteRemove:
             L10nTemplate(segments: [
-                .literal("Remove from Favourites"),
+                .literal("Remove from favourites"),
             ])
         case .detailsLevelEveryMessage:
             L10nTemplate(segments: [
-                .literal("Every Message"),
+                .literal("All new posts"),
             ])
         case .detailsLevelMentions:
             L10nTemplate(segments: [
-                .literal("Mentions and Keywords"),
+                .literal("Mentions and keywords"),
             ])
         case .detailsLevelHidden:
             L10nTemplate(segments: [
-                .literal("Alerts Hidden"),
+                .literal("Alerts hidden"),
             ])
         case .detailsUseDefaultEvery:
             L10nTemplate(segments: [
-                .literal("Use Default (Every Message)"),
+                .literal("Use default (All new posts)"),
             ])
         case .detailsUseDefaultMentions:
             L10nTemplate(segments: [
-                .literal("Use Default (Mentions and Keywords)"),
+                .literal("Use default (Mentions and keywords)"),
             ])
         case .detailsUseDefaultSubtitle:
             L10nTemplate(segments: [
@@ -6475,7 +6556,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsNotifyEvery:
             L10nTemplate(segments: [
-                .literal("Notify for Every Message"),
+                .literal("Notify for all new posts"),
             ])
         case .detailsNotifyEverySubtitle:
             L10nTemplate(segments: [
@@ -6483,7 +6564,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsHideAlerts:
             L10nTemplate(segments: [
-                .literal("Hide Alerts"),
+                .literal("Hide alerts"),
             ])
         case .detailsHideAlertsMentionsSubtitle:
             L10nTemplate(segments: [
@@ -6515,7 +6596,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsCopyLink:
             L10nTemplate(segments: [
-                .literal("Copy Link"),
+                .literal("Copy link"),
             ])
         case .detailsEncrypted:
             L10nTemplate(segments: [
@@ -6531,7 +6612,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsSendReadReceipts:
             L10nTemplate(segments: [
-                .literal("Send Read Receipts"),
+                .literal("Send read receipts"),
             ])
         case .detailsSendReadReceiptsLine:
             L10nTemplate(segments: [
@@ -6539,7 +6620,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsShowJoinsAndLeaves:
             L10nTemplate(segments: [
-                .literal("Show Joins and Leaves"),
+                .literal("Show joins and leaves"),
             ])
         case .detailsShowJoinsAndLeavesLine:
             L10nTemplate(segments: [
@@ -6547,19 +6628,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsReportConversation:
             L10nTemplate(segments: [
-                .literal("Report Conversation…"),
+                .literal("Report conversation…"),
             ])
         case .detailsLeave:
             L10nTemplate(segments: [
-                .literal("Leave this Conversation"),
+                .literal("Leave conversation"),
             ])
         case .detailsForget:
             L10nTemplate(segments: [
-                .literal("Forget Conversation…"),
+                .literal("Forget conversation…"),
             ])
         case .detailsRemoveFromList:
             L10nTemplate(segments: [
-                .literal("Remove from List…"),
+                .literal("Remove from list…"),
             ])
         case .detailsMembersRow:
             L10nTemplate(segments: [
@@ -6567,23 +6648,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsBrowseConversations:
             L10nTemplate(segments: [
-                .literal("Browse Conversations"),
+                .literal("Browse conversations"),
             ])
         case .detailsInvitePeople:
             L10nTemplate(segments: [
-                .literal("Invite People…"),
+                .literal("Invite people…"),
             ])
         case .detailsAddConversations:
             L10nTemplate(segments: [
-                .literal("Add Conversations…"),
+                .literal("Add conversations…"),
             ])
         case .detailsLeaveSpace:
             L10nTemplate(segments: [
-                .literal("Leave Space…"),
+                .literal("Leave space…"),
             ])
         case .detailsAddPeople:
             L10nTemplate(segments: [
-                .literal("Add People"),
+                .literal("Add people"),
             ])
         case .detailsFindMembers:
             L10nTemplate(segments: [
@@ -6595,7 +6676,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsGroupAskedToJoin:
             L10nTemplate(segments: [
-                .literal("Asked to Join"),
+                .literal("Asked to join"),
             ])
         case .detailsGroupJoined:
             L10nTemplate(segments: [
@@ -6637,7 +6718,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsThisConversation:
             L10nTemplate(segments: [
-                .literal("This Conversation"),
+                .literal("This conversation"),
             ])
         case .detailsNotifications:
             L10nTemplate(segments: [
@@ -6655,11 +6736,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsSharedConversations:
             L10nTemplate(segments: [
-                .literal("Shared Conversations"),
+                .literal("Shared conversations"),
             ])
         case .detailsServerAdministration:
             L10nTemplate(segments: [
-                .literal("Server Administration"),
+                .literal("Server administration"),
             ])
         case .detailsMessage:
             L10nTemplate(segments: [
@@ -6667,7 +6748,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsViewProfile:
             L10nTemplate(segments: [
-                .literal("View Profile"),
+                .literal("View profile"),
             ])
         case .detailsProfileCard:
             L10nTemplate(segments: [
@@ -6700,6 +6781,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" local time"),
             ])
+        case .detailsLocalTimeAhead:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" local time, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" ahead"),
+            ])
+        case .detailsLocalTimeBehind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" local time, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" behind"),
+            ])
+        case .detailsHourOne:
+            L10nTemplate(segments: [
+                .literal("1 hour"),
+            ])
+        case .detailsHoursMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hours"),
+            ])
+        case .a11yLocalTime:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yLocalTimeAhead:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" ahead"),
+            ])
+        case .a11yLocalTimeBehind:
+            L10nTemplate(segments: [
+                .literal("Local time, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" behind"),
+            ])
         case .detailsEncryptionPage:
             L10nTemplate(segments: [
                 .literal("Encryption"),
@@ -6718,21 +6843,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsKeysUseDefault:
             L10nTemplate(segments: [
-                .literal("Use Default ("),
+                .literal("Use default ("),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
         case .detailsKeysVerifiedDevices:
             L10nTemplate(segments: [
-                .literal("Devices Their Owners Verified"),
+                .literal("Devices their owners verified"),
             ])
         case .detailsKeysUnverifiedPeople:
             L10nTemplate(segments: [
-                .literal("Also People Who Don't Verify"),
+                .literal("Also people who don't verify"),
             ])
         case .detailsKeysVerifiedPeople:
             L10nTemplate(segments: [
-                .literal("Only People I've Verified"),
+                .literal("Only people I've verified"),
             ])
         case .detailsKeysVerifiedDevicesEffect:
             L10nTemplate(segments: [
@@ -6760,15 +6885,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsShowMore:
             L10nTemplate(segments: [
-                .literal("Show More"),
+                .literal("Show more"),
             ])
         case .detailsTryAgain:
             L10nTemplate(segments: [
-                .literal("Try Again"),
+                .literal("Try again"),
             ])
         case .detailsAddConversationsPage:
             L10nTemplate(segments: [
-                .literal("Add Conversations"),
+                .literal("Add conversations"),
             ])
         case .detailsAddConversationsNone:
             L10nTemplate(segments: [
@@ -6776,7 +6901,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsCopyUserID:
             L10nTemplate(segments: [
-                .literal("Copy User ID"),
+                .literal("Copy user ID"),
             ])
         case .detailsBlockPerson:
             L10nTemplate(segments: [
@@ -6824,6 +6949,118 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuSpaceDetails:
             L10nTemplate(segments: [
                 .literal("Space Details…"),
+            ])
+        case .settingsWindowTitle:
+            L10nTemplate(segments: [
+                .literal("Preferences"),
+            ])
+        case .settingsClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .settingsAccounts:
+            L10nTemplate(segments: [
+                .literal("Accounts"),
+            ])
+        case .settingsAddAccount:
+            L10nTemplate(segments: [
+                .literal("Add Account…"),
+            ])
+        case .settingsGuest:
+            L10nTemplate(segments: [
+                .literal("Guest"),
+            ])
+        case .settingsPaneList:
+            L10nTemplate(segments: [
+                .literal("Settings sections"),
+            ])
+        case .settingsPaneNotifications:
+            L10nTemplate(segments: [
+                .literal("Notifications"),
+            ])
+        case .settingsPaneAppearance:
+            L10nTemplate(segments: [
+                .literal("Appearance"),
+            ])
+        case .settingsPaneMessagesAndMedia:
+            L10nTemplate(segments: [
+                .literal("Messages & media"),
+            ])
+        case .settingsPaneCalls:
+            L10nTemplate(segments: [
+                .literal("Calls"),
+            ])
+        case .settingsPanePrivacyAndSecurity:
+            L10nTemplate(segments: [
+                .literal("Privacy & security"),
+            ])
+        case .settingsPaneAgents:
+            L10nTemplate(segments: [
+                .literal("Agents"),
+            ])
+        case .settingsPaneStorage:
+            L10nTemplate(segments: [
+                .literal("Storage"),
+            ])
+        case .settingsPaneAdvanced:
+            L10nTemplate(segments: [
+                .literal("Advanced"),
+            ])
+        case .settingsMedia:
+            L10nTemplate(segments: [
+                .literal("Media"),
+            ])
+        case .settingsDownloadLabel:
+            L10nTemplate(segments: [
+                .literal("Download encrypted pictures automatically"),
+            ])
+        case .settingsDownloadHelp:
+            L10nTemplate(segments: [
+                .literal("Larger pictures, videos and files download when you open them."),
+            ])
+        case .settingsDownloadNever:
+            L10nTemplate(segments: [
+                .literal("Never"),
+            ])
+        case .settingsDownloadUpTo:
+            L10nTemplate(segments: [
+                .literal("Up to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" MB"),
+            ])
+        case .settingsMediaCacheMeasuring:
+            L10nTemplate(segments: [
+                .literal("Measuring the media cache…"),
+            ])
+        case .settingsMediaCacheUsage:
+            L10nTemplate(segments: [
+                .literal("Downloaded media uses "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on this Mac."),
+            ])
+        case .settingsMediaCacheUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read the media cache's size."),
+            ])
+        case .settingsClearMediaCache:
+            L10nTemplate(segments: [
+                .literal("Clear Media Cache…"),
+            ])
+        case .setupSignInTitle:
+            L10nTemplate(segments: [
+                .literal("Sign in to Matrix"),
+            ])
+        case .setupServerBody:
+            L10nTemplate(segments: [
+                .literal("Use your Matrix ID, or the address of your server."),
+            ])
+        case .setupServerPlaceholder:
+            L10nTemplate(segments: [
+                .literal("@you:example.org or example.org"),
+            ])
+        case .setupContinue:
+            L10nTemplate(segments: [
+                .literal("Continue"),
             ])
         }
     }
@@ -13304,7 +13541,7 @@ package enum L10n {
         resolver.render(.searchServerUnsupported, arguments: [.plain(server)])
     }
 
-    /// Title of the empty results state.
+    /// Title of the empty results state of every tab, as Slack's.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -13312,31 +13549,7 @@ package enum L10n {
         resolver.render(.searchNoResultsTitle, arguments: [])
     }
 
-    /// Title of the Messages tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoMessages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoMessages, arguments: [])
-    }
-
-    /// Title of the Conversations tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoConversations(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoConversations, arguments: [])
-    }
-
-    /// Title of the Files tab with no results.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchNoFiles(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchNoFiles, arguments: [])
-    }
-
-    /// Sentence under every empty results state.
+    /// Sentence under every empty results state, as Slack's.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -14263,6 +14476,72 @@ package enum L10n {
         resolver.render(.detailsLocalTime, arguments: [.plain(time)])
     }
 
+    /// The profile's Local Time line when the person's time zone is ahead of the Mac's, with how far ("9 hours").
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLocalTimeAhead(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLocalTimeAhead, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// The profile's Local Time line when the person's time zone is behind the Mac's, with how far ("3 hours").
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsLocalTimeBehind(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsLocalTimeBehind, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// How far one time zone is from another when it is exactly one hour.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHourOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHourOne, arguments: [])
+    }
+
+    /// How far one time zone is from another, in hours ("9", "5.5").
+    ///
+    /// - Parameters:
+    ///   - hours: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsHoursMany(hours: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsHoursMany, arguments: [.plain(hours)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTime, arguments: [.plain(time)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is ahead of the Mac's.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTimeAhead(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTimeAhead, arguments: [.plain(time), .plain(difference)])
+    }
+
+    /// What VoiceOver reads for the profile's Local Time line when the person's zone is behind the Mac's.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - difference: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocalTimeBehind(time: String, difference: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocalTimeBehind, arguments: [.plain(time), .plain(difference)])
+    }
+
     /// Title of the details page that explains a conversation's encryption.
     ///
     /// - Parameters:
@@ -14498,5 +14777,223 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuSpaceDetails(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuSpaceDetails, arguments: [])
+    }
+
+    /// The name the Settings window's modal header shows: Preferences, as Slack's does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsWindowTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsWindowTitle, arguments: [])
+    }
+
+    /// The Settings window's close button, its accessibility label and tooltip.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsClose, arguments: [])
+    }
+
+    /// The Settings window's title while an account row of its pane list is chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAccounts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAccounts, arguments: [])
+    }
+
+    /// The command row under the account rows of the Settings pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsAddAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsAddAccount, arguments: [])
+    }
+
+    /// The second line of a guest account's row in the Settings pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsGuest, arguments: [])
+    }
+
+    /// Accessibility label of the Settings window's pane list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneList, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for notifications.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneNotifications, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for the appearance of messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAppearance, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for messages and media.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneMessagesAndMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneMessagesAndMedia, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for calls.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneCalls(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneCalls, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for privacy and security.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPanePrivacyAndSecurity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPanePrivacyAndSecurity, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for agent access.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAgents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAgents, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for storage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneStorage, arguments: [])
+    }
+
+    /// The Settings pane list's row and pane title for advanced settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsPaneAdvanced(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsPaneAdvanced, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the heading of the media section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMedia, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadLabel, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under the download limit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the download limit's item that downloads no picture by itself.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadNever(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadNever, arguments: [])
+    }
+
+    /// Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself.
+    ///
+    /// - Parameters:
+    ///   - megabytes: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsDownloadUpTo(megabytes: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsDownloadUpTo, arguments: [.integer(megabytes)])
+    }
+
+    /// Settings › Messages & Media: the media cache line while its size is measured.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheMeasuring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheMeasuring, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Messages & Media: the media cache line when its size cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheUnreadable, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the button that clears downloaded media, after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsClearMediaCache(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsClearMediaCache, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupSignInTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupSignInTitle, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: the line under its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupServerBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupServerBody, arguments: [])
+    }
+
+    /// The setup window's first sign-in page: the server field's placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupServerPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupServerPlaceholder, arguments: [])
+    }
+
+    /// The setup window's primary footer button on most pages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func setupContinue(resolver: L10nResolver = .main) -> String {
+        resolver.render(.setupContinue, arguments: [])
     }
 }

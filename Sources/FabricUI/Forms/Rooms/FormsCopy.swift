@@ -284,7 +284,7 @@ nonisolated package enum FormsCopy {
     package static let onlyAdmins = "Only admins can change this."
     /// The topic's empty value.
     package static let addATopic = "Add a topic"
-    /// Allow Guests.
+    /// Allow guests.
     package static let allowGuests = "Allow guests"
     /// The Allow Guests line.
     package static let allowGuestsLine = "People using guest accounts can join this conversation."
@@ -296,8 +296,8 @@ nonisolated package enum FormsCopy {
     package static let encryptionFixed = "Encryption can't be turned off."
     /// Not encrypted.
     package static let notEncrypted = "Not encrypted"
-    /// Turn On Encryption….
-    package static let turnOnEncryption = "Turn On Encryption…"
+    /// Turn on encryption….
+    package static let turnOnEncryption = "Turn on encryption…"
     /// Internal ID.
     package static let internalID = "Internal ID"
     /// Copy.

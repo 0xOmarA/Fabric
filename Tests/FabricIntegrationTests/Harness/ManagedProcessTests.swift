@@ -30,4 +30,48 @@ struct ManagedProcessTests {
         #expect(streamed == ["early", "late"])
         #expect(process.output.isClosed)
     }
+
+    /// A host's environment is the test process's with the spec's variables over it, so a quiet run's
+    /// `FABRIC_SIGNPOSTS=off` reaches every `FabricHost` the harness launches, and a test that proves signposts can turn
+    /// them back on for its own host.
+    @Test func hostEnvironmentInheritsTheSignpostSwitchAndTheSpecWins() {
+        // Arrange
+        let parent = ["FABRIC_SIGNPOSTS": "off", "HOME": "/Users/someone"]
+        let plain = ProcessSpec(name: "host", executable: URL(filePath: "/bin/true"), logFile: URL(filePath: "/dev/null"))
+        let signposting = ProcessSpec(
+            name: "host", executable: URL(filePath: "/bin/true"), environment: ["FABRIC_SIGNPOSTS": "on"],
+            logFile: URL(filePath: "/dev/null"))
+
+        // Act
+        let inherited = plain.childEnvironment(inheriting: parent)
+        let overridden = signposting.childEnvironment(inheriting: parent)
+
+        // Assert
+        #expect(inherited == parent)
+        #expect(overridden == ["FABRIC_SIGNPOSTS": "on", "HOME": "/Users/someone"])
+    }
+
+    /// A launched process sees the test process's own `FABRIC_SIGNPOSTS` (`off` under the machine queue, unset under a
+    /// bare run), as a host started this way reads it for its signposters.
+    @Test func launchedProcessSeesTheTestProcessSignpostSwitch() async throws {
+        // Arrange
+        let directory = try await HarnessPool.shared.allocateDirectory(suite: "managed-process")
+        let expected = ProcessInfo.processInfo.environment["FABRIC_SIGNPOSTS"].map { "set:\($0)" } ?? "unset"
+        let spec = ProcessSpec(
+            name: "switch-reader", executable: URL(filePath: "/bin/sh"),
+            arguments: ["-c", #"if [ "${FABRIC_SIGNPOSTS+x}" = x ]; then echo "set:$FABRIC_SIGNPOSTS"; else echo unset; fi"#],
+            logFile: directory.appending(path: "switch-reader.log"), input: .commands, output: .lines)
+        let process = try ManagedProcess.launch(spec)
+
+        // Act
+        let exit = await process.exited()
+        var streamed: [String] = []
+        for await line in process.lines {
+            streamed.append(line)
+        }
+
+        // Assert
+        #expect(exit == .exited(0))
+        #expect(streamed == [expected])
+    }
 }

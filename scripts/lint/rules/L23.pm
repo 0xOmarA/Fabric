@@ -25,14 +25,14 @@
 # entry `path:<kind>#<n>` stays put when unrelated lines move. Converting a site leaves the highest number of its
 # kind stale (delete that entry); adding one makes a number no entry names. The migration debt in
 # scripts/debt/L23.txt names its owning package first in each reason (`# C-NET: ...`), one of OWNERS; the clock
-# packages zero their part (`scripts/lint.sh --debt-owner <package>`). scripts/allow/L23.txt keeps the sites that
+# packages zero their part. scripts/allow/L23.txt keeps the sites that
 # wait on the real world on purpose (the test harness's processes, the bench), each with a reason.
 package Lint::Rule::L23;
 
 use strict;
 use warnings;
 
-# The packages that own L23 debt: the clock and tracking packages of run-17 (docs/PLAN.md, plan workPackages).
+# The names that own L23 debt: the clock and tracking work by module.
 our @OWNERS = qw(C-NET C-SYNC C-RT-A C-RT-B C-WORK-STORE C-ACCOUNT-E2EE C-MEDIA-VOIP-NOTIFY C-UI C-APP C-AGENT H-CLOCK);
 
 # The folder that builds the tracked primitives and may use the raw ones.
