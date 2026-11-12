@@ -96,18 +96,24 @@ final class CapabilityApp {
     /// AppKit do (`applicationWillFinishLaunching`, the role's task, the first `applicationDidBecomeActive`) and joins it
     /// to `server`'s timeline through a listener of its own; its calls use `calls`' media (an engine that refuses every
     /// session unless the test gives one that answers).
+    /// `wire` wraps the production transport (unchanged by default): a test's identity server stand-in answers its own
+    /// host there and passes every other request on.
     static func launch(
-        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }
     ) async throws -> CapabilityApp {
         let listener = try await server.openListener()
-        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display)
+        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, wire: wire)
         try await server.join(app.host, through: listener)
         return app
     }
 
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
-    private init(server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions) throws {
+    private init(
+        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
+        wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport
+    ) throws {
         self.server = server
         self.listener = listener
         let time = mac.time
@@ -118,7 +124,7 @@ final class CapabilityApp {
         let census = ResourceCensus(activity: time.activity)
         let system = AppSystem(
             paths: paths, namespace: mac.namespace, keychain: mac.keychain,
-            transport: systemTransport(appVersion: "capability", census: census),
+            transport: wire(systemTransport(appVersion: "capability", census: census), listener),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,

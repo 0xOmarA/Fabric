@@ -355,6 +355,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var status: String?
     /// The last write that failed, until the next write of the form.
     package var failure: AccountFormFailure?
+    /// Server Settings' identity server section, when the account may use one (3.24.4); nil while absent.
+    package var identityServer: IdentityServerFacts?
 
     /// Facts of their parts.
     package init(
@@ -453,6 +455,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case finishContact
     /// The add sheet's Cancel or close ×.
     case closeContactSheet
+    /// The identity server section's pop-up and sheet (3.24.4).
+    case identityServer(IdentityServerAction)
 }
 
 /// Which address the email and phone card's pull-down adds (3.24.2).
@@ -512,6 +516,8 @@ package final class AccountFormModel: Observable {
     private var storedDepartureSheet: DepartureSheetState?
     /// A guest's Create an Account sheet, while it shows.
     private var storedUpgradeSheet: GuestUpgradeSheetState?
+    /// The Identity Server sheet, while it shows.
+    private var storedIdentityServerSheet: IdentityServerSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Runs Choose Photo…'s open panel.
@@ -596,6 +602,22 @@ package final class AccountFormModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.departureSheet) {
             storedDepartureSheet = state
+        }
+    }
+
+    /// The Identity Server sheet, while it shows.
+    package var identityServerSheet: IdentityServerSheetState? {
+        registrar.access(self, keyPath: \.identityServerSheet)
+        return storedIdentityServerSheet
+    }
+
+    /// Shows the Identity Server sheet in `state`, or closes it.
+    package func showIdentityServerSheet(_ state: IdentityServerSheetState?) {
+        guard state != storedIdentityServerSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.identityServerSheet) {
+            storedIdentityServerSheet = state
         }
     }
 
@@ -990,7 +1012,8 @@ private struct ProfilePhoto: View {
     }
 }
 
-/// Server Settings (3.24.4): the server's name, selectable.
+/// Server Settings (3.24.4): the server's name, selectable, then the identity server section when the account may use
+/// one.
 struct ServerSettingsTab: View {
     /// The form.
     let model: AccountFormModel
@@ -1002,6 +1025,13 @@ struct ServerSettingsTab: View {
             PrefsSection(AccountFormCopy.server) {
                 PrefsText(facts.server, role: .prefsBody, colour: .fixed(.bodyText)).textSelection(.enabled).padding(.bottom, 10)
             }
+            if let identity = facts.identityServer {
+                PrefsSectionDivider()
+                IdentityServerSection(model: model, facts: identity)
+            }
+        }
+        .sheet(isPresented: Binding(get: { model.identityServerSheet != nil }, set: { if !$0 { model.perform(.identityServer(.closeSheet)) } })) {
+            IdentityServerSheet(model: model)
         }
     }
 }

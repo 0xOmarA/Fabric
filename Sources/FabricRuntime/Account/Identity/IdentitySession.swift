@@ -101,9 +101,11 @@ package actor IdentitySession: IdentityAccess {
 
     /// Checks a server the user typed (the question's Choose Another… and Settings' Other…), in the order the design
     /// fixes: an `https` URL, the status check `GET /_matrix/identity/v2`, a registration with an OpenID token (whose
-    /// token is kept), then `/hash_details` with that token, which must offer an algorithm Fabric supports. Each step's
-    /// failure is its own case; nothing is written to account data.
-    package func check(_ text: String, trace: TraceID) async -> IdentityServerCheck {
+    /// token is kept), then `/hash_details` with that token, which must offer an algorithm Fabric supports. A server
+    /// that answers `/hash_details` with `M_TERMS_NOT_SIGNED` has its missing terms put to the user as `interaction`
+    /// allows (identity-service-api.md "Terms of service"), and `/hash_details` is asked once more after they accepted.
+    /// Each step's failure is its own case; nothing is written to `m.identity_server`.
+    package func check(_ text: String, interaction: IdentityInteraction = .none, trace: TraceID) async -> IdentityServerCheck {
         let server: IdentityServerURL
         do {
             server = try IdentityServerURL(validating: text)
@@ -123,16 +125,41 @@ package actor IdentitySession: IdentityAccess {
             return .refused(.registration(error))
         }
         let details: IdentityGetHashDetailsResponse
-        do {
-            details = try await sender.send(IdentityGetHashDetails(), scope: scope(at: server, credential: .token(token)), options: Self.options(trace))
-                .value
+        do throws(CheckStepFailure) {
+            details = try await hashDetails(at: server, token: token, interaction: interaction, trace: trace)
         } catch {
-            return .refused(.hashDetails(error))
+            switch error {
+            case .terms(let failure): return .refused(.terms(failure))
+            case .request(let failure): return .refused(.hashDetails(failure))
+            }
         }
         switch IdentityLookupAlgorithm.choice(offered: details.algorithms) {
         case .hashed: return .usable(server, lookups: .hashed)
         case .unhashedOnly: return .usable(server, lookups: .unhashedOnly)
         case .unsupported: return .refused(.noSupportedAlgorithm(details.algorithms))
+        }
+    }
+
+    /// `/hash_details` at `server` with `token`, after the terms step when the server asks for it first.
+    private func hashDetails(at server: IdentityServerURL, token: IdentityAccessToken, interaction: IdentityInteraction, trace: TraceID)
+        async throws(CheckStepFailure) -> IdentityGetHashDetailsResponse
+    {
+        let scope = scope(at: server, credential: .token(token))
+        do {
+            return try await sender.send(IdentityGetHashDetails(), scope: scope, options: Self.options(trace)).value
+        } catch .rejected(.termsNotSigned, status: 403) {
+            do {
+                try await acceptTerms(at: server, token: token, interaction: interaction, trace: trace)
+            } catch {
+                throw .terms(error)
+            }
+        } catch {
+            throw .request(error)
+        }
+        do {
+            return try await sender.send(IdentityGetHashDetails(), scope: scope, options: Self.options(trace)).value
+        } catch {
+            throw .request(error)
         }
     }
 
@@ -442,4 +469,14 @@ package enum IdentityServerCheckFailure: Sendable, Equatable {
     case hashDetails(NetworkFailure)
     /// `/hash_details` offers no algorithm Fabric supports (neither `sha256` nor `none`).
     case noSupportedAlgorithm([String])
+    /// The server asks for terms the user did not accept (declined, or nobody was asked).
+    case terms(IdentityAccessFailure)
+}
+
+/// Why the `/hash_details` step of a check failed.
+private enum CheckStepFailure: Error {
+    /// The terms step refused.
+    case terms(IdentityAccessFailure)
+    /// The request failed.
+    case request(NetworkFailure)
 }

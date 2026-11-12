@@ -2999,6 +2999,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line when an address could not be removed.
     case contactRemoveFailed
 
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    case identityServerTitle
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    case identityServerDescription
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    case identityServerLearns
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    case identityServerAskWhenNeeded
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    case identityServerNone
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    case identityServerOther
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    case identityServerUnusable
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    case identityServerSuggestedBy
+
+    /// The title of the sheet that asks for another identity server's address.
+    case identityServerSheetTitle
+
+    /// The identity server sheet's address field placeholder.
+    case identityServerAddressPlaceholder
+
+    /// The identity server sheet's line while the server is being checked.
+    case identityServerChecking
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    case identityServerUse
+
+    /// The identity server sheet's error when the address does not start with https://.
+    case identityServerMustUseHTTPS
+
+    /// The identity server sheet's error when the text is not an address.
+    case identityServerAddressInvalid
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    case identityServerNotAnIdentityServer
+
+    /// The identity server sheet's error when the server did not answer.
+    case identityServerNotResponding
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    case identityServerTermsNotAccepted
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    case identityServerNotSaved
+
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
 
@@ -7468,6 +7522,82 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .contactRemoveFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't remove this address."),
+            ])
+        case .identityServerTitle:
+            L10nTemplate(segments: [
+                .literal("Identity server"),
+            ])
+        case .identityServerDescription:
+            L10nTemplate(segments: [
+                .literal("Used to find people, and to let people find you, by email address or phone number."),
+            ])
+        case .identityServerLearns:
+            L10nTemplate(segments: [
+                .literal("The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages."),
+            ])
+        case .identityServerAskWhenNeeded:
+            L10nTemplate(segments: [
+                .literal("Ask when needed"),
+            ])
+        case .identityServerNone:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .identityServerOther:
+            L10nTemplate(segments: [
+                .literal("Other…"),
+            ])
+        case .identityServerUnusable:
+            L10nTemplate(segments: [
+                .literal("Not usable"),
+            ])
+        case .identityServerSuggestedBy:
+            L10nTemplate(segments: [
+                .literal("Suggested by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerSheetTitle:
+            L10nTemplate(segments: [
+                .literal("Identity Server"),
+            ])
+        case .identityServerAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .identityServerChecking:
+            L10nTemplate(segments: [
+                .literal("Checking…"),
+            ])
+        case .identityServerUse:
+            L10nTemplate(segments: [
+                .literal("Use"),
+            ])
+        case .identityServerMustUseHTTPS:
+            L10nTemplate(segments: [
+                .literal("Identity servers must use https."),
+            ])
+        case .identityServerAddressInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter the identity server's address, starting with https://."),
+            ])
+        case .identityServerNotAnIdentityServer:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't an identity server."),
+            ])
+        case .identityServerNotResponding:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't responding."),
+            ])
+        case .identityServerTermsNotAccepted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't be used until you accept its terms."),
+            ])
+        case .identityServerNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your identity server. Try again."),
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
@@ -15879,6 +16009,154 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.contactRemoveFailed, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTitle, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerDescription, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLearns(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLearns, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAskWhenNeeded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAskWhenNeeded, arguments: [])
+    }
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNone, arguments: [])
+    }
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerOther(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerOther, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUnusable, arguments: [])
+    }
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSuggestedBy(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSuggestedBy, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that asks for another identity server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSheetTitle, arguments: [])
+    }
+
+    /// The identity server sheet's address field placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressPlaceholder, arguments: [])
+    }
+
+    /// The identity server sheet's line while the server is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerChecking, arguments: [])
+    }
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUse, arguments: [])
+    }
+
+    /// The identity server sheet's error when the address does not start with https://.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerMustUseHTTPS(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerMustUseHTTPS, arguments: [])
+    }
+
+    /// The identity server sheet's error when the text is not an address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotAnIdentityServer(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotAnIdentityServer, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server did not answer.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotResponding(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotResponding, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsNotAccepted(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsNotAccepted, arguments: [.plain(server)])
+    }
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotSaved, arguments: [])
     }
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.

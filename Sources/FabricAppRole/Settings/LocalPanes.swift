@@ -42,6 +42,19 @@ package final class SettingsAccountModels {
     private var builtForm: AccountFormModel?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Server Settings' identity server section, once built.
+    private var builtIdentityServer: IdentityServerPane?
+
+    /// Server Settings' identity server section.
+    private var identityServer: IdentityServerPane {
+        if let builtIdentityServer {
+            return builtIdentityServer
+        }
+        let made = IdentityServerPane(
+            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+        builtIdentityServer = made
+        return made
+    }
 
     /// The form of Account Information and Server Settings.
     package var form: AccountFormModel {
@@ -75,6 +88,7 @@ package final class SettingsAccountModels {
         builtForm?.showContactSheet(nil)
         builtForm?.showDepartureSheet(nil)
         builtForm?.showUpgradeSheet(nil)
+        builtForm?.showIdentityServerSheet(nil)
         builtPrivacy?.showSheet(nil)
     }
 
@@ -118,6 +132,7 @@ package final class SettingsAccountModels {
         }
         settings.presence.changed = { [weak self] in self?.refreshForm() }
         settings.contacts.changed = { [weak self] in self?.refreshForm() }
+        settings.identityServer.changed = { [weak self] in self?.refreshForm() }
         settings.accountSecurity.changed = { [weak self] in self?.refreshForm() }
         settings.presence.startFollowing()
         settings.notificationsChanged = { [weak self] in self?.followNotifications() }
@@ -308,7 +323,7 @@ package final class SettingsAccountModels {
         let actions = settings.accountSecurity.actions
         let password: PasswordOffer? = guest ? nil : Self.passwordOffer(actions.password)
         let departures = parts.departures.isFilled && !guest
-        return AccountFormFacts(
+        var facts = AccountFormFacts(
             account: account, server: server, displayName: name, nameEditable: editable, showOnline: online, shareTimeZone: guest ? nil : zone,
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
@@ -317,6 +332,8 @@ package final class SettingsAccountModels {
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, removesContacts: !guest && settings.contacts.changes == .native)
+        facts.identityServer = guest ? nil : identityServer.facts
+        return facts
     }
 
     /// What the profile photo offers (3.24.1, 3.24.2): Choose Photo… for a full account whose server lets the photo be
@@ -528,6 +545,8 @@ package final class SettingsAccountModels {
         case .createNewAccount:
             form.showUpgradeSheet(nil)
             parts.addAccount()
+        case .identityServer(let action):
+            identityServer.perform(action)
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }

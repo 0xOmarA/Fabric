@@ -3275,6 +3275,64 @@
 
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
+
+/* Settings > Accounts > Server Settings: the identity server section's title. */
+"identityServerTitle" = "Identity server";
+
+/* Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for. */
+"identityServerDescription" = "Used to find people, and to let people find you, by email address or phone number.";
+
+/* Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns. */
+"identityServerLearns" = "The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages.";
+
+/* The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks. */
+"identityServerAskWhenNeeded" = "Ask when needed";
+
+/* The identity server pop-up's item that turns every identity feature off. */
+"identityServerNone" = "None";
+
+/* The identity server pop-up's last item, which opens the sheet for another server's address. */
+"identityServerOther" = "Other…";
+
+/* The identity server pop-up's item while the account's identity server setting names no usable server. */
+"identityServerUnusable" = "Not usable";
+
+/* The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name. */
+/* @args server:text */
+"identityServerSuggestedBy" = "Suggested by %1$@";
+
+/* The title of the sheet that asks for another identity server's address. */
+"identityServerSheetTitle" = "Identity Server";
+
+/* The identity server sheet's address field placeholder. */
+"identityServerAddressPlaceholder" = "https://";
+
+/* The identity server sheet's line while the server is being checked. */
+"identityServerChecking" = "Checking…";
+
+/* The identity server sheet's default button, which checks and then uses the server. */
+"identityServerUse" = "Use";
+
+/* The identity server sheet's error when the address does not start with https://. */
+"identityServerMustUseHTTPS" = "Identity servers must use https.";
+
+/* The identity server sheet's error when the text is not an address. */
+"identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
+
+/* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
+/* @args server:text */
+"identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";
+
+/* The identity server sheet's error when the server did not answer. */
+/* @args server:text */
+"identityServerNotResponding" = "%1$@ isn't responding.";
+
+/* The identity server sheet's error when the server's terms were not accepted. */
+/* @args server:text */
+"identityServerTermsNotAccepted" = "%1$@ can't be used until you accept its terms.";
+
+/* The line under the identity server pop-up when the choice could not be saved. */
+"identityServerNotSaved" = "Fabric couldn't save your identity server. Try again.";
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 
