@@ -81,7 +81,7 @@ final class CapabilityAgent: Sendable {
             access: AgentAccessEndpoint(listener: listener) {
                 listener.accept()
                 starts.started()
-            }, exit: ReturningExit())
+            }, exit: ReturningExit(), logs: OSLogExporter())
         let agent = CapabilityAgent(
             composition: AgentComposition(), system: system, time: mac.time, port: port, wire: wire, listener: listener, starts: starts, launches: launches,
             responses: responses)

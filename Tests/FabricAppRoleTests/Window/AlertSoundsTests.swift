@@ -1,7 +1,9 @@
 @testable import FabricAppRole
 import FabricCallMedia
+import FabricCore
 import FabricTestTime
 import FabricUI
+import Foundation
 import Testing
 
 /// The shipping app's alert sounds sit behind the process's device gate (ES 1.6.6, E5): in this test process, which is
@@ -50,8 +52,10 @@ struct AlertSoundsTests {
         let time = ManualTimeSource().timeSource
 
         // Act
-        let shipping = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .system)
-        let suite = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent)
+        let paths = FabricPaths(root: FileManager.default.temporaryDirectory.appending(path: "fabric-sounds-unused"))
+        let shipping = InterfaceParts.production(
+            recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .system, paths: paths)
+        let suite = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
 
         // Assert
         #expect((shipping.sounds as? SystemAlertSounds)?.devices == .refused)

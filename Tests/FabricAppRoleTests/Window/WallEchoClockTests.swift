@@ -103,7 +103,8 @@ struct EchoClockCompositionTests {
         let time = ManualTimeSource().timeSource
 
         // Act
-        let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent)
+        let paths = FabricPaths(root: FileManager.default.temporaryDirectory.appending(path: "fabric-echo-unused"))
+        let parts = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
 
         // Assert
         #expect(parts.echoClock is WallEchoClock)
