@@ -188,12 +188,17 @@ struct HostControlLineSystemTests {
     /// escalation, short of ten seconds. Replaces `ignoredYieldRequestsEndOnlyAtTheEscalation`, which jumped a
     /// system-clock host.
     ///
-    /// Every commit of the agent is liveness that moves the escalation ten seconds on, so the agent may commit nothing
-    /// after its import but what the test gives it; the agent's listener keeps the presence tuwunel refreshes in real
-    /// time from the agent, whose filter asks for none (`longpoll.excludes_presence`). At eleven seconds the app has
-    /// probed the agent once and found the headless role (its `holderProbe` events, written before the advance
-    /// answers): without that `SIGTERM` nothing ends the agent's lease and no clock moves while the test waits for the
-    /// app's `owning` event, so the test fails there and names the agent's commits instead.
+    /// Every commit of the agent is liveness that moves the escalation ten seconds on (the app reads the store's commit
+    /// counter once a second of its awake clock), so the test measures the escalation from the agent's last commit
+    /// rather than assuming the agent commits nothing after its import. It moves the clocks one second at a time until
+    /// the app has probed the agent (its `holderProbe` events, written before the advance answers), at most
+    /// `escalationSteps` seconds, and notes after each second the agent's commit signals (`storeCommitted`, posted 0.1 s
+    /// after the first commit of its window). A signal that arrived in the second ending at `k` stands for a commit in
+    /// `(k - 1.1, k - 0.1]`, which the app's next poll, at `k - 1` or `k`, takes as liveness, so the probe comes in the
+    /// second ending at `k + 9` or `k + 10`: one probe, finding the headless role, 9 or 10 seconds after the last signal
+    /// before it and no earlier than ten seconds after the app asked, with the app owning nothing before it. Without
+    /// that `SIGTERM` nothing ends the agent's lease and no clock moves while the test waits for the app's `owning`
+    /// event, so the test fails at the probe instead, with the seconds it saw.
     @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRigClock() async throws {
         try await ProcessRig.with { rig in
             // Arrange
@@ -208,29 +213,48 @@ struct HostControlLineSystemTests {
             try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
             try await rig.settle()
             let createdWhileWaiting = try await agent.listener.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/createRoom" }.count
-            let commitsBeforeTheClocksMoved = agent.commitSignals(of: account.key)
-            try await rig.advance(by: .seconds(9))
-            let ownedShortOfTheEscalation = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await rig.advance(by: .seconds(2))
-            let probes = app.probes(of: agent.pid)
-            try #require(
-                probes == ["headlessRole"],
-                """
-                at 11 s the app's escalation probed the agent \(probes), not once as the headless role, so no SIGTERM \
-                ends its lease; the agent posted \(agent.commitSignals(of: account.key) - commitsBeforeTheClocksMoved) \
-                commit signals while the clocks moved (the import's is one), and each commit moves the escalation
-                """)
+            let logMark = try await agent.listener.log().count
+            var signals = agent.commitSignals(of: account.key)
+            var lastSignalSecond = 0
+            var probeSecond: Int?
+            var ownedShortOfTheEscalation = false
+            var seconds: [String] = []
+            for second in 1...Self.escalationSteps where probeSecond == nil {
+                try await rig.advance(by: .seconds(1))
+                let now = agent.commitSignals(of: account.key)
+                if now != signals {
+                    signals = now
+                    lastSignalSecond = second
+                }
+                let probes = app.probes(of: agent.pid)
+                if probes.isEmpty {
+                    ownedShortOfTheEscalation = ownedShortOfTheEscalation || app.ownership(of: account.key).contains { $0.state == "owning" }
+                } else {
+                    probeSecond = second
+                }
+                let requests = try await agent.listener.log().dropFirst(logMark).map { "\($0.method) \($0.path)" }
+                seconds.append("\(second) s: \(now) commit signals, probes \(probes), agent requests \(requests)")
+            }
+            let timeline = seconds.joined(separator: "\n")
+            let probedAt = try #require(probeSecond, "in \(Self.escalationSteps) s the app's escalation never probed the agent:\n\(timeline)")
+            try #require(app.probes(of: agent.pid) == ["headlessRole"], "the app's probes \(app.probes(of: agent.pid)):\n\(timeline)")
             let next = try await app.waitForOwning(account.key, after: first)
             _ = try await agent.next(event: "exited") { _ in true }
             let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
 
             // Assert
             #expect(createdWhileWaiting == 1)
+            #expect([9, 10].contains(probedAt - lastSignalSecond), "probed at \(probedAt) s, last commit signal at \(lastSignalSecond) s:\n\(timeline)")
+            #expect(probedAt >= 10, "probed at \(probedAt) s, short of ten seconds after the app asked:\n\(timeline)")
             #expect(!ownedShortOfTheEscalation)
             #expect(next == first + 1)
             #expect(requestedYields.isEmpty)
         }
     }
+
+    /// The most seconds `ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRigClock` moves the clocks waiting for the
+    /// escalation's probe: ten after the last liveness, with room for the agent's own commits before it.
+    private static let escalationSteps = 40
 
     /// `presenterFailure` `unavailable`: every add fails (an `addFailed` presenter event) and nothing reaches the
     /// center; once cleared, the reconciler's next timed pass on the rig's clock posts the message once. Replaces
