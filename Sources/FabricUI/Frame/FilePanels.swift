@@ -1,6 +1,5 @@
 package import AppKit
 internal import FabricMedia
-package import UniformTypeIdentifiers
 
 /// The open or save panel a form or the composer asks for (`FilePanels`).
 nonisolated package enum FilePanelKind: Sendable, Equatable {
@@ -24,12 +23,12 @@ nonisolated package enum FilePanelKind: Sendable, Equatable {
         }
     }
 
-    /// The types an open panel of this kind offers, none for every type: Choose Photo… offers pictures alone
-    /// (`PictureTypes.chooserTypes`). A value rather than a panel, so a test reads it without making one.
-    package var allowedContentTypes: [UTType] {
+    /// Whether an open panel of this kind offers pictures alone (`PictureTypes.chooserTypes`): Choose Photo… does. A
+    /// value rather than a panel, so a test reads it without making one.
+    package var offersPicturesOnly: Bool {
         switch self {
-        case .openPicture: PictureTypes.chooserTypes
-        case .save, .openFile, .openFiles: []
+        case .openPicture: true
+        case .save, .openFile, .openFiles: false
         }
     }
 }
@@ -95,8 +94,8 @@ package struct FilePanels {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = false
             panel.allowsMultipleSelection = kind.allowsMultipleSelection
-            if !kind.allowedContentTypes.isEmpty {
-                panel.allowedContentTypes = kind.allowedContentTypes
+            if kind.offersPicturesOnly {
+                panel.allowedContentTypes = PictureTypes.chooserTypes
             }
             let filter = kind == .openFiles(visual: true) ? VisualFileFilter() : nil
             panel.delegate = filter

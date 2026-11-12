@@ -243,12 +243,12 @@ struct ProfilePhotoTests {
         let kind = FilePanelKind.openPicture
 
         // Act
-        let offer = (types: kind.allowedContentTypes, several: kind.allowsMultipleSelection)
+        let offer = (picturesOnly: kind.offersPicturesOnly, several: kind.allowsMultipleSelection)
 
         // Assert
-        #expect(offer.types == [.image])
+        #expect(offer.picturesOnly && PictureTypes.chooserTypes == [.image])
         #expect(!offer.several)
-        #expect(FilePanelKind.openFile.allowedContentTypes.isEmpty)
+        #expect(!FilePanelKind.openFile.offersPicturesOnly)
     }
 
     /// The Photo sheet's square: a 400 by 200 picture fills the 200 pt circle with its middle 200 by 200 at zoom 1; at
