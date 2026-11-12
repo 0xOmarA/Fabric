@@ -152,6 +152,255 @@
 /* @args client:text, room:user */
 "agentSentBody" = "%1$@ sent a message in %2$@";
 
+/* Settings › Agents: the label of the selected app's signer row. */
+"agentsSignedBy" = "Signed by";
+
+/* Settings › Agents: the signer of an app signed by a developer: the team ID, then the code's identifier. */
+/* @args team:text, identifier:text */
+"agentsSignerTeam" = "%1$@ · %2$@";
+
+/* Settings › Agents: the signer of an app that is part of macOS, with the code's identifier. */
+/* @args identifier:text */
+"agentsSignerMacOS" = "Part of macOS · %1$@";
+
+/* Settings › Agents: the signer of an unsigned program, with its path. */
+/* @args path:text */
+"agentsSignerUnsigned" = "Unsigned program · %1$@";
+
+/* Settings › Agents: the label of the accounts an approved app may use. */
+"agentsAccounts" = "Accounts";
+
+/* Settings › Agents: the label of when an app was approved. */
+"agentsApproved" = "Approved";
+
+/* Settings › Agents: the label of when an app last acted through Fabric. */
+"agentsLastUsed" = "Last used";
+
+/* Settings › Agents: the value of Last used for an app that has done nothing yet. */
+"agentsNotUsedYet" = "Not used yet";
+
+/* Settings › Agents: the value of Approved when the approval's time is not known. */
+"agentsTimeNotKnown" = "Not known";
+
+/* Settings › Agents: the label of the row that opens the activity log. */
+"agentsActivity" = "Activity";
+
+/* Settings › Agents: the button that opens the activity log. */
+"agentsShowActivity" = "Show Activity…";
+
+/* Settings › Agents: the button that takes an app's access away. */
+"agentsRemove" = "Remove…";
+
+/* Settings › Agents: the title of the alert that confirms removing an app. */
+/* @args client:text */
+"agentsRemoveTitle" = "Remove “%1$@”?";
+
+/* Settings › Agents: the message of the alert that confirms removing an app. */
+"agentsRemoveMessage" = "It will need your permission again to use Fabric.";
+
+/* Settings › Agents: the destructive button of the alert that confirms removing an app. */
+"agentsRemoveConfirm" = "Remove";
+
+/* Settings › Agents: the cancel button of the pane's confirmation alerts. */
+"agentsCancel" = "Cancel";
+
+/* Settings › Agents: the title of the section that forgets every app. */
+"agentsForget" = "Forget";
+
+/* Settings › Agents: the button that forgets every app. */
+"agentsForgetAll" = "Forget All Apps…";
+
+/* Settings › Agents: the title of the alert that confirms forgetting every app. */
+"agentsForgetAllTitle" = "Forget all apps?";
+
+/* Settings › Agents: the message of the alert that confirms forgetting every app. */
+"agentsForgetAllMessage" = "Every app loses its access and needs your permission again. Waiting requests and the activity history are deleted.";
+
+/* Settings › Agents: the destructive button of the alert that confirms forgetting every app. */
+"agentsForgetAllConfirm" = "Forget All";
+
+/* Settings › Agents: the activity sheet's button that deletes the activity log. */
+"agentsClearHistory" = "Clear History…";
+
+/* Settings › Agents: the title of the alert that confirms clearing the activity log. */
+"agentsClearTitle" = "Clear agent activity?";
+
+/* Settings › Agents: the message of the alert that confirms clearing the activity log. */
+"agentsClearMessage" = "The record of what apps did through Fabric is deleted from this Mac.";
+
+/* Settings › Agents: the destructive button of the alert that confirms clearing the activity log. */
+"agentsClearConfirm" = "Clear";
+
+/* Settings › Agents: the line shown when a change to an app's access could not be saved. */
+"agentsChangeFailed" = "Fabric couldn't save the change. Try again.";
+
+/* Settings › Agents: the title of the activity sheet. */
+"agentsActivityTitle" = "Agent Activity";
+
+/* Settings › Agents: the label of the activity sheet's pop-up that chooses which app's activity is shown. */
+"agentsActivityApp" = "App";
+
+/* Settings › Agents: the activity sheet's pop-up item that shows every app's activity. */
+"agentsAllApps" = "All Apps";
+
+/* Settings › Agents: the activity sheet's column of when something happened. */
+"agentsColumnTime" = "Time";
+
+/* Settings › Agents: the activity sheet's column of the account used. */
+"agentsColumnAccount" = "Account";
+
+/* Settings › Agents: the activity sheet's column of what the app did. */
+"agentsColumnAction" = "Action";
+
+/* Settings › Agents: the activity sheet's column of the conversation involved. */
+"agentsColumnConversation" = "Conversation";
+
+/* Settings › Agents: the activity sheet's column of how it ended. */
+"agentsColumnResult" = "Result";
+
+/* Settings › Agents: the activity sheet's button that reads older activity. */
+"agentsShowMore" = "Show More";
+
+/* Settings › Agents: the activity sheet's button that closes it. */
+"agentsDone" = "Done";
+
+/* Settings › Agents: the activity sheet when nothing is recorded. */
+"agentsNoActivity" = "No activity yet.";
+
+/* Settings › Agents: the activity sheet while the log is read. */
+"agentsActivityReading" = "Reading the activity…";
+
+/* Settings › Agents: the activity sheet when the log could not be read. */
+"agentsActivityUnreadable" = "Fabric couldn't read the activity.";
+
+/* Settings › Agents: the activity sheet's row where older activity was lost because Fabric's agent data was reset. */
+"agentsHistoryReset" = "Earlier activity was lost when Fabric's agent data was reset.";
+
+/* Settings › Agents: the activity sheet's app of a row whose app was removed since. */
+"agentsRemovedApp" = "Removed app";
+
+/* Settings › Agents: the activity sheet's account of a row whose account is no longer signed in. */
+"agentsRemovedAccount" = "Removed account";
+
+/* Settings › Agents: the activity sheet's time of a row recorded without one. */
+"agentsNoTime" = "Time not known";
+
+/* Settings › Agents: the activity sheet's account of a row that used no account. */
+"agentsNoAccount" = "No account";
+
+/* Settings › Agents: the activity sheet's conversation of a row that involved none. */
+"agentsNoConversation" = "None";
+
+/* Agent activity: listing the accounts. */
+"agentsToolListAccounts" = "List accounts";
+
+/* Agent activity: listing the conversations. */
+"agentsToolListConversations" = "List conversations";
+
+/* Agent activity: looking at one conversation. */
+"agentsToolGetConversation" = "Look at a conversation";
+
+/* Agent activity: reading messages. */
+"agentsToolReadMessages" = "Read messages";
+
+/* Agent activity: waiting for new events. */
+"agentsToolWaitForEvents" = "Wait for new events";
+
+/* Agent activity: sending a message. */
+"agentsToolSendMessage" = "Send a message";
+
+/* Agent activity: searching for people. */
+"agentsToolSearchPeople" = "Search people";
+
+/* Agent activity: messaging a person. */
+"agentsToolMessagePerson" = "Message a person";
+
+/* Agent activity: searching public rooms. */
+"agentsToolSearchPublicRooms" = "Search public rooms";
+
+/* Agent activity: joining a conversation. */
+"agentsToolJoinConversation" = "Join a conversation";
+
+/* Agent activity: answering an invitation. */
+"agentsToolRespondToInvite" = "Answer an invitation";
+
+/* Agent activity: reading the user's own profile. */
+"agentsToolGetMyProfile" = "Read your profile";
+
+/* Agent activity: changing the user's display name. */
+"agentsToolSetDisplayName" = "Change your display name";
+
+/* Agent activity: renaming a conversation. */
+"agentsToolRenameConversation" = "Rename a conversation";
+
+/* Agent activity: checking an earlier request. */
+"agentsToolGetOperation" = "Check a request";
+
+/* Agent activity: withdrawing an earlier request. */
+"agentsToolCancelOperation" = "Withdraw a request";
+
+/* Agent activity: events pushed into the app's session. */
+"agentsToolPush" = "Push events";
+
+/* Agent activity: a tool this build has no words for, named by its catalog name. */
+/* @args tool:text */
+"agentsToolOther" = "Use %1$@";
+
+/* Agent activity: the app was approved. */
+"agentsEventApproved" = "Approved";
+
+/* Agent activity: the app's access was widened. */
+"agentsEventWidened" = "Access widened";
+
+/* Agent activity: the app's access was narrowed. */
+"agentsEventNarrowed" = "Access narrowed";
+
+/* Agent activity: the accounts the app may use changed. */
+"agentsEventAccountsChanged" = "Accounts changed";
+
+/* Agent activity: the app's access was removed. */
+"agentsEventRevoked" = "Access removed";
+
+/* Agent activity: the app was not allowed. */
+"agentsEventDenied" = "Not allowed";
+
+/* Agent activity: another change of the app's access. */
+"agentsEventOther" = "Access changed";
+
+/* Agent activity result: the action succeeded. */
+"agentsResultDone" = "Done";
+
+/* Agent activity result: the action waits for the user. */
+"agentsResultWaiting" = "Waiting for you";
+
+/* Agent activity result: the action failed, with Fabric's error code. */
+/* @args code:text */
+"agentsResultFailed" = "Failed (%1$@)";
+
+/* Agent activity result: refused because the app is not approved. */
+"agentsResultNotApproved" = "Refused: not approved";
+
+/* Agent activity result: refused because the app is not allowed. */
+"agentsResultDenied" = "Refused: not allowed";
+
+/* Agent activity result: refused because the app may only read. */
+"agentsResultReadOnly" = "Refused: read only";
+
+/* Agent activity result: refused because the app asked too often. */
+"agentsResultRateLimited" = "Refused: too many requests";
+
+/* Agent activity result: refused for another reason, with Fabric's error code. */
+/* @args code:text */
+"agentsResultRefused" = "Refused (%1$@)";
+
+/* Agent activity result: an action recorded as a count, with how many times it happened. */
+/* @args count:int */
+"agentsResultTimes" = "Done %1$d times";
+
+/* Agent activity result: a refusal recorded as a count, with how many times it happened. */
+/* @args result:text, count:int */
+"agentsResultRepeated" = "%1$@, %2$d times";
+
 /* Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others. */
 /* @args names:user, others:int */
 "roomTitleNamesAndOthers" = "%1$@ and %2$d others";

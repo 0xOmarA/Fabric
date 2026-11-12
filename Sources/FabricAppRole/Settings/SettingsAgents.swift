@@ -5,6 +5,7 @@ package import FabricRuntime
 package import FabricStore
 package import FabricUI
 internal import FabricWork
+internal import Foundation
 internal import os
 
 /// Agent access as Settings › Agents reads and writes it (3.24.13): this Mac's preference, and the apps that use Fabric,
@@ -15,8 +16,8 @@ package struct SettingsAgentParts {
     package let access: () async -> AgentAccessState
     /// Keeps the preference; whether it was kept.
     package let keepAccess: (Bool) async -> Bool
-    /// The apps for the signed-in accounts.
-    package let apps: ([AccountKey]) async -> AgentAppsState
+    /// The apps for the signed-in accounts, each decided app's section naming the accounts by user ID.
+    package let apps: ([RegisteredAccount]) async -> AgentAppsState
     /// The approval sheet of a request by its code, for the signed-in accounts (AA 4.5), or why none is offered.
     package let approval: (String, [RegisteredAccount]) async -> AgentApprovalReading
     /// The approval sheet of an approved app's new abilities, by the app's key (AA 4.2), or why none is offered.
@@ -27,15 +28,28 @@ package struct SettingsAgentParts {
     package let deny: (String, [AccountKey]) async -> AgentAnswerOutcome
     /// Whether an agent of this build has published its catalog, so a request can be reviewed (AA 4.3).
     package let agentStarted: () async -> Bool
+    /// The Access pop-up of an approved app, by its key: whether its grants were rewritten at that scope.
+    package let setScope: (String, AgentScope) async -> Bool
+    /// Remove… on a decided app, by its key: whether its row and grants were deleted.
+    package let remove: (String) async -> Bool
+    /// Forget All Apps… for the signed-in accounts: whether it was written.
+    package let forgetAll: ([AccountKey]) async -> Bool
+    /// Clear History… for the signed-in accounts: whether the agent was asked to delete the log as it stands.
+    package let clearActivity: ([AccountKey]) async -> Bool
+    /// One page of the activity log, newest first.
+    package let activity: (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage?
 
     /// Parts of their closures.
     package init(
-        access: @escaping () async -> AgentAccessState, keepAccess: @escaping (Bool) async -> Bool, apps: @escaping ([AccountKey]) async -> AgentAppsState,
+        access: @escaping () async -> AgentAccessState, keepAccess: @escaping (Bool) async -> Bool, apps: @escaping ([RegisteredAccount]) async -> AgentAppsState,
         approval: @escaping (String, [RegisteredAccount]) async -> AgentApprovalReading = { _, _ in .notWaiting },
         abilities: @escaping (String, [RegisteredAccount]) async -> AgentApprovalReading = { _, _ in .notWaiting },
         allow: @escaping (String, AgentApprovalChoice, [AccountKey]) async -> AgentAnswerOutcome = { _, _, _ in .failed },
         deny: @escaping (String, [AccountKey]) async -> AgentAnswerOutcome = { _, _ in .failed },
-        agentStarted: @escaping () async -> Bool = { false }
+        agentStarted: @escaping () async -> Bool = { false }, setScope: @escaping (String, AgentScope) async -> Bool = { _, _ in false },
+        remove: @escaping (String) async -> Bool = { _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
+        clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
+        activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
     ) {
         self.access = access
         self.keepAccess = keepAccess
@@ -45,11 +59,18 @@ package struct SettingsAgentParts {
         self.allow = allow
         self.deny = deny
         self.agentStarted = agentStarted
+        self.setScope = setScope
+        self.remove = remove
+        self.forgetAll = forgetAll
+        self.clearActivity = clearActivity
+        self.activity = activity
     }
 
     /// The parts over this Mac's preferences and the apps `reader` lists; without preferences (a process that opened none)
     /// the preference reads as unreadable and is never written.
-    package static func over(_ preferences: DevicePreferences?, apps reader: AgentAppsReader?, approvals: AgentApprovals? = nil) -> SettingsAgentParts {
+    package static func over(
+        _ preferences: DevicePreferences?, apps reader: AgentAppsReader?, approvals: AgentApprovals? = nil, activity log: AgentActivityReader? = nil
+    ) -> SettingsAgentParts {
         SettingsAgentParts(
             access: {
                 guard let preferences else {
@@ -74,12 +95,17 @@ package struct SettingsAgentParts {
                     return false
                 }
             },
-            apps: { accounts in await reader?.apps(for: accounts) ?? .unreadable },
+            apps: { accounts in await reader?.apps(for: accounts.map(\.key), names: AgentAppsReader.names(of: accounts)) ?? .unreadable },
             approval: { code, accounts in await approvals?.approval(of: code, accounts: accounts) ?? .notWaiting },
             abilities: { client, accounts in await approvals?.abilities(of: client, accounts: accounts) ?? .notWaiting },
             allow: { code, choice, accounts in await approvals?.allow(code, choice, accounts: accounts) ?? .failed },
             deny: { code, accounts in await approvals?.deny(code, accounts: accounts) ?? .failed },
-            agentStarted: { await approvals?.agentStarted() ?? false })
+            agentStarted: { await approvals?.agentStarted() ?? false },
+            setScope: { client, scope in await approvals?.setScope(of: client, to: scope) ?? false },
+            remove: { client in await approvals?.remove(client) ?? false },
+            forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
+            clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
+            activity: { request, accounts in await log?.page(request, accounts: accounts) })
     }
 }
 
@@ -127,8 +153,14 @@ nonisolated package struct AgentAppsReader: Sendable {
         self.sealing = sealing
     }
 
-    /// The apps for `accounts`, or unreadable when the requests or the module cannot be read.
-    package func apps(for accounts: [AccountKey]) async -> AgentAppsState {
+    /// The user IDs of `accounts` by key, which a decided app's section names its accounts by.
+    package static func names(of accounts: [RegisteredAccount]) -> [AccountKey: String] {
+        Dictionary(accounts.map { ($0.key, $0.userId.rawValue) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The apps for `accounts`, or unreadable when the requests or the module cannot be read; a decided app's section
+    /// names its accounts by `names` and says when it last acted from the log (a log that cannot be read says nothing).
+    package func apps(for accounts: [AccountKey], names: [AccountKey: String] = [:]) async -> AgentAppsState {
         let requests: [StoredAccessRequest]
         let snapshot: AccessRegistrySnapshot
         let published: PublishedCatalogSummary
@@ -154,7 +186,14 @@ nonisolated package struct AgentAppsReader: Sendable {
             case .published(let summary): summary
             case .notPublished: nil
             }
-        return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants, catalog: summary))
+        let lastUsed: [ClientKey: ServerInstant]
+        do throws(StoreFailure) {
+            lastUsed = try await agentStore.lastActivity()
+        } catch {
+            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            lastUsed = [:]
+        }
+        return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants, catalog: summary, names: names, lastUsed: lastUsed))
     }
 
     /// The card's rows: verified requests, damaged requests, then the decided clients by name. A request row stays in
@@ -163,7 +202,8 @@ nonisolated package struct AgentAppsReader: Sendable {
     /// whose grants have not consented to a class `catalog` (the running agent's) offers at their scope says "New abilities
     /// to review" and can be reviewed (4.2 "No silent widening").
     static func rows(
-        _ listing: [AccessRequestListing], clients: [AccessClientRecord], grants: GrantSetReading, catalog: CatalogSummary? = nil
+        _ listing: [AccessRequestListing], clients: [AccessClientRecord], grants: GrantSetReading, catalog: CatalogSummary? = nil,
+        names: [AccountKey: String] = [:], lastUsed: [ClientKey: ServerInstant] = [:]
     ) -> [AgentAppRow] {
         var rows: [AgentAppRow] = []
         let decided = Set(clients.map(\.identity.key))
@@ -178,13 +218,46 @@ nonisolated package struct AgentAppsReader: Sendable {
             }
         }
         for client in clients.sorted(by: { $0.identity.displayName < $1.identity.displayName }) {
+            let detail = Self.detail(of: client, grants: grants, names: names, lastUsed: lastUsed[client.identity.key])
             if Self.hasNewAbilities(client, grants: grants, catalog: catalog) {
-                rows.append(AgentAppRow(id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true))
+                rows.append(
+                    AgentAppRow(
+                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail))
             } else {
-                rows.append(AgentAppRow(id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants)))
+                rows.append(
+                    AgentAppRow(id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail))
             }
         }
         return rows
+    }
+
+    /// What a decided client's section shows (DESIGN.md 3.24.13): its measured signer; while it holds verified grants,
+    /// their scope (Read and Send when one has it), the accounts they cover by user ID (in `names`, or "Removed account")
+    /// and the earliest time one was granted; and when it last acted.
+    static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant?) -> AgentAppDetail {
+        var held: [VerifiedGrant] = []
+        if case .approved = client.decision, case .verified(let set) = grants {
+            held = set.grants[client.identity.key] ?? []
+        }
+        let scope: AgentScope? = held.isEmpty ? nil : held.contains { $0.body.scope == .readAndSend } ? .readAndSend : .readOnly
+        let accounts = held.map { names[$0.account] ?? AgentActivityCopy.removedAccount }.sorted()
+        let approved = held.compactMap(\.body.grantedAt).min()
+        return AgentAppDetail(
+            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date))
+    }
+
+    /// The signer line of `code`, each value from outside Fabric escaped and capped (`SheetText`).
+    static func signer(of code: ClientCode) -> String {
+        switch code {
+        case .signed(let team, let identifier): AgentsCopy.signer(team: SheetText.name(team.rawValue), identifier: SheetText.name(identifier.rawValue))
+        case .platform(let identifier): AgentsCopy.signer(macOS: SheetText.name(identifier.rawValue))
+        case .unstable(_, let path): AgentsCopy.signer(unsigned: SheetText.path(path.rawValue))
+        }
+    }
+
+    /// The instant on a homeserver's clock as a date to show.
+    static func date(_ instant: ServerInstant) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(instant.milliseconds) / 1_000)
     }
 
     /// Whether an approved client holds a verified grant that has not consented to a class `catalog` offers at the
@@ -372,6 +445,102 @@ nonisolated package struct AgentApprovals: Sendable {
             return .failed
         }
         return await write { writer throws(GrantWriteFailure) in try await writer.answer(request, .deny) }
+    }
+
+    /// The Access pop-up of the approved app whose key is `client` (DESIGN.md 3.24.13, AA 4.6): every grant it holds is
+    /// rewritten at `scope`, keeping its account, options and approval time, consenting to the classes the running
+    /// agent's catalog offers at that scope, so the agent's next call honours it. Nothing is written without a published
+    /// catalog, for an app that holds no verified grant, or when the scope is already `scope`.
+    package func setScope(of client: String, to scope: AgentScope) async -> Bool {
+        guard let summary = await summary(), let held = await verifiedGrants(of: client), !held.grants.isEmpty else {
+            return false
+        }
+        let access: AccessScope = scope == .readAndSend ? .readAndSend : .read
+        var grants: [AccountKey: GrantBody] = [:]
+        for grant in held.grants {
+            grants[grant.account] = GrantBody(
+                scope: access, options: grant.body.options, consentedClasses: summary.offeredClasses(at: access), grantedAt: grant.body.grantedAt)
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+    }
+
+    /// Remove… (AA 4.6) on the decided app whose key is `client`: its row and grants are deleted, re-anchored and
+    /// signalled, so its next call is refused and asks again.
+    package func remove(_ client: String) async -> Bool {
+        guard let record = await record(of: client) else {
+            return false
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.remove(record.identity.key) } == .kept
+    }
+
+    /// Forget All Apps… (AA 4.6, 11): every client and grant row goes, and the agent is asked, under a MAC of each of
+    /// `accounts`, to delete every request, step, operation, quota and activity row of its file.
+    package func forgetAll(accounts: [AccountKey]) async -> Bool {
+        guard let file = await fileID() else {
+            return false
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.forgetAll(of: file, accounts: accounts) } == .kept
+    }
+
+    /// Clear History… (AA 11): asks the agent, under a MAC of each of `accounts`, to delete every activity row of its
+    /// file up to the newest one now.
+    package func clearActivity(accounts: [AccountKey]) async -> Bool {
+        guard let file = await fileID() else {
+            return false
+        }
+        let newest: Int64
+        do throws(StoreFailure) {
+            newest = try await agentStore.activity(before: .max, client: nil, limit: 1).first?.seq ?? 0
+        } catch {
+            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            return false
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.clearActivity(of: file, before: newest &+ 1, accounts: accounts) } == .kept
+    }
+
+    /// The identity of `agent.sqlite`, which a clear or a forget names so it never erases a later file (AA 11).
+    private func fileID() async -> AgentFileID? {
+        do throws(StoreFailure) {
+            return try await agentStore.fileID()
+        } catch {
+            Log.ui.error("the agent file could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The decided client whose key is `client`, as the registry holds it.
+    private func record(of client: String) async -> AccessClientRecord? {
+        do throws(StoreFailure) {
+            return try await AgentAccessRegistry.open(paths, profile: .app).snapshot().clients.first { AgentAppsReader.hex($0.identity.key) == client }
+        } catch {
+            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The approved client whose key is `client` with the grants of it that verify; `nil` when it is not approved or
+    /// the grants do not verify.
+    private func verifiedGrants(of client: String) async -> (record: AccessClientRecord, grants: [VerifiedGrant])? {
+        let snapshot: AccessRegistrySnapshot
+        do throws(StoreFailure) {
+            snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
+        } catch {
+            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }), case .approved = record.decision else {
+            return nil
+        }
+        let anchored: Result<GrantAnchorContents, GrantAnchorFailure>
+        do throws(GrantAnchorFailure) {
+            anchored = .success(try await anchor.contents())
+        } catch {
+            anchored = .failure(error)
+        }
+        guard case .verified(let set) = GrantVerifier.verify(snapshot, anchor: anchored, sealing: sealing) else {
+            return nil
+        }
+        return (record, set.grants[record.identity.key] ?? [])
     }
 
     /// The grant `choice` makes on `account`: its scope, its options (the file question only where the catalog offers a
