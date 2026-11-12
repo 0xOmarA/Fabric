@@ -5,6 +5,7 @@ import FabricJSON
 import FabricMCP
 import FabricRuntime
 import FabricTestScratchTesting
+import Foundation
 import Testing
 
 /// The framework rules every production tool gets because the framework, not the tool, enforces them (agent access 4.2,
@@ -272,6 +273,29 @@ struct CatalogGuaranteeTests {
         #expect(findings == [])
     }
 
+    /// AA-G18, the way back: a token is bound to its client by `AccessTokens`, which seals every cursor, media handle and
+    /// confirmation (`PageTests`, `EventHubTests`, `ConfirmationTests`), and an operation handle by the gateway
+    /// (`OperationToolTests`); what each tool declares is how its tokens go back. Every output member named `cursor`,
+    /// or ending in `_cursor`, says "Pass as <input>", and that input is one of the tool's own.
+    @Test(arguments: toolNames)
+    func everyCursorTheToolAnswersSaysWhichOfItsInputsTakesItBack(tool: String) throws {
+        // Arrange
+        let descriptor = try Self.descriptor(tool)
+
+        // Act
+        let cursors = CatalogArguments.members(of: descriptor.outputSchema).filter { $0.name == "cursor" || $0.name.hasSuffix("_cursor") }
+        let findings = cursors.compactMap { member -> String? in
+            guard let description = member.description, let range = description.range(of: "Pass as ") else {
+                return "\(member.name): its description names no input"
+            }
+            let input = description[range.upperBound...].prefix { $0.isLetter || $0 == "_" }
+            return CatalogArguments.property(String(input), of: descriptor.inputSchema) == nil ? "\(member.name): \(input) is no input" : nil
+        }
+
+        // Assert
+        #expect(findings == [])
+    }
+
     /// The later steps a call ran in `world`, as its trace shows them.
     private static func laterStepsRun(in world: CommandWorld) -> [String] {
         world.trace.all.filter { entry in laterSteps.contains { entry.hasPrefix($0) } }
@@ -367,6 +391,42 @@ enum CatalogArguments {
             starts.append(start)
         }
         return starts
+    }
+
+    /// Every property of `schema` at any depth (through `properties`, `items` and `oneOf`/`anyOf` branches), with its
+    /// description.
+    static func members(of schema: JSONValue) -> [(name: String, description: String?)] {
+        guard case .object(let node) = schema else {
+            if case .array(let branches) = schema {
+                return branches.flatMap { members(of: $0) }
+            }
+            return []
+        }
+        var found: [(name: String, description: String?)] = []
+        if case .object(let properties)? = node["properties"] {
+            for key in properties.keys {
+                guard let child = properties[key] else {
+                    continue
+                }
+                if case .object(let leaf) = child {
+                    found.append((key.rawValue, string("description", of: leaf)))
+                }
+                found += members(of: child)
+            }
+        }
+        for key in ["items", "oneOf", "anyOf", "allOf"] {
+            if let child = node[JSONKey(key)] {
+                found += members(of: child)
+            }
+        }
+        if case .object(let definitions)? = node["$defs"] {
+            for key in definitions.keys {
+                if let child = definitions[key] {
+                    found += members(of: child)
+                }
+            }
+        }
+        return found
     }
 
     /// The required members of an object schema.
