@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "d37407f856a533ea6f8438a56386556146f357011e0c1ce2b02bfebaf7ad9d78"
+    package static let baseDigest = "cc3aa88e28dc0a09924508c43d7a4397846f1b02d4b9926d6c2984878a2ec31d"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -280,6 +280,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The more menu's item that takes the call off hold.
     case callResumeCall
+
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    case callShowKeypad
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    case callKeypad
 
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
@@ -3179,6 +3185,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callResumeCall:
             L10nTemplate(segments: [
                 .literal("Resume Call"),
+            ])
+        case .callShowKeypad:
+            L10nTemplate(segments: [
+                .literal("Show Keypad"),
+            ])
+        case .callKeypad:
+            L10nTemplate(segments: [
+                .literal("Keypad"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -7572,6 +7586,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callResumeCall(resolver: L10nResolver = .main) -> String {
         resolver.render(.callResumeCall, arguments: [])
+    }
+
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowKeypad, arguments: [])
+    }
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypad, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.

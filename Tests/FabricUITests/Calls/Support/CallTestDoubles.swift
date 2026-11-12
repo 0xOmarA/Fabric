@@ -17,6 +17,8 @@ enum RecordedAction: Equatable, Sendable {
     case setMute(LocalTrackKind, MuteState, RoomId)
     /// `setHold(_:in:)`.
     case setHold(Bool, RoomId)
+    /// A keypad tone.
+    case sendTone(DialTone, RoomId)
     /// `turnOnCamera(in:)`.
     case turnOnCamera(RoomId)
     /// `setSharing(_:in:)`.
@@ -77,6 +79,11 @@ final class RecordingActions: CallActions {
     /// Records a hold or resume.
     func setHold(_ held: Bool, in room: RoomId) async {
         sink.yield(.setHold(held, room))
+    }
+
+    /// Records a keypad tone.
+    func sendTone(_ tone: DialTone, in room: RoomId) async {
+        sink.yield(.sendTone(tone, room))
     }
 
     /// Records Turn On Camera.
@@ -159,6 +166,12 @@ final class CompletingActions: CallActions {
     func setHold(_ held: Bool, in room: RoomId) async {
         await inner.setHold(held, in: room)
         sink.yield(.setHold(held, room))
+    }
+
+    /// Sends a keypad tone through `inner`, then records it.
+    func sendTone(_ tone: DialTone, in room: RoomId) async {
+        await inner.sendTone(tone, in: room)
+        sink.yield(.sendTone(tone, room))
     }
 
     /// Turns the camera on through `inner`, then records it.

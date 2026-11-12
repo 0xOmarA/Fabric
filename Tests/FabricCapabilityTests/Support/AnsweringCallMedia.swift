@@ -92,6 +92,18 @@ final class AnsweringCallEngine: CallMediaEngine {
         stream?.yield(.connection(.connected))
     }
 
+    /// Reports whether `session`'s audio carries DTMF, as WebRTC reports it once the peer negotiated (or did not
+    /// negotiate) a `telephone-event` codec.
+    func keypad(_ session: MediaSessionID, _ availability: KeypadAvailability) {
+        let stream = state.withLock { $0.streams[session] }
+        stream?.yield(.keypad(availability))
+    }
+
+    /// The tones sent, in order, with their session.
+    var sentTones: [SentTone] {
+        state.withLock { $0.tones }
+    }
+
     /// Creates a session capturing as `request` says.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
@@ -139,6 +151,11 @@ final class AnsweringCallEngine: CallMediaEngine {
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// Records the tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
+        state.withLock { $0.tones.append(SentTone(session: session, tone: tone)) }
+    }
 
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
@@ -203,4 +220,14 @@ private struct AnsweringEngineRecord {
     var streams: [MediaSessionID: TrackedStream<CallMediaEvent>.Continuation] = [:]
     /// The event streams handed out and not ended yet.
     var openStreams = 0
+    /// The tones sent, in order.
+    var tones: [SentTone] = []
+}
+
+/// A tone the answering engine was asked to send.
+struct SentTone: Sendable, Equatable {
+    /// Its session.
+    let session: MediaSessionID
+    /// The tone.
+    let tone: DialTone
 }

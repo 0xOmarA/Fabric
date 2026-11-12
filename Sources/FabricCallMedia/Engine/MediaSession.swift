@@ -56,6 +56,8 @@ final class MediaSession {
     private var reportedMedia = RemoteMedia.nothing
     /// The ICE state last reported.
     private var reportedConnection = ReportedIceState.notReported
+    /// Whether the audio carries DTMF, as last reported.
+    private var reportedKeypad = KeypadAvailability.unavailable
 
     /// Whether ICE last reported the session connected, the only time its media can flow.
     var isConnected: Bool {
@@ -117,6 +119,7 @@ final class MediaSession {
             }
             held = []
         }
+        reportKeypad()
     }
 
     /// Removes a sender `addVideo` added, so the next offer no longer sends its section (ES 1.6.6).
@@ -197,6 +200,8 @@ final class MediaSession {
         }
         continuation.yield(.remoteStreams(reportedStreams))
         continuation.yield(.remoteMedia(reportedMedia))
+        reportedKeypad = keypad
+        continuation.yield(.keypad(reportedKeypad))
     }
 
     /// Takes the peer's new stream description and routes the remote media again.
@@ -237,7 +242,50 @@ final class MediaSession {
             reportedMedia = routing.media
             continuation.yield(.remoteMedia(routing.media))
         }
+        reportKeypad()
     }
+
+    /// The DTMF sender of the audio track this session sends, while it has one: none for receive-only audio and while
+    /// the call is held (the hold took the track off the sender).
+    private var toneSender: (any RTCDtmfSender)? {
+        peerConnection.transceivers
+            .first { $0.mediaType == .audio && !$0.isStopped && $0.sender.track != nil }?
+            .sender.dtmfSender
+    }
+
+    /// Whether the audio carries DTMF now.
+    private var keypad: KeypadAvailability {
+        toneSender?.canInsertDtmf == true ? .available : .unavailable
+    }
+
+    /// Reports whether the audio carries DTMF when that changed: WebRTC's `canInsertDtmf`, true once the applied
+    /// descriptions negotiated a `telephone-event` codec for a sending audio track.
+    func reportKeypad() {
+        let keypad = keypad
+        guard keypad != reportedKeypad else {
+            return
+        }
+        reportedKeypad = keypad
+        continuation.yield(.keypad(keypad))
+    }
+
+    /// Sends `tone` as an RFC 4733 telephone event of `toneLength`, queued after any tone still playing; nothing when the
+    /// audio cannot carry tones. WebRTC times the tone on its own worker thread.
+    func send(_ tone: DialTone) {
+        guard let sender = toneSender, sender.canInsertDtmf else {
+            Log.voip.notice("a keypad tone was not sent: the call's audio carries no tones: \(self.id.description, privacy: .public)")
+            return
+        }
+        let queued = sender.remainingTones() + String(tone.character)
+        if !sender.insertDtmf(queued, duration: Self.toneLength, interToneGap: Self.toneGap) {
+            Log.voip.notice("WebRTC refused a keypad tone: \(self.id.description, privacy: .public)")
+        }
+    }
+
+    /// How long each tone sounds: WebRTC's and the W3C `insertDTMF` default.
+    static let toneLength: TimeInterval = 0.1
+    /// The silence between queued tones: WebRTC's and the W3C `insertDTMF` default.
+    static let toneGap: TimeInterval = 0.07
 
     /// Retains `track` and moves it to the renderers of `view`, or to none.
     private func feed(_ track: RTCVideoTrack, of receiver: String, to view: RemoteVideoPurpose?) {

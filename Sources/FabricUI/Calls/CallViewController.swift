@@ -100,6 +100,12 @@ package final class CallViewController: NSViewController {
     private var endedButtons: [CallControl: CallFlatButton] = [:]
     /// The media session whose pictures are attached.
     private var attached: MediaSessionID?
+    /// The keypad, while it is open, and the popover it shows in.
+    package private(set) var keypad: CallKeypadController?
+    /// The popover of the open keypad.
+    private var keypadPopover: NSPopover?
+    /// The open keypad's tones on their way to the call, one task sending them in the order they were pressed.
+    private var tones: AsyncStream<DialTone>.Continuation?
     /// The engine's remote camera view, once attached.
     private var remoteCamera: NSView?
     /// The engine's remote screen view, once attached.
@@ -282,20 +288,75 @@ package final class CallViewController: NSViewController {
         return content.tiles.filter { tiles[$0]?.isHidden == false }
     }
 
-    /// The more menu as it opens now: Hold Call or Resume Call where the call can renegotiate, a separator, then the
-    /// device menu.
+    /// The more menu as it opens now: Hold Call or Resume Call where the call can renegotiate, Show Keypad where the
+    /// call's audio carries telephone tones, a separator, then the device menu.
     package func makeMoreMenu() -> NSMenu {
         let menu = deviceMenu.makeMenu()
-        guard let hold = content.holdItem else {
+        var items: [NSMenuItem] = []
+        if let hold = content.holdItem {
+            let item = NSMenuItem(title: hold.title, action: #selector(holdChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.isEnabled = hold.enabled
+            items.append(item)
+        }
+        if content.offersKeypad {
+            let item = NSMenuItem(title: CallStrings.showKeypad, action: #selector(keypadChosen(_:)), keyEquivalent: "")
+            item.target = self
+            items.append(item)
+        }
+        guard !items.isEmpty else {
             return menu
         }
-        let item = NSMenuItem(title: hold.title, action: #selector(holdChosen(_:)), keyEquivalent: "")
-        item.target = self
-        item.isEnabled = hold.enabled
         menu.autoenablesItems = false
         menu.insertItem(.separator(), at: 0)
-        menu.insertItem(item, at: 0)
+        for item in items.reversed() {
+            menu.insertItem(item, at: 0)
+        }
         return menu
+    }
+
+    /// Opens the keypad below the more control while the call offers it; an open keypad stays as it is.
+    package func showKeypad() {
+        loadViewIfNeeded()
+        guard content.offersKeypad, keypad == nil else {
+            return
+        }
+        let room = content.facts.room
+        let actions = actions
+        let (pressed, tones) = AsyncStream<DialTone>.makeStream()
+        self.tones = tones
+        tasks.spawn {
+            for await tone in pressed {
+                await actions.sendTone(tone, in: room)
+            }
+        }
+        let keypad = CallKeypadController { tone in
+            tones.yield(tone)
+        }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = keypad
+        popover.delegate = self
+        self.keypad = keypad
+        keypadPopover = popover
+        let anchor: NSView = circles[.more]?.button ?? stage
+        if FormKit.window(of: anchor) != nil {
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        }
+    }
+
+    /// Closes the keypad.
+    package func closeKeypad() {
+        keypadPopover?.performClose(nil)
+        forgetKeypad()
+    }
+
+    /// Forgets the closed keypad; tones already pressed are still sent.
+    private func forgetKeypad() {
+        keypadPopover = nil
+        keypad = nil
+        tones?.finish()
+        tones = nil
     }
 
     /// Builds the window's views.
@@ -525,6 +586,11 @@ package final class CallViewController: NSViewController {
         toggleSize()
     }
 
+    /// The more menu's Show Keypad.
+    @objc private func keypadChosen(_ sender: Any?) {
+        showKeypad()
+    }
+
     /// The more menu's hold item: holds or resumes the call.
     @objc private func holdChosen(_ sender: Any?) {
         guard let hold = content.holdItem else {
@@ -562,6 +628,9 @@ package final class CallViewController: NSViewController {
 
     /// Shows the content: the bands, the words, the controls and the pictures.
     private func show(_ content: CallWindowContent) {
+        if !content.offersKeypad, keypad != nil {
+            closeKeypad()
+        }
         let name = name
         let ended = content.layout == .ended
         let large = windowSize == .large
@@ -865,4 +934,14 @@ nonisolated package enum ShareProgress: Sendable, Equatable {
     case starting
     /// The share stopped on this Mac and is being removed from the call: "Stopping screen sharing…".
     case stopping
+}
+
+/// The keypad's popover closing on its own (Escape, a click outside) forgets the keypad.
+extension CallViewController: NSPopoverDelegate {
+    package func popoverDidClose(_ notification: Notification) {
+        guard let popover = notification.object as? NSPopover, popover === keypadPopover else {
+            return
+        }
+        forgetKeypad()
+    }
 }
