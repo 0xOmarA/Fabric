@@ -6,7 +6,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List
+from typing import Callable, Dict, List, Optional
 
 import kit
 from kit import Fail, Row, row
@@ -65,9 +65,9 @@ def machos(bundle: Path) -> List[Path]:
     return found
 
 
-def allowed_dependencies() -> List[str]:
-    """The names in the "In use" table of docs/DEPENDENCIES.md, first word of each row: what may ship."""
-    text = (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
+def allowed_dependencies(text: Optional[str] = None) -> List[str]:
+    """The names in the "In use" table of docs/DEPENDENCIES.md (or of `text`), first word of each row: what ships."""
+    text = text if text is not None else (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
     table = text.split("## In use", 1)[1].split("\n## ", 1)[0]
     names = []
     for line in table.splitlines():
@@ -89,12 +89,19 @@ def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
     facts.append(f"Contents/Frameworks holds {frameworks or 'nothing'}; docs/DEPENDENCIES.md allows {allowed}")
     if third_party:
         problems.append(f"Contents/Frameworks holds code docs/DEPENDENCIES.md does not list: {third_party}")
+    linked = " ".join(kit.run(["/usr/bin/otool", "-L", str(b)]).stdout for b in binaries
+                      if not str(b.relative_to(bundle)).startswith("Contents/Frameworks/"))
+    stale = [name for name in allowed if f"{name}.framework" not in frameworks
+             or f"@rpath/{name}.framework/" not in linked]
+    if stale:
+        problems.append(f"docs/DEPENDENCIES.md lists as in use what the bundle does not ship and link: {stale}")
     allowed_rpath = tuple(f"@rpath/{name}.framework/" for name in allowed)
     for binary in binaries:
         rel = str(binary.relative_to(bundle))
         inside_framework = any(rel.startswith(f"Contents/Frameworks/{name}.framework/") for name in allowed)
         libraries = [line.strip().split(" (compatibility")[0] for line in
-                     kit.run(["/usr/bin/otool", "-L", str(binary)]).stdout.splitlines()[1:] if line.strip()]
+                     kit.run(["/usr/bin/otool", "-L", str(binary)]).stdout.splitlines()[1:]
+                     if line.strip() and not line.rstrip().endswith(":")]
         for library in libraries:
             if any(web in library for web in WEB_LIBRARIES):
                 problems.append(f"{rel} links {library}")
@@ -169,7 +176,48 @@ def k1(t: Row) -> None:
         raise Fail(f"the built bundle {t.bundle.name}: " + "; ".join(problems))
     t.note("no binary of the bundle links WebKit, WebKitLegacy, JavaScriptCore or SafariServices or uses a web "
            "view symbol; none carries vodozemac, matrix-rust-sdk, libolm or Element app names; no Rust code; every "
-           "linked library is the system's or a listed dependency")
+           "linked library is the system's or a listed dependency; every listed dependency ships and is linked")
+    planted_cases(t, allowed)
+
+
+def planted_copy(t: Row, name: str, change: Callable[[Path], None]) -> Path:
+    """A clone of the row's bundle in the row's folder with `change` applied to it."""
+    copy = t.folder / f"planted-{name}" / "Fabric.app"
+    copy.parent.mkdir(parents=True)
+    kit.run(["/bin/cp", "-cR", str(t.bundle), str(copy)], timeout=300)
+    change(copy)
+    return copy
+
+
+def planted_cases(t: Row, allowed: List[str]) -> None:
+    """The same inspection must fail on a bundle that holds what it must not, and on a table that lists what the
+    bundle does not hold."""
+    def extra_framework(app: Path) -> None:
+        extra = app / "Contents" / "Frameworks" / "Sparkle.framework" / "Versions" / "A"
+        extra.mkdir(parents=True)
+        shutil.copy(app / "Contents" / "Frameworks" / "WebRTC.framework" / "Versions" / "A" / "WebRTC", extra / "Sparkle")
+
+    def element_names(app: Path) -> None:
+        with open(app / "Contents" / "Helpers" / "fabric-mcp", "ab") as helper:
+            helper.write(b"\0vodozemac_account_new\0")
+
+    text = (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
+    stale_text = text.replace("| WebRTC (binary framework) |",
+                              "| Sparkle | 2.6.4 | Sparkle Project | MIT | Updates | `FabricUpdates` | 2026-11 |\n"
+                              "| WebRTC (binary framework) |", 1)
+    stale_allowed = allowed_dependencies(stale_text)
+    cases = [
+        ("an extra framework, Contents/Frameworks/Sparkle.framework", planted_copy(t, "framework", extra_framework),
+         allowed, "Sparkle.framework"),
+        ("vodozemac's name in the helper fabric-mcp", planted_copy(t, "element", element_names), allowed, "vodozemac"),
+        ("a copy of docs/DEPENDENCIES.md whose table also lists Sparkle", t.bundle, stale_allowed, "['Sparkle']"),
+    ]
+    for what, bundle, table, expected in cases:
+        problems, _ = inspect_bundle(bundle, table)
+        t.check(any(expected in p for p in problems),
+                f"planted {what}: the same inspection fails with: " + ("; ".join(problems) or "nothing"))
+    for copy in t.folder.glob("planted-*"):
+        shutil.rmtree(copy, ignore_errors=True)
 
 
 @row("K2", "Unsafe code only in the approved files")
@@ -185,22 +233,83 @@ def k2(t: Row) -> None:
     missing = [path for path in islands if not (kit.REPO / path).exists()]
     t.check(not missing, f"every approved file exists ({len(islands)}; missing: {missing or 'none'})")
 
-    # The rule must see a planted use: a copy of Sources and Tests, one `unsafe` put into a file that is not approved
-    # and one into an approved file. Only the first may be found.
+    planted_spellings(t, islands)
+
+
+# Spellings of unsafe code, each planted at the end of its own source file outside the approved list. `claimed`: the
+# rule says it finds it (the `unsafe` keyword in code, in every place Swift lets it stand); the others are unsafe
+# constructs written without the keyword, which the build's strict memory safety (warnings are errors,
+# Package.swift) refuses unless they carry it; the comment and string are no code at all and must not be found.
+SPELLINGS = [
+    ("an unsafe expression", True, "func plantedA(_ p: UnsafeRawPointer) -> UInt8 {\n    unsafe p.load(as: UInt8.self)\n}"),
+    ("unsafe after return", True, "func plantedB(_ p: UnsafeRawPointer) -> UInt8 {\n    return unsafe p.load(as: UInt8.self)\n}"),
+    ("unsafe after try", True, "func plantedC(_ f: () throws -> Int) rethrows -> Int {\n    try unsafe f()\n}"),
+    ("the @unsafe attribute", True, "@unsafe func plantedD() {}"),
+    ("nonisolated(unsafe)", True, "nonisolated(unsafe) var plantedE = 0"),
+    ("unowned(unsafe)", True, "final class PlantedF {\n    unowned(unsafe) let owner: AnyObject\n    init(_ o: AnyObject) { owner = o }\n}"),
+    ("an @unsafe conformance", True, "struct PlantedG: @unsafe CustomStringConvertible {\n    var description: String { \"\" }\n}"),
+    ("for unsafe … in", True, "func plantedH(_ b: UnsafeBufferPointer<UInt8>) {\n    for unsafe x in b { _ = x }\n}"),
+    ("unsafe inside parentheses", True, "func plantedI(_ p: UnsafeRawPointer) -> UInt8 {\n    (unsafe p.load(as: UInt8.self))\n}"),
+    ("withUnsafeBytes without the keyword", False, "func plantedJ(_ v: Int) -> Int {\n    withUnsafeBytes(of: v) { $0.count }\n}"),
+    ("unsafeBitCast without the keyword", False, "func plantedK(_ v: Int) -> UInt {\n    unsafeBitCast(v, to: UInt.self)\n}"),
+    ("an Unsafe pointer type without the keyword", False, "func plantedL() {\n    let p = UnsafeMutablePointer<Int>.allocate(capacity: 1)\n    p.deallocate()\n}"),
+    ("Unmanaged without the keyword", False, "func plantedM(_ o: AnyObject) -> UnsafeMutableRawPointer {\n    Unmanaged.passRetained(o).toOpaque()\n}"),
+    ("@unchecked Sendable", False, "final class PlantedN: @unchecked Sendable {}"),
+    ("the word in a comment (no code)", None, "// planted: unsafe in a comment"),
+    ("the word in a string (no code)", None, "let plantedP = \"unsafe in a string\""),
+]
+
+
+def planted_spellings(t: Row, islands: List[str]) -> None:
     copy = t.folder / "lint-root"
     copy.mkdir()
     for part in ("Sources", "Tests"):
         kit.run(["/bin/cp", "-cR", str(kit.REPO / part), str(copy / part)], timeout=300)
-    target = copy / "Sources" / "FabricCore" / "AcceptancePlantedUnsafe.swift"
-    target.write_text("func plantedByTheAcceptanceRow(_ pointer: UnsafeRawPointer) -> UInt8 {\n"
-                      "    unsafe pointer.load(as: UInt8.self)\n}\n")
+    targets = sorted({str(p.relative_to(copy)) for p in (copy / "Sources").rglob("*.swift")} - set(islands))
+    # One file per spelling, from as many modules as there are spellings.
+    chosen, modules = [], set()
+    for rel in targets:
+        module = rel.split("/")[1]
+        if module not in modules:
+            modules.add(module)
+            chosen.append(rel)
+        if len(chosen) == len(SPELLINGS):
+            break
+    planted = {}
+    for (what, claimed, code), rel in zip(SPELLINGS, chosen):
+        path = copy / rel
+        before = path.read_text()
+        start = before.count("\n") + (0 if before.endswith("\n") else 1) + 2
+        path.write_text(before + ("" if before.endswith("\n") else "\n") + "\n" + code + "\n")
+        lines = [start + i for i, line in enumerate(code.splitlines()) if "unsafe" in line]
+        planted[rel] = (what, claimed, set(lines))
     island = copy / islands[0]
     island.write_text(island.read_text() + "\nfunc plantedInAnIsland(_ p: UnsafeRawPointer) -> UInt8 { unsafe p.load(as: UInt8.self) }\n")
-    planted = lint_l2(copy)
-    hits = findings(planted)
-    expected = ("L2", "Sources/FabricCore/AcceptancePlantedUnsafe.swift", "2")
-    t.check(planted.returncode == 1 and [h[:3] for h in hits] == [expected],
-            f"with one `unsafe` planted outside the approved files and one inside {islands[0]}, rule L2 exits "
-            f"{planted.returncode} with exactly the planted finding: "
-            + "; ".join(f"{h[1]}:{h[2]} {h[3]}" for h in hits))
-    shutil.rmtree(copy, ignore_errors=True)
+    result = lint_l2(copy)
+    found: Dict[str, set] = {}
+    for _, rel, line, _ in findings(result):
+        found.setdefault(rel, set()).add(int(line))
+    stray = {rel: lines for rel, lines in found.items() if rel not in planted}
+    missed, wrong, uncaught, caught_extra = [], [], [], []
+    for rel, (what, claimed, lines) in planted.items():
+        hit = found.get(rel, set())
+        if claimed is True and not (lines and hit == lines):
+            missed.append(f"{what} ({rel}, lines {sorted(lines)}, found {sorted(hit)})")
+        elif claimed is None and hit:
+            wrong.append(f"{what} ({rel}:{sorted(hit)})")
+        elif claimed is False:
+            (caught_extra if hit else uncaught).append(what)
+    t.note(f"planted {len(planted)} spellings in {len(planted)} files of a copy of the tree, and one `unsafe` in the "
+           f"approved {islands[0]}; rule L2 exited {result.returncode} with {sum(len(v) for v in found.values())} "
+           f"findings")
+    t.note("written without the keyword, which rule L2 does not look for (the build refuses them, since strict "
+           "memory safety warnings are errors): " + (", ".join(uncaught) or "none")
+           + (f"; caught anyway: {', '.join(caught_extra)}" if caught_extra else ""))
+    if missed or wrong or stray:
+        raise Fail("rule L2 " + "; ".join(filter(None, [
+            f"missed {', '.join(missed)}" if missed else "",
+            f"found what is no code: {', '.join(wrong)}" if wrong else "",
+            f"found unplanted or approved files: {stray}" if stray else ""])))
+    t.note("rule L2 found every planted spelling of the keyword at its line ("
+           + ", ".join(w for w, c, _ in planted.values() if c) + "), nothing in the comment, the string or the "
+           "approved file, and nothing else")
