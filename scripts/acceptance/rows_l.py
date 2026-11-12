@@ -34,7 +34,7 @@ class StoreSampler:
         self.thread.join(5)
 
 
-@row("L3", "Exactly one process owns an account's store at any moment across handovers")
+@row("L3", "Exactly one process owns an account's store at any moment across handovers", unlocked=True)
 def l3(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
