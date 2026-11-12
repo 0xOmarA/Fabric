@@ -13,7 +13,7 @@ What this stand-in checks (each refusal is an OAuth error, logged, so a test tha
 callback path (tuwunel's ``/_matrix/client/unstable/login/sso/callback/<client_id>`` or Synapse's
 ``/_synapse/client/oidc/callback``), and redirects ``unsupported_response_type``, ``invalid_scope`` (no ``openid``)
 and ``invalid_request`` (a ``code_challenge`` whose method is not S256) back with the ``state``. ``token`` takes each
-code once, within its lifetime, only from the client it was issued to, with that client's secret (form body or HTTP
+code once, only from the client it was issued to, with that client's secret (form body or HTTP
 Basic), the same ``redirect_uri`` and, when the request had a challenge, a verifier whose S256 hash is it (PKCE is
 optional, as Google makes it for a client with a secret). ``userinfo`` takes only an access token it issued. Pending
 requests are single use: a decision posted twice is refused.
@@ -57,10 +57,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-# A code lives a minute, an access token an hour, a pending request ten minutes.
-CODE_LIFETIME = 60
+# The access token lifetime the token answer states. Codes and pending requests are single use instead of timed, and
+# the provider keeps no clock but the one it stamps ID tokens with.
 ACCESS_LIFETIME = 3600
-REQUEST_LIFETIME = 600
 CALLBACK_PREFIX = "/_matrix/client/unstable/login/sso/callback/"
 SYNAPSE_CALLBACK = "/_synapse/client/oidc/callback"
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
@@ -288,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
         with PROVIDER.lock:
             issuer.requests[request_id] = {
                 "client_id": client_id, "redirect_uri": redirect_uri, "state": state, "nonce": one("nonce"),
-                "challenge": challenge, "scope": one("scope"), "expires": time.time() + REQUEST_LIFETIME,
+                "challenge": challenge, "scope": one("scope"),
             }
         rows = []
         for account in accounts:
@@ -315,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
         decision = (form.get("decision") or [""])[0]
         with PROVIDER.lock:
             pending = issuer.requests.pop(request_id, None)
-        if pending is None or pending["expires"] < time.time():
+        if pending is None:
             return self.answer_page(400, page("Error", "<h1>This sign-in request has ended</h1>"), "POST",
                                     issuer.name, "decide", "unknown_request")
         back = [("state", pending["state"])] if pending["state"] is not None else []
@@ -330,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 account = None
             else:
                 code = secrets.token_urlsafe(32)
-                issuer.codes[code] = dict(pending, sub=sub, expires=time.time() + CODE_LIFETIME)
+                issuer.codes[code] = dict(pending, sub=sub)
         if account is None:
             return self.answer_page(400, page("Error", "<h1>Unknown account</h1>"), "POST", issuer.name, "decide",
                                     "unknown_account")
@@ -367,8 +366,8 @@ class Handler(BaseHTTPRequestHandler):
         with PROVIDER.lock:
             issued = issuer.codes.pop(code, None)
             account = issuer.accounts.get(issued["sub"]) if issued else None
-        if issued is None or issued["expires"] < time.time() or account is None:
-            return refuse(400, "invalid_grant", "unknown, used or expired code")
+        if issued is None or account is None:
+            return refuse(400, "invalid_grant", "unknown or used code")
         if issued["client_id"] != client_id:
             return refuse(400, "invalid_grant", "the code was issued to another client")
         if (form.get("redirect_uri") or [""])[0] != issued["redirect_uri"]:
@@ -379,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
             return refuse(400, "invalid_grant", "the PKCE verifier does not match the challenge")
         access = secrets.token_urlsafe(32)
         with PROVIDER.lock:
-            issuer.tokens[access] = {"sub": issued["sub"], "expires": time.time() + ACCESS_LIFETIME}
+            issuer.tokens[access] = {"sub": issued["sub"]}
         return self.answer_json(200, {
             "access_token": access, "token_type": "Bearer", "expires_in": ACCESS_LIFETIME, "scope": issued["scope"],
             "id_token": id_token(issuer, client, account, issued["nonce"]),
@@ -392,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
         with PROVIDER.lock:
             granted = issuer.tokens.get(access)
             account = issuer.accounts.get(granted["sub"]) if granted else None
-        if granted is None or granted["expires"] < time.time() or account is None:
+        if granted is None or account is None:
             return self.answer_json(401, {"error": "invalid_token"}, "GET", issuer.name, "userinfo", "invalid_token",
                                     {"WWW-Authenticate": 'Bearer error="invalid_token"'})
         return self.answer_json(200, account, "GET", issuer.name, "userinfo")

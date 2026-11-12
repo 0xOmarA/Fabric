@@ -30,7 +30,7 @@ struct LoopbackFormsTests {
         // Arrange
         let bare = #"<a href="app.fabric.mac:/oauth/callback?code=c&amp;state=s">Continue</a>"#
         let dressed = #"<p>Continue to sign in.</p><a class="primary-button" href="app.fabric.mac:/sso/callback?loginToken=t">\n  <button>Continue</button>\n</a>"#
-        let other = #"<a href="https://example.org/help">Help</a>"#
+        let other = #"<a href="/help">Help</a>"#
 
         // Act
         let links = [bare, dressed, other].map(LoopbackForms.continueLink(in:))

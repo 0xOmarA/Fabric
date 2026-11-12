@@ -1,3 +1,4 @@
+package import FabricCore
 internal import FabricJSON
 package import Foundation
 
@@ -215,6 +216,15 @@ package struct StandInAccount: Sendable, Hashable {
     /// The Matrix user tuwunel registers for the account on a server named `serverName`: the email's local part.
     package func userID(on serverName: String) -> String {
         "@\(email.prefix { $0 != "@" }.lowercased()):\(serverName)"
+    }
+
+    /// `userID(on:)` as a Matrix user ID, for a test to invite or compare with.
+    package func matrixUser(on serverName: String) throws(HarnessFailure) -> UserId {
+        do throws(IdentifierError) {
+            return try UserId(userID(on: serverName))
+        } catch {
+            throw .malformed(what: "stand-in account user ID", reason: "\(error)")
+        }
     }
 }
 

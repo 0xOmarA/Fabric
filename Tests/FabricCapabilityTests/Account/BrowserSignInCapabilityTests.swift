@@ -52,7 +52,7 @@ struct BrowserSignInCapabilityTests {
             let callback = try await StandInBrowser().run(address, choosing: .account(ada)).callback()
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
-            let user = try UserId(ada.userID(on: scenario.server.tenant.serverName))
+            let user = try ada.matrixUser(on: scenario.server.tenant.serverName)
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Welcome", invite: [user]))
             try await app.settle("Bob's invitation in Ada's list") { session.listModel.content.items.contains { $0.id == room } }
             let logins = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
@@ -104,7 +104,7 @@ struct BrowserSignInCapabilityTests {
             #expect(afterClosing == MethodsShown(notice: nil))
             #expect(loginsAfterClosing == 0)
             #expect(sheet.opened.count == 2)
-            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -141,7 +141,7 @@ struct BrowserSignInCapabilityTests {
             #expect(!stillOpen)
             #expect(afterCancel == MethodsShown(notice: nil))
             #expect(sheet.opened.count == 2)
-            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -212,7 +212,7 @@ struct BrowserSignInCapabilityTests {
             #expect(Self.hasFields(page))
             #expect(address.path() == "/_matrix/client/v3/login/sso/redirect/\(StandInProvider.workDirectory.clientID)")
             #expect(issuers == ["work"])
-            #expect(session.surface.account.userId == (try UserId(grace.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try grace.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -261,7 +261,7 @@ struct BrowserSignInCapabilityTests {
             #expect(afterBoth == 0)
             #expect(sheet.opened.count == 2)
             #expect(sheet.closedByApp == 0)
-            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -305,7 +305,7 @@ struct BrowserSignInCapabilityTests {
             #expect(rested == MethodsShown(notice: nil))
             #expect(orphanLogins == 0)
             #expect(sheet.opened.count == 1)
-            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -436,7 +436,7 @@ struct BrowserSignInCapabilityTests {
             // Assert
             #expect(reopened == address)
             #expect(confirmationsAfterForged == 0)
-            #expect(session.surface.account.userId == (try UserId(ada.userID(on: scenario.server.tenant.serverName))))
+            #expect(session.surface.account.userId == (try ada.matrixUser(on: scenario.server.tenant.serverName)))
         }
     }
 
@@ -461,7 +461,7 @@ struct BrowserSignInCapabilityTests {
             await app.act { sheet.returnCallback(callback) }
             let session = try await app.signedInSession()
             let key = session.surface.account.key
-            let user = try UserId(ada.userID(on: scenario.server.tenant.serverName))
+            let user = try ada.matrixUser(on: scenario.server.tenant.serverName)
             let expired = try #require(try await scenario.server.tokensSeen(through: app.listener).last)
             let mark = try await app.listener.logMark()
 

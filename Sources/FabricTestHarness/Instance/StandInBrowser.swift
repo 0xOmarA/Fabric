@@ -218,7 +218,7 @@ package final class StandInBrowser: Sendable {
 
     // MARK: Cookies
 
-    /// Keeps the cookies `response` sets for `url` and drops those it expires.
+    /// Keeps the cookies `response` sets for `url`; one set empty (tuwunel's removal of its grant cookie) is dropped.
     private func keep(cookiesOf response: HTTPURLResponse, for url: URL) {
         var fields: [String: String] = [:]
         for (key, value) in response.allHeaderFields {
@@ -227,12 +227,11 @@ package final class StandInBrowser: Sendable {
             }
         }
         let received = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url)
-        let now = Date()
         cookies.withLock { kept in
             for cookie in received {
                 let host = cookie.domain.trimmingPrefix(".").lowercased()
                 kept.removeAll { $0.name == cookie.name && $0.host == host && $0.path == cookie.path }
-                if let expires = cookie.expiresDate, expires <= now {
+                if cookie.value.isEmpty {
                     continue
                 }
                 kept.append(KeptCookie(name: cookie.name, value: cookie.value, host: host, path: cookie.path))
