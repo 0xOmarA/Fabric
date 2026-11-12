@@ -265,7 +265,6 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     t.wait("the first access token's lifetime to end", lambda: time.monotonic() > expiry + 2, ACCESS_TTL * 2)
     code = rejected(login["access"], server.url)
     t.check(code is not None, f"the server now refuses the first access token ({code})")
-    current = proxy.grants("refresh")[-1]
     heard = f"bob after the refresh {secrets.token_hex(3)}"
     texts.append(heard)
     event = bob.send_text(t.room, heard)
@@ -324,7 +323,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     send = [r for r in proxy.seen(sent_at) if r["method"] == "PUT" and "/send/" in r["path"] and r["status"] == 200]
     agent_tokens = {g["access"] for g in proxy.grants("refresh", after=quit_at)}
     t.check(bool(send) and all(r["token"] in agent_tokens for r in send),
-            f"the relaunched app sent “{back}” ({sent}) with a token the agent's refreshes issued "
+            f"the relaunched app sent “{back}” ({sent}) with a token refreshed after the quit "
             f"({', '.join(short(r['token']) for r in send) or 'no send seen'})")
     never_asked_to_sign_in(t, second, "after the relaunch")
     logins = proxy.grants("login")
@@ -349,7 +348,8 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
              for w in leaked]
     t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
-            f"{len(texts)} message texts appears in the app's or agent's unified log entries" + (f"; FOUND: {', '.join(names)}" if leaked else ""))
+            f"{len(texts)} message texts appears in the app's or agent's unified log entries"
+            + (f"; FOUND: {', '.join(names)}" if leaked else ""))
 
 
 # MARK: B20
@@ -446,7 +446,8 @@ def b20(t: Row) -> None:
     other = f"Alice elsewhere {secrets.token_hex(2)}"
     elsewhere.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/displayname",
                    {"displayname": other})
-    t.wait(f"the Name field to show “{other}” set from another session", lambda: field_value(app, "Name") == other, 30)
+    t.wait(f"the Name field to show “{other}” set from another session",
+           lambda: field_value(app, "Name") == other, 30)
     t.note(f"Name set to “{other}” by another session over the API: the app's Name field shows it")
 
     # Time zone: the app shares and stops sharing the Mac's.
