@@ -72,6 +72,8 @@ package final class SettingsAccountModels {
     package func closeSheets() {
         builtForm?.showPasswordSheet(nil)
         builtForm?.showContactSheet(nil)
+        builtForm?.showDepartureSheet(nil)
+        builtForm?.showUpgradeSheet(nil)
         builtPrivacy?.showSheet(nil)
     }
 
@@ -153,9 +155,13 @@ package final class SettingsAccountModels {
         _ = method
     }
 
-    /// The form's facts now.
+    /// The form's facts now; a running departure's Cancel follows where its intent stands (DESIGN 3.30.5: drawn while
+    /// the intent is unwritten or queued, never in flight, and at a stage the stage's own Cancel stands for it).
     private func refreshForm() {
         form.show(formFacts())
+        if case .running(let action, _) = form.departureSheet, case .running(let progress) = session.settings.accountSecurity.departure {
+            form.showDepartureSheet(.running(action, cancellable: progress == .notWritten || progress == .queued))
+        }
     }
 
     /// Reads again whether a guest's upgrade attempt runs (Account Information draws, Create Account… was pressed, the
@@ -490,6 +496,37 @@ package final class SettingsAccountModels {
             parts.departures.present(.signOutOfAllDevices, for: session.surface.key)
         case .deactivate:
             parts.departures.present(.deactivate, for: session.surface.key)
+        case .confirmDeparture(let action, let erase):
+            confirmDeparture(action, erase: erase, server: server)
+        case .cancelDeparture:
+            guard case .running(_, cancellable: true) = form.departureSheet else {
+                return
+            }
+            tasks.spawn { _ = await settings.accountSecurity.cancelDeparture() }
+        case .cancelDepartureRequest:
+            guard case .outcome(let action, let shown, cancelRequest: true) = form.departureSheet else {
+                return
+            }
+            let user = session.surface.account.userId.rawValue
+            tasks.spawn { [weak self] in
+                let cancellation = await settings.accountSecurity.cancelDeparture()
+                self?.form.showDepartureSheet(AccountSheetCopy.sheet(afterCancelling: cancellation, of: action, user: user, server: server, shown: shown))
+            }
+        case .closeDepartureSheet:
+            switch form.departureSheet {
+            case .running(_, cancellable: true): perform(.cancelDeparture)
+            case .running(_, cancellable: false): break
+            case .asking, .outcome, .none: form.showDepartureSheet(nil)
+            }
+        case .submitUpgrade(let password):
+            submitUpgrade(password, server: server)
+        case .closeUpgradeSheet:
+            if form.upgradeSheet != .creating {
+                form.showUpgradeSheet(nil)
+            }
+        case .createNewAccount:
+            form.showUpgradeSheet(nil)
+            parts.addAccount()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
@@ -524,6 +561,97 @@ package final class SettingsAccountModels {
         case .closeContactSheet:
             pendingContact = nil
             form.showContactSheet(nil)
+        }
+    }
+
+    /// Opens the departure consent of `action` (DESIGN 3.30.5) once Account Information's button reached the slot: only
+    /// for an action the server takes natively now, read again from its facts, so no native consent opens on an OAuth
+    /// server; on OAuth, Deactivate Account… opens the account page instead. Sign Out of All Devices? reads first which
+    /// message keys this Mac would lose, as Sign Out… does.
+    package func presentDeparture(_ action: AccountDepartureAction) {
+        let security = session.settings.accountSecurity
+        let offer = action == .signOutOfAllDevices ? security.actions.signOutEverywhere : security.actions.deactivation
+        switch offer {
+        case .native:
+            break
+        case .accountPage(let url) where action == .deactivate:
+            parts.openURL(url)
+            return
+        case .accountPage, .notOffered, .needsFullAccount, .unknown:
+            Log.ui.fault("a departure consent was asked for an action the server does not take from Fabric")
+            return
+        }
+        guard form.departureSheet == nil else {
+            return
+        }
+        let user = session.surface.account.userId.rawValue
+        let erasure = action == .deactivate && security.actions.erasure == .offered
+        let readers = session.surface.readers
+        tasks.spawn { [weak self] in
+            var keys: String?
+            if action == .signOutOfAllDevices, let risk = await SignOutRisk.read(from: readers), risk.keysAtRisk > 0 {
+                keys = AppCopy.keysLost(risk)
+            }
+            self?.form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
+        }
+    }
+
+    /// The consent's destructive button: only it builds the consent the departure takes (BB 5.4); the sheet follows the
+    /// run and ends with its outcome. A run that stopped while a stage waited removes its intent first, as the stage's
+    /// Cancel would.
+    private func confirmDeparture(_ action: AccountDepartureAction, erase: Bool, server: String) {
+        guard case .asking = form.departureSheet else {
+            return
+        }
+        let consent = DestructiveConsent(confirming: .account(session.surface.key))
+        let security = session.settings.accountSecurity
+        let user = session.surface.account.userId.rawValue
+        form.showDepartureSheet(.running(action, cancellable: true))
+        tasks.spawn { [weak self] in
+            let result: AccountDepartureResult =
+                switch action {
+                case .signOutOfAllDevices: await security.signOutEverywhere(consent: consent)
+                case .deactivate: await security.deactivate(erasure: erase ? .eraseContent : .keepContent, consent: consent)
+                }
+            var next = AccountSheetCopy.sheet(after: result, of: action, user: user, server: server)
+            if case .departed(.stayed(.interrupted(.held(.awaitingUser)))) = result, case .outcome(_, let shown, _) = next {
+                let cancellation = await security.cancelDeparture()
+                next = AccountSheetCopy.sheet(afterCancelling: cancellation, of: action, user: user, server: server, shown: shown) ?? next
+            }
+            self?.form.showDepartureSheet(next)
+        }
+    }
+
+    /// Opens a guest's Create an Account sheet (DESIGN 3.22.11), from Create Account… wherever it was pressed.
+    package func presentUpgrade() {
+        guard isGuest, form.upgradeSheet == nil, parts.upgradeGuest != nil else {
+            return
+        }
+        form.showUpgradeSheet(.editing(problem: nil))
+        readUpgradeState()
+    }
+
+    /// Create an Account's Continue: the password is checked against the specification's SHOULD first, as Change
+    /// Password checks it; then the upgrade runs, the server's stages on the panes' authentication sheet, and the sheet
+    /// shows its end.
+    private func submitUpgrade(_ typed: String, server: String) {
+        guard let upgrade = parts.upgradeGuest, form.upgradeSheet != .creating else {
+            return
+        }
+        do throws(PasswordShortfall) {
+            _ = try StrongPassword(typed)
+        } catch {
+            form.showUpgradeSheet(.editing(problem: AccountFormCopy.passwordNeeds(error.unmet.map(AuthCopy.requirement))))
+            return
+        }
+        let key = session.surface.key
+        let stages = session.settings.stages
+        form.showUpgradeSheet(.creating)
+        readUpgradeState()
+        tasks.spawn { [weak self] in
+            let outcome = await upgrade(key, Passphrase(typed), stages)
+            self?.form.showUpgradeSheet(AccountSheetCopy.sheet(after: outcome, server: server))
+            self?.readUpgradeState()
         }
     }
 
@@ -867,6 +995,9 @@ package struct SettingsWindowParts {
     package let departures: AccountDepartureSlot
     /// W14.11's Create an Account sheet.
     package let guestUpgrades: GuestUpgradeSlot
+    /// Runs one upgrade attempt of a guest with the password the person chose, the server's stages answered through the
+    /// responder; nil where the process offers no upgrade.
+    package let upgradeGuest: ((AccountKey, Passphrase, any UIAResponder) async -> GuestUpgradeOutcome)?
     /// What a guest's removal question would say now: `unavailable` while its upgrade attempt runs, when Remove Guest
     /// Account… is disabled with "Creating your account…" (3.24.2).
     package let guestRemoval: (AccountKey) async -> GuestRemovalConfirmation

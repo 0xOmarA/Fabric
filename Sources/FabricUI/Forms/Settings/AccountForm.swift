@@ -417,6 +417,20 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case deactivate
     /// Create Account… (a guest).
     case createAccount
+    /// A departure consent's destructive button: carries out `action`, erasing the user's messages when `erase` says so.
+    case confirmDeparture(AccountDepartureAction, erase: Bool)
+    /// The progress row's Cancel: removes the departure's intent before it can leave.
+    case cancelDeparture
+    /// An outcome's Cancel Request: removes a request still waiting on this Mac.
+    case cancelDepartureRequest
+    /// A departure consent's Cancel, close × or OK.
+    case closeDepartureSheet
+    /// Create an Account's Continue with the new password.
+    case submitUpgrade(password: String)
+    /// Create an Account's Cancel, close × or Done.
+    case closeUpgradeSheet
+    /// Create New Account… when the server does not upgrade guests: the sign-in for another account.
+    case createNewAccount
     /// Try Again on a failed read of the email and phone list.
     case readContacts
     /// Add Email Address… or Add Phone Number…: opens the add sheet.
@@ -486,6 +500,10 @@ package final class AccountFormModel: Observable {
     private var storedPasswordSheet: PasswordSheetState?
     /// The add-address sheet, while it shows.
     private var storedContactSheet: ContactSheetState?
+    /// A departure consent, while it shows.
+    private var storedDepartureSheet: DepartureSheetState?
+    /// A guest's Create an Account sheet, while it shows.
+    private var storedUpgradeSheet: GuestUpgradeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Runs Choose Photo…'s open panel.
@@ -554,6 +572,38 @@ package final class AccountFormModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.contactSheet) {
             storedContactSheet = state
+        }
+    }
+
+    /// The departure consent, while it shows.
+    package var departureSheet: DepartureSheetState? {
+        registrar.access(self, keyPath: \.departureSheet)
+        return storedDepartureSheet
+    }
+
+    /// Shows the departure consent in `state`, or closes it.
+    package func showDepartureSheet(_ state: DepartureSheetState?) {
+        guard state != storedDepartureSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.departureSheet) {
+            storedDepartureSheet = state
+        }
+    }
+
+    /// A guest's Create an Account sheet, while it shows.
+    package var upgradeSheet: GuestUpgradeSheetState? {
+        registrar.access(self, keyPath: \.upgradeSheet)
+        return storedUpgradeSheet
+    }
+
+    /// Shows Create an Account in `state`, or closes it.
+    package func showUpgradeSheet(_ state: GuestUpgradeSheetState?) {
+        guard state != storedUpgradeSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.upgradeSheet) {
+            storedUpgradeSheet = state
         }
     }
 }
@@ -627,6 +677,12 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.contactSheet != nil }, set: { if !$0 { model.perform(.closeContactSheet) } })) {
             AddContactSheet(model: model, server: facts.server)
+        }
+        .sheet(isPresented: Binding(get: { model.departureSheet != nil }, set: { if !$0 { model.perform(.closeDepartureSheet) } })) {
+            AccountDepartureSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.upgradeSheet != nil }, set: { if !$0 { model.perform(.closeUpgradeSheet) } })) {
+            GuestUpgradeSheet(model: model)
         }
     }
 

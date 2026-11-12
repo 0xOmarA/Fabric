@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "0963fa31720d2de4789bcfd72a4fc1e0ba25bc6c284045c293ec26c0fb7056cd"
+    package static let baseDigest = "b19e486865a6ed88732c2eba4e6c69d2e5e9983f6c55aa30a0d6b8cbc5050833"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -2797,6 +2797,138 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The space tile's menu item that opens the space's details.
     case menuSpaceDetails
+
+    /// The title of the consent sheet that signs the account out of every device (Settings > Account Information).
+    case departureSignOutAllTitle
+
+    /// What signing out of all devices does, naming the account.
+    case departureSignOutAllBody
+
+    /// The destructive button of the sign-out-everywhere consent.
+    case departureSignOutAllButton
+
+    /// The title of the consent sheet that deactivates the account.
+    case departureDeactivateTitle
+
+    /// What deactivating does: the loss the user consents to.
+    case departureDeactivateBody
+
+    /// The checkbox in the deactivation consent that asks the server to erase the user's messages.
+    case departureEraseCheckbox
+
+    /// The help line under the erase checkbox.
+    case departureEraseHelp
+
+    /// The destructive button of the deactivation consent.
+    case departureDeactivateButton
+
+    /// The cancel button of the departure consents, the default button.
+    case departureCancel
+
+    /// The button that closes a departure consent's outcome.
+    case departureOK
+
+    /// The button that removes a departure request still waiting on this Mac.
+    case departureCancelRequest
+
+    /// The progress line while every device is being signed out.
+    case departureSigningOut
+
+    /// The progress line while the account is being deactivated.
+    case departureDeactivating
+
+    /// The outcome after the account was deactivated.
+    case departureDeactivated
+
+    /// Added to the deactivation outcome when the identity server could not unbind the user's addresses.
+    case departureUnbindMayRemain
+
+    /// The outcome when the server did not confirm the departure but this Mac is signed out.
+    case departureUnconfirmed
+
+    /// The second sentence of an unconfirmed sign-out-everywhere.
+    case departureUnconfirmedSessions
+
+    /// The second sentence of an unconfirmed deactivation.
+    case departureUnconfirmedDeactivation
+
+    /// The outcome when this Mac's session ended another way while signing out everywhere.
+    case departureSessionEndedSignOutAll
+
+    /// The outcome when this Mac's session ended another way while deactivating.
+    case departureSessionEndedDeactivate
+
+    /// The outcome when this Mac was already signed out before anything was sent.
+    case departureAlreadySignedOut
+
+    /// The outcome when the server ended the session but this Mac's copy could not be removed yet (sign out everywhere).
+    case departureJournalNotEnteredSignOutAll
+
+    /// The outcome when the server deactivated the account but this Mac's copy could not be removed yet.
+    case departureJournalNotEnteredDeactivate
+
+    /// The outcome when the server refused or the request failed.
+    case departureFailed
+
+    /// The outcome when the account is held for another reason (a restriction, an ended session) and nothing was sent.
+    case departureParked
+
+    /// The outcome when Fabric stopped waiting after the sign-out-everywhere request may have left.
+    case departureMayHaveLeftSignOutAll
+
+    /// The outcome when Fabric stopped waiting after the deactivation request may have left.
+    case departureMayHaveLeftDeactivate
+
+    /// The outcome when the background process owns the account.
+    case departureNotOwned
+
+    /// The outcome when the account's data cannot be read.
+    case departureStoreUnreadable
+
+    /// The outcome when the confirmation named another account (a fault).
+    case departureConsentMismatch
+
+    /// The outcome when another departure of the account is already running.
+    case departureAnotherRunning
+
+    /// The outcome when a sign-out-everywhere request is still queued on this Mac.
+    case departureQueuedSignOutAll
+
+    /// The outcome when a deactivation request is still queued on this Mac.
+    case departureQueuedDeactivate
+
+    /// The outcome when a deactivation stopped while it waited for the user's password.
+    case departureAwaitingUserDeactivate
+
+    /// Added when a waiting request could not be removed.
+    case departureRequestStays
+
+    /// The title of a guest's Create an Account sheet.
+    case guestUpgradeTitle
+
+    /// What creating an account keeps, naming the guest's Matrix ID.
+    case guestUpgradeBody
+
+    /// The outcome after a guest's account was created.
+    case guestUpgradeReady
+
+    /// The outcome when the server cannot turn guests into full accounts.
+    case guestUpgradeNotOffered
+
+    /// The button that opens the sign-in to create a new account instead.
+    case guestUpgradeCreateNew
+
+    /// The outcome when the server made a separate account instead of upgrading the guest.
+    case guestUpgradeSeparate
+
+    /// The outcome when the account was created but this Mac's session could not be kept.
+    case guestUpgradeContinuityFailed
+
+    /// The line when creating the account failed.
+    case guestUpgradeFailed
+
+    /// The progress line while the account is being created.
+    case guestUpgradeCreating
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -6868,6 +7000,215 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuSpaceDetails:
             L10nTemplate(segments: [
                 .literal("Space Details…"),
+            ])
+        case .departureSignOutAllTitle:
+            L10nTemplate(segments: [
+                .literal("Sign Out of All Devices?"),
+            ])
+        case .departureSignOutAllBody:
+            L10nTemplate(segments: [
+                .literal("This signs "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" out everywhere, including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages."),
+            ])
+        case .departureSignOutAllButton:
+            L10nTemplate(segments: [
+                .literal("Sign Out of All Devices"),
+            ])
+        case .departureDeactivateTitle:
+            L10nTemplate(segments: [
+                .literal("Deactivate "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .departureDeactivateBody:
+            L10nTemplate(segments: [
+                .literal("You can't use this account or get its Matrix ID back. This Mac's conversations and keys for it are removed."),
+            ])
+        case .departureEraseCheckbox:
+            L10nTemplate(segments: [
+                .literal("Also erase my messages"),
+            ])
+        case .departureEraseHelp:
+            L10nTemplate(segments: [
+                .literal("People who join conversations later won't see what you sent."),
+            ])
+        case .departureDeactivateButton:
+            L10nTemplate(segments: [
+                .literal("Deactivate"),
+            ])
+        case .departureCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .departureOK:
+            L10nTemplate(segments: [
+                .literal("OK"),
+            ])
+        case .departureCancelRequest:
+            L10nTemplate(segments: [
+                .literal("Cancel Request"),
+            ])
+        case .departureSigningOut:
+            L10nTemplate(segments: [
+                .literal("Signing out of all devices…"),
+            ])
+        case .departureDeactivating:
+            L10nTemplate(segments: [
+                .literal("Deactivating…"),
+            ])
+        case .departureDeactivated:
+            L10nTemplate(segments: [
+                .literal("Your account was deactivated."),
+            ])
+        case .departureUnbindMayRemain:
+            L10nTemplate(segments: [
+                .literal("Your email address or phone number may still be linked on the identity server."),
+            ])
+        case .departureUnconfirmed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" didn't confirm it, but this Mac is signed out."),
+            ])
+        case .departureUnconfirmedSessions:
+            L10nTemplate(segments: [
+                .literal("Sign in on another device to check whether your other sessions ended."),
+            ])
+        case .departureUnconfirmedDeactivation:
+            L10nTemplate(segments: [
+                .literal("Sign in on another device to check whether the account was deactivated."),
+            ])
+        case .departureSessionEndedSignOutAll:
+            L10nTemplate(segments: [
+                .literal("This Mac's session for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended another way, so your other devices weren't signed out."),
+            ])
+        case .departureSessionEndedDeactivate:
+            L10nTemplate(segments: [
+                .literal("This Mac's session for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended another way, so the account wasn't deactivated."),
+            ])
+        case .departureAlreadySignedOut:
+            L10nTemplate(segments: [
+                .literal("This Mac was already signed out of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", so nothing was sent."),
+            ])
+        case .departureJournalNotEnteredSignOutAll:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
+            ])
+        case .departureJournalNotEnteredDeactivate:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" deactivated "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(", but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
+            ])
+        case .departureFailed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" couldn't do this, so nothing was changed."),
+            ])
+        case .departureParked:
+            L10nTemplate(segments: [
+                .literal("Fabric can't make account changes right now. Check the account's notice in the window."),
+            ])
+        case .departureMayHaveLeftSignOutAll:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting, but "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may already have signed out your devices. If it did, this Mac will show that it was signed out."),
+            ])
+        case .departureMayHaveLeftDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting, but "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may already have deactivated "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". If it did, this Mac will show that it was signed out."),
+            ])
+        case .departureNotOwned:
+            L10nTemplate(segments: [
+                .literal("Fabric's background process is using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" right now, so nothing was changed. Wait a moment, then try again."),
+            ])
+        case .departureStoreUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings > Storage."),
+            ])
+        case .departureConsentMismatch:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm which account this was for, so nothing was sent."),
+            ])
+        case .departureAnotherRunning:
+            L10nTemplate(segments: [
+                .literal("Fabric is already signing this account out or deactivating it. Wait for that to finish."),
+            ])
+        case .departureQueuedSignOutAll:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting before anything was sent, but the request to sign out your devices is still on this Mac and may go out later."),
+            ])
+        case .departureQueuedDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting before anything was sent, but the request to deactivate "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is still on this Mac and may go out later."),
+            ])
+        case .departureAwaitingUserDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting for your answer, so "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" wasn't deactivated."),
+            ])
+        case .departureRequestStays:
+            L10nTemplate(segments: [
+                .literal("The request is still on this Mac and holds back other account changes until it's removed."),
+            ])
+        case .guestUpgradeTitle:
+            L10nTemplate(segments: [
+                .literal("Create an Account"),
+            ])
+        case .guestUpgradeBody:
+            L10nTemplate(segments: [
+                .literal("Your conversations stay, and your Matrix ID stays "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .guestUpgradeReady:
+            L10nTemplate(segments: [
+                .literal("Your account is ready."),
+            ])
+        case .guestUpgradeNotOffered:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't turn guest accounts into full accounts."),
+            ])
+        case .guestUpgradeCreateNew:
+            L10nTemplate(segments: [
+                .literal("Create New Account…"),
+            ])
+        case .guestUpgradeSeparate:
+            L10nTemplate(segments: [
+                .literal("The server created a separate account, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", which is now on this Mac. This guest account stays as it was."),
+            ])
+        case .guestUpgradeContinuityFailed:
+            L10nTemplate(segments: [
+                .literal("Your account was created, but this Mac couldn't keep its session. Sign in again to keep using it."),
+            ])
+        case .guestUpgradeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't create your account."),
+            ])
+        case .guestUpgradeCreating:
+            L10nTemplate(segments: [
+                .literal("Creating your account…"),
             ])
         }
     }
@@ -14584,5 +14925,376 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuSpaceDetails(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuSpaceDetails, arguments: [])
+    }
+
+    /// The title of the consent sheet that signs the account out of every device (Settings > Account Information).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllTitle, arguments: [])
+    }
+
+    /// What signing out of all devices does, naming the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllBody(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllBody, arguments: [.plain(user)])
+    }
+
+    /// The destructive button of the sign-out-everywhere consent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllButton, arguments: [])
+    }
+
+    /// The title of the consent sheet that deactivates the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateTitle(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateTitle, arguments: [.plain(user)])
+    }
+
+    /// What deactivating does: the loss the user consents to.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateBody, arguments: [])
+    }
+
+    /// The checkbox in the deactivation consent that asks the server to erase the user's messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureEraseCheckbox(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureEraseCheckbox, arguments: [])
+    }
+
+    /// The help line under the erase checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureEraseHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureEraseHelp, arguments: [])
+    }
+
+    /// The destructive button of the deactivation consent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateButton, arguments: [])
+    }
+
+    /// The cancel button of the departure consents, the default button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureCancel, arguments: [])
+    }
+
+    /// The button that closes a departure consent's outcome.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureOK(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureOK, arguments: [])
+    }
+
+    /// The button that removes a departure request still waiting on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureCancelRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureCancelRequest, arguments: [])
+    }
+
+    /// The progress line while every device is being signed out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSigningOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSigningOut, arguments: [])
+    }
+
+    /// The progress line while the account is being deactivated.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivating(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivating, arguments: [])
+    }
+
+    /// The outcome after the account was deactivated.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivated, arguments: [])
+    }
+
+    /// Added to the deactivation outcome when the identity server could not unbind the user's addresses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnbindMayRemain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnbindMayRemain, arguments: [])
+    }
+
+    /// The outcome when the server did not confirm the departure but this Mac is signed out.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmed, arguments: [.plain(server)])
+    }
+
+    /// The second sentence of an unconfirmed sign-out-everywhere.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmedSessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmedSessions, arguments: [])
+    }
+
+    /// The second sentence of an unconfirmed deactivation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmedDeactivation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmedDeactivation, arguments: [])
+    }
+
+    /// The outcome when this Mac's session ended another way while signing out everywhere.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSessionEndedSignOutAll(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSessionEndedSignOutAll, arguments: [.plain(user)])
+    }
+
+    /// The outcome when this Mac's session ended another way while deactivating.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSessionEndedDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSessionEndedDeactivate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when this Mac was already signed out before anything was sent.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAlreadySignedOut(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAlreadySignedOut, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the server ended the session but this Mac's copy could not be removed yet (sign out everywhere).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureJournalNotEnteredSignOutAll(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureJournalNotEnteredSignOutAll, arguments: [.plain(server)])
+    }
+
+    /// The outcome when the server deactivated the account but this Mac's copy could not be removed yet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - user: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureJournalNotEnteredDeactivate(server: String, user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureJournalNotEnteredDeactivate, arguments: [.plain(server), .plain(user)])
+    }
+
+    /// The outcome when the server refused or the request failed.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureFailed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureFailed, arguments: [.plain(server)])
+    }
+
+    /// The outcome when the account is held for another reason (a restriction, an ended session) and nothing was sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureParked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureParked, arguments: [])
+    }
+
+    /// The outcome when Fabric stopped waiting after the sign-out-everywhere request may have left.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureMayHaveLeftSignOutAll(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureMayHaveLeftSignOutAll, arguments: [.plain(server)])
+    }
+
+    /// The outcome when Fabric stopped waiting after the deactivation request may have left.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - user: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureMayHaveLeftDeactivate(server: String, user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureMayHaveLeftDeactivate, arguments: [.plain(server), .plain(user)])
+    }
+
+    /// The outcome when the background process owns the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureNotOwned(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureNotOwned, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the account's data cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureStoreUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureStoreUnreadable, arguments: [])
+    }
+
+    /// The outcome when the confirmation named another account (a fault).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureConsentMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureConsentMismatch, arguments: [])
+    }
+
+    /// The outcome when another departure of the account is already running.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAnotherRunning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAnotherRunning, arguments: [])
+    }
+
+    /// The outcome when a sign-out-everywhere request is still queued on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureQueuedSignOutAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureQueuedSignOutAll, arguments: [])
+    }
+
+    /// The outcome when a deactivation request is still queued on this Mac.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureQueuedDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureQueuedDeactivate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when a deactivation stopped while it waited for the user's password.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAwaitingUserDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAwaitingUserDeactivate, arguments: [.plain(user)])
+    }
+
+    /// Added when a waiting request could not be removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureRequestStays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureRequestStays, arguments: [])
+    }
+
+    /// The title of a guest's Create an Account sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeTitle, arguments: [])
+    }
+
+    /// What creating an account keeps, naming the guest's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeBody(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeBody, arguments: [.plain(user)])
+    }
+
+    /// The outcome after a guest's account was created.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeReady(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeReady, arguments: [])
+    }
+
+    /// The outcome when the server cannot turn guests into full accounts.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeNotOffered(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeNotOffered, arguments: [.plain(server)])
+    }
+
+    /// The button that opens the sign-in to create a new account instead.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeCreateNew(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeCreateNew, arguments: [])
+    }
+
+    /// The outcome when the server made a separate account instead of upgrading the guest.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeSeparate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeSeparate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the account was created but this Mac's session could not be kept.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeContinuityFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeContinuityFailed, arguments: [])
+    }
+
+    /// The line when creating the account failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeFailed, arguments: [])
+    }
+
+    /// The progress line while the account is being created.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeCreating(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeCreating, arguments: [])
     }
 }

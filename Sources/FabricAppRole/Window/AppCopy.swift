@@ -224,7 +224,7 @@ nonisolated package enum AppCopy {
     }
 
     /// The sign-out question's sentences about the message keys it loses.
-    private static func keysLost(_ risk: SignOutRisk?) -> String {
+    static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
             return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
                 + "unless another device has them."

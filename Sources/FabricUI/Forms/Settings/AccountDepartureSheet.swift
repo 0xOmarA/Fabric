@@ -1,0 +1,249 @@
+internal import AppKit
+internal import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+package import SwiftUI
+
+/// What a departure consent asks before anything is sent (DESIGN 3.30.5): the action, the account it names, whether
+/// the server takes "Also erase my messages" (v1.10 or later), and the keys-at-risk sentence of Sign Out… when this
+/// Mac holds message keys no trusted backup has.
+nonisolated package struct DepartureConsentFacts: Sendable, Hashable {
+    /// Sign Out of All Devices or Deactivate.
+    package let action: AccountDepartureAction
+    /// The account's Matrix ID.
+    package let user: String
+    /// Whether the erase checkbox is drawn.
+    package let offersErasure: Bool
+    /// The keys-at-risk sentence, when this Mac holds keys that are in no trusted backup.
+    package let keysAtRisk: String?
+
+    /// Facts of their parts.
+    package init(action: AccountDepartureAction, user: String, offersErasure: Bool, keysAtRisk: String?) {
+        self.action = action
+        self.user = user
+        self.offersErasure = offersErasure
+        self.keysAtRisk = keysAtRisk
+    }
+}
+
+/// Where a departure consent stands (DESIGN 3.30.5): asking, running (with Cancel while nothing can have left), or its
+/// outcome's sentences with OK, and Cancel Request while a request still waits on this Mac.
+nonisolated package enum DepartureSheetState: Sendable, Hashable {
+    /// The consent, before its destructive button.
+    case asking(DepartureConsentFacts)
+    /// The departure runs; Cancel is drawn only while its intent is unwritten or queued.
+    case running(AccountDepartureAction, cancellable: Bool)
+    /// How `action` ended: the sentences, and whether Cancel Request is offered beside OK.
+    case outcome(AccountDepartureAction, [String], cancelRequest: Bool)
+
+    /// The action the sheet is about.
+    package var action: AccountDepartureAction {
+        switch self {
+        case .asking(let facts): facts.action
+        case .running(let action, _), .outcome(let action, _, _): action
+        }
+    }
+}
+
+/// Where a guest's Create an Account sheet stands (DESIGN 3.22.11): the password fields with the last problem, the
+/// attempt running, or its end.
+nonisolated package enum GuestUpgradeSheetState: Sendable, Hashable {
+    /// New Password and Verify Password, with the line of the last attempt that ended without an account.
+    case editing(problem: String?)
+    /// Continue sent the upgrade; the server's stages follow on the authentication sheet.
+    case creating
+    /// "Your account is ready." and Done.
+    case ready
+    /// The server does not upgrade guests: the sentence, Create New Account… and Cancel.
+    case notOffered(String)
+    /// Another end with its sentence and Done (a separate account, a session that could not be kept).
+    case ended(String)
+}
+
+/// The two departure consents (DESIGN 3.30.5), in the Settings sheets' anatomy (`PrefsSheet`, as Change Password):
+/// Sign Out of All Devices? with the keys-at-risk card where this Mac would lose keys, and Deactivate with "Also erase
+/// my messages" where the server takes it. The destructive button sits before Cancel, which is the default and trails;
+/// only the destructive button builds the consent. While the departure runs the buttons give way to the progress row,
+/// with Cancel only while nothing can have left; the outcome's sentences end it with OK.
+package struct AccountDepartureSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// "Also erase my messages".
+    @State private var erase = false
+
+    /// The sheet over `model`.
+    package init(model: AccountFormModel) {
+        self.model = model
+    }
+
+    /// The sheet.
+    package var body: some View {
+        let state = model.departureSheet ?? .outcome(.signOutOfAllDevices, [], cancelRequest: false)
+        PrefsSheet(Self.title(of: state.action, user: model.facts.account.userId.rawValue), close: { model.perform(.closeDepartureSheet) }) {
+            content(state)
+        } footer: {
+            footer(state)
+        }
+    }
+
+    /// The title of the consent for `action` of `user`.
+    static func title(of action: AccountDepartureAction, user: String) -> String {
+        switch action {
+        case .signOutOfAllDevices: L10n.departureSignOutAllTitle()
+        case .deactivate: L10n.departureDeactivateTitle(user: user)
+        }
+    }
+
+    /// The body.
+    @ViewBuilder private func content(_ state: DepartureSheetState) -> some View {
+        switch state {
+        case .asking(let facts):
+            switch facts.action {
+            case .signOutOfAllDevices:
+                PrefsText(L10n.departureSignOutAllBody(user: facts.user), role: .prefsBody, colour: .fixed(.bodyText))
+                if let keys = facts.keysAtRisk {
+                    DepartureWarningCard(sentence: keys)
+                }
+            case .deactivate:
+                PrefsText(L10n.departureDeactivateBody(), role: .prefsBody, colour: .fixed(.bodyText))
+                if facts.offersErasure {
+                    PrefsCheckboxRow(L10n.departureEraseCheckbox(), help: L10n.departureEraseHelp(), isOn: $erase)
+                }
+            }
+        case .running(let action, _):
+            PrefsText(
+                action == .signOutOfAllDevices ? L10n.departureSignOutAllBody(user: model.facts.account.userId.rawValue) : L10n.departureDeactivateBody(),
+                role: .prefsBody, colour: .fixed(.bodyText))
+        case .outcome(_, let sentences, _):
+            ForEach(sentences, id: \.self) { sentence in
+                PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
+            }
+        }
+    }
+
+    /// The buttons, or the progress row in their place.
+    @ViewBuilder private func footer(_ state: DepartureSheetState) -> some View {
+        switch state {
+        case .asking(let facts):
+            let destructive = facts.action == .signOutOfAllDevices ? L10n.departureSignOutAllButton() : L10n.departureDeactivateButton()
+            Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
+                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive)
+            Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
+        case .running(let action, let cancellable):
+            SlackSpinner()
+            PrefsText(
+                action == .signOutOfAllDevices ? L10n.departureSigningOut() : L10n.departureDeactivating(), role: .prefsHelp, colour: .fixed(.metaText))
+            if cancellable {
+                Button(L10n.departureCancel()) { model.perform(.cancelDeparture) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(L10n.departureCancel())
+            }
+        case .outcome(_, _, let cancelRequest):
+            if cancelRequest {
+                Button(L10n.departureCancelRequest()) { model.perform(.cancelDepartureRequest) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(L10n.departureCancelRequest())
+            }
+            Button(L10n.departureOK()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureOK())
+        }
+    }
+}
+
+/// The keys-at-risk card of Sign Out of All Devices? (DESIGN 3.30.5): radius 8 on `bannerWarningFill`, 12 pt padding,
+/// the 16 pt outline triangle in `bannerWarningGlyph` and the sentence in 13/18 `bodyText`.
+private struct DepartureWarningCard: View {
+    /// The sentence.
+    let sentence: String
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The card.
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 16)) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bannerWarningGlyph), contrast: contrast)))
+            PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText)).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: FabricColor.color(.fixed(.bannerWarningFill), contrast: contrast))))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A guest's Create an Account sheet (DESIGN 3.22.11), in Change Password's anatomy: the sentence that the
+/// conversations and the Matrix ID stay, New Password with its help line and Verify Password, Cancel and Continue;
+/// the server's stages follow on the authentication sheet; then the outcome's sentence.
+package struct GuestUpgradeSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// New Password.
+    @State private var new = ""
+    /// Verify Password.
+    @State private var verify = ""
+
+    /// The sheet over `model`.
+    package init(model: AccountFormModel) {
+        self.model = model
+    }
+
+    /// The sheet.
+    package var body: some View {
+        let state = model.upgradeSheet ?? .editing(problem: nil)
+        let creating = state == .creating
+        PrefsSheet(L10n.guestUpgradeTitle(), close: { model.perform(.closeUpgradeSheet) }) {
+            switch state {
+            case .editing, .creating:
+                fields(state)
+            case .ready:
+                PrefsText(L10n.guestUpgradeReady(), role: .prefsBody, colour: .fixed(.bodyText))
+            case .notOffered(let sentence), .ended(let sentence):
+                PrefsText(sentence, role: .prefsBody, colour: .fixed(.bodyText))
+            }
+        } footer: {
+            switch state {
+            case .editing, .creating:
+                if creating {
+                    SlackSpinner()
+                }
+                Button(AccountFormCopy.cancel) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(creating)
+                Button(AccountFormCopy.continueTitle) { model.perform(.submitUpgrade(password: new)) }
+                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
+                    .disabled(creating || new.isEmpty || new != verify)
+            case .notOffered:
+                Button(AccountFormCopy.cancel) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
+                Button(L10n.guestUpgradeCreateNew()) { model.perform(.createNewAccount) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.guestUpgradeCreateNew())
+            case .ready, .ended:
+                Button(AccountFormCopy.done) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.done)
+            }
+        }
+    }
+
+    /// The sentence, the two password fields, their help and the last problem.
+    @ViewBuilder private func fields(_ state: GuestUpgradeSheetState) -> some View {
+        PrefsText(L10n.guestUpgradeBody(user: model.facts.account.userId.rawValue), role: .prefsBody, colour: .fixed(.bodyText))
+        secure(AccountFormCopy.newPassword, $new)
+        PrefsText(AccountFormCopy.passwordHelp, role: .prefsHelp, colour: .fixed(.metaText))
+        secure(AccountFormCopy.verifyPassword, $verify)
+        if !verify.isEmpty, new != verify {
+            PrefsErrorLine(AccountFormCopy.passwordsDiffer)
+        }
+        if case .editing(.some(let problem)) = state {
+            PrefsErrorLine(problem)
+        }
+    }
+
+    /// A new-password field with its label, so the system offers a strong one.
+    private func secure(_ label: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
+            PrefsSecureInput(label, text: text, content: .newPassword)
+        }
+    }
+}
