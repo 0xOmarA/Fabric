@@ -1,0 +1,36 @@
+import FabricNet
+import Foundation
+import Testing
+
+/// `LoopbackPageFetcher`, the HTTP of a suite bundle's loopback browser: it loads loopback addresses only, so the stand-in
+/// for the system browser session can never reach a real identity provider.
+struct LoopbackPageFetcherTests {
+    /// Loopback hosts over http or https are loopback; every other host, scheme or a missing host is not.
+    @Test func onlyLoopbackHostsCount() {
+        // Arrange
+        let addresses = [
+            "http://127.0.0.1:8008/_matrix/client/v3/login/sso/redirect", "https://localhost/authorize", "http://[::1]:9000/",
+            "https://accounts.google.com/o/oauth2/v2/auth", "http://127.0.0.1.example.org/", "app.fabric.mac:/sso/callback",
+            "file:///etc/hosts",
+        ]
+
+        // Act
+        let loopback = addresses.compactMap(URL.init(string:)).map(LoopbackPageFetcher.isLoopback)
+
+        // Assert
+        #expect(loopback == [true, true, true, false, false, false, false])
+    }
+
+    /// A request to a host off the Mac is refused before anything is sent.
+    @Test func aRequestOffTheMacIsRefused() async throws {
+        // Arrange
+        let fetcher = LoopbackPageFetcher()
+        let request = URLRequest(url: try #require(URL(string: "https://accounts.google.com/o/oauth2/v2/auth")))
+
+        // Act
+        let fetched = await fetcher.fetch(request)
+
+        // Assert
+        #expect(fetched == .refused)
+    }
+}
