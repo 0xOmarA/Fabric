@@ -1,0 +1,712 @@
+"""What a row of docs/ACCEPTANCE.md uses: its own server, the real bundle on its own data root, Accessibility by
+process id, the agent's launchd job, the unified log, and the clean-up of everything it started.
+
+One run holds one instance number (`--instance`) for its whole life. Everything an instance starts is named by that
+number, so runs with different numbers never meet: its folder `/private/tmp/fabric-acceptance/<n>/`, its server ports
+`18600 + 10 n ...`, its agent's launchd label `app.fabric.acceptance.<n>.agent`, its bundle identifier
+`app.fabric.mac.acceptance.<n>`, its data root and keychain file inside the folder, and its signal namespace (the app
+scopes it by data root). That identifier holds no notification permission, so those rows post nothing on the owner's
+screen and never ask (a suite bundle never asks for permission). Rows that need notification permission run on the
+authorised identity `app.fabric.mac.dev`, one run at a time machine-wide, announced loudly, still on the instance's own
+data root and launchd job.
+
+Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
+`--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
+data root inside the instance folder, with the agent as the instance's launchd job, never the login item; it refuses
+anything else before launching.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import plistlib
+import secrets
+import shutil
+import signal
+import subprocess
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+import matrix
+
+REPO = Path(__file__).resolve().parents[2]
+SCRATCH = Path("/private/tmp/fabric-acceptance")
+TOOLS = REPO / ".tools"
+TUWUNEL = TOOLS / "bin" / "tuwunel"
+QUEUE = TOOLS / "testq" / "q"
+WORK = REPO / ".build" / "acceptance"
+AXDRIVE = WORK / "bin" / "axdrive"
+AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
+NOTIFYING = "app.fabric.mac.dev"
+PARALLEL_PREFIX = "app.fabric.mac.acceptance."
+SUITE = "gui"
+CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
+REGISTRATION_TOKEN = "fabric-acceptance"
+LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
+              "Support/lsregister")
+
+
+class Fail(Exception):
+    """A row's check that did not hold; the message is the evidence."""
+
+
+class SetupError(Exception):
+    """Something the runner needs is missing or refused; no row can run."""
+
+
+def run(command: List[str], check: bool = True, timeout: float = 120, env: Optional[Dict[str, str]] = None,
+        cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env,
+                            cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL)
+    if check and result.returncode != 0:
+        raise SetupError(f"{' '.join(command)} exited {result.returncode}: {result.stderr.strip()[-800:]}")
+    return result
+
+
+def stamp() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+# MARK: Instance
+
+
+class Instance:
+    """One instance number, held for the run through a machine-wide lock."""
+
+    def __init__(self, number: int):
+        if not 1 <= number <= 40:
+            raise SetupError("--instance must be between 1 and 40")
+        self.number = number
+        self.folder = SCRATCH / str(number)
+        self.label = f"app.fabric.acceptance.{number}.agent"
+        self.port_base = 18600 + 10 * number
+        self._lock: Optional[int] = None
+
+    def acquire(self) -> None:
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        path = SCRATCH / f"{self.number}.lock"
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            owner = path.read_text().strip() if path.exists() else "?"
+            os.close(fd)
+            raise SetupError(f"instance {self.number} is in use ({owner}); pick another --instance") from None
+        os.ftruncate(fd, 0)
+        os.write(fd, f"pid {os.getpid()} in {REPO} since {stamp()}\n".encode())
+        self._lock = fd
+        self.sweep()
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def sweep(self) -> None:
+        """Removes what an earlier run of this number left behind (killed before its clean-up)."""
+        stop_processes_under(self.folder)
+        bootout(self.label)
+        if self.folder.exists():
+            for bundle in self.folder.glob("*/Fabric.app"):
+                run([LSREGISTER, "-u", str(bundle)], check=False)
+            shutil.rmtree(self.folder, ignore_errors=True)
+
+    def release(self, keep: bool) -> None:
+        if not keep:
+            self.sweep()
+        if self._lock is not None:
+            os.close(self._lock)
+            self._lock = None
+
+
+class NotificationLock:
+    """The machine-wide turn on the authorised identity: one run at a time posts real notifications."""
+
+    def __init__(self) -> None:
+        self.fd: Optional[int] = None
+
+    def __enter__(self) -> "NotificationLock":
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        path = SCRATCH / "notifications.lock"
+        self.fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        deadline = time.monotonic() + 1800
+        announced = False
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if not announced:
+                    print(f"  waiting for the notification identity ({path.read_text().strip()})", flush=True)
+                    announced = True
+                if time.monotonic() > deadline:
+                    raise SetupError("the notification identity stayed taken for 30 minutes") from None
+                time.sleep(1)
+        os.ftruncate(self.fd, 0)
+        os.write(self.fd, f"pid {os.getpid()} in {REPO} since {stamp()}\n".encode())
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+
+
+# MARK: Processes and launchd
+
+
+def processes_under(folder: Path) -> List[int]:
+    """Pids whose command line names a path inside `folder`: the bundle copies' roles and the servers' configs."""
+    out = run(["/bin/ps", "-axo", "pid=,command="], check=False).stdout
+    prefix = str(folder) + "/"
+    pids = []
+    for line in out.splitlines():
+        line = line.strip()
+        pid, _, command = line.partition(" ")
+        if prefix in command and pid.isdigit() and int(pid) != os.getpid():
+            pids.append(int(pid))
+    return pids
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def stop_processes_under(folder: Path) -> None:
+    pids = processes_under(folder)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and any(alive(p) for p in pids):
+        time.sleep(0.1)
+    for pid in pids:
+        if alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def channel_state() -> List[Optional[float]]:
+    """The modification times of the channels' data folders (None when absent), to see that no row touched them."""
+    return [root.stat().st_mtime if root.exists() else None for root in CHANNEL_ROOTS]
+
+
+def domain() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def bootout(label: str) -> None:
+    run(["/bin/launchctl", "bootout", f"{domain()}/{label}"], check=False)
+
+
+def job(label: str) -> Optional[Dict[str, str]]:
+    """launchd's view of `label`: its state and pid, or None when launchd does not know it."""
+    result = run(["/bin/launchctl", "print", f"{domain()}/{label}"], check=False)
+    if result.returncode != 0:
+        return None
+    found: Dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        key, sep, value = line.strip().partition(" = ")
+        if sep and key in ("state", "pid", "program", "last exit code") and key not in found:
+            found[key] = value
+    return found
+
+
+# MARK: Bundles
+
+
+def queue(arguments: List[str], label: str) -> None:
+    """Runs a build through the machine limiter and waits for it."""
+    q = ["/usr/bin/python3", str(QUEUE)]
+    group = str(REPO / ".build" / "b")
+    submitted = run(q + ["submit", "--class", "build", "--label", label, "--cwd", str(REPO), "--group", group, "--"]
+                    + arguments, timeout=60)
+    job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
+    print(f"  queued build {job_id}", flush=True)
+    while True:
+        waited = run(q + ["wait", "--max", "540", job_id], check=False, timeout=600)
+        if waited.returncode != 3:
+            break
+    status = run(q + ["status", job_id], check=False).stdout
+    if "exit=0" not in status:
+        tail = run(q + ["log", job_id, "--tail", "40"], check=False).stdout
+        raise SetupError(f"build {job_id} failed: {status.strip()}\n{tail}")
+
+
+def parallel_identity(instance: "Instance") -> str:
+    return f"{PARALLEL_PREFIX}{instance.number}"
+
+
+def build_bundles(skip_build: bool, instance: "Instance") -> Dict[str, Path]:
+    """The gui-suite bundle of this folder (authorised identity) and its copy under the instance's own identity."""
+    output = WORK / "bundle"
+    notifying = output / "Fabric.app"
+    if not skip_build or not notifying.exists():
+        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", "debug",
+               "--scratch-path", str(REPO / ".build" / "b"), "--output", str(output)], "acceptance-bundle")
+    if plist_value(notifying, "FabricTestSuite") != SUITE:
+        raise SetupError(f"{notifying} was not assembled with --suite {SUITE}; refusing it")
+    build_id = plist_value(notifying, "FabricBuildID")
+    identity = parallel_identity(instance)
+    parallel = WORK / f"bundle-{identity}" / "Fabric.app"
+    if not parallel.exists() or plist_value(parallel, "FabricBuildID") != build_id:
+        derive_identity(notifying, parallel, identity)
+    return {NOTIFYING: notifying, identity: parallel}
+
+
+def plist_value(app: Path, key: str) -> Any:
+    with open(app / "Contents" / "Info.plist", "rb") as handle:
+        return plistlib.load(handle).get(key)
+
+
+def derive_identity(source: Path, target: Path, identifier: str) -> None:
+    """A copy of `source` under `identifier`, its agent plist renamed and the copy signed again by bundle.sh."""
+    if target.parent.exists():
+        shutil.rmtree(target.parent)
+    target.parent.mkdir(parents=True)
+    run(["/bin/cp", "-cR", str(source), str(target)])
+    info = target / "Contents" / "Info.plist"
+    with open(info, "rb") as handle:
+        values = plistlib.load(handle)
+    old = values["CFBundleIdentifier"]
+    values["CFBundleIdentifier"] = identifier
+    for entry in values.get("CFBundleURLTypes", []):
+        entry["CFBundleURLSchemes"] = [identifier if s == old else s for s in entry.get("CFBundleURLSchemes", [])]
+    with open(info, "wb") as handle:
+        plistlib.dump(values, handle, fmt=plistlib.FMT_XML)
+    agents = target / "Contents" / "Library" / "LaunchAgents"
+    os.rename(agents / f"{old}.agent.plist", agents / f"{identifier}.agent.plist")
+    run(["/usr/bin/plutil", "-replace", "Label", "-string", f"{identifier}.agent", str(agents / f"{identifier}.agent.plist")])
+    run(["/usr/bin/plutil", "-replace", "AssociatedBundleIdentifiers", "-json", json.dumps([identifier]),
+         str(agents / f"{identifier}.agent.plist")])
+    run(["/usr/bin/plutil", "-replace", "MachServices", "-json", json.dumps({f"{identifier}.mcp": True}),
+         str(agents / f"{identifier}.agent.plist")])
+    run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+
+
+def build_driver() -> None:
+    if AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime:
+        return
+    AXDRIVE.parent.mkdir(parents=True, exist_ok=True)
+    run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(AXDRIVE), str(AXDRIVE_SOURCE)], timeout=300)
+
+
+def windows() -> List[Dict[str, Any]]:
+    """Every on-screen window with its owner's pid and name, layer, bounds and the owner's window titles. A browser
+    window or sheet another process draws for the app: diff this list around the action that opens it, then drive the
+    owner with `App(row, pid)` like the app itself."""
+    return [json.loads(line) for line in run([str(AXDRIVE), "windows"]).stdout.splitlines() if line.startswith("{")]
+
+
+def screen_locked() -> bool:
+    """Whether the login session's screen is locked (CGSSessionScreenIsLocked)."""
+    return run([str(AXDRIVE), "locked"]).stdout.strip() == "yes"
+
+
+def check_accessibility() -> None:
+    if run([str(AXDRIVE), "trusted"]).stdout.strip() != "yes":
+        raise SetupError("this shell may not use Accessibility; run the runner from a terminal the owner granted "
+                         "Accessibility (System Settings > Privacy & Security > Accessibility); nothing was prompted")
+
+
+# MARK: Server
+
+
+class Server:
+    """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
+
+    def __init__(self, folder: Path, port: int):
+        self.folder = folder
+        self.port = port
+        self.url = f"http://127.0.0.1:{port}"
+        self.process: Optional[subprocess.Popen] = None
+        self.users: Dict[str, matrix.User] = {}
+
+    def start(self) -> "Server":
+        self.folder.mkdir(parents=True, exist_ok=True)
+        config = self.folder / "tuwunel.toml"
+        config.write_text("\n".join([
+            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+            'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
+            f'registration_token = "{REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
+            "allow_guest_registration = true", "grant_admin_to_first_user = false", "create_admin_room = false",
+            "admin_room_notices = false", "startup_netburst = false", "media_startup_check = false",
+            "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
+            "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
+            "log_colors = false", "client_sync_timeout_min = 0",
+        ]) + "\n")
+        log = open(self.folder / "tuwunel.log", "w")
+        self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 30)
+        except TimeoutError:
+            self.stop()
+            raise SetupError(f"tuwunel did not start on port {self.port}; see {self.folder / 'tuwunel.log'}") from None
+        return self
+
+    def register(self, localpart: str) -> matrix.User:
+        user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
+        self.users[localpart] = user
+        return user
+
+    def stop(self) -> None:
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(5)
+
+
+# MARK: The app
+
+
+class App:
+    """One running UI-role process of the row's bundle, driven by its pid only."""
+
+    def __init__(self, row: "Row", pid: int):
+        self.row = row
+        self.pid = pid
+
+    def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
+        result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
+        if check and result.returncode != 0:
+            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+        return result
+
+    def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
+        result = self.ax("tree", str(depth), check=False)
+        if result.returncode != 0:
+            return []
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def texts(self) -> List[str]:
+        """Every non-empty title, description and value the windows show."""
+        found = []
+        for node in self.tree():
+            for key in ("title", "description", "value"):
+                if node.get(key):
+                    found.append(node[key])
+        return found
+
+    def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
+             exact: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        for node in self.tree():
+            if role and node["role"] != role:
+                continue
+            if subrole and node["subrole"] != subrole:
+                continue
+            fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
+            if exact is not None and exact not in (node.get("title"), node.get("description")):
+                continue
+            if label is not None and not any(label.lower() in f.lower() for f in fields if f):
+                continue
+            return node
+        return None
+
+    def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
+        return self.row.wait(what, lambda: self.find(**query), timeout)
+
+    def press(self, query: str) -> None:
+        self.ax("press", query)
+
+    def set(self, query: str, value: str) -> None:
+        self.ax("set", query, value)
+
+    def select(self, query: str) -> None:
+        self.ax("select", query)
+
+    def menu(self, path: str) -> None:
+        self.ax("menu", path)
+
+    def alive(self) -> bool:
+        return alive(self.pid)
+
+    def quit(self, timeout: float = 20) -> float:
+        """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
+        asks whether to quit although it cannot notify while closed (always on the identity without notification
+        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        started = time.monotonic()
+        name = plist_value(self.row.bundle, "CFBundleName")
+        self.menu(f"{name}/Quit {name}")
+        deadline = time.monotonic() + timeout
+        answered = False
+        while self.alive():
+            if not answered and self.find(role="AXButton", exact="Quit Anyway"):
+                tree = self.tree()
+                sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
+                words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
+                         and n.get("value")]
+                self.press("role=AXButton;exact=Quit Anyway")
+                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                answered = True
+            if time.monotonic() > deadline:
+                raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
+            time.sleep(0.2)
+        return time.monotonic() - started
+
+
+# MARK: A row's scope
+
+
+class Row:
+    """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
+
+    def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False):
+        self.instance = instance
+        self.id = row_id
+        self.identity = identity
+        self.folder = instance.folder / row_id
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.root = self.folder / "root"
+        self.root.mkdir(exist_ok=True)
+        self.keychain_run = f"acceptance-{instance.number}-{secrets.token_hex(4)}"
+        self.source = bundles[identity]
+        self.bundle = self.folder / "Fabric.app"
+        self.evidence: List[str] = []
+        self.hidden = hidden
+        self.servers: List[Server] = []
+        self.apps: List[App] = []
+        self.started = time.monotonic()
+        self.wall_start = datetime.now()
+        self.watches: List[LogWatch] = []
+        run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
+
+    # Evidence and waits
+
+    def note(self, text: str) -> None:
+        self.evidence.append(text)
+
+    def check(self, condition: bool, evidence: str) -> None:
+        if not condition:
+            raise Fail(evidence)
+        self.note(evidence)
+
+    def wait(self, what: str, predicate: Callable[[], Any], timeout: float, interval: float = 0.25) -> Any:
+        deadline = time.monotonic() + timeout
+        last_error: Optional[Exception] = None
+        while True:
+            try:
+                value = predicate()
+                if value:
+                    return value
+            except (matrix.MatrixError, OSError) as error:
+                last_error = error
+            if time.monotonic() > deadline:
+                suffix = f" (last error: {last_error})" if last_error else ""
+                raise Fail(f"{what} did not happen within {timeout:g} s{suffix}")
+            time.sleep(interval)
+
+    # Parts
+
+    def server(self) -> Server:
+        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+        self.servers.append(server.start())
+        return server
+
+    def new_root(self) -> Path:
+        """Moves the row onto a fresh data root and keychain run (another first launch)."""
+        self.root = self.folder / f"root{len(list(self.folder.glob('root*'))) + 1}"
+        self.root.mkdir()
+        self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
+        return self.root
+
+    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False) -> App:
+        """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
+        with its windows hidden, so no display shows them)."""
+        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
+               "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
+        env.update(extra_env or {})
+        self.refuse_unless_contained(env)
+        hidden = hidden or self.hidden
+        command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
+        for key, value in env.items():
+            command += ["--env", f"{key}={value}"]
+        if not agent:
+            command += ["--arg", "--no-agent-registration"]
+        pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
+        app = App(self, pid)
+        self.apps.append(app)
+        if not hidden:
+            self.wait("the app's first window", lambda: app.tree(1), 30)
+        return app
+
+    def refuse_unless_contained(self, env: Dict[str, str]) -> None:
+        """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
+        `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
+        identifier other than the row's, or a data root, keychain run or agent label outside the instance's own."""
+        problems = []
+        if self.bundle.parent != self.folder:
+            problems.append(f"the bundle {self.bundle} is not the row's copy")
+        if plist_value(self.bundle, "FabricTestSuite") != SUITE:
+            problems.append("the bundle was assembled without --suite gui, so it would run as the real app")
+        if plist_value(self.bundle, "CFBundleIdentifier") != self.identity:
+            problems.append(f"the bundle's identifier is not {self.identity}")
+        if not env.get("FABRIC_DATA_ROOT", "").startswith(str(self.instance.folder) + "/"):
+            problems.append("the data root is not inside the instance folder")
+        if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
+            problems.append("the keychain run or the agent's launchd label is not the instance's")
+        if problems:
+            raise SetupError("refusing to launch: " + "; ".join(problems))
+
+    def onscreen_windows(self, pid: int) -> int:
+        return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
+
+    def stores(self) -> List[Path]:
+        """The account stores of the row's data root."""
+        return sorted(self.root.glob("accounts/*/*.sqlite"))
+
+    def store_writers(self) -> Dict[int, str]:
+        """The processes that hold an account store of the row open for writing, as the kernel lists them (lsof),
+        with their command names."""
+        files = [str(f) for f in self.stores()]
+        if not files:
+            return {}
+        out = run(["/usr/sbin/lsof", "-F", "pca", *files], check=False).stdout
+        writers: Dict[int, str] = {}
+        pid, command = 0, ""
+        for line in out.splitlines():
+            if line.startswith("p"):
+                pid = int(line[1:])
+            elif line.startswith("c"):
+                command = line[1:]
+            elif line.startswith("a") and line[1:] in ("u", "w"):
+                writers[pid] = command
+        return writers
+
+    def connected(self, pid: int, port: int) -> bool:
+        """Whether `pid` has an established TCP connection to the server on `port` (lsof)."""
+        out = run(["/usr/sbin/lsof", "-a", "-p", str(pid), f"-iTCP@127.0.0.1:{port}", "-sTCP:ESTABLISHED", "-F", "p"],
+                  check=False).stdout
+        return f"p{pid}" in out
+
+    def watch_log(self, predicate: str) -> "LogWatch":
+        watch = LogWatch(predicate)
+        self.watches.append(watch)
+        return watch
+
+    def agent(self) -> Optional[Dict[str, str]]:
+        return job(self.instance.label)
+
+    def agent_pid(self) -> Optional[int]:
+        state = self.agent()
+        if state and state.get("pid", "").isdigit():
+            return int(state["pid"])
+        return None
+
+    def log(self, predicate: str, since: Optional[datetime] = None) -> List[Dict[str, Any]]:
+        """Unified log entries since `since` (the row's start by default) matching `predicate`, as /usr/bin/log
+        prints them in ndjson (`log` is a zsh builtin, so the full path)."""
+        start = (since or self.wall_start).strftime("%Y-%m-%d %H:%M:%S")
+        result = run(["/usr/bin/log", "show", "--start", start, "--style", "ndjson", "--info", "--debug", "--predicate",
+                      predicate], check=False, timeout=120)
+        entries = []
+        for line in result.stdout.splitlines():
+            if line.startswith("{"):
+                try:
+                    entries.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        return [e for e in entries if "eventMessage" in e]
+
+    def clean(self, keep: bool) -> None:
+        for watch in self.watches:
+            watch.stop()
+        for app in self.apps:
+            if app.alive():
+                try:
+                    os.kill(app.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+        bootout(self.instance.label)
+        stop_processes_under(self.folder)
+        for server in self.servers:
+            server.stop()
+        run([LSREGISTER, "-u", str(self.bundle)], check=False)
+        if not keep:
+            shutil.rmtree(self.folder, ignore_errors=True)
+
+
+# MARK: The unified log
+
+
+class LogWatch:
+    """`log stream` over `predicate` from now on, read on a thread: waits for an entry without polling `log show`."""
+
+    def __init__(self, predicate: str):
+        self.entries: List[Dict[str, Any]] = []
+        self.lock = threading.Lock()
+        self.process = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "debug", "--predicate",
+                                         predicate], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, text=True)
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+        time.sleep(1.0)
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            if not line.startswith("{"):
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            entry["_received"] = time.time()
+            with self.lock:
+                self.entries.append(entry)
+
+    def matching(self, match: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
+        with self.lock:
+            return [e for e in self.entries if match(e)]
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+
+
+# MARK: Rows
+
+
+class RowSpec:
+    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool):
+        self.id = row_id
+        self.title = title
+        self.body = body
+        self.notifications = notifications
+        self.unlocked = unlocked
+
+
+ROWS: Dict[str, RowSpec] = {}
+
+
+def row(row_id: str, title: str, notifications: bool = False,
+        unlocked: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+    """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
+    `notifications`: it needs real notification permission (the authorised identity, one run at a time).
+    `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked; the runner
+    skips it while the screen is locked and says so."""
+
+    def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
+        if row_id in ROWS:
+            raise SetupError(f"row {row_id} is declared twice")
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked)
+        return body
+
+    return register

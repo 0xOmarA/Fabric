@@ -1,0 +1,157 @@
+# Acceptance
+
+The definition of done: what the real bundled app must do, each checked automatically on the app built from the
+folder that runs the check. A row is done when its check passes on `develop`. `scripts/acceptance.sh --only <id>` runs
+one row; `docs/WORKING.md` "Adding a row" says how to automate one. `--record` saves the results locally.
+Rows run with the Mac's screen locked unless marked "needs an unlocked screen" (pixels on a lit screen, or something
+macOS refuses while locked); `--when-locked` waits for a locked screen and runs the rest as one batch.
+
+## A. Launch and accounts
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1` |
+| A2 | Sign in with a password by server address and by Matrix ID. | `scripts/acceptance.sh --only A2` |
+| A3 | Sign in through the system browser (SSO, OAuth). | not automated yet; needs an unlocked screen (a system consent alert and a browser window) |
+| A4 | Register an account (registration token, staged auth). | not automated yet |
+| A5 | Sign out; soft logout keeps data; deactivate. | not automated yet |
+| A6 | Two accounts side by side and switching. | not automated yet |
+| A7 | Guest account and its upgrade. | not automated yet |
+| A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8` |
+| A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9` |
+| A10 | The session survives token refresh. | not automated yet |
+
+## B. Rooms and messages
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1` |
+| B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2` |
+| B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3` |
+| B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
+| B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
+| B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
+| B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
+| B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
+| B9 | Typing notices both ways. | not automated yet |
+| B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
+| B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
+| B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
+| B13 | Leave and forget; follow a room upgrade. | not automated yet |
+| B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
+| B15 | Public room directory and a preview before joining. | not automated yet |
+| B16 | Favourites, low priority, server notices. | not automated yet |
+| B17 | Stickers, image packs, recent emoji. | not automated yet |
+| B18 | Location messages. | not automated yet |
+| B19 | Presence shown, set, switched off. | not automated yet |
+| B20 | Profile: name, picture, time zone. | not automated yet |
+| B21 | Third-party identifiers and invitations. | not automated yet |
+| B22 | Maths in messages. | not automated yet |
+| B23 | Only controls the server and room support are shown. | not automated yet |
+
+## C. Media
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet |
+| C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
+| C3 | Encrypted attachments both ways. | not automated yet |
+| C4 | Link previews. | not automated yet |
+
+## D. Encryption (peer: matrix-nio)
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| D1 | Encrypted direct chat both ways. | not automated yet |
+| D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | not automated yet |
+| D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
+| D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
+| D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
+| D6 | Warnings for unverified devices and changed identities. | not automated yet |
+| D7 | History restored from backup after sign-in on a new device. | not automated yet |
+| D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
+
+## E. Notifications
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| E1 | App open: a banner for another room, none for the room in view. | not automated yet |
+| E2 | App closed: the agent posts within seconds. | `scripts/acceptance.sh --only E2` |
+| E3 | Encrypted rooms notify with decrypted text, app open and closed. | not automated yet |
+| E4 | A click opens the room, also when only the agent runs. | not automated yet; needs an unlocked screen (a notification is clicked) |
+| E5 | Reply from the notification. | not automated yet; needs an unlocked screen (a notification's reply field is used) |
+| E6 | Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is silent; rule edits in Settings. | not automated yet |
+| E7 | Read elsewhere clears it here. | not automated yet |
+| E8 | No gap and no duplicate across launch, quit, kill -9, sleep and wake, network loss. | not automated yet |
+| E9 | The agent idles at near-zero CPU with a small footprint. | not automated yet |
+| E10 | The agent is running after login. | not automated yet |
+| E11 | Dock badge. | not automated yet |
+
+## F. Agent access (MCP; client: the official Python SDK)
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| F1 | The server answers while the app is closed, in each protocol revision. | not automated yet |
+| F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | not automated yet |
+| F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
+| F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
+| F5 | Every action is in the activity log; no message text in logs. | not automated yet |
+| F6 | It works whichever process owns the account. | not automated yet |
+| F7 | Adding a tool is one definition and one test. | not automated yet |
+
+## G. Calls (peer: aiortc)
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| G1 | Voice call placed, received with ring and notification, answered, ended. | not automated yet |
+| G2 | Video, camera and microphone permission, screen share. | not automated yet; needs an unlocked screen (camera and screen capture) |
+| G3 | Answered elsewhere stops the ring; both sides calling at once. | not automated yet |
+| G4 | TURN servers from the homeserver. | not automated yet |
+
+## H. Search
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| H1 | Messages in plain and encrypted rooms from the local index. | not automated yet |
+| H2 | People and rooms. | not automated yet |
+| H3 | Server-side search for history not on the device. | not automated yet |
+
+## I. Performance (counts gate, figures are reported)
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| I1 | Nothing is requested before the first frame; launch time on a large account. | not automated yet; needs an unlocked screen (launch time to a drawn first frame) |
+| I2 | Smooth scroll through ten thousand messages. | not automated yet; needs an unlocked screen (frames drawn while scrolling) |
+| I3 | First sync of a large account. | not automated yet |
+| I4 | Send echo. | not automated yet |
+| I5 | Idle wakeups of app and agent. | not automated yet |
+
+## J. Logging
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| J1 | Everything is in the unified log under the app's subsystem with categories. | `scripts/acceptance.sh --only J1` |
+| J2 | No secret or message text in an exported log. | not automated yet |
+| J3 | Export Logs writes a file. | not automated yet |
+| J4 | Signposts for the named intervals. | not automated yet |
+
+## K. Native feel and tests
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| K1 | No web view; WebRTC is the only third-party code. | not automated yet |
+| K2 | Unsafe code only in the approved files. | not automated yet |
+| K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
+| K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
+| K5 | No flaky test. | not automated yet |
+| K6 | VoiceOver reaches and operates every screen. | not automated yet |
+| K7 | Light, dark and right-to-left. | not automated yet; needs an unlocked screen (rendered appearance is compared) |
+| K8 | The assembled window matches Slack apart from Liquid Glass. | not automated yet; needs an unlocked screen (the assembled window is compared) |
+
+## L. Robustness
+
+| id | what the app must do | how it is checked |
+|----|----------------------|-------------------|
+| L1 | kill -9 during a send: the message is sent once after relaunch. | not automated yet |
+| L2 | Offline: sends queue and go out on reconnect. | not automated yet |
+| L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3` |
