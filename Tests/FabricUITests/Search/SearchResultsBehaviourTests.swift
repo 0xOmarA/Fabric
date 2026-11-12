@@ -1,9 +1,11 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Observation
@@ -137,6 +139,85 @@ struct SearchResultsBehaviourTests {
         #expect(online == .offered(enabled: true))
     }
 
+    /// The result count is announced once typing has paused for 1 s on the clock (DESIGN.md 3.32.6), for the words typed
+    /// last and at medium priority; the same words in another scope are announced again after their own pause, and the
+    /// same count for the same words and scope is not announced twice.
+    @Test func resultCountIsAnnouncedOnceTypingPauses() async throws {
+        // Arrange
+        let rig = try await Self.results()
+        let results = rig.results
+        let announced = SpokenCounts(results)
+        let room = Self.room
+
+        // Act
+        results.search("al", scope: .everywhere)
+        await announced.time.advance(by: .milliseconds(500))
+        results.search("alpha", scope: .everywhere)
+        await rig.frames.run { results.displayed.count == 1 && rig.scheduler.state == .paused }
+        let whileTyping = announced.poster.announcements
+        await announced.time.advance(by: .milliseconds(999))
+        let justBefore = announced.poster.announcements
+        try await announced.pass(.milliseconds(1))
+        let paused = announced.poster.announcements
+        await rig.frames.run { rig.scheduler.state == .paused }
+        let again = announced.poster.announcements
+        results.search("alpha", scope: .conversation(room))
+        await rig.frames.run { results.content?.cards.count == 1 && rig.scheduler.state == .paused }
+        try await announced.pass(SearchResultsViewController.countPause)
+        let scoped = announced.poster.announcements
+        rig.window.close()
+        await rig.store.release()
+
+        // Assert
+        let one = SearchWords.count(1)
+        #expect(whileTyping.isEmpty)
+        #expect(justBefore.isEmpty)
+        #expect(paused == [one])
+        #expect(again == [one])
+        #expect(scoped == [one, one])
+        #expect(announced.poster.priorities == [.medium, .medium])
+    }
+
+    /// Server results that arrive after the count was announced are announced too, at once since typing has long
+    /// paused; while VoiceOver is off no count is announced at all (DESIGN.md 3.32.6).
+    @Test func laterServerResultsAreAnnouncedOnlyWhileVoiceOverRuns() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Find", members: [ListsStore.alice])
+        _ = try await store.syncLimited([ListsMessage("$new", in: Self.room, body: "budget review", at: 1_700_000_200_000)], prevBatch: "earlier")
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let results = SearchResultsViewController(account: ListsStore.account, scheduler: scheduler, open: { _ in })
+        let window = SideListsTests.window(for: results, size: NSSize(width: 532, height: 700))
+        let source = StoringServerSearch(store: store, message: ListsMessage("$old", in: Self.room, body: "budget plan", at: 1_700_000_100_000))
+        results.show(
+            SearchModel(
+                session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()),
+                server: .available(FixedRoomsStarter(source: source, rooms: [Self.room], readers: store.readers))))
+        let announced = SpokenCounts(results)
+
+        // Act
+        results.search("budget", scope: .everywhere)
+        await frames.run { results.displayed.count == 1 && scheduler.state == .paused }
+        try await announced.pass(SearchResultsViewController.countPause)
+        let local = announced.poster.announcements
+        results.pressServerRow()
+        await frames.run { results.displayed.count == 2 && scheduler.state == .paused }
+        let server = announced.poster.announcements
+        announced.screenReader.state = .notRunning
+        results.search("budget review", scope: .everywhere)
+        await frames.run { results.displayed.count == 1 && scheduler.state == .paused }
+        try await announced.pass(SearchResultsViewController.countPause)
+        let silent = announced.poster.announcements
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(local == [SearchWords.count(1)])
+        #expect(server == [SearchWords.count(1), SearchWords.count(2)])
+        #expect(silent == server)
+    }
+
     /// The scope control names the conversation it searches, the one it offers, whichever conversation shows beside
     /// the results.
     @Test func scopeControlNamesTheConversationItSearches() async throws {
@@ -194,6 +275,48 @@ final class OpenedDestinations {
 final class Connectivity {
     /// Online.
     var online = true
+}
+
+/// The results card's announcements on a manual clock: a recording poster, a screen reader a test turns off, and
+/// passing the count's pause.
+@MainActor
+final class SpokenCounts {
+    /// The clock the pause runs on.
+    let time = ManualTimeSource()
+    /// What was announced.
+    let poster = RecordingPoster()
+    /// VoiceOver, running until a test turns it off.
+    let screenReader = SwitchedScreenReader()
+    /// The card.
+    private let results: SearchResultsViewController
+
+    /// Announcements of `results`, which it starts posting here on `time`.
+    init(_ results: SearchResultsViewController) {
+        self.results = results
+        results.clock = TimeSourceInstantClock(time.timeSource)
+        results.poster = poster
+        results.screenReader = screenReader
+    }
+
+    /// Moves the clock on by `duration` and returns once the count's pause timer, woken by it, has ended; a timer that
+    /// still sleeps fails at once instead of waiting.
+    func pass(_ duration: Duration) async throws {
+        await time.advance(by: duration)
+        try #require(time.sleeperCount == 0, "the count's pause ended")
+        await results.countSettled()
+    }
+}
+
+/// A screen reader a test turns on and off.
+@MainActor
+final class SwitchedScreenReader: ScreenReaderStatus {
+    /// Whether VoiceOver runs now.
+    var state = ScreenReaderState.running
+
+    /// Running, or not running when `running` is false.
+    init(running: Bool = true) {
+        state = running ? .running : .notRunning
+    }
 }
 
 /// A search that fails one text with a damaged index, and answers every other as the store does.
