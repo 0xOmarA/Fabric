@@ -60,20 +60,30 @@ package final class ManualTimeSource: Sendable {
 
     /// The parked sleepers of both clocks, in the order an awake advance would wake them.
     package var sleepers: [SleeperInfo] {
-        let now = DistanceReading(continuous: continuous.now.offset, suspending: suspending.now.offset)
-        return (continuous.sleepers + suspending.sleepers).sorted { lhs, rhs in
-            let lhsDistance = lhs.deadline - now.offset(of: lhs.clock)
-            let rhsDistance = rhs.deadline - now.offset(of: rhs.clock)
-            return lhsDistance == rhsDistance ? lhs.ticket < rhs.ticket : lhsDistance < rhsDistance
-        }
+        reading().sleepers
     }
 
     /// The deadline an awake advance reaches first (the earlier registration when both clocks are as far from a
-    /// deadline), absent when nothing sleeps: `after` is the exact advance that wakes it.
+    /// deadline), absent when nothing sleeps: `after` is the exact advance that wakes it, measured from the position the
+    /// sleepers were ordered from.
     package var nextDeadline: ManualDeadline? {
-        sleepers.first.map { first in
-            let position = clock(of: first.clock).now.offset
-            return ManualDeadline(on: first.clock, at: first.deadline, after: first.deadline - position)
+        let reading = reading()
+        return reading.sleepers.first.map { first in
+            ManualDeadline(on: first.clock, at: first.deadline, after: first.deadline - reading.positions.offset(of: first.clock))
+        }
+    }
+
+    /// Both clocks' positions and their parked sleepers in wake order, read between two steps of an advance, so the
+    /// positions are the ones the sleepers were parked against.
+    private func reading() -> (positions: DistanceReading, sleepers: [SleeperInfo]) {
+        steps.exclusive {
+            let now = DistanceReading(continuous: continuous.now.offset, suspending: suspending.now.offset)
+            let ordered = (continuous.sleepers + suspending.sleepers).sorted { lhs, rhs in
+                let lhsDistance = lhs.deadline - now.offset(of: lhs.clock)
+                let rhsDistance = rhs.deadline - now.offset(of: rhs.clock)
+                return lhsDistance == rhsDistance ? lhs.ticket < rhs.ticket : lhsDistance < rhsDistance
+            }
+            return (now, ordered)
         }
     }
 
