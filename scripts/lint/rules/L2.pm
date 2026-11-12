@@ -32,6 +32,7 @@ our @ISLAND_FILES = (
     'Sources/FabricUI/Media/RenderedPeakIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
+    'Tests/Platform/AgentAccess/Probes/ForgingClientCalls.swift',
 );
 
 my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)');

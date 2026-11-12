@@ -18,9 +18,11 @@ enum AccessProbePrograms {
     static func forgingClient(signedAs identifier: String) throws(PlatformCheckError) -> URL {
         let folder = try Repository.scratchFolder(named: "forging-client")
         let main = folder.appending(path: "ForgingClient.swift")
+        let calls = folder.appending(path: "ProbeCalls.swift")
         let output = folder.appending(path: "forging-client")
         do {
             try forgingClientSource.write(to: main, atomically: true, encoding: .utf8)
+            try ForgingClientCalls.source.write(to: calls, atomically: true, encoding: .utf8)
         } catch {
             throw .fileFailed("cannot write the forging client's source: \(error)")
         }
@@ -29,7 +31,7 @@ enum AccessProbePrograms {
             "/usr/bin/xcrun",
             ["swiftc"] + strictSettings + [
                 "-O", "-module-name", "FabricMCPRelay", "-package-name", "forging", "-parse-as-library", "-o", output.path(),
-            ] + relaySources + [main.path()])
+            ] + relaySources + [calls.path(), main.path()])
         let identity = try ScratchIdentity.standard.signingIdentity()
         try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "--options", "runtime", "-i", identifier, output.path()])
         return output
@@ -98,10 +100,9 @@ enum AccessProbePrograms {
     /// closes it). It sends one modern `tools/list` and prints `answer <line>`, `close <reason>`, `unavailable`,
     /// `unverified` or `ended` on stdout.
     ///
-    /// It is compiled with `strictSettings`, and lint cannot see into this string, so its unsafe calls are listed here:
-    /// `kevent` (a `struct kevent` passed by pointer, the exec watch on the parent), `proc_pidpath` (fills a buffer with
-    /// the parent's executable path) and `PropertyListSerialization.propertyList(from:format:)` (its `format` argument is
-    /// an out-pointer, passed as nil). It has no `@unchecked Sendable` and no `nonisolated(unsafe)`.
+    /// It is compiled with `strictSettings`, and its calls that take pointers (the exec watch, the parent's path, the
+    /// property list read) come from `ForgingClientCalls`, the island compiled beside it; lint reads this text line by
+    /// line, so it holds no unsafe code, no `@unchecked Sendable` and no `nonisolated(unsafe)`.
     private static let forgingClientSource = #"""
         import Darwin
         import Foundation
@@ -130,7 +131,15 @@ enum AccessProbePrograms {
                 }
                 let launchedBy = getppid()
                 if !execTarget.isEmpty {
-                    awaitExec(of: launchedBy, into: execTarget)
+                    switch ProbeCalls.awaitExec(of: launchedBy, into: execTarget) {
+                    case .ran:
+                        break
+                    case .exited:
+                        report("ended")
+                        exit(0)
+                    case .unwatchable:
+                        exit(71)
+                    }
                 }
                 let declared: Int32
                 if parentMode == "orphaned" {
@@ -179,45 +188,6 @@ enum AccessProbePrograms {
                 FileHandle.standardOutput.write(Data((text + "\n").utf8))
             }
 
-            /// Returns once `pid` runs `target`: the exec event is registered first, then the path is read, so an exec
-            /// before the registration is seen in the path and one after it wakes the wait; no clock is involved.
-            static func awaitExec(of pid: Int32, into target: String) {
-                let queue = kqueue()
-                guard queue >= 0 else {
-                    exit(71)
-                }
-                defer { close(queue) }
-                var change = unsafe kevent(
-                    ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: UInt32(NOTE_EXEC) | UInt32(NOTE_EXIT), data: 0,
-                    udata: nil)
-                guard unsafe kevent(queue, &change, 1, nil, 0, nil) == 0 else {
-                    exit(71)
-                }
-                while resolved(executablePath(of: pid)) != resolved(target) {
-                    var event = unsafe kevent()
-                    guard unsafe kevent(queue, nil, 0, &event, 1, nil) == 1, unsafe event.fflags & UInt32(NOTE_EXIT) == 0 else {
-                        report("ended")
-                        exit(0)
-                    }
-                    guard unsafe kevent(queue, &change, 1, nil, 0, nil) == 0 else {
-                        exit(71)
-                    }
-                }
-            }
-
-            static func resolved(_ path: String) -> String {
-                URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
-            }
-
-            static func executablePath(of pid: Int32) -> String {
-                var buffer = [CChar](repeating: 0, count: 4 * 1024)
-                let length = buffer.withUnsafeMutableBufferPointer { unsafe proc_pidpath(pid, $0.baseAddress, UInt32($0.count)) }
-                guard length > 0 else {
-                    return ""
-                }
-                return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            }
-
             static func body(_ frame: BridgeFrame) -> Data {
                 guard let bytes = try? FrameCodec.encode(frame) else {
                     exit(70)
@@ -228,7 +198,7 @@ enum AccessProbePrograms {
             static func helloBody(parent: Int32, extra: Bool) -> Data {
                 let plain = body(.hello(BridgeHello(mode: .standard, parent: parent, relay: RelayIdentity.random(), resumed: false)))
                 guard extra,
-                    var top = try? unsafe PropertyListSerialization.propertyList(from: plain, format: nil) as? [String: Any],
+                    var top = ProbeCalls.propertyList(from: plain) as? [String: Any],
                     var hello = top["hello"] as? [String: Any],
                     var fields = hello["_0"] as? [String: Any]
                 else {
