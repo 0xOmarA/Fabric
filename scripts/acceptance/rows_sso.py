@@ -204,7 +204,9 @@ def signed_in(t: Row, report: Path) -> Dict[str, Any]:
                   lambda: next((e for e in report_events(t, report) if e.get("event") == "signedIn"), None), 30)
 
 
-@row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google")
+# Needs a lit screen: with no display (`--hidden`, as when the screen is locked) the sign-ins complete, but the window
+# does not show the invitation that proves the account syncs (as for A1).
+@row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google", unlocked=True)
 def a3(t: Row) -> None:
     google = StandInGoogle(t.folder)
     try:
