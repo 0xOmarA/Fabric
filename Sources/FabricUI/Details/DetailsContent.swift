@@ -466,6 +466,10 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case call
     /// A member row: the person page.
     case member(UserId)
+    /// Approve on an Asked to Join row: invite the person.
+    case approveRequest(UserId)
+    /// Decline on an Asked to Join row: refuse the person's request.
+    case declineRequest(UserId)
     /// "Send message keys to:" chose a policy for the conversation; nil is Use Default.
     case keySharing(DetailsKeySharing?)
     /// A conversation row of Shared Conversations: open the conversation.

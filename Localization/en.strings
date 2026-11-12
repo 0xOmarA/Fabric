@@ -963,6 +963,27 @@
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
 
+/* Button on a row of people asking to join that invites the person in. */
+"detailsApproveRequest" = "Approve";
+
+/* Button on a row of people asking to join that refuses the person's request, and the confirming button of its question. */
+"detailsDeclineRequest" = "Decline";
+
+/* Accessibility label of the Approve button on a person's request to join. */
+/* @args name:user */
+"detailsApproveRequestOf" = "Approve %1$@'s request to join";
+
+/* Accessibility label of the Decline button on a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestOf" = "Decline %1$@'s request to join";
+
+/* The question before declining a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestQuestion" = "Decline %1$@'s request to join?";
+
+/* What declining a request to join does. */
+"detailsDeclineRequestDetail" = "They aren't let in. They can ask again if the conversation lets them.";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 

@@ -71,6 +71,10 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
+        case .approveRequest(let user):
+            approveRequest(of: user, in: room)
+        case .declineRequest(let user):
+            declineRequest(of: user, in: room)
         case .editName, .editTopic:
             details.sheet?.select(.settings)
         case .sharedConversations:

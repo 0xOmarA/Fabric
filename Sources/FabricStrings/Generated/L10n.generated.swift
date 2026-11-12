@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "8202af44fc48c9ee00a89acf6e4ab4c09192f3f42d200c624832a4f782041dc3"
+    package static let baseDigest = "544fad6ddfd8fb5f20526aed0ffded49ebb36032582610f8c5620f71f74c2fab"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -916,6 +916,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
+
+    /// Button on a row of people asking to join that invites the person in.
+    case detailsApproveRequest
+
+    /// Button on a row of people asking to join that refuses the person's request, and the confirming button of its question.
+    case detailsDeclineRequest
+
+    /// Accessibility label of the Approve button on a person's request to join.
+    case detailsApproveRequestOf
+
+    /// Accessibility label of the Decline button on a person's request to join.
+    case detailsDeclineRequestOf
+
+    /// The question before declining a person's request to join.
+    case detailsDeclineRequestQuestion
+
+    /// What declining a request to join does.
+    case detailsDeclineRequestDetail
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
@@ -4206,6 +4224,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuReport:
             L10nTemplate(segments: [
                 .literal("Report Message…"),
+            ])
+        case .detailsApproveRequest:
+            L10nTemplate(segments: [
+                .literal("Approve"),
+            ])
+        case .detailsDeclineRequest:
+            L10nTemplate(segments: [
+                .literal("Decline"),
+            ])
+        case .detailsApproveRequestOf:
+            L10nTemplate(segments: [
+                .literal("Approve "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join"),
+            ])
+        case .detailsDeclineRequestOf:
+            L10nTemplate(segments: [
+                .literal("Decline "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join"),
+            ])
+        case .detailsDeclineRequestQuestion:
+            L10nTemplate(segments: [
+                .literal("Decline "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join?"),
+            ])
+        case .detailsDeclineRequestDetail:
+            L10nTemplate(segments: [
+                .literal("They aren't let in. They can ask again if the conversation lets them."),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -9680,6 +9728,57 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuReport(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuReport, arguments: [])
+    }
+
+    /// Button on a row of people asking to join that invites the person in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsApproveRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsApproveRequest, arguments: [])
+    }
+
+    /// Button on a row of people asking to join that refuses the person's request, and the confirming button of its question.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsDeclineRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsDeclineRequest, arguments: [])
+    }
+
+    /// Accessibility label of the Approve button on a person's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsApproveRequestOf(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsApproveRequestOf, arguments: [.user(name)])
+    }
+
+    /// Accessibility label of the Decline button on a person's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsDeclineRequestOf(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsDeclineRequestOf, arguments: [.user(name)])
+    }
+
+    /// The question before declining a person's request to join.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsDeclineRequestQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsDeclineRequestQuestion, arguments: [.user(name)])
+    }
+
+    /// What declining a request to join does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsDeclineRequestDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsDeclineRequestDetail, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.

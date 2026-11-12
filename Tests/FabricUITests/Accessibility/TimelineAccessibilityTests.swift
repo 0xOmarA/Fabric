@@ -117,7 +117,7 @@ struct TimelineAccessibilityTests {
         #expect(hello.label.hasPrefix("Alice, "))
         #expect(hello.label.contains("see https://example.org now"))
         #expect(hello.label.contains("reactions: 👍 1"))
-        #expect(hello.actions == ["Reply", "React", "Reply in Thread", "Copy", "Copy Link", "Forward…", "View Source"])
+        #expect(hello.actions == ["Reply", "React", "Reply in Thread", "Copy", "Copy Link", "Forward…", "View Source", "Report Message…"])
         #expect(rows[Self.row("$mine")]?.label.contains("typo, edited") == true)
         #expect(rows[Self.row("$mine")]?.actions == ["Reply", "React", "Reply in Thread", "Edit", "Copy", "Copy Link", "Forward…", "Delete", "View Source"])
         #expect(rows[Self.row("$topic")]?.label.contains("changed the topic to Audits") == true)
