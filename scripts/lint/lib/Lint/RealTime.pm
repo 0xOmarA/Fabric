@@ -6,8 +6,7 @@
 # Every check is a class of real-time call. A finding carries its file and the symbol `<class>#<n>`, the n-th line of
 # that class in the file counted from the top (the scheme of L23), so an allowlist or debt entry
 # (`path[:symbol]  # reason`) lifts one site: a debt entry stays put when unrelated lines move, converting a site
-# leaves the highest number of its class stale, and adding one makes a number no entry names, which the debt ratchet
-# (`lint.sh --gate`) refuses.
+# leaves the highest number of its class stale, and adding one makes a number no entry names, which is a finding.
 package Lint::RealTime;
 
 use strict;

@@ -9,7 +9,7 @@ internal import Foundation
 ///
 /// | Command | Arguments | Effect |
 /// |---|---|---|
-/// | `status` | | role, pid and each registered account's ownership state |
+/// | `status` | | role, pid, each registered account's ownership state, and the locale the host runs in (`languages`, and 1234.5 as Foundation writes it, `number`; `HostLocale`) |
 /// | `provision` | `user`, `device`, `accessToken`, `homeserver`, `refreshToken`, `expiresInMilliseconds`, `issuedAt` | signs a device in as an account of the root |
 /// | `submit` | `account` and one of `send`, `createRoom`, `raw` | writes a command to the account's inbox |
 /// | `probe` | `account`, `probe`, `room` | reads the account's store (`HostProbes`) |
@@ -163,7 +163,7 @@ struct HostController: Sendable {
         }
     }
 
-    /// The host's role, pid and every registered account's ownership state.
+    /// The host's role, pid, every registered account's ownership state and the locale it runs in.
     private func status() async -> JSONValue {
         let rows = (try? await environment.registry.accounts()) ?? []
         var accounts: [JSONValue] = []
@@ -172,9 +172,10 @@ struct HostController: Sendable {
             described["stage"] = .string(String(describing: row.stage))
             accounts.append(.object(described))
         }
+        let locale = HostLocale.effect()
         return [
             "role": .string(environment.options.role.name), "pid": .number(JSONNumber(Int64(environment.platform.process.pid))),
-            "accounts": .array(accounts),
+            "accounts": .array(accounts), "languages": .array(locale.languages.map(JSONValue.string)), "number": .string(locale.number),
         ]
     }
 

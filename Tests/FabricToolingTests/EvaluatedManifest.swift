@@ -15,8 +15,6 @@ struct EvaluatedManifest {
     let binaryTargets: Set<String>
     /// The SwiftPM resources of every target that has any, as `<rule> <path>` (`process Design/Symbols.xcassets`).
     let resources: [String: [String]]
-    /// `dump-package`'s output as it printed it, which `scripts/affected.py --graph` reads.
-    let dump: Data
 
     /// The checked-in `Package.swift` as SwiftPM evaluates it. The manifest does not change while a test process
     /// runs and one evaluation costs a `swift package` run, so the process evaluates it once, in the scratch scope
@@ -49,8 +47,7 @@ struct EvaluatedManifest {
                 uniqueKeysWithValues: package.targets.compactMap { target in
                     let listed = (target.resources ?? []).map { "\($0.rule.keys.sorted().joined(separator: "+")) \($0.path)" }
                     return listed.isEmpty ? nil : (target.name, listed)
-                }),
-            dump: dump)
+                }))
     }
 
     /// Every target reachable from `root`, `root` included.
