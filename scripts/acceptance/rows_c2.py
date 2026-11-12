@@ -1,0 +1,449 @@
+"""C2. Inline images, thumbnails, Quick Look, download, authenticated media.
+
+The app signs in through a counting proxy in front of the row's tuwunel, so every request it makes is recorded with its
+path, its answer and the token it carried (kept in memory, never printed). Bob uploads straight to tuwunel, so the
+proxy sees the app's traffic only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import io
+import json
+import math
+import os
+import random
+import secrets
+import shutil
+import struct
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import wave
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import matrix
+import steps
+from kit import App, Fail, Row, row
+
+HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
+              "transfer-encoding", "upgrade", "host", "content-length"}
+FFMPEG = Path("/opt/homebrew/bin/ffmpeg")
+AFCONVERT = Path("/usr/bin/afconvert")
+
+
+# MARK: The counting proxy
+
+
+class Seen:
+    """One request the proxy forwarded."""
+
+    def __init__(self, method: str, path: str, token: Optional[str], via: str, status: int, size: int, at: float):
+        self.method = method
+        self.path = path
+        self.token = token
+        self.via = via
+        self.status = status
+        self.size = size
+        self.at = at
+
+    def shown(self) -> str:
+        auth = {"header": "token in the Authorization header", "query": "token in the query",
+                "none": "no token"}[self.via]
+        return f"{self.method} {self.path} -> {self.status}, {self.size} bytes, {auth}"
+
+
+class CountingProxy:
+    """A threaded HTTP proxy on 127.0.0.1:`port` that forwards everything to `upstream` and records each request."""
+
+    def __init__(self, upstream_port: int, port: int):
+        self.upstream_port = upstream_port
+        self.url = f"http://127.0.0.1:{port}"
+        self.seen: List[Seen] = []
+        self.lock = threading.Lock()
+        proxy = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: Any) -> None:  # quiet: never print paths or tokens
+                pass
+
+            def forward(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else None
+                parsed = urllib.parse.urlsplit(self.path)
+                query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+                header = self.headers.get("Authorization", "")
+                token, via = None, "none"
+                if header.lower().startswith("bearer "):
+                    token, via = header[7:].strip(), "header"
+                elif any(k == "access_token" for k, _ in query):
+                    token, via = next(v for k, v in query if k == "access_token"), "query"
+                shown_query = urllib.parse.urlencode([(k, "<redacted>" if k == "access_token" else v) for k, v in query])
+                shown = parsed.path + (f"?{shown_query}" if shown_query else "")
+                headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
+                upstream = http.client.HTTPConnection("127.0.0.1", proxy.upstream_port, timeout=120)
+                try:
+                    upstream.request(self.command, self.path, body=body, headers=headers)
+                    answer = upstream.getresponse()
+                    data = answer.read()
+                    status = answer.status
+                    reply_headers = [(k, v) for k, v in answer.getheaders() if k.lower() not in HOP_BY_HOP]
+                except OSError:
+                    status, data, reply_headers = 502, b"", []
+                finally:
+                    upstream.close()
+                with proxy.lock:
+                    proxy.seen.append(Seen(self.command, shown, token, via, status, len(data), time.monotonic()))
+                try:
+                    self.send_response(status)
+                    for key, value in reply_headers:
+                        self.send_header(key, value)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(data)
+                except OSError:
+                    pass
+
+            do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward  # noqa: E731
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def requests(self, needle: str = "", since: float = 0.0) -> List[Seen]:
+        with self.lock:
+            return [s for s in self.seen if needle in s.path and s.at >= since]
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+# MARK: Media the other user sends
+
+
+def png(width: int, height: int) -> bytes:
+    """An RGB PNG of `width` x `height`: a gradient with noise in the low bits, so it does not compress to nothing."""
+    rng = random.Random(width * 7919 + height)
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            rows += bytes(((x * 255 // width) ^ rng.getrandbits(4), (y * 255 // height) ^ rng.getrandbits(4),
+                           ((x + y) * 255 // (width + height)) ^ rng.getrandbits(4)))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
+
+
+def audio_m4a(folder: Path) -> bytes:
+    """One second of a quiet tone as AAC in an M4A, converted by afconvert (nothing is played)."""
+    wav = folder / "tone.wav"
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(22050)
+        out.writeframes(b"".join(struct.pack("<h", int(2000 * math.sin(2 * math.pi * 440 * i / 22050)))
+                                 for i in range(22050)))
+    wav.write_bytes(buffer.getvalue())
+    m4a = folder / "tone.m4a"
+    subprocess.run([str(AFCONVERT), "-f", "m4af", "-d", "aac", str(wav), str(m4a)], check=True, capture_output=True,
+                   timeout=60, stdin=subprocess.DEVNULL)
+    return m4a.read_bytes()
+
+
+def video_mp4(folder: Path) -> Optional[bytes]:
+    """One silent second of a test pattern as H.264 MP4, when ffmpeg is installed; None otherwise."""
+    if not FFMPEG.exists():
+        return None
+    mp4 = folder / "clip.mp4"
+    subprocess.run([str(FFMPEG), "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=10", "-an",
+                    "-pix_fmt", "yuv420p", "-y", str(mp4)], check=True, capture_output=True, timeout=120,
+                   stdin=subprocess.DEVNULL)
+    return mp4.read_bytes()
+
+
+def upload(user: matrix.User, data: bytes, content_type: str, filename: str) -> str:
+    """Uploads `data` as `user` straight to the server; returns the mxc URI."""
+    req = urllib.request.Request(f"{user.base}/_matrix/media/v3/upload?filename={matrix.quote(filename)}", data=data,
+                                 method="POST")
+    req.add_header("Content-Type", content_type)
+    req.add_header("Authorization", "Bearer " + user.token)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            return json.loads(response.read())["content_uri"]
+    except urllib.error.HTTPError as error:
+        raise matrix.MatrixError("POST", "/_matrix/media/v3/upload", error.code, error.read().decode(errors="replace"))
+
+
+def send_media(user: matrix.User, room: str, msgtype: str, name: str, mxc: str, info: Dict[str, Any]) -> str:
+    content = {"msgtype": msgtype, "body": name, "filename": name, "url": mxc, "info": info}
+    return user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
+                     content)["event_id"]
+
+
+class Sent:
+    def __init__(self, kind: str, name: str, data: bytes, mxc: str, label: str):
+        self.kind = kind
+        self.name = name
+        self.data = data
+        self.mxc = mxc
+        self.media_id = mxc.rsplit("/", 1)[-1]
+        self.digest = hashlib.sha256(data).hexdigest()
+        self.label = label
+
+
+# MARK: What the window and the data root show
+
+
+def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
+    """The timeline rows from `sender` whose label is `label` (the row's one-line media summary)."""
+    found = []
+    for node in app.tree():
+        words = node.get("description") or ""
+        if words.startswith(sender + ",") and words.endswith(", " + label):
+            found.append(node)
+    return found
+
+
+def custom_actions(node: Dict[str, Any]) -> List[str]:
+    """The names of an element's custom actions (AppKit lists them as "Name:<name>\\nTarget:...")."""
+    names = []
+    for action in node.get("actions", []):
+        if action.startswith("Name:"):
+            names.append(action[5:].split("\n", 1)[0])
+    return names
+
+
+def files_with_digest(root: Path, digest: str, size: int) -> List[Path]:
+    """Files under `root` whose bytes hash to `digest`."""
+    hits = []
+    for folder, _, names in os.walk(root):
+        for name in names:
+            path = Path(folder) / name
+            try:
+                if path.stat().st_size != size:
+                    continue
+                if hashlib.sha256(path.read_bytes()).hexdigest() == digest:
+                    hits.append(path)
+            except OSError:
+                continue
+    return hits
+
+
+class Findings:
+    """Checks that go on after one fails, so one run shows every part of the row; `finish` fails with all of them."""
+
+    def __init__(self, t: Row):
+        self.t = t
+        self.failed: List[str] = []
+
+    def check(self, condition: bool, evidence: str) -> bool:
+        if condition:
+            self.t.note(evidence)
+        else:
+            self.t.note("NOT MET: " + evidence)
+            self.failed.append(evidence)
+        return condition
+
+    def finish(self) -> None:
+        if self.failed:
+            raise Fail(f"{len(self.failed)} part(s) of C2 not met: " + " | ".join(self.failed))
+
+
+# MARK: The row
+
+
+@row("C2", "Inline images, thumbnails, Quick Look, download, authenticated media", unlocked=True)
+def c2(t: Row) -> None:
+    server = t.server()
+    proxy = CountingProxy(server.port, t.instance.port_base + 9)
+    try:
+        run_c2(t, server, proxy)
+    finally:
+        proxy.stop()
+
+
+def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
+    findings = Findings(t)
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+
+    class Through:
+        url = proxy.url
+
+    device = steps.sign_in(t, app, Through(), alice)
+    steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
+
+    # Bob sends a file, a video and audio, then the image last, so the image row is the newest and on screen.
+    scratch = t.folder / "media"
+    scratch.mkdir(exist_ok=True)
+    tag = secrets.token_hex(3)
+    sent: Dict[str, Sent] = {}
+    notes = f"C2 notes {tag}\n".encode() + secrets.token_bytes(12000).hex().encode()
+    name = f"c2-notes-{tag}.txt"
+    mxc = upload(bob, notes, "text/plain", name)
+    send_media(bob, t.room, "m.file", name, mxc, {"mimetype": "text/plain", "size": len(notes)})
+    sent["file"] = Sent("file", name, notes, mxc, f"File: {name}")
+    clip = video_mp4(scratch)
+    if clip is None:
+        t.note("ffmpeg is not installed here: the video is a few bytes labelled video/mp4, never decoded by this row")
+        clip = b"\x00\x00\x00\x18ftypmp42" + secrets.token_bytes(2000)
+    name = f"c2-clip-{tag}.mp4"
+    mxc = upload(bob, clip, "video/mp4", name)
+    send_media(bob, t.room, "m.video", name, mxc,
+               {"mimetype": "video/mp4", "size": len(clip), "w": 320, "h": 240, "duration": 1000})
+    sent["video"] = Sent("video", name, clip, mxc, "Video")
+    tone = audio_m4a(scratch)
+    name = f"c2-tone-{tag}.m4a"
+    mxc = upload(bob, tone, "audio/mp4", name)
+    send_media(bob, t.room, "m.audio", name, mxc, {"mimetype": "audio/mp4", "size": len(tone), "duration": 1000})
+    sent["audio"] = Sent("audio", name, tone, mxc, "Audio message")
+    picture = png(1600, 1200)
+    name = f"c2-picture-{tag}.png"
+    mxc = upload(bob, picture, "image/png", name)
+    sent_at = time.monotonic()
+    send_media(bob, t.room, "m.image", name, mxc,
+               {"mimetype": "image/png", "size": len(picture), "w": 1600, "h": 1200})
+    sent["image"] = Sent("image", name, picture, mxc, "Photo")
+    image = sent["image"]
+    t.note(f"bob uploaded straight to tuwunel and sent: a {len(notes)}-byte text file, a {len(clip)}-byte MP4, a "
+           f"{len(tone)}-byte M4A and a 1600x1200 PNG of {len(picture)} bytes (sha256 {image.digest[:12]}…)")
+
+    # Each message shows as a row of its kind.
+    rows: Dict[str, Dict[str, Any]] = {}
+    for kind in ("file", "video", "audio", "image"):
+        item = sent[kind]
+        try:
+            rows[kind] = t.wait(f"bob's {kind} row (“{item.label}”) in the timeline",
+                                lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
+            findings.check(True, f"the timeline shows bob's {kind} as a row read as “…, {item.label}”")
+        except Fail as failure:
+            findings.check(False, str(failure))
+
+    # The inline image: a thumbnail of it is asked for, authenticated, and the original is not.
+    thumbnail_path = f"/_matrix/client/v1/media/thumbnail/localhost/{image.media_id}"
+    download_path = f"/_matrix/client/v1/media/download/localhost/{image.media_id}"
+    thumbs: List[Seen] = []
+    try:
+        thumbs = t.wait("a thumbnail request for bob's image answered 200",
+                        lambda: [s for s in proxy.requests(thumbnail_path) if s.status == 200], 45)
+    except Fail as failure:
+        findings.check(False, f"{failure}; the app asked for: "
+                              f"{[s.shown() for s in proxy.requests('/media/')] or 'no media at all'}")
+    if thumbs:
+        first = thumbs[0]
+        findings.check(first.size < len(picture),
+                       f"the inline image came as a server thumbnail {first.at - sent_at:.1f} s after bob sent it: "
+                       f"{first.shown()} (the original is {len(picture)} bytes)")
+        if first.token:
+            owner = matrix.request(server.url, "GET", "/_matrix/client/v3/account/whoami", first.token)
+            findings.check(owner.get("user_id") == alice.user_id and owner.get("device_id") == device,
+                           f"the thumbnail request's token is alice's, of the device the app signed in as "
+                           f"({owner.get('user_id')}, device {owner.get('device_id')}; expected {device})")
+        else:
+            findings.check(False, "the thumbnail request carried no access token")
+    # Drawn or placeholder: what Accessibility tells about the image row.
+    image_row = rows.get("image")
+    if image_row is not None:
+        exposed = [n for n in app.tree() if n["path"].startswith(image_row["path"] + "/")]
+        pictures = [n for n in exposed if n["role"] == "AXImage"]
+        findings.check(bool(pictures),
+                       "the image row exposes the drawn picture to Accessibility (an AXImage child), so a drawn "
+                       f"image can be told from its placeholder; the row's children: "
+                       f"{[(n['role'], n.get('description')) for n in exposed] or 'none'}, its label “"
+                       f"{image_row.get('description')}”")
+
+    # Checked after the reads above, which take seconds: an original fetched for the inline view would show by now.
+    originals = proxy.requests(download_path)
+    findings.check(not originals, "the inline view did not download the image's original "
+                                  f"({len(originals)} requests to {download_path} before any open)")
+
+    # Quick Look: what Accessibility offers to open the image and the file.
+    for kind in ("image", "file"):
+        node = rows.get(kind)
+        if node is None:
+            continue
+        names = custom_actions(node)
+        opener = next((n for n in names if any(w in n.lower() for w in ("open", "quick look", "view"))), None)
+        if opener is None:
+            findings.check(False, f"the {kind} row offers no Accessibility action that opens it (its actions: "
+                                  f"{names or 'none'}; the app opens media on a double-click or Space only)")
+            continue
+        before = proxy.requests("/_matrix/client/v1/media/download/")
+        app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
+        item = sent[kind]
+        try:
+            window = t.wait(f"a Quick Look window titled “{item.name}”",
+                            lambda: next((n for n in app.tree(0) if n["role"] == "AXWindow"
+                                          and n.get("title") == item.name), None), 30)
+            findings.check(True, f"{opener} on the {kind} row opened a window titled “{window['title']}”")
+        except Fail as failure:
+            findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
+        fetched = [s for s in proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
+                   if s not in before and s.status == 200]
+        findings.check(bool(fetched) and all(s.via == "header" for s in fetched),
+                       f"opening the {kind} fetched its original, authenticated: "
+                       f"{[s.shown() for s in fetched] or 'no download request'}")
+        copies = files_with_digest(t.root, item.digest, len(item.data))
+        findings.check(bool(copies), f"the {kind}'s original is on disk byte for byte under the data root "
+                                     f"({[str(p.relative_to(t.root)) for p in copies] or 'no file with its sha256'})")
+
+    # Download: what the app offers to save a file somewhere of the user's choosing.
+    offered = []
+    for kind, node in rows.items():
+        offered += [f"{kind}: {n}" for n in custom_actions(node)
+                    if any(w in n.lower() for w in ("save", "download", "export"))]
+    menu_words = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem"
+                  and any(w in (n.get("title") or "").lower() for w in ("save", "download"))]
+    findings.check(bool(offered or menu_words),
+                   "the app offers a Download or Save action for a received file (row actions with save/download: "
+                   f"{offered or 'none'}; on every media row the actions are "
+                   f"{sorted({a for node in rows.values() for a in custom_actions(node)}) or 'none'})")
+
+    # Every media request authenticated, none to the old unauthenticated endpoints.
+    media = proxy.requests("/media/")
+    old = [s for s in media if s.path.startswith("/_matrix/media/")]
+    findings.check(not old, f"no request went to the old /_matrix/media/ endpoints "
+                            f"({[s.shown() for s in old] or 'none of the app’s requests'})")
+    tokens = {s.token for s in media if s.token}
+    unauthenticated = [s for s in media if s.via != "header"]
+    findings.check(bool(media) and not unauthenticated,
+                   f"all {len(media)} media requests the app made carried the access token in the Authorization "
+                   f"header ({len(tokens)} distinct token(s); without: {[s.shown() for s in unauthenticated] or 'none'})")
+    for token in tokens:
+        owner = matrix.request(server.url, "GET", "/_matrix/client/v3/account/whoami", token)
+        findings.check(owner.get("user_id") == alice.user_id,
+                       f"a media request's token belongs to {owner.get('user_id')} (expected {alice.user_id})")
+    t.note("media requests the proxy saw, in order: " + "; ".join(s.shown() for s in media))
+
+    # The test's own secrets and message bodies stay out of the unified log.
+    # One read of the app's entries, searched here, so no secret goes on a command line; a hit names where it was
+    # logged, never the entry's text.
+    entries = t.log(f"processIdentifier == {app.pid}")
+    secrets_and_bodies = [(token, "alice's access token") for token in tokens] + [
+        (sent[k].name, f"the {k}'s file name (its message body)") for k in sent]
+    leaks = []
+    for secret, what in secrets_and_bodies:
+        hits = [e for e in entries if secret in e.get("eventMessage", "")]
+        if hits:
+            leaks.append(f"{what}: {len(hits)} entries, first under {hits[0].get('subsystem')}/{hits[0].get('category')}")
+    findings.check(not leaks, f"the app's unified log ({len(entries)} entries) holds neither the access token nor the "
+                              f"media file names ({leaks or 'none found'})")
+    findings.finish()
