@@ -5,8 +5,8 @@ package import FabricPresentation
 nonisolated package enum SettingsCopy {
     /// The window's title while an account row is chosen.
     package static let accounts = "Accounts"
-    /// The name the window's modal header shows, as Slack's shows "Preferences": the app menu's Settings….
-    package static let windowTitle = "Settings"
+    /// The name the window's modal header shows: "Preferences", as Slack's does (`preferences/003`).
+    package static let windowTitle = "Preferences"
     /// The modal header's close ×.
     package static let close = "Close"
     /// The command row under the account rows.
@@ -39,9 +39,9 @@ nonisolated package enum SettingsCopy {
         switch kind {
         case .notifications: "Notifications"
         case .appearance: "Appearance"
-        case .messagesAndMedia: "Messages & Media"
+        case .messagesAndMedia: "Messages & media"
         case .calls: "Calls"
-        case .privacyAndSecurity: "Privacy & Security"
+        case .privacyAndSecurity: "Privacy & security"
         case .agents: "Agents"
         case .storage: "Storage"
         case .advanced: "Advanced"
@@ -65,9 +65,9 @@ nonisolated package enum SettingsCopy {
     /// An account tab's title (3.24.2).
     package static func tab(_ tab: AccountSettingsTab) -> String {
         switch tab {
-        case .accountInformation: "Account Information"
+        case .accountInformation: "Account information"
         case .devices: "Devices"
-        case .serverSettings: "Server Settings"
+        case .serverSettings: "Server settings"
         }
     }
 

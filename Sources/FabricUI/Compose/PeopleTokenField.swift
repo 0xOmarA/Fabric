@@ -506,7 +506,7 @@ package final class PeopleFieldBox: FormSurfaceView {
 /// at the field's text inset, the name in 15 pt Bold and, only where two share a name, the user ID in 13 pt
 /// `metaText`; the highlighted row takes Slack's selection blue (`prefsNavSelected`) with `onPrimary` text, whatever
 /// the system accent. While the server's user directory is read, a 28 pt row ends the list: Slack's 16 pt arc spinner
-/// (`ArcSpinner`) and "Searching example.org…".
+/// (`SlackSpinnerView`) and "Searching example.org…".
 package final class PeopleSuggestionsView: FormSurfaceView {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
@@ -515,7 +515,7 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// The server whose directory is being read, nil when none is.
     package private(set) var searching: String?
     /// The searching row's spinner, while that row shows.
-    package private(set) var searchSpinner: ArcSpinner?
+    package private(set) var searchSpinner: SlackSpinnerView?
     /// Called when a row is clicked.
     package var onChoose: ((PersonSuggestion) -> Void)?
     /// The rows' column.
@@ -623,10 +623,9 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         searchSpinner = nil
         if let searching {
             // Slack's arc spinner while the server's user directory is asked, never the system's.
-            let spinner = ArcSpinner(side: 16)
+            let spinner = SlackSpinnerView(side: 16)
             spinner.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([spinner.widthAnchor.constraint(equalToConstant: 16), spinner.heightAnchor.constraint(equalToConstant: 16)])
-            spinner.startAnimation()
             searchSpinner = spinner
             let row = FormKit.row([spinner, FormKit.label(FormsCopy.searchingServer(searching), font: FormKit.metaFont, ink: .metaText)], spacing: 8)
             row.edgeInsets = NSEdgeInsets(top: 0, left: Self.rowInset, bottom: 0, right: Self.rowInset)

@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricJSON
+internal import FabricStore
 
 /// One probe a `probe` line names.
 enum HostProbe: Sendable {
@@ -48,6 +49,9 @@ enum HostProbe: Sendable {
     case storage
     /// The account's live agent-access operations with their registered status (agent access 17.3, 6.3).
     case agentOperations
+    /// These agent-access commands as any process reads them from committed data: each one's registered status beside
+    /// its live intent row and the end kept with its payload (agent access 17.3, 6.3; AA-G23).
+    case agentCommands([CommandID])
     /// The account's arrival journal: its epoch, settled watermark and rows (agent access 17.3, 8.2).
     case arrivalJournal
     /// The account's agent-access operations that wait for the user, each with its attribution (agent access 17.3,
@@ -105,6 +109,7 @@ enum HostProbe: Sendable {
         case "guest": self = .guest
         case "storage": self = .storage
         case "agentOperations": self = .agentOperations
+        case "agentCommands": self = .agentCommands(try Self.commands(arguments))
         case "arrivalJournal": self = .arrivalJournal
         case "parkedAgentWork": self = .parkedAgentWork
         case "servingPlan": self = .servingPlan
@@ -122,6 +127,24 @@ enum HostProbe: Sendable {
             }
         default: throw .badRequest("unknown probe \(name)")
         }
+    }
+
+    /// The `commands` argument: command IDs, each as 32 hex digits.
+    private static func commands(_ arguments: JSONView) throws(ControlFailure) -> [CommandID] {
+        let texts: [String]
+        do {
+            texts = try arguments.decode([String].self, at: "commands")
+        } catch {
+            throw .badRequest("the agentCommands probe needs command IDs")
+        }
+        var commands: [CommandID] = []
+        for text in texts {
+            guard let bytes = HexText.bytes(of: text), let command = try? CommandID(bytes: bytes) else {
+                throw .badRequest("the agentCommands probe needs command IDs of 32 hex digits")
+            }
+            commands.append(command)
+        }
+        return commands
     }
 
     /// The room argument.

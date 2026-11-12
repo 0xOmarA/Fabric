@@ -406,7 +406,7 @@ struct SearchSurfaceTests {
 
     /// A search waiting on the server shows Slack's arc spinner, never the system's (`search/031`): the results card's
     /// server row while it searches, and the add-people suggestions while the user directory is read; the arc is drawn
-    /// in `spinnerArc` in light and dark, and stops and hides once the row moves on.
+    /// in `spinnerArc` in light and dark, and hides once the row moves on.
     @Test func serverAndPeopleSearchesSpinSlacksArc() {
         for appearance in [DesignAppearance.light, .dark] {
             // Arrange
@@ -419,18 +419,18 @@ struct SearchSurfaceTests {
             // Act
             row.show(.searching)
             row.layoutSubtreeIfNeeded()
-            let searching = (row.spinner.isSpinning, row.spinner.isHidden, row.spinner.arcColour?.components, row.spinner.frame.size)
+            let searching = (row.spinner.isHidden, row.spinner.arc.strokeColor?.components, row.spinner.frame.size)
             row.show(.noneFound)
-            let finished = (row.spinner.isSpinning, row.spinner.isHidden)
+            let finished = row.spinner.isHidden
             people.show([], searching: "example.org")
             let peopleSpinner = people.searchSpinner
 
             // Assert
-            #expect(searching.0 && !searching.1, "\(appearance)")
-            #expect(searching.2 == FabricColor.resolved(.spinnerArc, in: appearance).color.cgColor.components, "\(appearance)")
-            #expect(searching.3 == CGSize(width: 16, height: 16))
-            #expect(!finished.0 && finished.1)
-            #expect(peopleSpinner?.isSpinning == true)
+            #expect(!searching.0, "\(appearance)")
+            #expect(searching.1 == FabricColor.resolved(.spinnerArc, in: appearance).color.cgColor.components, "\(appearance)")
+            #expect(searching.2 == CGSize(width: 16, height: 16))
+            #expect(finished)
+            #expect(peopleSpinner.map { $0.isDescendant(of: people) && !$0.isHidden } == true)
             #expect(Self.progressIndicators(in: row).isEmpty && Self.progressIndicators(in: people).isEmpty)
         }
     }

@@ -714,7 +714,7 @@ package final class SettingsEditSheet: FormSheetController {
             let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
-            title = "Edit Topic"
+            title = "Edit topic"
             width = 420
             let field = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 3)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
@@ -723,7 +723,7 @@ package final class SettingsEditSheet: FormSheetController {
             let column = FormKit.labelled(FormsCopy.topicLabel, field)
             body = [column]
         case .joinRule:
-            title = "Who Can Join"
+            title = "Who can join"
             width = 520
             let rules = joinRules
             let rows = rules.enumerated().map { index, rule in
@@ -735,7 +735,7 @@ package final class SettingsEditSheet: FormSheetController {
             }
             body = [FormKit.column(rows, spacing: 10)]
         case .history:
-            title = "Who Can Read History"
+            title = "Who can read history"
             width = 420
             let choices: [RoomHistory] = [.invited, .joined, .shared, .worldReadable]
             let rows = choices.enumerated().map { index, history in

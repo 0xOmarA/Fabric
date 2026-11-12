@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestTime
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import FabricUI
@@ -244,6 +245,45 @@ struct SecuritySettingsSlotsTests {
         #expect(bottom == "LAPTOP")
         #expect(top == "MAC")
         #expect(empty == "MAC")
+    }
+
+    /// `devicesSelectionKeepsSlacksBlue` (3.14.13): the selected device fills with Slack's `prefsNavSelected` blue and
+    /// its seal turns `prefsNavSelectedText`, in a key window and in one that is not key alike (a macOS table turns the
+    /// selection grey); an unselected device's seal is `securityMark`, Slack's own blue, never the system accent.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func devicesSelectionKeepsSlacksBlue(in appearance: DesignAppearance) throws {
+        // Arrange
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let rows = try ["MAC", "PHONE"].map { id in
+            DeviceRowContent(DeviceSession(id: try DeviceId(id), name: nil, lastSeen: now, isCurrent: id == "MAC"), verified: true, now: now)
+        }
+        let card = { (active: ControlActiveState) in
+            DeviceListCard(state: .listed(rows), selection: .constant("PHONE"), offersSignOut: false, offersSignInCode: false) { _ in }
+                .environment(\.controlActiveState, active).frame(width: 496)
+        }
+
+        // Act
+        let grids = try [ControlActiveState.key, .inactive].map { active in
+            let hosted = IncreaseContrastAndPrefsRowTests.host(card(active), in: appearance)
+            defer { hosted.window.close() }
+            return try PixelGrid(try GalleryRenderer.bitmap(of: hosted.view))
+        }
+        let fills = grids.map { $0.colour(atPoint: CGPoint(x: 300, y: DeviceListCard.rowHeight + 1 + 10)).hex }
+        let first = grids[0]
+        let columns = Array(936..<968)
+        let lines = Array(36..<68)
+        var sealInk: [UInt32] = []
+        for x in columns {
+            for y in lines {
+                sealInk.append(first.hex(x: x, y: y))
+            }
+        }
+        let mark = FabricColor.resolved(.securityMark, in: appearance).hex
+
+        // Assert
+        let blue = FabricColor.resolved(.prefsNavSelected, in: appearance).hex
+        #expect(fills.allSatisfy { SettingsPaneListLookTests.near($0, blue, within: 3) }, "\(fills.map { String($0, radix: 16) })")
+        #expect(sealInk.contains { SettingsPaneListLookTests.near($0, mark, within: 6) }, "no seal pixel in \(String(mark, radix: 16))")
     }
 
     /// The devices list (3.14.13): This Mac reads "This Mac" with the laptop, another device when it was last seen,

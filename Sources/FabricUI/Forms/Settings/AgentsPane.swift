@@ -15,7 +15,7 @@ nonisolated package enum AgentsCopy {
     /// Set up.
     package static let setUp = "Set up"
     /// The set-up targets, in the pop-up's order.
-    package static let targets = ["Claude Code", "Claude Code with Live Events", "Claude Desktop", "Other App"]
+    package static let targets = ["Claude Code", "Claude Code with live events", "Claude Desktop", "Other app"]
     /// Copy Setup.
     package static let copySetup = "Copy Setup"
     /// Apps.

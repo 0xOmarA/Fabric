@@ -5,7 +5,9 @@
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
+import os
 
 /// The logging facade's two outputs (backbone 7.1, 7.2, 7.6; BB-A17): a `LogTap` hears every emission of the process
 /// while it listens, with every value in full, its level, category and the crash world of the emitting task; the
@@ -40,6 +42,47 @@ struct LogTapTests {
                 LogRecord(level: .error, category: .store, text: "error \(nonce) \(secret)", origin: .outsideAnyCrashWorld),
                 LogRecord(level: .fault, category: .ownership, text: "fault \(nonce) true", origin: .outsideAnyCrashWorld),
             ])
+    }
+
+    /// The five levels in rising weight, each written to the unified log as its own type: `debug` and `info` as the
+    /// types the unified log does not keep by default, `notice` as its default type, `error` and `fault` as theirs.
+    @Test func eachLevelIsWrittenAsTheUnifiedLogTypeOfItsWeight() {
+        // Arrange
+        let levels = LogLevel.allCases
+
+        // Act
+        let types = levels.map(\.osType.rawValue)
+
+        // Assert
+        #expect(levels == [.debug, .info, .notice, .error, .fault])
+        #expect(levels == levels.sorted())
+        #expect(types == [OSLogType.debug, .info, .default, .error, .fault].map(\.rawValue))
+    }
+
+    /// A message evaluates none of its values when it is built, so a level nobody reads costs no string, and each value
+    /// once when it is rendered; an emission a tap hears renders its message once for the tap and the unified log
+    /// together.
+    @Test func aMessageEvaluatesEachValueOnlyWhenRenderedAndOnce() async {
+        // Arrange
+        let nonce = UUID().uuidString
+        let counter = EvaluationCounter()
+        let message: LogMessage = "lazy \(counter.next("a"), privacy: .public) \(counter.next("b"), privacy: .private)"
+        let built = counter.count
+
+        // Act
+        let rendered = message.rendered()
+        let afterRender = counter.count
+        let heard = await LogTap.listen { tap in
+            Log.sync.notice("emitted \(nonce, privacy: .public) \(counter.next("c"), privacy: .public)")
+            return tap.records.filter { $0.text.contains(nonce) }.map(\.text)
+        }
+
+        // Assert
+        #expect(built == 0)
+        #expect(rendered.fullText == "lazy a1 b2")
+        #expect(afterRender == 2)
+        #expect(heard == ["emitted \(nonce) c3"])
+        #expect(counter.count == 3)
     }
 
     /// A tap hears only what is emitted while its body runs: nothing from before `listen`, nothing after it returned.
@@ -123,6 +166,23 @@ struct LogTapTests {
                 [HiddenLogValue(text: room, mask: .hashed, tail: " refused: "), HiddenLogValue(text: reason, mask: .redacted, tail: ".")],
                 [HiddenLogValue(text: room, mask: .hashed, tail: " b "), HiddenLogValue(text: "\(room) c \(reason)", mask: .redacted, tail: " d")],
             ])
+    }
+}
+
+/// Counts the values a message evaluated: each call returns its label with the running count.
+private final class EvaluationCounter: Sendable {
+    /// How many values were evaluated.
+    private let evaluated = Mutex(0)
+
+    /// The count so far.
+    var count: Int { evaluated.withLock { $0 } }
+
+    /// `label` and the count after this evaluation.
+    func next(_ label: String) -> String {
+        label + String(evaluated.withLock { count in
+            count += 1
+            return count
+        })
     }
 }
 #endif

@@ -34,7 +34,7 @@ struct FormsRenders {
             PersonToken(unknown: "carol@"),
         ]
         let cases: [(state: String, step: Int, context: NewRoomContext, outcome: RoomCreationOutcome?, words: [String])] = [
-            ("new-group-step1", 1, NewRoomContext(), nil, ["New Group or Room", "Step 1 of 3", "Next", "Name"]),
+            ("new-group-step1", 1, NewRoomContext(), nil, ["New group or room", "Step 1 of 3", "Next", "Name"]),
             ("new-group-step2-space", 2, NewRoomContext(space: Self.scope), nil, ["Who can join", "People in Fabric Design", "Step 2 of 3", "Add to Fabric Design"]),
             ("new-group-step2-address", 2, NewRoomContext(server: "example.org"), nil, ["Who can join", "Anyone", "Address", "#design-review:example.org"]),
             ("new-group-step3", 3, NewRoomContext(), nil, ["People", "Alice Chen", "Step 3 of 3", "Create"]),
@@ -43,7 +43,7 @@ struct FormsRenders {
                 "new-group-address-taken", 3, NewRoomContext(server: "example.org"), .failed(.connection(.refused(.roomInUse))),
                 ["That address is already taken.", "Change Address", "Step 3 of 3"]
             ),
-            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create Space", "Who can join", "Step 2 of 3"]),
+            ("create-space-step2", 2, NewRoomContext(isSpace: true), nil, ["Create space", "Who can join", "Step 2 of 3"]),
         ]
         var outputs: [(RenderOutput, [String])] = []
 
@@ -104,7 +104,7 @@ struct FormsRenders {
                     time: ManualTimeSource().timeSource)
                 let sheet = InviteSheetController(model: model, title: title, server: "example.org") {}
                 let window = FormsRenderFixtures.sheetWindow(sheet)
-                var words = ["Add People to", "design-review"]
+                var words = ["Add people to", "design-review"]
                 switch state {
                 case "add-people-suggestions":
                     sheet.prefill([], typing: "a", suggestions: suggestions, searching: true)
@@ -236,9 +236,9 @@ struct FormsRenders {
             let model = RoomSettingsModel(
                 room: room, settings: settings, joinRules: rules, editor: FormsRenderFixtures.Editor(), time: ManualTimeSource().timeSource)
             let sheets: [(String, SettingsEditSheet.Kind, RoomSettings, [String])] = [
-                ("name-and-photo", .name, settings, ["Name and Photo", "Edit", "Save Changes", "Cancel"]),
-                ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who Can Join", "Only invited people", "People who ask to join", "Anyone"]),
-                ("who-can-read-history", .history, settings.with(history: .joined), ["Who Can Read History", "Since they joined", "New members can't read"]),
+                ("name-and-photo", .name, settings, ["Name and photo", "Edit", "Save Changes", "Cancel"]),
+                ("who-can-join", .joinRule, settings.with(joinRule: .publicRoom), ["Who can join", "Only invited people", "People who ask to join", "Anyone"]),
+                ("who-can-read-history", .history, settings.with(history: .joined), ["Who can read history", "Since they joined", "New members can't read"]),
             ]
             for (state, kind, draft, words) in sheets {
                 let sheet = SettingsEditSheet(model: model, kind: kind)

@@ -844,7 +844,7 @@ package final class SearchOutlinedButton: NSButton {
 }
 
 /// The server search row (3.6.4): an outlined row button 34 pt tall, full width minus 28 pt, radius 9, 12 pt below the
-/// last card; while searching, Slack's 16 pt arc spinner (`ArcSpinner`) and "Searching the Server…"; after a failure, the sentence with an
+/// last card; while searching, Slack's 16 pt arc spinner (`SlackSpinnerView`) and "Searching the Server…"; after a failure, the sentence with an
 /// outline `exclamationmark.triangle` and an outlined Try Again; with nothing more found, the sentence alone.
 package final class SearchServerRowView: SearchRowView {
     /// The row button ("Search Older Messages on the Server").
@@ -852,7 +852,7 @@ package final class SearchServerRowView: SearchRowView {
     /// Try Again after a failure.
     package let retry: SearchOutlinedButton
     /// The spinner while searching: Slack's arc, never the system's.
-    package let spinner = ArcSpinner(side: 16)
+    package let spinner = SlackSpinnerView(side: 16)
     /// The sentence of the searching, failed and finished states.
     private let sentence = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The failure's triangle.
@@ -885,13 +885,13 @@ package final class SearchServerRowView: SearchRowView {
         retry.isHidden = true
         triangle.isHidden = true
         sentence.isHidden = true
-        spinner.stopAnimation()
+        spinner.isHidden = true
         switch state {
         case .offered(let enabled):
             button.isHidden = false
             button.isEnabled = enabled
         case .searching:
-            spinner.startAnimation()
+            spinner.isHidden = false
             sentence.isHidden = false
             sentence.stringValue = SearchWords.serverRow(state)
         case .failed:
@@ -914,7 +914,6 @@ package final class SearchServerRowView: SearchRowView {
         for view in [button, retry, spinner, sentence, triangle] as [NSView] {
             view.isHidden = true
         }
-        spinner.stopAnimation()
     }
 
     /// Places the button or the state's parts.

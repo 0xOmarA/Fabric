@@ -159,15 +159,16 @@ struct LogExportTests {
                 + "2026-10-07T10:00:02.000Z\t2\td\n2026-10-07T10:00:03.000Z\t1\te\n")
     }
 
-    /// The scanner replaces recovery keys written together or grouped, prefixed tokens and long mixed runs, and keeps
-    /// Fabric's own identifiers: lower-case hex keys, hash-masked values and ordinary words.
+    /// The scanner replaces recovery keys written together or grouped, prefixed tokens (also ones too short or of too few
+    /// kinds of character to be taken for a long mixed run) and long mixed runs, and keeps Fabric's own identifiers:
+    /// lower-case hex keys, hash-masked values and ordinary words.
     @Test func scannerReplacesSecretShapesAndKeepsFabricIdentifiers() {
         // Arrange
         let grouped = stride(from: 0, to: 48, by: 4).map { LogExportSamples.recoveryKey.dropFirst($0).prefix(4) }.joined(separator: " ")
         let texts = [
             "key " + LogExportSamples.recoveryKey, "key " + grouped, "header syt_YWxpY2U_aBcDeFgHiJkLmNoPqRsT_0a1B2c", "bare " + LogExportSamples.token,
             "account 00112233445566778899aabbccddeeff build ffeeddccbbaa99887766554433221100", "masked <mask.hash: 'Zm9vYmFyYmF6cXV4MTIzNA=='>",
-            "format_string and summary_count stay",
+            "format_string and summary_count stay", "short syt_YWxpY2U_c2hvcnQ", "plain mat_" + String(repeating: "abcdefghij", count: 4),
         ]
 
         // Act
@@ -178,7 +179,7 @@ struct LogExportTests {
             redacted == [
                 "key <redacted recovery key>", "key <redacted recovery key>", "header <redacted token>", "bare <redacted token>",
                 "account 00112233445566778899aabbccddeeff build ffeeddccbbaa99887766554433221100", "masked <mask.hash: 'Zm9vYmFyYmF6cXV4MTIzNA=='>",
-                "format_string and summary_count stay",
+                "format_string and summary_count stay", "short <redacted token>", "plain <redacted token>",
             ])
     }
 }

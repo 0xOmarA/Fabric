@@ -79,15 +79,22 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
-    /// 2.6.7; used by 3.24 the keyboard's 2 pt ring round Add Account…'s pill in Settings, Slack's focus blue (new role, 2.6.15)
+    /// 2.6.7; used by 3.24 the keyboard's 1 pt focus line round Add Account…'s pill in Settings, Slack's focus line
+    /// (`channel-management/032`, `042`) (new role, 2.6.15)
     case prefsNavFocusRing
+    /// 2.6.7; used by 3.24 the 3 pt halo round the keyboard's focus line on Add Account…, Slack's pale focus halo
+    /// (`channel-management/032`, `042`) (new role, 2.6.15)
+    case prefsNavFocusHalo
+    /// 2.6.7; used by 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own
+    /// blue, never the system accent (new role, 2.6.15)
+    case securityMark
+    /// 2.6.7; used by C69, the forms and the searches that wait on the server (C63's people search, C64's server row):
+    /// Slack's spinner arc (`search/030`, `031`), never the system's spinner (new role, 2.6.15)
+    case spinnerArc
     /// 2.6.7; used by C64 the results card's chosen scope chip, Slack's active search filter (`search/024`, `search/023`)
     case filterChipChosen
     /// 2.6.7; used by C64 the chosen scope chip's words and padlock
     case filterChipChosenText
-    /// 2.6.7; used by the arc spinner of a search that waits on the server (C63's people search, C64's server row):
-    /// Slack's sky-blue arc (`search/030`, `search/031` #1D9BD1), never the system accent (new role, 2.6.15)
-    case spinnerArc
     /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences hover grey (new role, 2.6.15)
     case prefsNavHover
     /// 2.6.7; used by 3.24 the pane list's glyphs in Settings: Slack's Preferences glyph grey (new role, 2.6.15)
@@ -370,10 +377,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
-        case .prefsNavFocusRing: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .prefsNavFocusRing: ColourDefinition(.hex(0x2E629E), .hex(0x2A9BC2), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .prefsNavFocusHalo: ColourDefinition(.hex(0xC2E0EF), .hex(0x1F4655), .hex(0xC2E0EF), .hex(0x1F4655))
+        case .securityMark: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x1264A3), .hex(0x5CC0E6))
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
-        case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
         case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))

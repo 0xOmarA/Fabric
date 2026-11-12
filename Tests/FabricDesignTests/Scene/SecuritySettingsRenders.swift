@@ -51,7 +51,7 @@ struct SecuritySettingsRenders {
         var outputs: [RenderOutput] = []
         for (state, content, running) in states {
             for appearance in RenderSet.a.appearances {
-                let view = SettingsColumn(title: "Privacy & Security") {
+                let view = SettingsColumn(title: "Privacy & security") {
                     PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: running) { _ in } }
                 }
                 outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
@@ -59,7 +59,7 @@ struct SecuritySettingsRenders {
         }
         for appearance in RenderSet.c.appearances {
             let content = states[0].1
-            let view = SettingsColumn(title: "Privacy & Security") {
+            let view = SettingsColumn(title: "Privacy & security") {
                 PrefsSection(SecurityRowCopy.sectionTitle) { SecurityEncryptionCard(content: content, running: nil) { _ in } }
             }
             .environment(\.fabricContrast, .increased)
@@ -97,7 +97,7 @@ struct SecuritySettingsRenders {
         // Act
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
-            let view = SettingsColumn(title: "Privacy & Security") {
+            let view = SettingsColumn(title: "Privacy & security") {
                 PrefsSection("Recovery", description: "Each verdict of the key storage line.") { VerdictGallery(lines: lines) }
             }
             outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: "key-storage-verdicts", appearance: appearance, into: folder))
@@ -112,26 +112,25 @@ struct SecuritySettingsRenders {
     }
 
     /// The devices list (3.14.13) with This Mac, a verified phone and an unverified laptop: the phone selected in a key
-    /// window and in a window that is not key, and the loading list; light and dark.
+    /// window and in a window that is not key (the same Slack blue in both), and the loading list; light and dark.
     @Test func devicesListRendersSelectionAndLoading() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "security-settings")
         let rows = try Self.deviceRows()
-        let states: [(String, DeviceListCardState, DeviceSelectionEmphasis)] = [
-            ("devices-key", .listed(rows), .key), ("devices-not-key", .listed(rows), .notKey), ("devices-loading", .loading, .key),
+        let states: [(String, DeviceListCardState, ControlActiveState)] = [
+            ("devices-key", .listed(rows), .key), ("devices-not-key", .listed(rows), .inactive), ("devices-loading", .loading, .key),
         ]
 
         // Act
         var outputs: [RenderOutput] = []
-        for (state, list, emphasis) in states {
+        for (state, list, active) in states {
             for appearance in RenderSet.a.appearances {
                 let view = SettingsColumn(title: "Ava Chen") {
                     PrefsSection("Devices") {
-                        DeviceListCard(
-                            state: list, selection: .constant(rows[1].id), offersSignOut: true, offersSignInCode: true, emphasis: emphasis
-                        ) { _ in }
+                        DeviceListCard(state: list, selection: .constant(rows[1].id), offersSignOut: true, offersSignInCode: true) { _ in }
                     }
                 }
+                .environment(\.controlActiveState, active)
                 outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder))
             }
         }
