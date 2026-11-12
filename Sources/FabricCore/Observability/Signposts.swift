@@ -5,6 +5,8 @@ package import os
 ///
 /// Intervals the user can feel are also emitted on the points-of-interest category, so an Instruments
 /// trace shows them on the timeline next to the frame rate. Owners add names through backbone 10.5.
+/// Under `FABRIC_SIGNPOSTS=off` (`SignpostSwitch`, which the machine queue sets for every test run) every
+/// signposter here is `OSSignposter.disabled`, so nothing reaches the unified log.
 ///
 /// ```swift
 /// let interval = Signposts.begin(.syncCommit)
@@ -52,7 +54,8 @@ package enum Signposts {
     /// Agent access.
     package static let agentAccess = make(.agentAccess)
     /// The points-of-interest category for user-visible intervals.
-    package static let pointsOfInterest = OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
+    package static let pointsOfInterest = SignpostSwitch.process.signposter(
+        subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
 
     /// The shared signposter for `category`: one of the instances above, so beginning an interval or
     /// emitting an event never builds a new `OSSignposter`.
@@ -101,10 +104,15 @@ package enum Signposts {
         signposter(for: event.category).emitEvent(event.name)
     }
 
-    /// Builds the signposter of `category` under Fabric's subsystem; called once per category by the
-    /// stored instances.
+    /// Builds the signposter of `category` under Fabric's subsystem, `OSSignposter.disabled` when the process's
+    /// `SignpostSwitch` is off (test runs); called once per category by the stored instances.
     private static func make(_ category: LogCategory) -> OSSignposter {
-        OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: category.rawValue)
+        make(category, switch: SignpostSwitch.process)
+    }
+
+    /// The signposter of `category` under Fabric's subsystem with the switch `setting`.
+    package static func make(_ category: LogCategory, switch setting: SignpostSwitch) -> OSSignposter {
+        setting.signposter(subsystem: BuildIdentity.bundleIdentifier, category: category.rawValue)
     }
 }
 

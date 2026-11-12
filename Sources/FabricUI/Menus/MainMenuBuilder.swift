@@ -154,6 +154,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
                 subject = .tags
             } else if item.action == FabricMenuAction.showSpace.selector, let slot = SpaceSlot(rawValue: item.tag) {
                 subject = .space(slot)
+            } else if item.action == FabricMenuAction.goToPinned.selector, let place = PinnedShortcut(rawValue: item.tag) {
+                subject = .favourite(place)
             } else if let selector = item.action, let action = FabricMenuAction(selector: selector) {
                 subject = .action(action)
             } else {
@@ -204,6 +206,9 @@ nonisolated package enum MenuBarItem: Sendable, Hashable {
     case tags
     /// One of View's space items, shown while the rail has a space in its place.
     case space(SpaceSlot)
+    /// One of the Go to Favourite items, shown and titled with the conversation while the Favourites section holds one
+    /// in its place (3.29.3).
+    case favourite(PinnedShortcut)
 }
 
 /// How a gated item appears when its menu opens.

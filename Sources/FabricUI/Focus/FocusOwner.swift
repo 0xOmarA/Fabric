@@ -19,12 +19,14 @@ nonisolated package enum FocusOwner: Sendable, Hashable {
     case timeline(RoomId)
     /// The room list itself (keyboard navigation of its rows).
     case roomList
+    /// The right card, which F6 gave focus to: Escape closes it and focus returns to the owner before it.
+    case rightCard
 
     /// Whether this owner is a composer, which typing in the timeline is forwarded to.
     package var isComposer: Bool {
         switch self {
         case .mainComposer, .overlayComposer, .editField: true
-        case .searchField, .transient, .timeline, .roomList: false
+        case .searchField, .transient, .timeline, .roomList, .rightCard: false
         }
     }
 }

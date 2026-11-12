@@ -134,9 +134,9 @@ struct MenuItemsCompositionTests {
     }
 
     /// With two favourites, a conversation and a Low Priority one listed (its section collapsed, as it starts), Go to
-    /// Pinned 2 opens the second favourite the list draws and Go to Pinned 1 the first, each selected in Favourites; Go
-    /// to Pinned 3 is disabled; First Unpinned opens the first conversation after the favourites, selected in its own
-    /// section.
+    /// Pinned 2 opens the second favourite the list draws and Go to Pinned 1 the first, each selected in Favourites; the
+    /// third item is not shown, the section holding two (3.29.3); First Unpinned opens the first conversation after the
+    /// favourites, selected in its own section.
     @Test func goToPinnedAndFirstUnpinnedOpenTheirRows() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 4) { scene, account in
@@ -155,7 +155,6 @@ struct MenuItemsCompositionTests {
         let pinned = try Self.entries(.goToPinned, in: open)
         let second = try #require(pinned.first { $0.item.tag == 2 })
         let first = try #require(pinned.first { $0.item.tag == 1 })
-        let third = try #require(pinned.first { $0.item.tag == 3 })
         let unpinned = try Self.entry(.goToFirstUnpinned, in: open)
 
         // Act
@@ -170,7 +169,8 @@ struct MenuItemsCompositionTests {
         // Assert
         #expect(Set(drawn) == [open.rooms[1], open.rooms[2]])
         #expect(second.enabled && first.enabled && unpinned.enabled)
-        #expect(third.enabled == false)
+        #expect(!pinned.contains { $0.item.tag == 3 })
+        #expect(pinned.count == 2)
         #expect(afterSecond.shown == drawn[1] && afterSecond.selected == drawn[1] && afterSecond.section == .favourites)
         #expect(afterFirst.shown == drawn[0] && afterFirst.selected == drawn[0] && afterFirst.section == .favourites)
         #expect(afterUnpinned.shown == open.rooms[0] && afterUnpinned.selected == open.rooms[0] && afterUnpinned.section == .rooms)
@@ -227,6 +227,79 @@ struct MenuItemsCompositionTests {
         #expect(item.hidden == false && item.enabled)
         #expect(requests == [.start(.user(AppScene.alice))])
         #expect(kinds == before + [VerificationCommand.kind.rawValue])
+    }
+
+    /// A read conversation the list's scope does not list (the list filtered to a space without it) still reads Mark as
+    /// Unread, on the store's read state rather than the list's rows, and records one `m.marked_unread` flag set on it;
+    /// an unread one there reads Mark as Read (3.29.3).
+    @Test func markAsReadOrUnreadFollowsTheStoreWhereTheListDoesNotShowTheConversation() async throws {
+        // Arrange
+        let unread = SceneMessage.text("$unread:fabric.test", in: try RoomId("!room1:fabric.test"), body: "news", at: 1_700_000_100_000)
+        let bench = try await WindowBench.launch(rooms: 3, space: "Work", spaceChildren: [2], extra: [unread])
+        let open = bench.open
+        open.window.perform(.space(.one))
+        await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[2]] }
+        try await open.show(open.rooms[0])
+        await open.scene.settle { open.window.shownReadState != .unknown }
+        let listed = open.session.list.displayed.map(\.id)
+        let readTitle = try Self.entry(.toggleRead, in: open).item.title
+        let before = try await bench.commandKinds()
+
+        // Act
+        let item = try Self.entry(.toggleRead, in: open)
+        open.window.router.perform(.toggleRead, sender: item.item)
+        _ = await open.scene.rest()
+        let flags = try await bench.commands(of: SetMarkedUnreadCommand.self)
+        let afterFirst = try await bench.commandKinds()
+        try await open.show(open.rooms[1])
+        await open.scene.settle { open.window.shownReadState == .unread }
+        let unreadTitle = try Self.entry(.toggleRead, in: open).item.title
+        await bench.close()
+
+        // Assert
+        #expect(!listed.contains(open.rooms[0]))
+        #expect(readTitle == L10n.menuMarkAsUnread())
+        #expect(afterFirst == before + [SetMarkedUnreadCommand.kind.rawValue])
+        #expect(flags == [SetMarkedUnreadCommand(room: open.rooms[0], flag: .yes)])
+        #expect(unreadTitle == L10n.menuMarkAsRead())
+    }
+
+    /// In a one-to-one conversation with Alice once the user verified her (her master key pinned and verified), Verify
+    /// Alice… is offered neither in the Conversation menu nor in the header's ⋯ menu that borrows it ([S14], 3.13).
+    @Test func verifyIsNotOfferedForAVerifiedPerson() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let master = try HeldMessageCompositionTests.masterKey(of: AppScene.alice)
+        let bench = try await WindowBench.launch(rooms: 1) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(room.rawValue)"]}"#, in: account.key)
+            try await scene.name(AppScene.alice, "Alice", in: room, of: account.key)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                let nid = try txn.intern(AppScene.alice)
+                try CrossSigningKeys.store(ListedCrossSigningKeys(master: master, selfSigning: nil, userSigning: nil), of: AppScene.alice, nid: nid, in: &txn)
+                _ = try IdentityPins.observe(AppScene.alice, nid: nid, in: &txn)
+                if case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) {
+                    _ = try IdentityPins.adoptVerified(AppScene.alice, master: pin.masterKey, in: &txn)
+                }
+            }
+        }
+        let open = bench.open
+
+        // Act
+        try await open.show(room)
+        await open.scene.settle { open.window.shownFacts?.room == room && open.window.shownFacts?.peerIdentity != nil }
+        let identity = open.window.shownFacts?.peerIdentity
+        let person = open.window.verifiablePerson
+        let shown = try Self.entries(.verifyPerson, in: open)
+        let header = open.window.headerMenu()?.items.filter { $0.action == FabricMenuAction.verifyPerson.selector && !$0.isHidden } ?? []
+        let enabled = open.window.canPerform(.verifyPerson)
+        await bench.close()
+
+        // Assert
+        #expect(identity == .verified)
+        #expect(person == nil)
+        #expect(shown.isEmpty)
+        #expect(header.isEmpty)
+        #expect(enabled == false)
     }
 
     /// The shown item of `action` in the window's menu bar, updated as AppKit updates it from the window's first

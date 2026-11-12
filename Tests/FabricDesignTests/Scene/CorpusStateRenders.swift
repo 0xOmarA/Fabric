@@ -15,8 +15,10 @@ import Testing
 /// audit's findings written beside the renders, then left again. Each case asserts what only its state draws, read from
 /// the render: its words among the text runs, a banner's drawing against a render of the same window taken just before
 /// the state, or a form's notice drawn as text in the sidecar (a text run or other drawn text) with ink in its frame
-/// (`RenderedText`), which the render just before the state does not draw. Each case clones the template of the parts it
-/// seeds, built before the suite's tests (`.designTemplates`).
+/// (`RenderedText`), which the render just before the state does not draw; row 17's transport failure also draws its
+/// fact as the one footer line "Can't reach example.org · Fabric will keep trying" with the outline triangle, never the
+/// no-path offline line, no status line of the pane's own, and the card's empty state (`SidebarLook.unreachableProblems`). Each case clones the template of the parts it seeds, built before the suite's tests
+/// (`.designTemplates`).
 @MainActor
 @Suite(.serialized, .scratchDirectory, .designTemplates(SuiteTemplates.corpusStates))
 struct CorpusStateRenders {
@@ -77,6 +79,10 @@ struct CorpusStateRenders {
             #expect(picture.distinctColours > 16, "\(output.sidecar.render): \(picture)")
             let problems = Self.problems(of: output, at: index, in: run.value)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+            if render.state == .transportFailure {
+                let foot = SidebarLook.unreachableProblems(in: output.sidecar, server: CorpusPerson.noor.server)
+                #expect(foot.isEmpty, "\(output.sidecar.render): \(foot)")
+            }
         }
     }
 

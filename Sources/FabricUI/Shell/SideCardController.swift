@@ -157,7 +157,7 @@ package final class SideCardHeaderView: NSView {
     /// The title.
     private let titleField = NSTextField(labelWithString: "")
     /// The close button.
-    package let close = NSButton()
+    package let close = KeyStopButton()
 
     /// An empty header.
     package init() {

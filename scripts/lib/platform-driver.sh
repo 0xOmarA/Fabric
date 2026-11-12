@@ -18,9 +18,11 @@ driver_tick() {
 }
 
 # driver_launch APP CHANNEL: starts the driver bundle APP on CHANNEL through LaunchServices, in the background, with
-# the run's FABRIC_WINDOW_SCREEN (LaunchServices passes on no environment), which the driver hands to what it opens.
+# the run's settings Fabric's LaunchForwarding passes on (FABRIC_SIGNPOSTS, FABRIC_WINDOW_SCREEN, each when set, in
+# name order; LaunchServices passes on no environment), which the driver hands to what it opens.
 driver_launch() {
-    open -g -n ${FABRIC_WINDOW_SCREEN:+--env "FABRIC_WINDOW_SCREEN=$FABRIC_WINDOW_SCREEN"} "$1" --args --channel "$2"
+    open -g -n ${FABRIC_SIGNPOSTS:+--env "FABRIC_SIGNPOSTS=$FABRIC_SIGNPOSTS"} \
+        ${FABRIC_WINDOW_SCREEN:+--env "FABRIC_WINDOW_SCREEN=$FABRIC_WINDOW_SCREEN"} "$1" --args --channel "$2"
 }
 
 # driver_alive PID: whether process PID is alive.

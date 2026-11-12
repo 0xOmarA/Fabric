@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""The breakage runner of PLAN W15.1: samples mutants of Sources files, runs the owning tests on each and lists every
-survivor (scripts/mutate.sh runs this file; see its header for the options).
+"""The breakage runner: samples mutants of Sources files, runs the owning tests on each and lists every survivor
+(scripts/mutate.sh runs this file; see its header for the options).
 
 A mutant is one small edit of one Swift file of `Sources/` by one of seven operators: delete a call or statement,
 negate a condition, swap a comparison, return early or a default, drop a write in a transaction, skip a cancellation
 check, reorder two awaits. The runner applies one mutant at a time in the working tree, builds, runs the tests of the
 file's target and puts the file back byte for byte. A mutant that does not build is not viable; one the tests pass is
-a survivor, the work list of W15.3.
+a survivor.
 
 The tests that own a file are its target's own test target (`<Target>Tests`), run in the suite of scripts/test.sh
-that runs that target; a target without one (an executable, a test-support module) gets the tests a change of the
-file selects, as `scripts/affected.py --paths <file>` maps it (the package graph, the run-time edges, the area map
-and the self-tests of test-support modules). `unit` selections run as one `swift test --filter` call; the other
-suites through `scripts/test.sh <suite> -- --filter <pattern>`, which gives them their servers, peers and
-environment.
+that runs that target; a file of a target without one (an executable, a test-support module) has no owning tests
+and is sampled with --test-command. `unit` selections run as one `swift test --filter` call; the other suites
+through `scripts/test.sh <suite> -- --filter <pattern>`, which gives them their servers, peers and environment.
 
 Every file it changes is copied into `.build/mutate/journal/` (with fsync) before the change, with the digest of the
 mutant that is about to replace it, and the copy goes only once the file is back. SIGINT, SIGTERM and SIGHUP restore
@@ -574,41 +572,15 @@ def plan(root, files, per_file, files_per_target, seed, operators, all_targets, 
     return mutants
 
 
-SUITE_ORDER = ['unit', 'integration', 'interop', 'calls', 'system', 'ui', 'locale']
-
-
-def owning_tests(root, rel, temporary, cache={}):
-    """The tests that own a Sources file, as (selection, notes): the selection is [(suite, pattern)] in the order
-    `scripts/test.sh all` runs the suites, the notes say why a file has none. A target with its own `<Target>Tests`
-    is owned by that target in the suite that runs it; any other file by what `scripts/affected.py --paths <file>`
-    selects for a change of it (its JSON `suites`; a test target that only an opt-in suite runs is a note)."""
+def owning_tests(root, rel, temporary):
+    """The tests that own a Sources file, as (selection, notes): the selection is [(suite, pattern)], the notes say
+    why a file has none. A target with its own `<Target>Tests` is owned by that target in the suite that runs it; any
+    other file has no owning tests."""
     target = target_of(rel)
     own = '%sTests' % target
     if os.path.isdir(os.path.join(root, 'Tests', own)) and own not in GATED:
         return [(SUITE_OF.get(own, 'unit'), '^(%s)\\.' % re.escape(own))], []
-    key = (root, rel)
-    if key not in cache:
-        script = os.path.join(root, 'scripts', 'affected.py')
-        if not os.path.isfile(script):
-            cache[key] = ([], ['no test target of its own, and no scripts/affected.py to map it'])
-            return cache[key]
-        os.makedirs(temporary, exist_ok=True)
-        run = subprocess.run([sys.executable, '-I', script, '--repo', root, '--paths', rel, '--format', 'json'],
-                             cwd=root, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                             env=dict(os.environ, TMPDIR=temporary + os.sep))
-        if run.returncode != 0:
-            raise RuntimeError('scripts/affected.py could not map %s: %s' % (rel, run.stderr.strip()))
-        mapped = json.loads(run.stdout)
-        if mapped.get('everything'):
-            cache[key] = ([], ['scripts/affected.py maps it to every test; sample it with --test-command'])
-            return cache[key]
-        suites = mapped.get('suites') or {}
-        selection = [(suite, suites[suite]) for suite in SUITE_ORDER if suites.get(suite)]
-        notes = ['%s: %s' % (item['what'], item['reason']) for item in mapped.get('notRun') or []]
-        if not selection and not notes:
-            notes = ['scripts/affected.py selects no test for it']
-        cache[key] = (selection, notes)
-    return cache[key]
+    return [], ['no test target of its own; sample it with --test-command']
 
 
 # ---------------------------------------------------------------------------------------------------------------

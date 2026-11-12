@@ -43,7 +43,7 @@ use Lint::SwiftText;
 use Lint::Views;
 
 # The message tail every finding shares.
-my $WHY = 'nothing a run starts posts input into the person\'s apps or takes their focus (docs/TESTING.md 2 "UI")';
+my $WHY = 'nothing a run starts posts input into the person\'s apps or takes their focus';
 
 # Global input posts: pattern, name.
 # The key names AppleScript's `keystroke`, `key down` and `key up` take without quotes.

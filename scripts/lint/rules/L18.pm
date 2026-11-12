@@ -4,7 +4,7 @@
 # (`= ContinuousClock()`, `TimeSource = .system`), schedules on the real clock or waits with a real timeout. Every
 # component takes its time from the injected TimeSource or OpenedClock. `Date()` stays L4's. The patterns are
 # Lint::RealTime's; each finding carries its file and the class of the call as its symbol, and the migration debt
-# scripts/debt/L18.txt only shrinks (`lint.sh --gate`).
+# scripts/debt/L18.txt lifts the sites still to convert.
 package Lint::Rule::L18;
 
 use strict;
@@ -16,12 +16,11 @@ my @CHECKS = @Lint::RealTime::SWIFT_CHECKS;
 # message($symbol): the message of a finding of one class of call.
 sub message {
     my ($symbol) = @_;
-    return "real time in Sources ($symbol); take time from the injected TimeSource or OpenedClock, or list a clock adapter or composition root in scripts/allow/L18.txt (docs/TESTING.md 2)";
+    return "real time in Sources ($symbol); take time from the injected TimeSource or OpenedClock, or list a clock adapter or composition root in scripts/allow/L18.txt";
 }
 
 # The run-17 packages that own this rule's migration debt, the clock packages by module (the owners of L23): each debt
-# reason starts with one of them and a colon (`path:<class>#<n>  # <OWNER>: what`), so `scripts/lint.sh --debt-owner
-# <OWNER>` lists what a package still has to convert. C-DONE accepts no other owner of Sources debt.
+# reason starts with one of them and a colon (`path:<class>#<n>  # <OWNER>: what`). C-DONE accepts no other owner of Sources debt.
 our @OWNERS = qw(C-NET C-SYNC C-RT-A C-RT-B C-WORK-STORE C-ACCOUNT-E2EE C-MEDIA-VOIP-NOTIFY C-UI C-APP C-AGENT H-CLOCK);
 
 return {

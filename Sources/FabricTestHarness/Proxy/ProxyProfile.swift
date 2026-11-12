@@ -3,7 +3,8 @@ internal import FabricJSON
 /// A whole-server behaviour the proxy applies to every JSON response (DC 6.10, DC 20.3).
 ///
 /// Profiles show Fabric servers that differ from tuwunel in ways the spec allows, so Fabric is shown to depend on the
-/// spec and not on what one server happens to do (C46); a server-quirk test applies them as its `ServerFace` cases.
+/// spec and not on what one server happens to do (C46); a server-quirk test applies them as its `ServerFace` cases, and
+/// a test of what Fabric offers on an older server applies `olderServer` itself (CR-W14-15).
 package enum ProxyProfile: Sendable, Equatable {
     /// Every optional field the spec lets a server omit is omitted: no `unsigned.age` or `transaction_id`,
     /// empty arrays and zero counts absent, zero one-time-key counts absent (a non-zero count and the unused
@@ -20,6 +21,16 @@ package enum ProxyProfile: Sendable, Equatable {
     /// `unsigned.age` shifted by `age`, `origin_server_ts` by `timestamp` and, when given, the `Date` header
     /// by `date`, the way clock skew between federated servers shows up (BB F21).
     case skewedAge(age: Duration, timestamp: Duration, date: Duration?)
+    /// The server answers as an older one (CR-W14-15's older-version pass, owner decision 15): `GET /versions` lists only
+    /// `versions` and no unstable feature, and `GET /capabilities` keeps only the capabilities named in `capabilities`,
+    /// so every later version, feature and capability is missing as an older server leaves it out; every other answer
+    /// passes unchanged. The defaults are v1.1 alone and the capabilities the spec defined by v1.1.
+    case olderServer(versions: [String] = ProxyProfile.olderServerVersions, capabilities: [String] = ProxyProfile.olderServerCapabilities)
+
+    /// What `olderServer` advertises by default: v1.1 alone (`OLDER_SERVER_VERSIONS` in `Tests/Peers/proxy/profiles.py`).
+    package static let olderServerVersions = ["v1.1"]
+    /// The capabilities `olderServer` keeps by default: those the spec defined by v1.1 (`OLDER_SERVER_CAPABILITIES`).
+    package static let olderServerCapabilities = ["m.change_password", "m.room_versions"]
 
     /// The event IDs of the malformed items `hostile` splices into every timeline (`MALFORMED_ITEMS` in
     /// `Tests/Peers/proxy/profiles.py`): Fabric keeps those whose identity reads inert in the room that first received
@@ -46,6 +57,14 @@ package enum ProxyProfile: Sendable, Equatable {
                         + (date.map {
                             [JSONObject.Member(key: "date_shift_seconds", value: .number(JSONNumber($0.wholeMilliseconds / 1000)))]
                         } ?? [])))
+        case .olderServer(let versions, let capabilities):
+            .object(
+                JSONObject(
+                    members: [
+                        JSONObject.Member(key: "name", value: "older-server"),
+                        JSONObject.Member(key: "versions", value: .array(versions.map(JSONValue.string))),
+                        JSONObject.Member(key: "capabilities", value: .array(capabilities.map(JSONValue.string))),
+                    ]))
         }
     }
 }

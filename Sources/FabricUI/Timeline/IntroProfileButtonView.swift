@@ -5,7 +5,7 @@ package import AppKit
 /// keyboard, and draws the states Slack's button has: hovered, it fills inside the outline with `tileFill`; pressed, the
 /// fill darkens to twice that; with keyboard focus, the system focus ring follows the outline's 8 pt corners. Its fills
 /// are translucent, so the title under them reads through.
-package final class IntroProfileButtonView: NSButton {
+package final class IntroProfileButtonView: KeyStopButton {
     /// The fills the button draws, in order (tests read them).
     package enum Look: Sendable, Equatable {
         /// At rest: nothing over the row's outline and title.

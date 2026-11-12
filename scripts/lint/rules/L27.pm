@@ -44,7 +44,7 @@ my @NAMES = qw(SQLiteTestVFS SQLiteTestWorld SQLiteFaultRule SQLiteIOFault SQLit
 my $NAME = do { my $alternatives = join('|', @NAMES); qr/(?<![A-Za-z0-9_])($alternatives)(?![A-Za-z0-9_])/a };
 
 # The message tail every finding shares.
-my $WHY = 'production code never reaches test-only machinery (docs/TESTING.md 2)';
+my $WHY = 'production code never reaches test-only machinery';
 
 # production($rel): whether a repository-relative Swift path belongs to a production target.
 sub production {

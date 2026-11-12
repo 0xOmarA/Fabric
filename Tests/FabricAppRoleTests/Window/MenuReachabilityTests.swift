@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStore
 import FabricStrings
 import FabricTestScratchTesting
+import FabricSync
 import FabricUI
 import Foundation
 import Testing
@@ -91,6 +92,181 @@ struct MenuReachabilityTests {
             let enabled = Set(entries.filter { $0.action?.routing == .registered && !$0.hidden && $0.enabled }.map(\.path))
             #expect(enabled == fromComposer, "from the \(name)")
         }
+    }
+
+    /// The sweep from the focus owners the rich state does not reach (3.29.10): in the right card (the thread card's
+    /// transcript and composer, the members list, the profile panel), in the toolbar search field's field editor and in
+    /// the inline editor of a message edited in place. From each, every shown Fabric item reaches the window's menu
+    /// router, and every item but the message items (whose row is the focused card's, 3.29.4) is enabled exactly as from
+    /// the conversation's composer.
+    @Test func everyMenuItemReachesTheRouterFromTheRightCardAndTheEditors() async throws {
+        // Arrange
+        let thread = try await ThreadCardEntryCompositionTests.launch(reply: ThreadCardEntryCompositionTests.textReply)
+        try await ThreadCardCompositionTests.openFromRepliesBar(thread)
+        await thread.scene.settle { ThreadCardCompositionTests.cardIsOpen(thread) }
+        let threadWindow = try #require(thread.window.window)
+        let threadOwners: [(String, NSView?)] = [
+            ("composer", thread.window.pane.composer?.textView), ("thread transcript", thread.window.threadCard.timeline.table),
+            ("thread composer", thread.window.threadCard.composer?.textView),
+        ]
+        var readings: [String: [MenuSweep.Entry]] = [:]
+
+        // Act
+        for (name, view) in threadOwners {
+            let view = try #require(view, "no \(name)")
+            threadWindow.makeFirstResponder(view)
+            readings[name] = MenuSweep(window: thread.window).entries(from: threadWindow.firstResponder)
+        }
+        await thread.close()
+        let rich = try await RichWindow.launch()
+        let window = try #require(rich.window.window)
+        let composer = try #require(rich.window.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        let richComposer = MenuSweep(window: rich.window).entries(from: window.firstResponder)
+        rich.window.perform(.members)
+        await rich.scene.settle { rich.window.split.isRightCardShown }
+        let members = rich.window.inspector.shown?.view
+        let fromMembers = MenuSweep(window: rich.window).entries(from: members)
+        rich.window.split.showRightCard(false)
+        rich.window.perform(.toggleInspector)
+        await rich.scene.settle { rich.window.split.isRightCardShown && rich.window.details.form == .panel }
+        let profile = rich.window.details.panel?.view
+        let fromProfile = MenuSweep(window: rich.window).entries(from: profile)
+        rich.window.perform(.toggleInspector)
+        window.makeFirstResponder(composer)
+        let composerAfterCard = MenuSweep(window: rich.window).entries(from: window.firstResponder)
+        rich.window.focus.focus(.searchField)
+        let fieldEditor = window.firstResponder
+        let fromFieldEditor = MenuSweep(window: rich.window).entries(from: fieldEditor)
+        rich.window.perform(.editLastMessage)
+        let editor = rich.window.pane.inlineEditor?.composer.textView
+        let fromEditor = MenuSweep(window: rich.window).entries(from: editor ?? window.firstResponder)
+        await rich.close()
+
+        // Assert
+        let threadComposer = try #require(readings["composer"])
+        for (name, entries) in readings {
+            #expect(Self.strayTargets(entries).isEmpty, "from the \(name): \(Self.strayTargets(entries))")
+            #expect(Self.enabledWindowItems(entries) == Self.enabledWindowItems(threadComposer), "from the \(name)")
+        }
+        #expect(fieldEditor is NSTextView)
+        #expect(editor != nil)
+        #expect(members != nil && profile != nil)
+        for (name, entries) in [("field editor", fromFieldEditor), ("inline editor", fromEditor), ("members", fromMembers), ("profile", fromProfile)] {
+            #expect(Self.strayTargets(entries).isEmpty, "from the \(name): \(Self.strayTargets(entries))")
+        }
+        #expect(Self.enabledWindowItems(composerAfterCard) == Self.enabledWindowItems(richComposer))
+        #expect(Self.enabledWindowItems(fromFieldEditor) == Self.enabledWindowItems(richComposer))
+        #expect(Self.enabledWindowItems(fromEditor) == Self.enabledWindowItems(richComposer))
+    }
+
+    /// The sweep where the window shows no joined conversation's rows (3.29.2, 3.29.3): over an invite every row item
+    /// (Mark as Read, Add to Favourites, Hide Alerts, Move to Low Priority, Copy Link) is shown disabled, and every
+    /// Fabric item reaches the router; under a locked account's page nothing that acts on the list or the conversation is
+    /// enabled; on the sign-in page only the app's items and the window's own view items are, and Conversation › Back,
+    /// whose selector the page's container answers while it is in the responder chain, is disabled with nothing to go
+    /// back to instead of enabled and doing nothing.
+    @Test func everyMenuItemFollowsTheInviteTheLockAndTheSignInPage() async throws {
+        // Arrange
+        let invite = try RoomId("!invite:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.invite(to: invite, name: "Invite", in: account.key)
+        }
+        let window = try #require(open.window.window)
+
+        // Act
+        try await open.show(invite, expecting: .invited)
+        open.window.focus.focus(.roomList)
+        let overInvite = MenuSweep(window: open.window).entries(from: window.firstResponder)
+        open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        AccountRestrictionCompositionTests.refuseTheOwnersStartAsLocked(on: open.scene.transport)
+        await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
+        window.makeFirstResponder(open.window.shell.rail.accountTile)
+        let underLock = MenuSweep(window: open.window).entries(from: window.firstResponder)
+        await open.close()
+        let scene = try AppScene()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signedOut = try #require(composition.window)
+        let page = try #require(signedOut.signInPage)
+        let signInWindow = try #require(signedOut.window)
+        signInWindow.makeFirstResponder(page.view)
+        let onSignIn = MenuSweep(window: signedOut).entries(from: page)
+        _ = await scene.quit(composition, run: run)
+
+        // Assert
+        let rowItems: Set<FabricMenuAction> = [.toggleRead, .togglePin, .toggleAlerts, .toggleLowPriority, .copyConversationLink]
+        let inviteRows = overInvite.filter { $0.action.map(rowItems.contains) == true && !$0.hidden }
+        #expect(inviteRows.count == rowItems.count, "\(inviteRows)")
+        #expect(inviteRows.allSatisfy { !$0.enabled }, "\(inviteRows.filter(\.enabled))")
+        #expect(Self.strayTargets(overInvite).isEmpty, "\(Self.strayTargets(overInvite))")
+        let locked = Self.enabledWindowItems(underLock).subtracting(Self.viewItems)
+        #expect(locked.isEmpty, "\(locked.sorted())")
+        let signIn = Self.enabledWindowItems(onSignIn).subtracting(Self.viewItems)
+        #expect(signIn.isEmpty, "\(signIn.sorted())")
+        let back = try #require(onSignIn.first { $0.action == .goBack })
+        #expect(back.target is SignInContainer, "\(back)")
+        #expect(back.enabled == false)
+        let others = onSignIn.filter { $0.action != .goBack }
+        #expect(Self.strayTargets(others).isEmpty, "\(Self.strayTargets(others))")
+    }
+
+    /// The details sheet answers Conversation › Back ⌘[ while it is key: disabled on a tab, enabled with a page pushed.
+    @Test func detailsSheetBackIsEnabledOnlyWithAPagePushed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
+        try await open.show(open.rooms[0])
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(open.window.details.sheet)
+        let back = NSMenuItem(title: "Back", action: FabricMenuAction.goBack.selector, keyEquivalent: "[")
+
+        // Act
+        let onTab = sheet.validateMenuItem(back)
+        sheet.handle(.member(AppScene.alice))
+        await open.commandsSettled()
+        let pages = sheet.pages.count
+        let onPage = sheet.validateMenuItem(back)
+        sheet.goBack(nil)
+        let afterBack = sheet.validateMenuItem(back)
+        await open.close()
+
+        // Assert
+        #expect(onTab == false)
+        #expect(pages == 1)
+        #expect(onPage)
+        #expect(afterBack == false)
+    }
+
+    /// The items that act on the window's own view or on the app rather than on an account's list or conversation:
+    /// Settings…, the sidebar, the text size and row density, the main and call windows and the Help menu's.
+    static let viewItems: Set<String> = [
+        "Fabric › Settings…", "View › Show Sidebar", "View › Hide Sidebar", "View › Use Compact Rows", "View › Bigger", "View › Smaller",
+        "View › Actual Size", "Window › Fabric", "Window › Call Window", "Help › Fabric Help", "Help › Export Logs…", "Help › Report a Problem…",
+        "Help › Contact Server Support…",
+    ]
+
+    /// The shown Fabric items of `entries` that reach something other than the window's router (an owed responder
+    /// reaches nothing, as its stub should).
+    static func strayTargets(_ entries: [MenuSweep.Entry]) -> [String] {
+        entries.filter { entry in
+            guard !entry.hidden, entry.action?.routing == .registered else {
+                return false
+            }
+            if owedResponders[entry.item.title] != nil {
+                return entry.target != nil
+            }
+            return !(entry.target is FabricMenuRouter)
+        }.map(\.description)
+    }
+
+    /// The enabled Fabric items of `entries` but the message items, whose row is the focused card's, by path.
+    static func enabledWindowItems(_ entries: [MenuSweep.Entry]) -> Set<String> {
+        let messageItems: Set<FabricMenuAction> = [.reply, .replyInThread, .tapback]
+        return Set(
+            entries.filter { !$0.hidden && $0.enabled && $0.action?.routing == .registered && $0.action.map(messageItems.contains) == false }.map(\.path))
     }
 
     /// Every key of a shown, enabled item of the window reaches its item from the composer, the transcript, the list and

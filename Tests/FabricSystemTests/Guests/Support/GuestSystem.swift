@@ -32,6 +32,14 @@ struct GuestSystem: Sendable {
     /// The password every upgrade of the tests chooses.
     static let password = "chosen-pw-1"
 
+    /// The longest first backoff of a deferred job's failed chunk (the drain's `maintenance` profile, 1 s × 2¹ at most;
+    /// backbone 4.6): a salvage chunk that found the retired store's owner still holding its lock runs again within it
+    /// (EI 1.11 build note d).
+    static let salvageRetry = RetryPolicy.backoff(profile: .maintenance, attempt: .first, jitter: .none)
+
+    /// An account loop's first restart backoff (`mustSucceed`, 1 s × 2¹; a host on a manual clock waits the full delay).
+    static let syncRestart = RetryPolicy.backoff(profile: .mustSucceed, attempt: .first, jitter: .none)
+
     /// Launches an app host on `mac` with `crashPoints` armed in its environment and its listener's `guest_strict` rule
     /// on.
     func launchApp(on mac: TestMac, crashPoints: [CrashPointRule] = []) async throws -> ProcessRigHost {
