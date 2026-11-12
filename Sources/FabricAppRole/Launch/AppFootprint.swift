@@ -1,12 +1,12 @@
-internal import Foundation
+internal import FabricCore
 internal import Synchronization
 
 /// The app's own physical footprint, read in-process with `proc_pid_rusage(getpid(), RUSAGE_INFO_V4)`: the measure
 /// backbone 9.1 names (`phys_footprint`), which the bench bundle's `app.memory` and `app.mediaScroll` report (ES 1.10).
 ///
-/// This is the unsafe island of backbone 1.6 for the app role: the call fills a `rusage_info_v4` through a pointer
-/// rebound to `rusage_info_t`. Reading the process's own figure needs no tool that inspects another process, so a
-/// hardened bundle never asks the owner for anything; the values leave the file as plain byte counts, folded by
+/// The call itself is FabricCore's `ProcessKernel.footprint()`, the one place that fills a `rusage_info_v4` through a
+/// pointer (backbone 1.6). Reading the process's own figure needs no tool that inspects another process, so a hardened
+/// bundle never asks the owner for anything; the values arrive as plain byte counts, folded by
 /// `AppFootprintHighWater`.
 ///
 /// ```swift
@@ -19,16 +19,14 @@ nonisolated enum AppFootprint {
 
     /// The footprint now and its maximum over the process's life, folded into `highWater`.
     static func read() throws(AppFootprintFailure) -> AppFootprintReading {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            unsafe pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { rebound in
-                unsafe proc_pid_rusage(getpid(), RUSAGE_INFO_V4, rebound)
+        do throws(ProcessKernelFailure) {
+            let figures = try ProcessKernel.footprint()
+            return highWater.fold(current: figures.current, kernelLifetimeMaximum: figures.lifetimeMaximum)
+        } catch {
+            switch error {
+            case .failed(let code): throw .unreadable(errno: code)
             }
         }
-        guard status == 0 else {
-            throw .unreadable(errno: errno)
-        }
-        return highWater.fold(current: info.ri_phys_footprint, kernelLifetimeMaximum: info.ri_lifetime_max_phys_footprint)
     }
 }
 

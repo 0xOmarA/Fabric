@@ -124,3 +124,21 @@ package enum KeyFileError: Error, Sendable, Equatable {
     /// A read failed.
     case readFailed
 }
+
+extension KeyFileError: CustomStringConvertible, CustomDebugStringConvertible {
+    /// The case alone: the file's name is what the user typed, so it never reaches a log line through an error that
+    /// carries it (`key export failed: file(unwritable)`; backbone 7.2).
+    package var description: String {
+        switch self {
+        case .unwritable: "unwritable"
+        case .unreadable: "unreadable"
+        case .writeFailed: "writeFailed"
+        case .readFailed: "readFailed"
+        }
+    }
+
+    /// `description`, which an enclosing error's printing uses for its payload.
+    package var debugDescription: String {
+        description
+    }
+}

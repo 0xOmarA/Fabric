@@ -7,7 +7,8 @@ package import FabricSync
 ///
 /// ```swift
 /// let parts = ReconcilerParts(account: key, presenter: presenter, authorization: monitor, ledger: ledger, writer: writer,
-///                             readers: readers, feed: feed, renderer: renderer, build: build, list: .shared, health: model)
+///                             readers: readers, feed: feed, renderer: renderer, build: build, list: .shared, poster: .agent,
+///                             health: model)
 /// ```
 package struct ReconcilerParts: Sendable {
     /// The account.
@@ -30,6 +31,8 @@ package struct ReconcilerParts: Sendable {
     package let build: BuildStamp
     /// Whether the delivered list survives a rebuild.
     package let list: DeliveredListMode
+    /// The process the reconciler posts from, which every line of `NotificationLog` names.
+    package let poster: ProcessRole
     /// Where a stall is reported.
     package let health: (any PosterHealthSink)?
     /// The assertion held for each pass, so the agent is not napped inside one (PN 1.2.4).
@@ -43,7 +46,7 @@ package struct ReconcilerParts: Sendable {
     package init(
         account: AccountKey, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, ledger: NotificationLedger, writer: FencedWriter,
         readers: ReaderPool, feed: ChangeFeed, renderer: NotificationTextRenderer, build: BuildStamp, list: DeliveredListMode,
-        health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil
+        poster: ProcessRole, health: (any PosterHealthSink)?, activity: any ActivityAssertions = NoActivityAssertions(), records: (any PassRecordCommitting)? = nil
     ) {
         self.account = account
         self.presenter = presenter
@@ -55,6 +58,7 @@ package struct ReconcilerParts: Sendable {
         self.renderer = renderer
         self.build = build
         self.list = list
+        self.poster = poster
         self.health = health
         self.activity = activity
         self.records = records ?? writer

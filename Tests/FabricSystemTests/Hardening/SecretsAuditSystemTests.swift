@@ -3,6 +3,8 @@ import FabricCore
 import FabricE2EE
 @testable import FabricHostKit
 import FabricJSON
+import FabricNotify
+import FabricPlatform
 import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestServer
@@ -29,6 +31,12 @@ struct SecretsAuditSystemTests {
     /// outside the rig's crash world (a detached task, a thread of its own) is found too. Both canaries are heard from
     /// the rig's crash world, so the check can fail.
     ///
+    /// Bob carries a display name and names the room, both distinctive, and every emission is also exported as "Export
+    /// Logs…" writes it (`LogExportFile`, its line format and secret scan) from what the unified log shows in clear: the
+    /// export holds none of the secrets, the bodies, the display name or the room name. The notifications the app and
+    /// the agent posts for Bob's message, a banner that names him and the room, is among the emissions (`NotificationLog`),
+    /// so the audit covers the notification lines; the poster's coalescing is passed after each of Bob's messages.
+    ///
     /// Weaker oracle: recovery and key backup are not set up (the rig's server has no secret-storage or backup routes), so
     /// the recovery key is covered by the compile-time wrapper check only; Olm and Megolm key material never leaves Fabric
     /// in a form a counterpart can read back and is covered the same way.
@@ -50,6 +58,10 @@ struct SecretsAuditSystemTests {
                 _ = try await app.waitForOwning(account)
                 try await rig.time.settle()
                 let room = try await bob.createRoom(inviting: [server.user.userId], encrypted: true)
+                rig.model.appendState(
+                    type: "m.room.member", stateKey: bob.userId.rawValue, content: ["membership": "join", "displayname": .string(markers.displayName)],
+                    from: bob.userId, in: room)
+                rig.model.appendState(type: "m.room.name", stateKey: "", content: ["name": .string(markers.roomName)], from: bob.userId, in: room)
                 try await rig.time.settle()
                 try await app.submitForm(["membership": ["room": .string(room.rawValue), "action": "join"]], account: account)
                 try await rig.time.settle()
@@ -62,6 +74,7 @@ struct SecretsAuditSystemTests {
                 _ = try await bob.sync()
                 let received = try await bob.send(text: markers.received, in: room)
                 try await rig.time.settle()
+                try await rig.time.advance(by: PresentationReconciler.coalescing)
                 let receivedByApp = try await app.eventStates([received], account: account)
                 try await app.command("logCanary", ["text": .string(markers.appCanary)])
                 _ = try await app.quit()
@@ -70,12 +83,16 @@ struct SecretsAuditSystemTests {
                 try await rig.time.settle()
                 let receivedByAgent = try await bob.send(text: markers.receivedByAgent, in: room)
                 try await rig.time.settle()
+                try await rig.time.advance(by: PresentationReconciler.coalescing)
                 let decryptedByAgent = try await agent.eventStates([receivedByAgent], account: account)
                 try await agent.command("logCanary", ["text": .string(markers.agentCanary)])
                 let everything = tap.records
                 let heard = everything.filter { $0.origin == .crashWorld(rig.root.standardizedFileURL) }
                 let secrets = [server.password] + server.issuedTokens + markers.bodies
                 let leaks = everything.filter { record in secrets.contains { record.text.contains($0) } }
+                let exported = try AuditExport.write(everything, to: rig.root.appending(path: "audit-export.log"))
+                let exportedLeaks = (secrets + markers.names).filter { exported.contains($0) }
+                let notificationLines = heard.filter { $0.category == .notifications && $0.text.contains("process: event ") }.map(\.text)
 
                 // Assert
                 #expect(server.refreshes == 2)
@@ -83,6 +100,8 @@ struct SecretsAuditSystemTests {
                 #expect(receivedByApp.map(\.body) == [markers.received])
                 #expect(decryptedByAgent.map(\.body) == [markers.receivedByAgent])
                 #expect(leaks.isEmpty, "emissions holding a secret: \(leaks.prefix(5).map(\.text))")
+                #expect(exportedLeaks.isEmpty, "the export holds: \(exportedLeaks)")
+                #expect(notificationLines.contains { $0.hasPrefix("notification posted by the agent process: event ") }, "\(notificationLines)")
                 #expect(heard.filter { $0.text.contains(markers.appCanary) }.map(\.level) == [.debug])
                 #expect(heard.filter { $0.text.contains(markers.agentCanary) }.map(\.level) == [.debug])
             }
@@ -351,6 +370,47 @@ struct AuditMarkers: Sendable {
     /// The three message bodies.
     var bodies: [String] {
         [sent, received, receivedByAgent]
+    }
+
+    /// Bob's display name.
+    var displayName: String {
+        "Audit Display \(nonce)"
+    }
+
+    /// The room's name.
+    var roomName: String {
+        "Audit Room \(nonce)"
+    }
+
+    /// The names, user content an export never shows.
+    var names: [String] {
+        [displayName, roomName]
+    }
+}
+
+/// The audit's emissions as "Export Logs…" writes them: each as the unified log shows it without its private data,
+/// through the export's own line format and secret scan.
+enum AuditExport {
+    /// Writes `records` to `file` and returns its text.
+    static func write(_ records: [LogRecord], to file: URL) throws -> String {
+        let entries = records.map { record in
+            LogExportEntry(
+                date: Date(timeIntervalSince1970: 1_791_000_000), processIdentifier: 1, process: "Fabric", category: record.category.rawValue,
+                level: level(record.level), message: record.publicText)
+        }
+        _ = try LogExportFile.write(entries, scope: .thisProcess, to: file)
+        return try String(contentsOf: file, encoding: .utf8)
+    }
+
+    /// The export's level of `level`.
+    private static func level(_ level: LogLevel) -> LogExportLevel {
+        switch level {
+        case .debug: .debug
+        case .info: .info
+        case .notice: .notice
+        case .error: .error
+        case .fault: .fault
+        }
     }
 }
 

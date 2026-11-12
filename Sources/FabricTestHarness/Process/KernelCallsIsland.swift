@@ -1,32 +1,23 @@
 internal import Foundation
 
-/// The kernel calls the harness's process and file plumbing needs, in one unsafe island of BB 1.6.
+/// The kernel calls the harness's process, file and memory plumbing needs, in the test harness's one unsafe island of
+/// BB 1.6.
 ///
-/// Each call fills a C structure through a pointer or takes C strings: `proc_pidinfo(PROC_PIDTBSDINFO)` reads a
-/// process's state from the kernel instead of spawning `ps` for it; `waitid(P_PID, …, WNOWAIT)` blocks until a child
-/// stops, continues or exits, so a stop or resume is awaited instead of polled; `clonefile(2)` clones a template
-/// database folder in one call instead of spawning `cp -c -R`; `proc_listchildpids` lists a process's children into a
-/// buffer instead of spawning `ps`; `kevent` registers and waits for a process's fork through a `struct kevent`, so a
-/// test waits for a process another one started as an event; `connect`, `poll`, `send`, `recv`, `getsockname` and
-/// `setsockopt` take a `sockaddr_in`, a `pollfd`, byte buffers and option values through pointers, so the harness's raw
-/// loopback clients (`LoopbackConnection`) reach a port on a socket of their own. The values leave the file as plain
-/// Swift enums.
+/// Each call fills a C structure through a pointer, takes C strings or hands out raw memory: `waitid(P_PID, …,
+/// WNOWAIT)` blocks until a child stops, continues or exits, so a stop or resume is awaited instead of polled;
+/// `clonefile(2)` clones a template database folder in one call instead of spawning `cp -c -R`; `proc_listchildpids`
+/// lists a process's children into a buffer instead of spawning `ps`; `kevent` registers and waits for a process's
+/// fork through a `struct kevent`, so a test waits for a process another one started as an event; `connect`, `poll`,
+/// `send`, `recv`, `getsockname` and `setsockopt` take a `sockaddr_in`, a `pollfd`, byte buffers and option values
+/// through pointers, so the harness's raw loopback clients (`LoopbackConnection`) reach a port on a socket of their
+/// own; `mmap` and `munmap` map and give back the anonymous pages of `TransientPages`. A process's state comes from
+/// FabricCore's `ProcessKernel.record(of:)`, the package's one `proc_pidinfo` call. The values leave the file as the
+/// plain Swift values of `KernelCallOutcomes.swift`.
+///
+/// Safety: every pointer argument is a local value or array buffer that outlives its call and goes with its own size (a
+/// send with the count left after its offset), and the anonymous mapping of `TransientPages` is touched only within its
+/// `bytes` before `munmap`.
 enum KernelCalls {
-    /// The state of process `pid` in the kernel's process table.
-    static func status(of pid: Int32) -> ProcessStatus {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        let filled = unsafe proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
-        guard filled == size else {
-            return .gone
-        }
-        return switch info.pbi_status {
-        case UInt32(SSTOP): .stopped
-        case UInt32(SZOMB): .gone
-        default: .running
-        }
-    }
-
     /// Blocks the calling thread until child `pid` reaches `change` or exits, without reaping it (`WNOWAIT`), so
     /// Foundation's own exit handling still sees the exit.
     ///
@@ -238,82 +229,35 @@ extension KernelCalls {
     fileprivate static let exitEvent = UInt32(truncatingIfNeeded: NOTE_EXIT)
 }
 
-/// How a wait for a process's first child ended.
-package enum ForkOutcome: Sendable, Equatable {
-    /// The process has a child.
-    case forked
-    /// The process exited without one (or was gone already).
-    case exited
-    /// The kernel refused the event queue or the registration; `reason` names the call and its `errno`.
-    case unwatchable(reason: String)
-}
-
-/// The state changes of a child that `KernelCalls.blockUntil(_:of:)` waits for.
-enum ChildStateChange: Sendable, Equatable {
-    /// A signal stopped it (`SIGSTOP`).
-    case stopped
-    /// A stopped child runs again (`SIGCONT`).
-    case continued
-}
-
-/// How a wait for a child's state change ended.
-enum ChildStateOutcome: Sendable, Equatable {
-    /// The child reached the state.
-    case reached(ChildStateChange)
-    /// The child exited (or was already reaped) instead.
-    case gone
-}
-
-/// How a connect to a loopback port ended (`KernelCalls.connectLoopback(to:)`).
-enum LoopbackConnectOutcome: Sendable, Equatable {
-    /// The socket is connected.
-    case connected(LoopbackSocket)
-    /// Nothing listens on the port: the kernel refused the connect (`ECONNREFUSED`).
-    case refused
-    /// The socket could not be made, or the connect failed for another reason.
-    case failed
-}
-
-/// A connected loopback socket (`KernelCalls.connectLoopback(to:)`).
-struct LoopbackSocket: Sendable, Equatable {
-    /// The socket, non-blocking.
-    let descriptor: Int32
-    /// The port of `127.0.0.1` the kernel picked for it.
-    let localPort: UInt16
-}
-
-/// What a socket can do now (`KernelCalls.awaitTransfer(on:writing:)`).
-struct SocketReadiness: Sendable, Equatable {
-    /// A read finds bytes or the end.
-    let readable: Bool
-    /// A write takes bytes or finds the end.
-    let writable: Bool
-}
-
-/// How a write to a socket went (`KernelCalls.transmit(_:from:on:)`).
-enum SocketSend: Sendable, Equatable {
-    /// This many bytes went out.
-    case sent(Int)
-    /// The socket took nothing now.
-    case wouldBlock
-    /// The connection is closed or reset.
-    case failed
-}
-
-/// How a read from a socket went (`KernelCalls.receive(on:)`).
-enum SocketReceive: Sendable, Equatable {
-    /// These bytes arrived.
-    case received([UInt8])
-    /// Nothing arrived yet.
-    case wouldBlock
-    /// The other side closed the connection, or it failed.
-    case ended
-}
-
-/// The result of a `clonefile(2)` call.
-enum CloneOutcome: Sendable, Equatable {
-    /// The clone exists.
-    case cloned
-    /// The call failed; `reason` names the `errno` and the system's text for it.
-    case failed(reason: String)
+/// Anonymous pages a test maps, writes and unmaps again: a footprint peak the process gives back to the system, so a
+/// footprint test can tell the lifetime maximum from the current footprint.
+///
+/// Memory from the Swift allocator does not serve: the system allocator keeps a freed 128 MiB block in its cache,
+/// so the footprint stays at the peak after the free and a reading that answered the current footprint as the
+/// lifetime maximum would pass. `munmap` returns the pages at once, so the current footprint drops by about the
+/// mapped size while the lifetime maximum keeps it. The mapping is a raw pointer, which is why this lives in the
+/// island file.
+///
+/// ```swift
+/// let sample = try TransientPages.touchAndRelease(bytes: 128 << 20)
+/// ```
+package enum TransientPages {
+    /// Maps `bytes` of anonymous memory, writes every byte, reads one back and unmaps the mapping, returning the byte
+    /// read so the writes cannot be dropped.
+    package static func touchAndRelease(bytes: Int) throws(TransientPagesFailure) -> UInt8 {
+        guard bytes > 0 else {
+            throw .emptyRequest
+        }
+        guard let mapping = unsafe mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0),
+              unsafe mapping != MAP_FAILED
+        else {
+            throw .unmappable(errno: errno)
+        }
+        unsafe memset(mapping, 1, bytes)
+        let sample = unsafe mapping.load(fromByteOffset: bytes / 2, as: UInt8.self)
+        guard unsafe munmap(mapping, bytes) == 0 else {
+            throw .unreleasable(errno: errno)
+        }
+        return sample
+    }
 }

@@ -100,7 +100,7 @@ struct HostSeededFaultOptionTests {
         let store = try await AgentStatusStore.open(paths, profile: .host)
         try await SeededFault.seed(.missingAuditRow, into: paths, profile: .host)
         let client = try ClientKey(bytes: Array(repeating: 0xA7, count: 16))
-        let listed: [ActivityOutcome] = [.succeeded, .failed(code: "invalid_argument"), .refused(code: "scope_insufficient"), .approval(event: "approved")]
+        let listed: [ActivityOutcome] = [.succeeded, .failed(code: "invalid_argument"), .refused(code: "scope_insufficient"), .approval(event: "approved", scope: nil)]
 
         // Act
         for outcome in listed {
@@ -111,6 +111,6 @@ struct HostSeededFaultOptionTests {
         let stored = try await store.activity(after: 0, limit: 100).compactMap(\.outcome)
 
         // Assert
-        #expect(stored == [.failed(code: "invalid_argument"), .refused(code: "scope_insufficient"), .approval(event: "approved")])
+        #expect(stored == [.failed(code: "invalid_argument"), .refused(code: "scope_insufficient"), .approval(event: "approved", scope: nil)])
     }
 }

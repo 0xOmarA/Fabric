@@ -239,16 +239,18 @@ struct AccessControlStoredRow: Sendable, SQLRowDecodable {
     let step: [UInt8]?
     /// The answer (kind 1).
     let answer: Int64?
-    /// The agent file (kinds 2 and 3).
+    /// The agent file (kinds 2, 3 and 4).
     let file: [UInt8]?
     /// The bound (kind 2).
     let beforeSeq: Int64?
+    /// The client (kind 4).
+    let client: [UInt8]?
     /// One MAC's account, when the row has MACs.
     let account: [UInt8]?
     /// That MAC.
     let mac: [UInt8]?
 
-    /// Decodes `request_id, kind, generation, step_id, answer, agent_file, before_seq, account_key, mac`.
+    /// Decodes `request_id, kind, generation, step_id, answer, agent_file, before_seq, client_key, account_key, mac`.
     init(row cursor: borrowing RowCursor) throws(StoreFailure) {
         id = try cursor.blob(0)
         kind = try cursor.int64(1)
@@ -257,8 +259,9 @@ struct AccessControlStoredRow: Sendable, SQLRowDecodable {
         answer = try cursor.optionalInt64(4)
         file = try cursor.optionalBlob(5)
         beforeSeq = try cursor.optionalInt64(6)
-        account = try cursor.optionalBlob(7)
-        mac = try cursor.optionalBlob(8)
+        client = try cursor.optionalBlob(7)
+        account = try cursor.optionalBlob(8)
+        mac = try cursor.optionalBlob(9)
     }
 }
 
@@ -275,7 +278,7 @@ enum AccessControlAnswerQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, m.account_key, m.mac
+        SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, c.client_key, m.account_key, m.mac
         FROM access_control c LEFT JOIN access_control_mac m ON m.request_id = c.request_id
         WHERE c.kind = 1 AND c.step_id = ? ORDER BY c.rowid DESC
         """
@@ -297,7 +300,7 @@ enum AccessControlRequestQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, m.account_key, m.mac
+        SELECT c.request_id, c.kind, c.generation, c.step_id, c.answer, c.agent_file, c.before_seq, c.client_key, m.account_key, m.mac
         FROM access_control c LEFT JOIN access_control_mac m ON m.request_id = c.request_id
         WHERE c.kind <> 1 ORDER BY c.rowid
         """
@@ -311,13 +314,14 @@ enum AccessControlStatement: StoreStatement {
     /// Inserts one control row.
     case insert
 
-    /// Request id, kind, generation, step, answer, agent file, bound.
-    typealias Bindings = Parameters<[UInt8], Int64, Int64, [UInt8]?, Int64?, [UInt8]?, Int64?>
+    /// Request id, kind, generation, step, answer, agent file, bound, client.
+    typealias Bindings = Parameters<[UInt8], Int64, Int64, [UInt8]?, Int64?, [UInt8]?, Int64?, [UInt8]?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO access_control (request_id, kind, generation, step_id, answer, agent_file, before_seq) VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO access_control (request_id, kind, generation, step_id, answer, agent_file, before_seq, client_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
     }
     /// `agent_access`.
@@ -359,6 +363,45 @@ enum AccessControlTrim: StoreStatement {
     }
     /// `agent_access`.
     var module: SchemaModuleID { .agentAccess }
+}
+
+/// Keeps the `forget_client` requests bounded: one per client, and only the newest `AgentAccessRegistry.retainedForgets`.
+enum AccessControlForgetTrim: StoreStatement {
+    /// Deletes the `forget_client` request of one client (before its newest is written).
+    case ofClient
+    /// Deletes all but the newest `?` `forget_client` requests.
+    case keepNewest
+
+    /// `ofClient`: the client's key; `keepNewest`: the count kept.
+    typealias Bindings = AccessControlForgetTrimBindings
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .ofClient:
+            "DELETE FROM access_control WHERE kind = 4 AND client_key = ?"
+        case .keepNewest:
+            "DELETE FROM access_control WHERE kind = 4 AND rowid NOT IN (SELECT rowid FROM access_control WHERE kind = 4 ORDER BY rowid DESC LIMIT ?)"
+        }
+    }
+    /// `agent_access`.
+    var module: SchemaModuleID { .agentAccess }
+}
+
+/// The bindings of `AccessControlForgetTrim`.
+enum AccessControlForgetTrimBindings: SQLBindable {
+    /// A client's key.
+    case client([UInt8])
+    /// A count.
+    case count(Int64)
+
+    /// Binds the value.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        switch self {
+        case .client(let key): try key.bind(to: &cursor)
+        case .count(let count): try count.bind(to: &cursor)
+        }
+    }
 }
 
 /// Deletes the MACs whose control row is gone.

@@ -196,7 +196,7 @@
 "agentsRemoveTitle" = "Remove “%1$@”?";
 
 /* Settings › Agents: the message of the alert that confirms removing an app. */
-"agentsRemoveMessage" = "It will need your permission again to use Fabric.";
+"agentsRemoveMessage" = "It loses its access and leaves this list. If it asks again, it appears here as a new request.";
 
 /* Settings › Agents: the destructive button of the alert that confirms removing an app. */
 "agentsRemoveConfirm" = "Remove";
@@ -366,6 +366,23 @@
 
 /* Agent activity: another change of the app's access. */
 "agentsEventOther" = "Access changed";
+
+/* Agent activity: the user approved the app, with the access granted (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventApprovedAt" = "Approved: %1$@";
+
+/* Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventChangedTo" = "Access changed to %1$@";
+
+/* Agent activity: the user cleared the activity history. */
+"agentsEventHistoryCleared" = "History cleared";
+
+/* Agent activity: the user forgot every app. */
+"agentsEventAppsForgotten" = "All apps forgotten";
+
+/* Agent activity result of a change the user made in Settings › Agents. */
+"agentsResultByYou" = "By you";
 
 /* Agent activity result: the action succeeded. */
 "agentsResultDone" = "Done";

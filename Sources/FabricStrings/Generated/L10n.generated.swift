@@ -329,6 +329,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: another change of the app's access.
     case agentsEventOther
 
+    /// Agent activity: the user approved the app, with the access granted (Read Only or Read and Send).
+    case agentsEventApprovedAt
+
+    /// Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send).
+    case agentsEventChangedTo
+
+    /// Agent activity: the user cleared the activity history.
+    case agentsEventHistoryCleared
+
+    /// Agent activity: the user forgot every app.
+    case agentsEventAppsForgotten
+
+    /// Agent activity result of a change the user made in Settings › Agents.
+    case agentsResultByYou
+
     /// Agent activity result: the action succeeded.
     case agentsResultDone
 
@@ -3591,7 +3606,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .agentsRemoveMessage:
             L10nTemplate(segments: [
-                .literal("It will need your permission again to use Fabric."),
+                .literal("It loses its access and leaves this list. If it asks again, it appears here as a new request."),
             ])
         case .agentsRemoveConfirm:
             L10nTemplate(segments: [
@@ -3817,6 +3832,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsEventOther:
             L10nTemplate(segments: [
                 .literal("Access changed"),
+            ])
+        case .agentsEventApprovedAt:
+            L10nTemplate(segments: [
+                .literal("Approved: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsEventChangedTo:
+            L10nTemplate(segments: [
+                .literal("Access changed to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsEventHistoryCleared:
+            L10nTemplate(segments: [
+                .literal("History cleared"),
+            ])
+        case .agentsEventAppsForgotten:
+            L10nTemplate(segments: [
+                .literal("All apps forgotten"),
+            ])
+        case .agentsResultByYou:
+            L10nTemplate(segments: [
+                .literal("By you"),
             ])
         case .agentsResultDone:
             L10nTemplate(segments: [
@@ -9126,6 +9163,48 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsEventOther(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsEventOther, arguments: [])
+    }
+
+    /// Agent activity: the user approved the app, with the access granted (Read Only or Read and Send).
+    ///
+    /// - Parameters:
+    ///   - scope: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventApprovedAt(scope: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventApprovedAt, arguments: [.plain(scope)])
+    }
+
+    /// Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send).
+    ///
+    /// - Parameters:
+    ///   - scope: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventChangedTo(scope: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventChangedTo, arguments: [.plain(scope)])
+    }
+
+    /// Agent activity: the user cleared the activity history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventHistoryCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventHistoryCleared, arguments: [])
+    }
+
+    /// Agent activity: the user forgot every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventAppsForgotten(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventAppsForgotten, arguments: [])
+    }
+
+    /// Agent activity result of a change the user made in Settings › Agents.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultByYou, arguments: [])
     }
 
     /// Agent activity result: the action succeeded.

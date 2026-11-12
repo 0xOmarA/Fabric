@@ -4,46 +4,47 @@ package Lint::Rule::L2;
 use strict;
 use warnings;
 
-# Files that hold `unsafe` (BB 1.6 lists only Sources files and no Tests file; an entry for a test file would
-# belong here because test targets are compiled with `.strictMemorySafety()` too). An entry ending in `/` is a folder.
+# Files that hold `unsafe`, as BB 1.6 lists them, one path per file (no folders, so a file of a listed module that
+# needs no unsafe code stays checked). A file belongs here only when a C or Objective-C interface leaves no safe form
+# on the toolchain: it holds those calls behind functions that take and return plain Swift values, and its `Safety:`
+# doc paragraph and its BB 1.6 row say why the call is needed and what keeps it safe. Test files are compiled with
+# `.strictMemorySafety()` too, so an entry may name one.
 our @ISLAND_FILES = (
-    'Sources/FabricSQLite/',
+    'Sources/FabricSQLite/SQLiteConnection.swift',
+    'Sources/FabricSQLite/SQLiteStatement.swift',
+    'Sources/FabricSQLite/SQLiteTestVFS.swift',
     'Sources/FabricStore/Isolation/StoreExecutors.swift',
     'Sources/FabricCrypto/Primitives/CommonCryptoShim.swift',
     'Sources/FabricCrypto/Primitives/SharedSecretBytes.swift',
     'Sources/FabricAccount/Keychain/KeychainCalls.swift',
-    'Sources/FabricSync/Send/Media/Prepare/CipherDataIsland.swift',
     'Sources/FabricAccount/Platform/HostIdentity.swift',
-    'Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift',
-    'Sources/FabricMCPRelay/Files/PosixRelayFiles.swift',
-    'Sources/FabricMCPBridge/OwnSignature.swift',
     'Sources/FabricTextLayout/CoreTextBridge.swift',
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
-    'Sources/FabricCallMedia/Engine/TransceiverDirectionIsland.swift',
+    'Sources/FabricCore/Process/ProcessKernelCalls.swift',
+    'Sources/FabricSync/Send/Media/Prepare/CipherDataIsland.swift',
+    'Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift',
+    'Sources/FabricMCPRelay/Files/RelayFileCalls.swift',
+    'Sources/FabricMCPBridge/OwnSignature.swift',
     'Sources/FabricCallMedia/Engine/SilentAudioIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricUI/Focus/KeyViewLinkIsland.swift',
     'Sources/FabricUI/Media/RenderedPeakIsland.swift',
-    'Sources/FabricHostKit/Environment/OwnFootprintIsland.swift',
-    'Sources/FabricAppRole/Launch/OwnFootprintIsland.swift',
-    'Sources/FabricTestHarness/Process/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
-    'Tests/FabricTestScratchTests/EnvironmentIsland.swift',
+    'Tests/Platform/AgentAccess/Probes/ForgingClientCalls.swift',
 );
 
 my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)');
 my $FLAGS = Lint::pattern('unsafeFlags');
 my $MESSAGE = 'the unsafe keyword outside the island files of BB 1.6';
 
-# Whether a repository-relative path is an island file or lies in an island folder.
+# Whether a repository-relative path is an island file.
 sub island {
     my ($rel) = @_;
     for my $island (@ISLAND_FILES) {
-        if ($island =~ m{/$}) { return 1 if substr($rel, 0, length $island) eq $island }
-        elsif ($rel eq $island) { return 1 }
+        return 1 if $rel eq $island;
     }
     return 0;
 }
