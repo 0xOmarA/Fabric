@@ -179,6 +179,50 @@ struct CallWindowTests {
         #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
     }
 
+    /// While the call's audio carries telephone tones the more menu offers Show Keypad after Hold Call; the keypad's keys
+    /// ask for their tones in the order pressed, and the keypad closes and leaves the menu when the peer holds the call.
+    @Test func keypadOfTheMoreMenuSendsTonesUntilTheCallIsHeld() async throws {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
+        let room = window.controller.content.facts.room
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        let offered = window.menus.shown.last?.map(\.title).prefix(2)
+        let chose = window.menus.choose("Show Keypad")
+        let keypad = try #require(window.controller.keypad)
+        for tone in [DialTone.seven, .star, .zero] {
+            keypad.key(for: tone)?.performClick(nil)
+        }
+        let sent = await window.actions.next(3)
+        window.controller.apply(
+            CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .remote, negotiated: Self.offered, keypad: .available))))
+        window.controller.button(for: .more)?.performClick(nil)
+        let heldTitles = window.menus.shown.last?.map(\.title) ?? []
+
+        // Assert
+        #expect(offered.map(Array.init) == ["Hold Call", "Show Keypad"])
+        #expect(chose)
+        #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room), .sendTone(.zero, room)])
+        #expect(keypad.key(for: .pound)?.accessibilityIdentifier() == "keypad.#")
+        #expect(window.controller.keypad == nil)
+        #expect(!heldTitles.contains("Show Keypad"))
+    }
+
+    /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
+    @Test func keypadIsNotOfferedWithoutTones() {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered)))
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        window.controller.showKeypad()
+
+        // Assert
+        #expect(window.menus.shown.last?.contains { $0.title == "Show Keypad" } == false)
+        #expect(window.controller.keypad == nil)
+    }
+
     /// The status line follows the stage, the name shown is the other side's, a connected call reads its duration,
     /// a held one who holds it, and an ended call says how it ended.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {

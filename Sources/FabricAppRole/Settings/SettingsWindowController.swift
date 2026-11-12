@@ -194,6 +194,10 @@ package final class SettingsPanes {
     /// The approval sheets (by `AgentApproval.code`) whose answer is being written: a second answer meanwhile (an
     /// Escape that lands while Allow is written) is ignored, so the first answer is the one written.
     private var answering: Set<String> = []
+    /// The activity sheet's reads started, so only the newest one's answer is shown.
+    private var activityReads = 0
+    /// The oldest seq the activity sheet shows, where Show More reads on from.
+    private var activityOldest = Int64.max
     /// The registry's signed-in accounts as last read, in its order; nil until the first read answered.
     private var rows: [RegisteredAccount]?
     /// Whether the registry could be read the last time: while it cannot, the rows last read stay and the pane list says
@@ -664,6 +668,123 @@ package final class SettingsPanes {
             } else {
                 answer(code) { parts, accounts in await parts.deny(code, accounts) }
             }
+        case .setScope(let client, let scope):
+            change { parts, _ in await parts.setScope(client, scope) }
+        case .ask(let confirmation):
+            showAgents {
+                $0.confirming = confirmation
+                $0.changeFailed = false
+            }
+        case .cancelConfirmation:
+            showAgents { $0.confirming = nil }
+        case .confirm(let confirmation):
+            confirm(confirmation)
+        case .showActivity(let filter):
+            showAgents {
+                $0.activity = AgentActivityFacts(filter: filter, apps: $0.activity?.apps ?? [], rows: .reading)
+                $0.changeFailed = false
+            }
+            readActivity(filter: filter, before: .max)
+        case .filterActivity(let filter):
+            showAgents { $0.activity?.filter = filter }
+            readActivity(filter: filter, before: .max)
+        case .moreActivity:
+            if let shown = agents.facts.activity {
+                readActivity(filter: shown.filter, before: activityOldest)
+            }
+        case .closeActivity:
+            activityReads += 1
+            showAgents {
+                $0.activity = nil
+                if $0.confirming == .clearHistory {
+                    $0.confirming = nil
+                }
+            }
+        }
+    }
+
+    /// The alert's destructive button: writes `confirmation`'s change only while its alert is the one shown, so a
+    /// change is never written without the person's answer (DESIGN.md 3.24.13).
+    private func confirm(_ confirmation: AgentsConfirmation) {
+        guard agents.facts.confirming == confirmation else {
+            return
+        }
+        showAgents { $0.confirming = nil }
+        switch confirmation {
+        case .remove(let client, _):
+            change { parts, _ in await parts.remove(client) } then: { facts in
+                if facts.selectedRequest == client {
+                    facts.selectedRequest = nil
+                }
+            }
+        case .forgetAll:
+            change { parts, accounts in await parts.forgetAll(accounts) } then: { facts in
+                facts.selectedRequest = nil
+            }
+        case .clearHistory:
+            change { parts, accounts in await parts.clearActivity(accounts) } then: { facts in
+                if facts.activity != nil {
+                    facts.activity?.rows = .listed([], more: false)
+                }
+            }
+        }
+    }
+
+    /// Writes one change of the pane with `write` for the signed-in accounts: kept, `then` edits the facts and the
+    /// apps are read again; not kept, the pane says so.
+    private func change(
+        _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool, then edit: @escaping (inout AgentsFacts) -> Void = { _ in }
+    ) {
+        let parts = window.agents
+        let accounts = window.accounts
+        showAgents { $0.changeFailed = false }
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? []
+            let kept = await write(parts, listed.map(\.key))
+            guard let self else {
+                return
+            }
+            showAgents {
+                $0.changeFailed = !kept
+                if kept {
+                    edit(&$0)
+                }
+            }
+            if kept {
+                activityReads += 1
+                readAgents()
+            }
+        }
+    }
+
+    /// Reads the activity page of `filter` older than `before` (the newest page for `Int64.max`); only the newest
+    /// read's answer is shown, and a later page is added under the rows shown.
+    private func readActivity(filter: String?, before: Int64) {
+        activityReads += 1
+        let read = activityReads
+        let parts = window.agents
+        let accounts = window.accounts
+        tasks.spawn { [weak self] in
+            let listed = await accounts().accounts ?? self?.rows ?? []
+            let page = await parts.activity(AgentActivityRequest(filter: filter, before: before), listed)
+            guard let self, activityReads == read else {
+                return
+            }
+            if let page, before == .max || !page.entries.isEmpty {
+                activityOldest = page.entries.last?.id ?? .max
+            }
+            showAgents {
+                guard $0.activity != nil else {
+                    return
+                }
+                guard let page else {
+                    $0.activity?.rows = .unreadable
+                    return
+                }
+                let shown = before == .max ? [] : $0.activity?.entries ?? []
+                $0.activity?.apps = page.apps
+                $0.activity?.rows = .listed(shown + page.entries, more: page.more)
+            }
         }
     }
 
@@ -747,7 +868,7 @@ package final class SettingsPanes {
         tasks.spawn { [weak self] in
             let access = await parts.access()
             let listed = await accounts().accounts ?? self?.rows ?? []
-            let apps = await parts.apps(listed.map(\.key))
+            let apps = await parts.apps(listed)
             let started = await parts.agentStarted()
             guard let self, agentReads == read else {
                 return

@@ -10072,7 +10072,12 @@ Each item's own gate, applied after the general rules:
   destination whose encryption is unknown is listed unless both answers deny, since the forward goes through the send
   queue like any message and a refusal shows as Not Delivered there [S12]). Forward… and the hover bar's Forward are
   absent when no conversation qualifies, for example for a guest joined to one room that denies it that type; the
-  check stops at the first destination that qualifies, reading each room's memoised `RoomCapabilities`.
+  check stops at the first destination that qualifies, reading each room's memoised `RoomCapabilities`. A sent copy
+  shows the "Forwarded to …" toast [C70]. A forward that sends no copy says why in the notice row [C56] of the
+  composer of the card the row is on (the conversation card, or the thread card for a thread's rows), never in a sheet
+  or a toast (3.0): the store could not read the conversations to offer (no chooser opens), read the message or record
+  the copy (the disk is full, the storage key is not available, another storage failure), or the message was removed
+  or can no longer be read by the time the copy is made. Check: `ForwardFailureCompositionTests`.
 - Copy Link copies the event's permalink from the shared permalink builder (`Permalink`, FabricRichText, CR-W14-35), never
   a string assembled in the view: `https://matrix.to/#/` and the percent-encoded room ID and event ID, then up to
   three `via` servers chosen by `appendices.md` "Routing" (the server of the highest user at power 50 or more,
@@ -10873,6 +10878,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | A slash command the room's rules refuse | that command's sentence (3.11.9) |
 | A slash command with a missing or invalid argument (ES rule 10) | "Type a user ID after /invite, like @ava:example.org." (likewise /kick, /ban, /unban); "Type a conversation address or room ID after /join, like #design:example.org."; "Type the new topic after /topic."; "Type the new name after /myroomnick." |
 | Submission failed before leaving (disk full or any submit failure, ES rule 9) | "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again." The text is restored and the echo removed |
+| Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the pause row ([C60]'s trust-policy state, drawn as this notice row [C56]): "Sending is paused until you verify Ava Chen or choose Send Anyway", with the links Review Devices… and Send Anyway; the field is kept |
 

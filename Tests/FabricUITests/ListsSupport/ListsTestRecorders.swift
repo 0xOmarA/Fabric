@@ -39,6 +39,7 @@ final class RecordingPoster: AccessibilityPosting {
             announcedAt.append(stamp())
         }
     }
+
 }
 
 /// One recorded notification.

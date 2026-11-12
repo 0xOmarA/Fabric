@@ -717,8 +717,7 @@ package final class TimelineRowView: NSTableRowView {
         if let fixes = fixMenu {
             return fixes
         }
-        let actions = TimelineRowAction.available(
-            for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
+        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
         let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
@@ -745,7 +744,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        var actions = TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
+        var actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true

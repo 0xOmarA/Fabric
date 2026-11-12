@@ -50,7 +50,7 @@ package final class SystemAccessibilityPoster: AccessibilityPosting {
 }
 
 /// Whether a screen reader runs, read before an announcement (ES 1.8.9, DESIGN.md 3.32.6: announcements only while
-/// VoiceOver runs): new messages, a view, scope or filter change, search result counts.
+/// VoiceOver runs): new messages, someone typing, a view, scope or filter change, search result counts.
 package protocol ScreenReaderStatus: AnyObject {
     /// Whether VoiceOver runs now.
     var state: ScreenReaderState { get }

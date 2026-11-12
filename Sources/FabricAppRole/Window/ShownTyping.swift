@@ -71,9 +71,9 @@ package final class ShownTyping {
         guard shows() else {
             return
         }
-        strip?.showTyping(TypingLine.attributedText(of: members))
+        strip?.showTyping(members)
         if let strip {
-            announcer?.typingChanged(TypingLine.text(of: members), from: strip)
+            announcer?.typingChanged(TypingLine.spoken(of: members), from: strip)
         }
     }
 
@@ -86,7 +86,7 @@ package final class ShownTyping {
         ended = true
         tasks.cancelAll()
         if shows() {
-            strip?.showTyping(nil)
+            strip?.showTyping([])
         }
     }
 }

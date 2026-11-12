@@ -3,7 +3,8 @@ package import FabricWork
 internal import FabricStrings
 
 /// The one-line notice above a composer after a send came back (ES 1.8.6 rule 9, backbone 5.2): the message is in
-/// the composer again and the notice says why it was not sent.
+/// the composer again and the notice says why it was not sent. It also says why Forward… on a row of the composer's
+/// card sent no copy (DESIGN.md 3.8.5), since an error shows where it happened, never in a sheet or a toast (3.0).
 nonisolated package enum ComposerNotice: Sendable, Equatable {
     /// The inbox could not record the send; the document was restored.
     case sendFailed(CommandSubmitFailure)
@@ -11,6 +12,11 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case invalidCommand(String)
     /// A room command the room's rules refuse; the text was restored and nothing was sent (ES 1.8.6 rule 10).
     case commandRefused(SlashRefusal)
+    /// Forward… of a message on this card sent no copy: the store could not read the message or record the copy.
+    case forwardFailed(CommandSubmitFailure)
+    /// Forward… of a message on this card sent no copy: the message was removed, or can no longer be read, by the
+    /// time the copy was made.
+    case forwardUnreadable
 
     /// The localised text.
     package var text: String {
@@ -20,6 +26,10 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .sendFailed(.storage): L10n.composerSendFailedStorage()
         case .invalidCommand(let name): L10n.composerInvalidCommand(command: name)
         case .commandRefused(let refusal): refusal.sentence
+        case .forwardFailed(.diskFull): L10n.composerForwardFailedDiskFull()
+        case .forwardFailed(.sealingKeyUnavailable): L10n.composerForwardFailedKeyUnavailable()
+        case .forwardFailed(.storage): L10n.composerForwardFailedStorage()
+        case .forwardUnreadable: L10n.composerForwardUnreadable()
         }
     }
 }

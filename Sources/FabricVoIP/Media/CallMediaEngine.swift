@@ -49,6 +49,9 @@ package protocol CallMediaEngine: Sendable {
     /// Mutes or unmutes a local track. Unmuting the screen of a call placed by sharing does nothing: sharing starts
     /// again only through `shareScreen(_:_:)`, whose capture start can fail.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Sends `tone` as DTMF in the session's audio (spec "DTMF"); a session whose audio cannot carry tones
+    /// (`CallMediaEvent.keypad(.unavailable)`) sends nothing.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async
     /// Shares `selection` as the screen of a call placed by sharing, the restart from the picker (CR-W14-17 (1)):
     /// the capture switches to it and feeds the track the call already sends, which sends again, so the SDP is
     /// untouched. A failure leaves the capture stopped and the track silent: `noDevice(.screen)` for a selection
@@ -168,6 +171,9 @@ package enum CallMediaEvent: Sendable, Equatable {
     case stats(CallQuality)
     /// Capture failed after the session started (a device disappeared).
     case captureFailed(CallMediaFailure)
+    /// Whether the session's audio can carry DTMF changed (`KeypadAvailability`): reported after each applied
+    /// description, at each connection and at each hold or resume.
+    case keypad(KeypadAvailability)
     /// The screen capture of a call placed by sharing stopped on its own: the system's menu bar item stopped it,
     /// the shared window closed or access was revoked. The session takes it as Stop Sharing (`video_muted`, no
     /// renegotiation, CR-W14-17 (1)), so the call goes on.
