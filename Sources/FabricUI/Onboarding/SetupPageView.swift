@@ -780,6 +780,7 @@ final class SetupPlainField: NSTextField {
     }
 }
 
+/// How a setup page's fields take a text set through Accessibility (`SetupSecureField`, `SetupPlainField`).
 extension NSTextField {
     /// Takes `accessibilityValue`, when it is a text, as an edit: into the field editor while the field is being edited
     /// and reported as the field editor reports a typed change, otherwise as the field's value, reported to the delegate

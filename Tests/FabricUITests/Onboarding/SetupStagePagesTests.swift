@@ -210,7 +210,7 @@ struct SetupStagePagesTests {
 
         // Assert
         #expect(field is NSSecureTextField)
-        #expect(page.notice == nil, "\(Self.kinds(page))")
+        #expect(page.refusedField == nil, "\(Self.kinds(page))")
         #expect(answer.value == .password(Passphrase("correct horse")))
     }
 
@@ -239,7 +239,7 @@ struct SetupStagePagesTests {
 
         // Assert
         #expect(edited)
-        #expect(page.notice == nil, "\(Self.kinds(page))")
+        #expect(page.refusedField == nil, "\(Self.kinds(page))")
         #expect(answer.value == .registrationToken("token-123"))
     }
 
