@@ -11,6 +11,16 @@ Limits (docs/REQUIREMENTS.md has no number: it asks for "super performant" and r
 figures are non-gating reports; no test passes or fails on them"; the numbers are the budget table of
 docs/architecture/40-edge-and-surface.md). So each row gates only on what it can count or see (requests before the
 first frame, rooms listed, history reached) and reports every time against its target, marked within or OVER.
+
+Taking the figures on a quiet machine (no compile, no test run, no other acceptance instance; `ps -A -o %cpu` summing
+under about 100, that is one core of sixteen), with the screen unlocked and nobody using the Mac:
+
+    /usr/bin/python3 scripts/acceptance/rows_i1_i3.py fill          # once; 2.5 minutes on the busy machine, 165 MB
+    for row in I3 I1 I2; do scripts/acceptance.sh --only $row --instance 1 --no-build; done
+
+Run each row three times and quote the median of each figure; the first run after a reboot warms the disk cache.
+I1's five launches give its own p50 and p95. Each row signs in and does a whole first sync, so a run of all three
+takes about three first syncs plus I2's scroll (see the row results for the times this machine measured).
 """
 
 from __future__ import annotations
@@ -488,8 +498,8 @@ def against(value: float, limit: float, unit: str) -> str:
     return f"{value:.1f} {unit} against {limit:g} {unit}: {'within' if value <= limit else 'OVER'}"
 
 
-QUIET = ("figures taken while the machine is busy are not evidence; see docs/ACCEPTANCE.md I1 to I3 for how to take "
-         "them on a quiet machine")
+QUIET = ("a figure taken while the machine is busy is not evidence; the header of scripts/acceptance/rows_i1_i3.py "
+         "says how to take them on a quiet machine")
 
 
 # MARK: The account store, read from outside

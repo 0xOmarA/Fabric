@@ -125,9 +125,9 @@ runs the rows that are not marked as one batch.
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| I1 | Nothing is requested before the first frame; launch time on a large account. | not automated yet; needs an unlocked screen (launch time to a drawn first frame) |
-| I2 | Smooth scroll through ten thousand messages. | not automated yet; needs an unlocked screen (frames drawn while scrolling) |
-| I3 | First sync of a large account. | not automated yet |
+| I1 | Nothing is requested before the first frame; launch time on a large account. | `scripts/acceptance.sh --only I1`; needs an unlocked screen; display frames. The large account of `rows_i1_i3.py` (cached), signed in and synced behind a counting proxy, then launched five times: no connection and no request reaches the proxy before the app's first frame (gating; a request after it proves the proxy is on the path). Launch time, from the launcher's CLOCK_UPTIME_RAW to the first frame in the app's suite report, and the `launch.firstFrame` signpost are reported against ES-B1 (p50 250 ms, p95 350 ms), never gating |
+| I2 | Smooth scroll through ten thousand messages. | `scripts/acceptance.sh --only I2`; needs an unlocked screen; display frames. Scrolls the large account's 10,000-message room from its live end to message 00001 a page at a time through Accessibility (gating: every step shows an older message and the first is reached). Reports the `ui.apply` and `timeline.layout` signposts against ES-B4 (main-thread work p99 under 4 ms); frame time cannot be read from outside, since a suite bundle reports no frame statistics |
+| I3 | First sync of a large account. | `scripts/acceptance.sh --only I3`; needs an unlocked screen (sign-in through the window). Signs in to the large account on an empty data root through a counting proxy and reads the store read-only: every joined room listed and the store initialized (gating). Time to 60 listed rooms, to the window listing rooms, to initialized, and the app's processor time (ps) are reported against ES-B18 (10 s, 120 s), never gating |
 | I4 | Send echo. | not automated yet |
 | I5 | Idle wakeups of app and agent. | not automated yet |
 
