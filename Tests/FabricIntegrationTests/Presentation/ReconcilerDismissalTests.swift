@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// Dismissals and builds (PN 1.8.3, 1.8.5): a notification the user removed is never presented again, whoever owns
@@ -40,6 +41,44 @@ struct ReconcilerDismissalTests {
         #expect(state.adds(of: identifier).count == 1)
         #expect(!state.isDelivered(identifier))
         #expect(try await next.row(identifier)?.state == .dismissed)
+        await next.release()
+    }
+
+    /// A new owner whose first listings do not hold the previous owner's last notification yet (macOS lists an add some
+    /// time after it completed: 2.5 s under load, acceptance E8 2026-11-13) records no dismissal and removes nothing; once
+    /// the notification is listed it stays delivered. A notification that stays missing is a dismissal once 10 s of awake
+    /// time have passed since the new owner first missed it, and not a nanosecond before.
+    @Test func newOwnerWaitsBeforeTakingAnUnlistedNotificationForADismissal() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first"), .text("$m2", from: Self.bob, "second")])
+        try await fixture.reconciler.pass()
+        let late = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
+        let gone = try await fixture.identifier(of: try EventId("$m2"), in: Self.room)
+        let next = try await fixture.reopened(role: .interface)
+        await next.presenter.holdOffListing(late)
+        await next.presenter.holdOffListing(gone)
+
+        // Act
+        let first = try await next.reconciler.pass()
+        await next.presenter.list(late)
+        let listed = try await next.reconciler.pass()
+        await next.time.advance(by: .seconds(10) - .nanoseconds(1))
+        let justBefore = try await next.reconciler.pass()
+        await next.time.advance(by: .nanoseconds(1))
+        let after = try await next.reconciler.pass()
+        let state = try next.center.state()
+
+        // Assert
+        #expect(first.plan?.dismissals.isEmpty == true)
+        #expect(first.plan?.removals.isEmpty == true)
+        #expect(listed.plan?.dismissals.isEmpty == true)
+        #expect(justBefore.plan?.dismissals.isEmpty == true)
+        #expect(after.plan?.dismissals == [gone])
+        #expect(state.isDelivered(late))
+        #expect(try await next.row(late)?.state == .delivered)
+        #expect(try await next.row(gone)?.state == .dismissed)
         await next.release()
     }
 

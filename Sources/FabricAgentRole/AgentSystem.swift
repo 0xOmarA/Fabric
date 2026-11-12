@@ -93,7 +93,7 @@ package struct AgentSystem: Sendable {
         }
         let presenter: UserNotificationPresenter
         do {
-            presenter = try UserNotificationPresenter(bundle: bundle)
+            presenter = try UserNotificationPresenter(bundle: bundle, time: options.time)
         } catch {
             throw .presenter(error)
         }
