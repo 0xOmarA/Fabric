@@ -67,7 +67,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
 | D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
-| D6 | Warnings for unverified devices and changed identities. | not automated yet |
+| D6 | Warnings for unverified devices and changed identities. | `scripts/acceptance.sh --only D6`; needs an unlocked screen (the window shows new messages only on display refreshes). Bob (matrix-nio with vodozemac, cross-signing from Tests/Peers/EI) has a signed and an unsigned device; the room list and message rows are read through Accessibility, the withheld key and the held send are checked on the server and at the peers |
 | D7 | History restored from backup after sign-in on a new device. | not automated yet |
 | D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
 
