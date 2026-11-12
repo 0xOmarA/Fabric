@@ -8267,6 +8267,306 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         }
     }
+
+    /// The forms the key takes by count in English, from `Localization/en.stringsdict`; nil for a key that reads
+    /// the same for every count.
+    package var pluralForms: L10nPluralForms? {
+        switch self {
+        case .agentsResultTimes:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Done "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" time"),
+                    ]))
+        case .agentsResultRepeated:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" time"),
+                    ]))
+        case .roomTitleNamesAndOthers:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" and "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" other"),
+                    ]))
+        case .headerMemberCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member"),
+                    ]))
+        case .headerMemberCountWithRequests:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member, "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" asked to join"),
+                    ]))
+        case .joinLinkAddressAndCount:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" · "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" person"),
+                    ]))
+        case .joinLinkCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person"),
+                    ]))
+        case .composerUploadingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Uploading "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" file"),
+                    ]))
+        case .timelineRunNamesMany:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" and "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" other"),
+                    ]))
+        case .timelineNotSentNewDeviceMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Not sent · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person has a new device"),
+                    ]))
+        case .timelineReasonNewDeviceMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person has a new device, so Fabric paused this message until you review their devices."),
+                    ]))
+        case .timelineSendAnywayVerifiedMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("You verified "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person in this conversation, but their identity has changed."),
+                    ]))
+        case .timelineUnreadAboveMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message"),
+                    ]))
+        case .timelineMentionsAboveMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" unseen mention"),
+                    ]))
+        case .announceNewMessagesFrom:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" new message from "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                    ]))
+        case .announceNewMessages:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message"),
+                    ]))
+        case .a11yThreadReplies:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" reply in thread"),
+                    ]))
+        case .actionsReplies:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" reply"),
+                    ]))
+        case .actionsLastReplyDaysAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" day ago"),
+                    ]))
+        case .actionsLastReplyMonthsAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" month ago"),
+                    ]))
+        case .actionsLastReplyYearsAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" year ago"),
+                    ]))
+        case .actionsPeopleReactedWith:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person reacted with "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
+        case .a11yListSectionExpanded:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" conversation, expanded"),
+                    ]))
+        case .a11yListSectionCollapsed:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" conversation, collapsed"),
+                    ]))
+        case .searchCoverageIndexingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" is still being indexed."),
+                    ]))
+        case .searchCoverageConversationsIndexingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation is still being indexed."),
+                    ]))
+        case .searchMembersMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member"),
+                    ]))
+        case .searchSpaceConversations:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Space · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation"),
+                    ]))
+        case .searchResultCountMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" result"),
+                    ]))
+        case .designNewMessagesCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" New Message"),
+                    ]))
+        default:
+            nil
+        }
+    }
 }
 
 /// Typed entry points to every string, one function per key with typed positional parameters.
