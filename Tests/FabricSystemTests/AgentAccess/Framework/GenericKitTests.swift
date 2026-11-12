@@ -40,7 +40,8 @@ struct GenericKitTests {
     /// provider of the index over that provider's `toolCases` in both eras, calling that function. So together they
     /// cover `GenericCases.all` once per body function and era, none left out and none run twice. The suites are read as
     /// the compiler reads them, so a suite that skips a provider, names another provider's cases, calls another body or
-    /// leaves out an era fails here. The body files are found beside this file (Framework/), in Generic/.
+    /// leaves out an era fails here. The body files are found beside this file (Framework/), in Generic/. AA-G23's body
+    /// crosses `MCPOwner` by one function per owner, so it has exactly one per owner, in `MCPOwner`'s order.
     @Test func generatedSuitesCoverEveryCaseOfEveryBody() throws {
         // Arrange
         let generic = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -68,11 +69,13 @@ struct GenericKitTests {
             "AnnotationsGeneric",
             "ArgumentsGeneric",
             "AuditGeneric",
+            "OperationStatusGeneric",
             "ResultSizeGeneric",
             "SchemasGeneric",
             "TokensGeneric",
             "UntrustedTextGeneric",
         ])
+        #expect(MCPOwner.allCases.map(OperationStatusGeneric.bodyFunction(of:)) == bodies.first { $0.name == "OperationStatusGeneric" }?.functions)
         #expect(bodies.allSatisfy { !$0.functions.isEmpty && !$0.declaresTests })
         #expect(generated.filter { providers[$0.provider] == nil }.map(\.provider) == [])
         #expect(covered.sorted() == expected.sorted())

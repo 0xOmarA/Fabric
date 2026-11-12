@@ -20,7 +20,7 @@ nonisolated package enum LocalPaneCopy {
     /// Calls › Camera.
     package static let camera = "Camera"
     /// The default camera.
-    package static let systemDefault = "System Default"
+    package static let systemDefault = "System default"
     /// The camera's help.
     package static let cameraHelp = "The camera your next call uses. Microphone and speakers follow System Settings › Sound."
     /// Calls › Permissions.
@@ -64,10 +64,10 @@ nonisolated package enum LocalPaneCopy {
         }
     }
 
-    /// The text size step's words for VoiceOver.
+    /// A text size step's name in its select: its body size, the default marked.
     package static func step(_ scale: TranscriptScale) -> String {
         let points = Int(scale.bodyPointSize)
-        return scale == .standard ? "\(points) points, default" : "\(points) points"
+        return scale == .standard ? "\(points) pt (default)" : "\(points) pt"
     }
 }
 
@@ -77,8 +77,8 @@ nonisolated package enum SettingsLocalPanes {
     package static let limits: [Int64] = [0, 1_048_576, 5_242_880, 20_971_520]
 }
 
-/// Settings › Appearance (3.24.9): text size with its example message. No theme picker, colour mode or font menu; the
-/// conversation list's density is left out until the list follows it.
+/// Settings › Appearance (3.24.9): text size, Slack's select over the seven steps, with its example message. No theme
+/// picker, colour mode or font menu; the conversation list's density is left out until the list follows it.
 struct AppearancePane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
@@ -88,9 +88,9 @@ struct AppearancePane: View {
         let values = model.values
         VStack(alignment: .leading, spacing: 0) {
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
-                PrefsSliderRow(
+                PrefsTextSizeRow(
                     LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
-                    valueDescription: LocalPaneCopy.step)
+                    itemTitle: LocalPaneCopy.step)
                 PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: values.textScale) }
             }
         }

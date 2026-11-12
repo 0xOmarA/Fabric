@@ -173,6 +173,9 @@ struct SeededAppRoot: Sendable {
             }
             let count = index < plan.largeRooms ? plan.largeRoomMessages : plan.messagesPerRoom
             try await seedMessages(count, in: room, roomIndex: index, store: store, custodian: custodian, account: account, time: time, user: user)
+            if index == 0, plan.threadsInFirstRoom > 0 {
+                try await seedThreads(plan, in: room, store: store, custodian: custodian, account: account, time: time, user: user)
+            }
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let row = try await registry.create(
@@ -220,21 +223,80 @@ struct SeededAppRoot: Sendable {
         }
     }
 
+    /// Places room 0's threads after its messages (ES-B20): every thread's replies first, then the roots, so the roots are
+    /// the room's newest messages and the conversation's window shows them all however many replies there are (a reply
+    /// may arrive before its root, as over federation, and DC's relations index places it once the root arrives). The
+    /// writes keep the relations index, so each root shows its replies bar, and the replies are appended to their
+    /// threads' order as the sync merge appends live thread replies (`ThreadOrder.appendLive`).
+    private static func seedThreads(
+        _ plan: SeedPlan, in room: RoomId, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource, user: UserId
+    ) async throws {
+        let base: Int64 = 1_700_000_000_000 + Int64(plan.messagesPerRoom + 1) * 1_000
+        var replies: [BatchEvent] = []
+        var live: [ThreadLiveReply] = []
+        for thread in 0..<plan.threadsInFirstRoom {
+            let root = try EventId(ThreadMessage.rootID(thread, in: room))
+            for index in 0..<plan.repliesPerThread {
+                let reply = try ThreadMessage.reply(index, of: thread, in: room, at: base + Int64(thread * plan.repliesPerThread + index) * 10)
+                replies.append(reply)
+                live.append(ThreadLiveReply(event: reply.id, root: root))
+            }
+        }
+        let rootsAt = base + Int64(plan.threadsInFirstRoom * plan.repliesPerThread) * 10
+        let roots = try (0..<plan.threadsInFirstRoom).map { try ThreadMessage.root($0, in: room, at: rootsAt + Int64($0) * 1_000) }
+        var token = 1_000
+        for chunk in stride(from: 0, to: replies.count, by: 1_000).map({ Array(replies[$0..<min($0 + 1_000, replies.count)]) }) + [roots] {
+            token += 1
+            try await placeLive(chunk, in: room, token: token, store: store, custodian: custodian, account: account, time: time, user: user, relations: true)
+        }
+        let order = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s\(token)"), liveGapSequence: 0)
+        let threadReplies = live
+        try await write(store, custodian: custodian, account: account, time: time, projections: false) { txn throws(StoreFailure) in
+            try ThreadOrder.appendLive(threadReplies, batch: order, in: &txn)
+        }
+    }
+
+    /// Places `events` at the live end of `room` in one live sync commit whose position digest `token` names, with the
+    /// room-list projections and, when `relations` says so, the relations index.
+    private static func placeLive(
+        _ events: [BatchEvent], in room: RoomId, token: Int, store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource,
+        user: UserId, relations: Bool
+    ) async throws {
+        let edges = SyncTimelineEdges(
+            limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s\(token)"), epoch: 1)
+        let batch = try ServerOrderedBatch(room: room, events: events, arrival: .liveSync, edges: .sync(edges))
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: UInt8(token % 251), count: 32)))
+        try await write(store, custodian: custodian, account: account, time: time, projections: true, relations: relations, user: user, origin: origin) {
+            txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                switch try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn) {
+                case .applied: break
+                case .siteGone(let gap): throw .constraint(ConstraintName(kind: .storeInvariant, detail: "site \(gap) gone"))
+                }
+            }
+        }
+    }
+
     /// Deletes the login-keychain item.
     func cleanUp() {
         item.remove()
     }
 
-    /// One fenced write of the store with the room-list projections when `projections` says so, stamped with `time`'s
-    /// current instant.
+    /// One fenced write of the store with the room-list projections when `projections` says so (and the relations index
+    /// before them when `relations` does), stamped with `time`'s current instant.
     private static func write(
-        _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource, projections: Bool, user: UserId? = nil,
-        origin: CommitOrigin = .commandImport(TraceID.random()), _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
+        _ store: StoreLocation, custodian: KeyCustodian, account: AccountKey, time: ManualTimeSource, projections: Bool, relations: Bool = false,
+        user: UserId? = nil, origin: CommitOrigin = .commandImport(TraceID.random()),
+        _ body: @escaping @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void
     ) async throws {
         let lease = try await FileLeaseAcquirer(modules: try AccountComposition.accountModules()).acquire(store, as: .host, wait: .immediate)
         let registry: ProjectionRegistry =
             if projections, let user {
-                try ProjectionRegistry([RoomSummary(ownUser: user, plaintext: SeededNoPlaintext(), previewWords: words), RoomListOrder(), UnreadCounts(account: user, plaintext: SeededNoPlaintext())])
+                try ProjectionRegistry(
+                    (relations ? [RelationsIndex(ownUser: user, plaintext: SeededNoPlaintext())] : [])
+                        + [RoomSummary(ownUser: user, plaintext: SeededNoPlaintext(), previewWords: words), RoomListOrder(), UnreadCounts(account: user, plaintext: SeededNoPlaintext())])
             } else {
                 .empty
             }

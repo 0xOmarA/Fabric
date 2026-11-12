@@ -122,18 +122,22 @@ package final class ThreadCardController: NSViewController {
     }
 
     /// Frames the timeline at the top and the message box under it. As in Slack's thread pane, the box follows the last
-    /// reply while the thread is shorter than the card, and rests at the card's foot once the replies fill it.
+    /// reply while the thread is shorter than the card, and rests at the card's foot once the replies fill it. The
+    /// timeline is told the height its rows may take (`firstScreenHeight`): while the root alone shows the list is as
+    /// short as the root, and the replies' first screen is typeset for the card they will fill (ES-B20).
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
         composerSurface.isHidden = composer == nil
         guard composer != nil else {
+            timeline.firstScreenHeight = bounds.height
             timeline.view.frame = bounds
             return
         }
         composerSurface.frame.size.width = bounds.width
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
         let room = max(bounds.height - height - ComposerLayout.listGap, 0)
+        timeline.firstScreenHeight = room
         let rows = Self.rowsHeight(of: timeline)
         let list = rows > 0 ? min(rows, room) : room
         let box = CGRect(x: 0, y: room - list, width: bounds.width, height: height)

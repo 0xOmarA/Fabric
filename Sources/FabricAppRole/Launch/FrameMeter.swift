@@ -35,9 +35,9 @@ package final class FrameMeter: FrameSourceMaking {
         self.pace = pace
     }
 
-    /// A source over `view` whose refreshes are measured.
-    package func makeSource(for view: NSView) -> any FrameSource {
-        MeteredFrameSource(base: base.makeSource(for: view), meter: self)
+    /// A source over `window` whose refreshes are measured.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        MeteredFrameSource(base: base.makeSource(for: window), meter: self)
     }
 
     /// Forgets every sample.

@@ -1,9 +1,10 @@
 package import AppKit
 package import SwiftUI
 
-/// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`): a 13 pt checkbox of radius 2 and a 13 pt
-/// radio. Checked, the box fills with `prefsChoiceFill` under a `prefsChoiceMark` check; chosen, the radio draws a 1 pt
-/// `prefsChoiceFill` ring around `prefsChoiceMark` and a 7 pt dot of the fill (Slack's own blue, white marks in light and
+/// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`, `059`): a 13 pt checkbox of radius 2 and a
+/// 13 pt radio. Checked, the box fills with `prefsChoiceFill` under a `prefsChoiceMark` check; chosen, the radio draws a
+/// 1 pt `prefsChoiceFill` ring around `prefsChoiceMark` and an 8 pt dot of the fill (`preferences/040` and the 2026
+/// capture `059` both measure a 16 px dot in a 26 px radio at 2x) (Slack's own blue, white marks in light and
 /// its pale blue with dark marks in dark, `preferences/005`, `search/055`). Off, both draw a 1 pt `prefsChoiceEdge` edge around
 /// `prefsChoiceWell`. They are Fabric's drawing on system buttons: VoiceOver, the keyboard and the disabled look stay
 /// AppKit's.
@@ -24,8 +25,8 @@ package enum PrefsChoiceMark {
     package static var titleIndent: CGFloat { side + gap }
     /// The box's corner radius.
     package static let boxRadius: CGFloat = 2
-    /// The chosen radio's dot.
-    package static let dot: CGFloat = 7
+    /// The chosen radio's dot (16 px at 2x in `preferences/040` and `059`).
+    package static let dot: CGFloat = 8
     /// Where the mark's top sits under its row's top: centred on the title's cap height, which sits 2 pt (half the
     /// 22 pt line's leading) plus Lato's 4 pt over its cap below the line's top.
     package static let top: CGFloat = 5
@@ -376,6 +377,28 @@ package struct PrefsCheckbox: View {
     }
 }
 
+/// A `Toggle` drawn as Slack's checkbox (C69) when its title is a view rather than a string (a link, say): Slack's
+/// 13 pt mark, then the label 13 pt after it, the mark centred on the label's first line. The mark is the same
+/// `PrefsChoiceButton` as every other checkbox, so VoiceOver reads a checkbox named `accessibilityTitle`.
+package struct PrefsCheckboxToggleStyle: ToggleStyle {
+    /// What VoiceOver reads for the mark.
+    let accessibilityTitle: String
+
+    /// The style for a toggle VoiceOver names `accessibilityTitle`.
+    package init(accessibilityTitle: String) {
+        self.accessibilityTitle = accessibilityTitle
+    }
+
+    /// The mark and the label.
+    package func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .top, spacing: PrefsChoiceMark.gap) {
+            PrefsChoiceButton(kind: .checkbox, title: accessibilityTitle, isOn: configuration.isOn) { configuration.isOn.toggle() }
+                .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
+            configuration.label.padding(.vertical, PrefsChoiceLine.halfLeading)
+        }
+    }
+}
+
 /// A text field in Slack's input chrome that tracks its own focus (C69).
 package struct PrefsTextInput: View {
     /// The placeholder and accessibility label.
@@ -394,6 +417,76 @@ package struct PrefsTextInput: View {
     /// The field.
     package var body: some View {
         TextField(label, text: $text).labelsHidden().focused($focused).prefsField(focused: focused).accessibilityLabel(label)
+    }
+}
+
+/// Slack's text area (C69, `preferences/003`'s keyword area, the report's reason): a plain Lato text that grows from
+/// `lines` lines to `maxLines`, 12 pt in at the sides and 13 pt at the top and bottom, inside a 1 pt `controlEdge` on
+/// `cardBackground` at radius 8 (44 pt tall for one line, as Slack's keyword area measures); focused, Slack's focus look
+/// (`SlackFocus`), never the system's bezel or focus ring.
+package struct PrefsTextArea: View {
+    /// The placeholder and accessibility label.
+    let label: String
+    /// The text.
+    @Binding var text: String
+    /// The fewest lines it shows.
+    let lines: Int
+    /// The most lines it grows to before it scrolls.
+    let maxLines: Int
+    /// Runs when the area loses focus or Return is pressed.
+    let commit: () -> Void
+    /// Hears the area take and lose focus (after `commit` when it loses it).
+    let focusChanged: (Bool) -> Void
+    /// Whether the area has focus.
+    @FocusState private var focused: Bool
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// An area for `text`, labelled `label`, `lines` to `maxLines` lines tall, running `commit` on Return and when it
+    /// loses focus, and telling `focusChanged` when it takes and loses focus.
+    package init(
+        _ label: String, text: Binding<String>, lines: Int = 1, maxLines: Int = 4, commit: @escaping () -> Void = {},
+        focusChanged: @escaping (Bool) -> Void = { _ in }
+    ) {
+        self.label = label
+        _text = text
+        self.lines = lines
+        self.maxLines = max(lines, maxLines)
+        self.commit = commit
+        self.focusChanged = focusChanged
+    }
+
+    /// The text's inset at the sides.
+    package static let sideInset: CGFloat = 12
+    /// The text's inset at the top and bottom: Lato's 18 pt line at 15 pt in a 44 pt area.
+    package static let verticalInset: CGFloat = 13
+
+    /// The area.
+    package var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PrefsFieldChrome.radius, style: .circular)
+        TextField(label, text: $text, axis: .vertical).labelsHidden().textFieldStyle(.plain).focusEffectDisabled().focused($focused)
+            .lineLimit(lines...maxLines)
+            .font(Font(FabricFont.font(.prefsBody))).foregroundStyle(colour(.bodyText))
+            .padding(.horizontal, Self.sideInset).padding(.vertical, Self.verticalInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(shape.fill(colour(.cardBackground)))
+            .overlay(shape.strokeBorder(colour(focused ? .link : .controlEdge), lineWidth: 1))
+            .background(
+                RoundedRectangle(cornerRadius: PrefsFieldChrome.radius + SlackFocus.halo, style: .circular)
+                    .fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0)).padding(-SlackFocus.halo))
+            .onSubmit(commit)
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused {
+                    commit()
+                }
+                focusChanged(isFocused)
+            }
+            .accessibilityLabel(label)
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
 

@@ -373,7 +373,9 @@ private final class ModalCloseButton: NSButton {
 }
 
 /// A button of Slack's modal: 36 pt tall with 4 pt corners and Lato Bold 15, outlined (Cancel: `menuCardFill` with a
-/// `controlEdge` edge and `bodyText`) or destructive (Delete: `destructiveButton` with white text).
+/// `controlEdge` edge and `bodyText`) or destructive (Delete: `destructiveButton` with white text). The button's own
+/// font and attributed title are the same Lato run it draws, so nothing of it (its title as AppKit and the render's
+/// sidecar read it) is left in the system font.
 @MainActor
 package final class SlackModalButton: NSButton {
     /// The button's look.
@@ -391,7 +393,8 @@ package final class SlackModalButton: NSButton {
     package init(title: String, style: Style) {
         self.style = style
         super.init(frame: .zero)
-        self.title = title
+        font = Self.font
+        attributedTitle = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: ink])
         isBordered = false
         focusRingType = .exterior
         setButtonType(.momentaryPushIn)
@@ -407,6 +410,14 @@ package final class SlackModalButton: NSButton {
     /// The title's font.
     static var font: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
 
+    /// The title's colour: `bodyText` on Cancel's card fill, `onPrimary` on Delete's red.
+    private var ink: NSColor {
+        switch style {
+        case .outlined: FabricColor.color(.bodyText)
+        case .destructive: FabricColor.color(.onPrimary)
+        }
+    }
+
     /// The title's width with 12 pt either side, at least 80 pt (Slack's).
     package override var intrinsicContentSize: NSSize {
         NSSize(width: max(ceil((title as NSString).size(withAttributes: [.font: Self.font]).width) + 24, 80), height: 36)
@@ -415,7 +426,6 @@ package final class SlackModalButton: NSButton {
     /// Draws the button.
     package override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        let ink: NSColor
         switch style {
         case .outlined:
             FabricColor.color(.menuCardFill).setFill()
@@ -423,11 +433,9 @@ package final class SlackModalButton: NSButton {
             FabricColor.color(.controlEdge).setStroke()
             shape.lineWidth = 1
             shape.stroke()
-            ink = FabricColor.color(.bodyText)
         case .destructive:
             FabricColor.color(.destructiveButton).setFill()
             shape.fill()
-            ink = FabricColor.color(.onPrimary)
         }
         if isHighlighted {
             NSColor.black.withAlphaComponent(0.1).setFill()

@@ -21,8 +21,6 @@ nonisolated package enum SecurityCopy {
     package static let enableBackup = "Turn On Key Backup"
     /// The button that resets the key backup.
     package static let resetBackup = "Reset Key Backup…"
-    /// The title of the reset's recovery key sheet.
-    package static let resetBackupTitle = "Reset Key Backup"
     /// The button that resets the key backup without the recovery key.
     package static let resetWithoutKey = "Reset Without Recovery Key"
     /// The button that resets the key backup accepting the loss of the keys only the old backup holds.
@@ -192,4 +190,18 @@ nonisolated package enum SecurityPaneCopy {
     package static let chooseFile = "Choose File…"
     /// The suggested name of an export.
     package static let exportFileName = "fabric-room-keys.txt"
+    /// The file's label in the key sheets.
+    package static let fileLabel = "File"
+    /// The Set Up Recovery sheet's title.
+    package static let setUpRecoveryTitle = "Set up recovery"
+    /// The Change Recovery Key sheet's title.
+    package static let changeRecoveryKeyTitle = "Change recovery key"
+    /// The Enter Recovery Key sheet's title, also the repair's.
+    package static let enterRecoveryTitle = "Enter recovery key"
+    /// The Export Keys sheet's title.
+    package static let exportKeysTitle = "Export message keys"
+    /// The Import Keys sheet's title.
+    package static let importKeysTitle = "Import message keys"
+    /// The Reset Key Backup sheet's title.
+    package static let resetBackupTitle = "Reset key backup"
 }
