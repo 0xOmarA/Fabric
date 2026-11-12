@@ -40,7 +40,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         line.textColor = FabricColor.color(.glassLabel)
         line.maximumNumberOfLines = 2
         line.lineBreakMode = .byTruncatingTail
-        line.setAccessibilityRole(.staticText)
+        line.setVoiceOverRole(.staticText)
         acceptButton.target = self
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self

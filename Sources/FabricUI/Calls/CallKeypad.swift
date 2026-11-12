@@ -76,8 +76,22 @@ package final class CallKeypadController: NSViewController {
         key.widthAnchor.constraint(equalToConstant: Self.keySide).isActive = true
         key.heightAnchor.constraint(equalToConstant: Self.keySide).isActive = true
         key.setAccessibilityIdentifier("keypad." + String(tone.character))
+        // A digit reads as itself; * and # are symbols, which VoiceOver and Voice Control need a word for (3.32.3).
+        if let name = Self.name(of: tone) {
+            key.setVoiceOverLabel(name)
+            key.toolTip = name
+        }
         keys[tone] = key
         return key
+    }
+
+    /// The word a key without a digit reads as: "Star" for *, "Pound" for #; nil for a digit.
+    static func name(of tone: DialTone) -> String? {
+        switch tone {
+        case .star: CallStrings.keypadStar
+        case .pound: CallStrings.keypadPound
+        case .one, .two, .three, .four, .five, .six, .seven, .eight, .nine, .zero: nil
+        }
     }
 
     /// A key was pressed: its tone.

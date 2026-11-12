@@ -9,7 +9,7 @@ import steps
 from kit import Row, row
 
 
-@row("B1", "An invitation appears; accept; decline", unlocked=True)
+@row("B1", "An invitation appears; accept; decline", unlocked=True, frames="display")
 def b1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
