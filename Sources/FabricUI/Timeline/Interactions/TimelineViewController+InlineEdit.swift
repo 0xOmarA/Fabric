@@ -156,7 +156,13 @@ extension TimelineViewController {
         guard let index = displayed.firstIndex(where: { $0.id == inlineEdit.item }) else {
             if !cover.isHidden {
                 // Hiding the cover takes the keyboard focus from the editor inside it; it goes back when the row does.
-                cover.refocus = composer.window?.firstResponder === composer.textView
+                // The window holds it meanwhile: AppKit passes a hidden first responder's focus on along the key-view
+                // loop (DESIGN.md 3.32.5), which would leave it in another control the editor cannot take it back from.
+                let focused = composer.window?.firstResponder === composer.textView
+                cover.refocus = focused
+                if focused {
+                    composer.window?.makeFirstResponder(nil)
+                }
                 cover.isHidden = true
             }
             return

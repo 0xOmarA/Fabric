@@ -26,7 +26,7 @@ package final class DetailsCheckbox: NSButton {
         imagePosition = .noImage
         state = isOn ? .on : .off
         focusRingType = .exterior
-        setAccessibilityRole(.checkBox)
+        setVoiceOverRole(.checkBox)
         setVoiceOverLabel(label)
     }
 
@@ -115,7 +115,7 @@ package final class DetailsSelectBox: NSButton {
         addSubview(chevron)
         target = self
         action = #selector(open(_:))
-        setAccessibilityRole(.popUpButton)
+        setVoiceOverRole(.popUpButton)
         setVoiceOverLabel(label)
     }
 
