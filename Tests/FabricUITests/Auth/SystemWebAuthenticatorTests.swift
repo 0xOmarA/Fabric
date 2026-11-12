@@ -57,7 +57,7 @@ struct SystemWebAuthenticatorTests {
 
     /// A request that ends with a redirect to the scheme.
     private static let callbackRequest = WebAuthRequest(
-        url: URL(string: "https://example.org/sso")!, completion: .callback(scheme: scheme))
+        url: URL(string: "https://example.org/sso")!, completion: .callback(scheme: scheme, claim: CallbackClaim(name: "attempt", value: "attempt-1")))
 
     /// A request that ends when the user closes the sheet.
     private static let dismissalRequest = WebAuthRequest(url: URL(string: "https://example.org/fallback")!, completion: .userDismissal)
@@ -72,7 +72,7 @@ struct SystemWebAuthenticatorTests {
     }
 
     /// The callback the server redirects to.
-    private static let callbackURL = URL(string: "app.fabric.mac:/sso/callback?loginToken=abc")!
+    private static let callbackURL = URL(string: "app.fabric.mac:/sso/callback?attempt=attempt-1&loginToken=abc")!
 
     /// A redirect ends a callback session with the URL it carried.
     @Test func redirectEndsACallbackSessionWithItsURL() async {
@@ -207,5 +207,30 @@ struct SystemWebAuthenticatorTests {
         #expect(!foreign)
         #expect(await result == .success(.callback(Self.callbackURL)))
         #expect(starter.cancellations == 0)
+    }
+
+    /// While a session waits, URLs of its scheme that do not carry its claim exactly (none, another attempt's, the
+    /// attempt's twice) are not taken when another process opens them with the app: the sheet stays open, and the session
+    /// still ends with the sheet's own callback.
+    @Test func openedURLsWithoutTheSessionsClaimLeaveTheSheetOpen() async {
+        // Arrange
+        let starter = ScriptedSessionStarter()
+        let authenticator = SystemWebAuthenticator(starter: starter)
+        async let result = Self.outcome(authenticator, Self.callbackRequest)
+        await starter.waitUntilPresented()
+        let unclaimed = [
+            "app.fabric.mac:/sso/callback?loginToken=made-up",
+            "app.fabric.mac:/sso/callback?attempt=attempt-2&loginToken=made-up",
+            "app.fabric.mac:/sso/callback?attempt=attempt-1&attempt=attempt-2&loginToken=made-up",
+        ].compactMap(URL.init(string:))
+
+        // Act
+        let taken = unclaimed.map { authenticator.handleOpened($0) }
+        starter.end(.callback(Self.callbackURL))
+
+        // Assert
+        #expect(taken == [false, false, false])
+        #expect(starter.cancellations == 0)
+        #expect(await result == .success(.callback(Self.callbackURL)))
     }
 }

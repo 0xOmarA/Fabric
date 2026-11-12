@@ -980,6 +980,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
     private(set) var requests: [WebAuthRequest] = []
     /// The end handler of the session started last, until it ends.
     private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+    /// How often the app closed the sheet itself.
+    private(set) var cancellations = 0
 
     /// A browser with no session.
     init() {}
@@ -991,8 +993,9 @@ final class ScriptedBrowser: WebAuthSessionStarting {
         return true
     }
 
-    /// Forgets the session without ending it.
+    /// Forgets the session without ending it, as the app's close of the sheet does.
     func cancel() {
+        cancellations += 1
         ending = nil
     }
 

@@ -29,7 +29,7 @@ package final class SystemWebAuthSessionStarter: NSObject, WebAuthSessionStartin
         }
         let callback: ASWebAuthenticationSession.Callback
         switch request.completion {
-        case .callback(let scheme): callback = .customScheme(scheme)
+        case .callback(let scheme, _): callback = .customScheme(scheme)
         case .userDismissal: callback = .customScheme(Self.unreachableScheme)
         }
         let started = ASWebAuthenticationSession(url: request.url, callback: callback) { callbackURL, error in

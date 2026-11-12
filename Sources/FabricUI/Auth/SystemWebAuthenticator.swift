@@ -9,7 +9,9 @@ package import Foundation
 /// that asks for a callback ends with it, and the user closing the sheet is `.cancelledByUser`; a session that asks
 /// for `.userDismissal` (UIA fallback pages, `m.oauth`) ends when the user closes the sheet, whatever else
 /// happened. A callback that reaches `application(_:open:)` instead (the scheme is declared in the bundle too) is
-/// handed to the pending session through `handleOpened(_:)` and ignored when none waits or the scheme differs.
+/// handed to the pending session through `handleOpened(_:)` when it carries the session's claim (the attempt's own
+/// identifier or state), and ignored when none waits, the scheme differs or the claim is missing: any process can open a
+/// URL of the scheme, and such a URL must never close the sheet the person is signing in with.
 /// Anything else maps to a typed failure the sheet shows with its code. `AuthenticationServices` is imported only in
 /// `SystemWebAuthSessionStarter` (G5); this class has no dependency on it, so its rules are unit tested. The caller
 /// waits for the sheet as an external wait on `ui.webAuthentication` (backbone 3.7, CR-W13-41): the user ends it, so a
@@ -17,7 +19,7 @@ package import Foundation
 ///
 /// ```swift
 /// let authenticator = SystemWebAuthenticator(starter: SystemWebAuthSessionStarter())
-/// let result = try await authenticator.authenticate(WebAuthRequest(url: url, completion: .callback(scheme: id)))
+/// let result = try await authenticator.authenticate(WebAuthRequest(url: url, completion: .callback(scheme: id, claim: claim)))
 /// ```
 @MainActor
 package final class SystemWebAuthenticator: WebAuthenticator {
@@ -53,11 +55,11 @@ package final class SystemWebAuthenticator: WebAuthenticator {
     }
 
     /// Hands a URL that `application(_:open:)` received to the pending session. Returns whether the session took it:
-    /// only a callback session whose scheme matches does, and its sheet is closed.
+    /// only a callback session whose scheme matches and whose claim the URL carries does, and its sheet is closed.
     @discardableResult
     package func handleOpened(_ url: URL) -> Bool {
-        guard let pending, case .callback(let scheme) = pending.request.completion,
-            url.scheme?.lowercased() == scheme.lowercased()
+        guard let pending, case .callback(let scheme, let claim) = pending.request.completion,
+            url.scheme?.lowercased() == scheme.lowercased(), claim.isMet(by: url)
         else {
             return false
         }
