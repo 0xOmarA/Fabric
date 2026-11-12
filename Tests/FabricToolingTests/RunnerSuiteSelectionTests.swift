@@ -368,16 +368,18 @@ struct RunnerSuiteSelectionTests {
         let whole = try await RunnerSelection.of(target.suite)
         let narrowed = try await RunnerSelection.of(target.suite, extra: ["--filter", "Tests"])
         let printed = try await RunnerCalls.printed(target.suite)
-        let named = Set(printed.filter { $0.label.hasPrefix("\(target.suite)-\(target.module)-") }.flatMap(\.arguments)
-            .flatMap { argument in argument.matches(of: #/\(\?:([^)]*)\)\\\.swift:/#).flatMap { $0.output.1.split(separator: "|") } }
-            .map { $0.replacing("\\", with: "") + ".swift" })
-        let tests = (named.sorted() + ["AddedAfterTheSplitTests.swift"]).map { file in
-            TestID(module: target.module, suites: [String(file.dropLast(".swift".count))], function: "runs()", file: file)
+        let arguments = printed.filter { $0.label.hasPrefix("\(target.suite)-\(target.module)-") }.flatMap(\.arguments)
+        let lists: [Substring] = arguments.flatMap { argument in
+            argument.matches(of: #/\(\?:([^)]*)\)\\\.swift:/#).map { $0.output.1 }
+        }
+        let named: Set<String> = Set(lists.flatMap { $0.split(separator: "|") }.map { String($0).replacing("\\", with: "") })
+        let tests: [TestID] = (named.sorted() + ["AddedAfterTheSplitTests"]).map { stem in
+            TestID(module: target.module, suites: [stem], function: "runs()", file: stem + ".swift")
         }
 
         // Act
-        let wholeRuns = tests.filter { whole.labels(running: $0).count != 1 }.map(\.description)
-        let narrowedRuns = tests.filter { narrowed.labels(running: $0).count != 1 }.map(\.description)
+        let wholeRuns: [String] = tests.filter { whole.labels(running: $0).count != 1 }.map { $0.description }
+        let narrowedRuns: [String] = tests.filter { narrowed.labels(running: $0).count != 1 }.map { $0.description }
 
         // Assert
         #expect(named.count > 20)
