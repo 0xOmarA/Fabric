@@ -590,7 +590,8 @@ class FirstSync:
 # MARK: I1
 
 
-@row("I1", "Nothing is requested before the first frame; launch time on a large account", unlocked=True)
+@row("I1", "Nothing is requested before the first frame; launch time on a large account", unlocked=True,
+     frames="display")
 def i1(t: Row) -> None:
     """Five launches of a signed-in, synced large account behind a counting proxy: no connection and no request may
     reach the proxy before the app's first frame (gating, a count); the launch time is reported against ES-B1."""
@@ -666,7 +667,7 @@ def visible_numbers(app: kit.App) -> List[int]:
     return found
 
 
-@row("I2", "Smooth scroll through ten thousand messages", unlocked=True)
+@row("I2", "Smooth scroll through ten thousand messages", unlocked=True, frames="display")
 def i2(t: Row) -> None:
     """Scrolls the big room from its live end to its first message, a page at a time through the transcript's scroll
     bar (Accessibility), and reads the app's own signposts of the work each page cost. Gating: every page step moves
