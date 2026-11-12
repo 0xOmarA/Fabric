@@ -53,7 +53,7 @@ package final class ProfilePhotoButton: NSView {
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.frame = bounds
         picture.autoresizingMask = [.width, .height]
-        picture.setAccessibilityElement(false)
+        picture.hideFromVoiceOver()
         addSubview(picture)
         band.wantsLayer = true
         band.layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
@@ -62,7 +62,7 @@ package final class ProfilePhotoButton: NSView {
         editWord.font = FabricFont.font(size: 10, weight: .semibold, design: .standard)
         editWord.textColor = .white
         editWord.alignment = .center
-        editWord.setAccessibilityElement(false)
+        editWord.hideFromVoiceOver()
         band.addSubview(editWord)
         addSubview(band)
         spinner.style = .spinning
