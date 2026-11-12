@@ -63,6 +63,9 @@ package protocol WindowPreferences: AnyObject {
     /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7), shown until the person hides it, as
     /// Slack's is; one choice for every box, kept across launches.
     var formattingBarShown: Bool { get set }
+    /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
+    /// picks one, as Slack starts; one choice for every box, kept across launches.
+    var emojiSkinTone: Int { get set }
 
     /// The camera every account's next call uses (Settings › Calls, ES 1.6.6): the pinned camera's `uniqueID`, or nil for
     /// the system's default. It is kept beside the text size and applies to every account, also one opened later.
@@ -95,6 +98,20 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         }
         set {
             defaults.set(newValue, forKey: Self.formattingBarKey)
+        }
+    }
+
+    /// The key of the emoji picker's default skin tone.
+    private static let skinToneKey = "FabricEmojiSkinTone"
+
+    /// The stored skin tone, none when none or an unknown one is stored.
+    package var emojiSkinTone: Int {
+        get {
+            let stored = defaults.integer(forKey: Self.skinToneKey)
+            return (0...5).contains(stored) ? stored : 0
+        }
+        set {
+            defaults.set(newValue, forKey: Self.skinToneKey)
         }
     }
 
@@ -159,6 +176,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.
     package var formattingBarShown = true
+    /// The emoji picker's default skin tone.
+    package var emojiSkinTone = 0
 
     /// The pinned camera.
     package var pinnedCamera: String?

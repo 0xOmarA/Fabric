@@ -187,6 +187,62 @@ struct SetupStagePagesTests {
         #expect(controller.pageView.trailingButton?.activity == .running)
     }
 
+    /// A password set through Accessibility (a password manager, Voice Control, the acceptance runner) reaches the page
+    /// as an edit and answers the stage, as a typed one does; AppKit's own secure field kept such a value from its
+    /// delegate, so the page refused the stage with "Enter your password".
+    @Test func passwordSetThroughAccessibilityAnswersTheStage() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let stages = UIAStageModel()
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let answer = Self.ask(stages, Self.password, in: activity)
+        await activity.quiescent()
+        controller.view.layoutSubtreeIfNeeded()
+        let field = try #require(controller.pageView.field(.password))
+
+        // Act
+        field.setAccessibilityValue("correct horse")
+        controller.perform(.submitStage)
+        await activity.quiescent()
+        let page = controller.pageView.page
+        window.close()
+
+        // Assert
+        #expect(field is NSSecureTextField)
+        #expect(page.refusedField == nil, "\(Self.kinds(page))")
+        #expect(answer.value == .password(Passphrase("correct horse")))
+    }
+
+    /// A token set through Accessibility on a plain field that is not being edited (another control has the focus, or
+    /// no display shows the window) reaches the page as an edit and answers the stage; AppKit's own field reported such
+    /// a value only while it was being edited.
+    @Test func tokenSetThroughAccessibilityOnAFieldNotBeingEditedAnswersTheStage() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let stages = UIAStageModel()
+        let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
+        let window = SetupFlowHarness.window(showing: controller.view)
+        let answer = Self.ask(stages, Self.token, in: activity)
+        await activity.quiescent()
+        controller.view.layoutSubtreeIfNeeded()
+        let field = try #require(controller.pageView.field(.registrationToken))
+        window.makeFirstResponder(nil)
+
+        // Act
+        let edited = field.currentEditor() == nil
+        field.setAccessibilityValue("token-123")
+        controller.perform(.submitStage)
+        await activity.quiescent()
+        let page = controller.pageView.page
+        window.close()
+
+        // Assert
+        #expect(edited)
+        #expect(page.refusedField == nil, "\(Self.kinds(page))")
+        #expect(answer.value == .registrationToken("token-123"))
+    }
+
     /// The phone stage sends the number with the region the pop-up shows, and an empty number is refused without a
     /// text being asked for.
     @Test func phoneNumberGoesWithTheChosenRegion() async throws {

@@ -1,16 +1,17 @@
 package import AppKit
 internal import FabricStrings
 
-/// Slack's edit in place (DESIGN.md C61, `composer/047`): a small message box in the edited row whose edge stands just
-/// left of the message's text column, so the edited text stays on the column, running to Slack's 24 pt trailing margin,
-/// holding the message's text, with its formatting cells, Aa and Emoji in a band along the box's bottom; under the box,
-/// on the text column, Cancel and Save Changes. The conversation's box stays live under the list.
+/// Slack's edit in place (DESIGN.md C61, `message-actions/033`, `messages/049`): a message box in the edited row, its
+/// edge on the text column, running to Slack's 24 pt trailing margin. Top to bottom inside the box: the message box's own
+/// formatting bar (Slack's band and cells, shown while Aa is on), the message's text, and a 44 pt row with Aa and Emoji
+/// at its leading end and Cancel and Save at its trailing end, as Slack's current editor lays them out. The conversation's
+/// box stays live under the list.
 ///
-/// The box is Slack's: `composerEditFill` with a light `composerEditEdge` that stays light while the box has the focus,
-/// a 6 pt radius, the text 8 pt in with 16.5 pt under its last line, and a 33 pt `composerEditBand` holding the cells in
-/// Slack's order there (no rules, code before the lists) with Aa pressed while they show. The cells' glyphs are dark
-/// while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its reason
-/// between the box and the buttons, as the message box's notice row would.
+/// The box is Slack's: `composerEditFill` at the message box's 8 pt radius, with an opaque 1 pt `composerEditEdge` that
+/// darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read one colour. The text sits
+/// the message box's 13 pt in, 8 pt under the bar (9 pt from the top without it) and 4 pt above the row. The bar's glyphs
+/// are dark while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its
+/// reason under the box, as the message box's notice row would.
 ///
 /// The view draws an edit composer (`ComposerController.makeEditor(for:)`) and asks `InlineEditor` to save or cancel; it
 /// sizes itself with `height(cardHeight:width:)`, growing a line at a time up to 40 percent of the card and then
@@ -21,73 +22,72 @@ internal import FabricStrings
 /// view.frame.size = CGSize(width: column, height: view.height(cardHeight: card.height, width: column))
 /// ```
 package final class InlineEditorView: ComposerFlippedView {
-    /// The text from the box's top edge.
-    package static let textTop: CGFloat = 9
-    /// The last line above the band, Slack's.
-    package static let textBottom: CGFloat = 16.5
-    /// The text from the box's leading and trailing edges: the box's edge stands this far left of the text column.
-    package static let textInset: CGFloat = 8
+    /// The text from the box's top edge while the formatting bar is hidden, the message box's.
+    package static let textTop: CGFloat = ComposerLayout.textTop
+    /// The text under the formatting bar, the message box's.
+    package static let textUnderBar: CGFloat = ComposerLayout.textUnderBand
+    /// The last line above the tool row, Slack's (`message-actions/033`).
+    package static let textBottom: CGFloat = 4
+    /// The text from the box's leading and trailing edges, the message box's.
+    package static let textInset: CGFloat = ComposerLayout.textInset
     /// The box's trailing edge from the pane's trailing edge, Slack's.
     package static let trailingMargin: CGFloat = 24
-    /// The box's corner radius, Slack's 6 pt.
-    package static let radius: CGFloat = 6
-    /// The band along the box's bottom: formatting cells, Aa and Emoji (Slack's 33 pt).
-    package static let bandHeight: CGFloat = 33
-    /// Aa's and Emoji's cells, as the formatting cells.
-    package static let cell = ComposerFormattingRow.Style.edit.cell
-    /// Between Aa and Emoji, and between the formatting cells and Aa.
-    package static let toolGap: CGFloat = 8
-    /// The box's bottom to the buttons' top.
-    package static let buttonsGap: CGFloat = 12
-    /// The buttons' leading edge, on the text column, as Slack places Cancel.
-    package static let buttonsLeading: CGFloat = textInset
+    /// The box's corner radius, the message box's 8 pt (`message-actions/033`).
+    package static let radius: CGFloat = ComposerLayout.radius
+    /// The formatting bar along the box's top, the message box's.
+    package static let barHeight: CGFloat = ComposerLayout.formattingBarHeight
+    /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, each 8 pt from the box's edges.
+    package static let toolRowHeight: CGFloat = 44
+    /// Aa's and Emoji's cells, the message box's.
+    package static let cell = CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell)
+    /// Aa's leading edge in the row.
+    package static let toolsLeading: CGFloat = 8
+    /// Between Aa and Emoji, the message box's.
+    package static let toolGap: CGFloat = ComposerLayout.cellGap
+    /// Save's trailing and bottom edges from the box's.
+    package static let buttonsInset: CGFloat = 8
     /// The box's bottom to a failed save's reason.
     package static let noticeGap: CGFloat = 8
     /// One line of a failed save's reason.
     package static let noticeLine: CGFloat = 18
     /// The buttons' height, Slack's small button.
     package static let buttonHeight: CGFloat = 28
-    /// Between Cancel and Save Changes.
-    package static let buttonSpacing: CGFloat = 10
-    /// Emoji's trailing inset in the band.
-    package static let bandTrailing: CGFloat = 8
-    /// Aa's and Emoji's symbol size: Slack's smaller glyphs in the edit box (Emoji's ink 12 pt across, Aa's 8.5 pt tall).
-    package static let toolSymbol: CGFloat = 12
+    /// Between Cancel and Save.
+    package static let buttonSpacing: CGFloat = 8
 
     /// The edit composer shown.
     package let composer: ComposerController
     /// The box's fill.
     package let box = ComposerFillView(fill: .composerEditFill, radius: InlineEditorView.radius)
-    /// The box's edge, which Slack keeps light whether or not the box has the focus.
+    /// The box's edge: light at rest, Slack's darker edge while the text has the focus.
     package let edge = ComposerEdgeView()
     /// The text area.
     private let textScroll = NSScrollView()
-    /// The band along the box's bottom, the one fill under its cells.
-    package let band = ComposerFillView(fill: .composerEditBand, radius: 0)
-    /// The formatting cells, from the band's leading edge, drawn on the band without a fill of their own.
-    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)), style: .edit)
-    /// Aa: shows or hides the formatting cells, as the conversation's Aa does; pressed while they show.
+    /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
+    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
+    /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
     package let formattingButton = ComposerSymbolButton(
-        symbol: SymbolUse(.textformat, InlineEditorView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting())
-    /// Emoji.
+        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerFormatting(),
+        tooltip: L10n.composerHideFormatting())
+    /// Emoji: opens the emoji picker from its cell.
     package let emojiButton = ComposerSymbolButton(
-        symbol: SymbolUse(.fabricFaceSmiling, InlineEditorView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
+        symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .composerGlyph, label: L10n.composerEmoji())
     /// Cancel: leaves the message as it was.
     package let cancelButton = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
-    /// Save Changes: sends the edit, as Return does.
+    /// Save: sends the edit, as Return does.
     package let saveButton = InlineEditorButton(title: L10n.composerEditSave(), style: .primary)
-    /// Why the last save failed, between the box and the buttons: `exclamationmark.triangle.fill` in `warningGlyph` and
-    /// the sentence in `composerText`, as the message box's notice row says it.
+    /// Why the last save failed, under the box: `exclamationmark.triangle.fill` in `warningGlyph` and the sentence in
+    /// `composerText`, as the message box's notice row says it.
     package let noticeGlyph = NSImageView()
     /// The failed save's sentence.
     package let notice = NSTextField(wrappingLabelWithString: "")
-    /// The app's formatting choice, which shows or hides the cells in every box.
+    /// The app's formatting choice, which shows or hides the bar in every box.
     package let formatting: ComposerFormattingPreference
-    /// Called when Save Changes is pressed.
+    /// Called when Save is pressed.
     package var onSave: () -> Void = {}
     /// Called when Cancel is pressed.
     package var onCancel: () -> Void = {}
-    /// Called when the view's height changed: the text took or gave back a line.
+    /// Called when the view's height changed: the text took or gave back a line, or the bar came or went.
     package var heightChanged: () -> Void = {}
     /// The height last reported.
     private var reportedHeight: CGFloat?
@@ -117,13 +117,12 @@ package final class InlineEditorView: ComposerFlippedView {
         nil
     }
 
-    /// The box, its text, its band and the two buttons.
+    /// The box, its bar, its text, its tools and its two buttons.
     private func build() {
         box.layer?.masksToBounds = true
         addSubview(box)
         edge.radius = Self.radius
-        edge.roles = (.composerEditEdge, .composerEditEdge)
-        formattingButton.pressedFill = .composerCellPressed
+        edge.roles = (.composerEditEdge, .composerEdgeFocused)
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
@@ -140,21 +139,20 @@ package final class InlineEditorView: ComposerFlippedView {
         view.insertionPointColor = FabricColor.color(.composerText)
         view.setAccessibilityLabel(L10n.composerEditLabel())
         textScroll.documentView = view
+        box.addSubview(formattingRow)
         box.addSubview(textScroll)
-        box.addSubview(band)
-        band.addSubview(formattingRow)
         for (button, action) in [(formattingButton, #selector(toggleFormatting(_:))), (emojiButton, #selector(openEmoji(_:)))] {
             button.target = self
             button.action = action
-            band.addSubview(button)
+            box.addSubview(button)
         }
-        addSubview(edge)
         cancelButton.target = self
         cancelButton.action = #selector(cancelClicked(_:))
         saveButton.target = self
         saveButton.action = #selector(saveClicked(_:))
-        addSubview(cancelButton)
-        addSubview(saveButton)
+        box.addSubview(cancelButton)
+        box.addSubview(saveButton)
+        addSubview(edge)
         noticeGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 13))
         noticeGlyph.contentTintColor = FabricColor.color(.warningGlyph)
         notice.font = FabricFont.font(.composerFillQuote)
@@ -184,10 +182,15 @@ package final class InlineEditorView: ComposerFlippedView {
         return max(Int((height / ComposerLayout.lineHeight - 0.01).rounded(.up)), 1)
     }
 
+    /// The space above the text: the bar and the gap under it while the bar shows, the plain top inset otherwise.
+    private var textTopInBox: CGFloat {
+        formatting.shown ? Self.barHeight + Self.textUnderBar : Self.textTop
+    }
+
     /// The text lines a box `width` wide shows before its text scrolls, for a card `cardHeight` tall: every line, up to
     /// 40 percent of the card for the whole box, never fewer than one.
     private func visibleLines(cardHeight: CGFloat, width: CGFloat) -> Int {
-        let fixed = Self.textTop + Self.textBottom + Self.bandHeight
+        let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
         let fitting = Int(((cardHeight * ComposerLayout.capShare - fixed) / ComposerLayout.lineHeight).rounded(.down))
         return min(lines(width: width), max(fitting, 1))
     }
@@ -199,7 +202,7 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The box's height for a card `cardHeight` tall in a view `width` wide.
     package func boxHeight(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
-        Self.textTop + CGFloat(visibleLines(cardHeight: cardHeight, width: width)) * ComposerLayout.lineHeight + Self.textBottom + Self.bandHeight
+        textTopInBox + CGFloat(visibleLines(cardHeight: cardHeight, width: width)) * ComposerLayout.lineHeight + Self.textBottom + Self.toolRowHeight
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
@@ -217,8 +220,7 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The reason's text after the triangle.
     private static let noticeTextLeading: CGFloat = textInset + 16 + 6
 
-    /// The view's height, the box, a failed save's reason and the buttons under them, for a card `cardHeight` tall, at
-    /// the view's width.
+    /// The view's height, the box and a failed save's reason under it, for a card `cardHeight` tall, at the view's width.
     package func height(cardHeight: CGFloat) -> CGFloat {
         height(cardHeight: cardHeight, width: bounds.width)
     }
@@ -226,18 +228,21 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The view's height in a view `width` wide (the width the host is about to give it), for a card `cardHeight` tall.
     package func height(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        return boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width) + Self.buttonsGap + Self.buttonHeight
+        return boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width)
     }
 
-    /// Places the box, the text, the band's cells, a failed save's reason and the buttons.
+    /// Places the box, its bar, the text, the tool row and a failed save's reason.
     override package func layout() {
         super.layout()
         let width = bounds.width
         let boxHeight = boxHeight(cardHeight: cardHeight)
         box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
         edge.frame = box.frame
-        let textHeight = boxHeight - Self.textTop - Self.textBottom - Self.bandHeight
-        textScroll.frame = CGRect(x: Self.textInset, y: Self.textTop, width: max(width - 2 * Self.textInset, 0), height: textHeight)
+        formattingRow.isHidden = !formatting.shown
+        formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
+        let top = textTopInBox
+        let textHeight = boxHeight - top - Self.textBottom - Self.toolRowHeight
+        textScroll.frame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
         let view = composer.textView
         if view.frame.width != textScroll.contentSize.width {
             view.frame.size.width = textScroll.contentSize.width
@@ -246,28 +251,28 @@ package final class InlineEditorView: ComposerFlippedView {
         if view.frame.height < textHeight {
             view.frame.size.height = textHeight
         }
-        band.frame = CGRect(x: 0, y: boxHeight - Self.bandHeight, width: width, height: Self.bandHeight)
+        let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
+        let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell
-        let centre = ((Self.bandHeight - cell.height) / 2).rounded(.down)
-        emojiButton.frame = CGRect(x: width - Self.bandTrailing - cell.width, y: centre, width: cell.width, height: cell.height)
-        formattingButton.frame = CGRect(x: emojiButton.frame.minX - Self.toolGap - cell.width, y: centre, width: cell.width, height: cell.height)
-        formattingRow.frame = CGRect(x: 0, y: 0, width: max(formattingButton.frame.minX - Self.toolGap, 0), height: Self.bandHeight)
-        formattingRow.isHidden = !formatting.shown
+        formattingButton.frame = CGRect(x: Self.toolsLeading, y: centre - cell.height / 2, width: cell.width, height: cell.height)
+        emojiButton.frame = CGRect(x: formattingButton.frame.maxX + Self.toolGap, y: centre - cell.height / 2, width: cell.width, height: cell.height)
+        let save = saveButton.fittingWidth
+        saveButton.frame = CGRect(x: width - Self.buttonsInset - save, y: buttonsTop, width: save, height: Self.buttonHeight)
+        let cancel = cancelButton.fittingWidth
+        cancelButton.frame = CGRect(x: saveButton.frame.minX - Self.buttonSpacing - cancel, y: buttonsTop, width: cancel, height: Self.buttonHeight)
         let noticeHeight = noticeHeight(width: width)
         notice.isHidden = noticeHeight == 0
         noticeGlyph.isHidden = notice.isHidden
         if noticeHeight > 0 {
-            let top = boxHeight + Self.noticeGap
-            noticeGlyph.frame = CGRect(x: Self.textInset, y: top + 1, width: 16, height: 16)
-            notice.frame = CGRect(x: Self.noticeTextLeading, y: top, width: max(width - Self.noticeTextLeading - Self.textInset, 0), height: noticeHeight - Self.noticeGap)
+            let noticeTop = boxHeight + Self.noticeGap
+            noticeGlyph.frame = CGRect(x: Self.textInset, y: noticeTop + 1, width: 16, height: 16)
+            notice.frame = CGRect(
+                x: Self.noticeTextLeading, y: noticeTop, width: max(width - Self.noticeTextLeading - Self.textInset, 0), height: noticeHeight - Self.noticeGap)
         }
-        let buttonsTop = boxHeight + noticeHeight + Self.buttonsGap
-        let cancel = cancelButton.fittingWidth
-        cancelButton.frame = CGRect(x: Self.buttonsLeading, y: buttonsTop, width: cancel, height: Self.buttonHeight)
-        saveButton.frame = CGRect(x: cancelButton.frame.maxX + Self.buttonSpacing, y: buttonsTop, width: saveButton.fittingWidth, height: Self.buttonHeight)
     }
 
-    /// Redraws the cells for the focus and the selection, Aa's pressed fill, Save Changes' state and a failed save's reason.
+    /// Redraws the bar for the focus and the selection, the edge for the focus, Aa's underline, Save's state and a failed
+    /// save's reason.
     package func refresh() {
         edge.focused = textFocused
         let reason = composer.notice?.text ?? ""
@@ -278,7 +283,7 @@ package final class InlineEditorView: ComposerFlippedView {
                 SystemAccessibilityPoster().announce(reason, priority: .medium, from: notice)
             }
         }
-        formattingButton.isOn = formatting.shown
+        formattingButton.isUnderlined = formatting.shown
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         if formatting.shown {
@@ -304,15 +309,14 @@ package final class InlineEditorView: ComposerFlippedView {
         refresh()
     }
 
-    /// Aa shows or hides the formatting cells.
+    /// Aa shows or hides the formatting bar.
     @objc private func toggleFormatting(_ sender: Any?) {
         formatting.shown.toggle()
     }
 
-    /// Emoji opens the Character Viewer at the caret.
+    /// Emoji opens the emoji picker from its cell, inserting at the edit's caret.
     @objc private func openEmoji(_ sender: Any?) {
-        composer.window?.makeFirstResponder(composer.textView)
-        NSApp.orderFrontCharacterPalette(composer.textView)
+        composer.openEmojiPicker(from: emojiButton, preferences: formatting)
     }
 
     /// Cancel.
@@ -320,36 +324,35 @@ package final class InlineEditorView: ComposerFlippedView {
         onCancel()
     }
 
-    /// Save Changes.
+    /// Save.
     @objc private func saveClicked(_ sender: Any?) {
         onSave()
     }
 }
 
-/// One of the edit's two buttons, Slack's small buttons (`composer/047`): 28 pt tall, radius 4, a 13 pt bold title 10 pt
-/// in from each side; Cancel outlined on the card, Save Changes filled `primaryGreen` with Slack's return glyph before its
-/// title.
+/// One of the edit's two buttons, Slack's small buttons (`message-actions/033`): 28 pt tall, radius 4, a 13 pt bold
+/// title 12 pt in from each side and at least 56 pt wide; Cancel outlined on the card, Save filled `primaryGreen`.
 package final class InlineEditorButton: KeyStopButton {
     /// The two looks.
     package enum Style: Sendable {
         /// The card's fill with a 1 pt edge, the title in the message text's colour.
         case outlined
-        /// `primaryGreen` with the title and the return glyph in `onPrimary`.
+        /// `primaryGreen` with the title in `onPrimary`.
         case primary
     }
 
     /// The look.
     package let style: Style
-    /// The outline's colour role: Slack's lighter grey round Cancel (`composer/047`), none round Save Changes.
+    /// The outline's colour role: Slack's lighter grey round Cancel, none round Save.
     package var outline: ColourRole? {
         style == .outlined ? .composerEditButtonEdge : nil
     }
     /// The title's font.
     private static let font = FabricFont.font(size: 13, weight: .bold, design: .standard)
     /// The title's inset from each side.
-    private static let padding: CGFloat = 10
-    /// The return glyph and the gap after it.
-    private static let glyph = FabricSymbol.image(SymbolUse(.arrowTurnDownLeft, 12))
+    private static let padding: CGFloat = 12
+    /// The narrowest a button is, Slack's.
+    package static let minimumWidth: CGFloat = 56
 
     /// A button titled `title` in `style`.
     package init(title: String, style: Style) {
@@ -366,20 +369,19 @@ package final class InlineEditorButton: KeyStopButton {
         nil
     }
 
-    /// The width that fits the title, the glyph and the padding.
+    /// The width that fits the title and the padding, never under Slack's minimum.
     package var fittingWidth: CGFloat {
         let text = (title as NSString).size(withAttributes: [.font: Self.font]).width.rounded(.up)
-        let glyph = style == .primary ? (Self.glyph?.size.width ?? 0) + 6 : 0
-        return text + glyph + 2 * Self.padding
+        return max(text + 2 * Self.padding, Self.minimumWidth)
     }
 
-    /// The fill or edge, then the glyph and the title centred.
+    /// The fill or edge, then the title centred.
     override package func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
         let ink: NSColor
         switch style {
         case .outlined:
-            FabricColor.color(.cardBackground).setFill()
+            FabricColor.color(.composerEditFill).setFill()
             shape.fill()
             FabricColor.color(outline ?? .composerEditButtonEdge).setStroke()
             shape.lineWidth = 1
@@ -392,19 +394,6 @@ package final class InlineEditorButton: KeyStopButton {
         }
         let title = NSAttributedString(string: self.title, attributes: [.font: Self.font, .foregroundColor: ink])
         let size = title.size()
-        let glyphWidth = style == .primary ? (Self.glyph?.size.width ?? 0) + 6 : 0
-        var x = ((bounds.width - size.width - glyphWidth) / 2).rounded()
-        if style == .primary, let glyph = Self.glyph {
-            let tinted = NSImage(size: glyph.size, flipped: false) { rect in
-                glyph.draw(in: rect)
-                ink.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            let y = ((bounds.height - glyph.size.height) / 2).rounded()
-            tinted.draw(in: CGRect(x: x, y: y, width: glyph.size.width, height: glyph.size.height))
-            x += glyphWidth
-        }
-        title.draw(at: CGPoint(x: x, y: ((bounds.height - size.height) / 2).rounded()))
+        title.draw(at: CGPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded()))
     }
 }

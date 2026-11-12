@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Builds the named test targets and what they depend on, nothing else, and runs their tests: the inner loop of work
+# on a few modules.
+#
+# Usage: scripts/test-target.sh <TestTarget>... [--build-only] [--scratch-path DIR] [-- HELPER ARGUMENTS...]
+#   scripts/test-target.sh FabricSyncTests --scratch-path .build/b
+#   scripts/test-target.sh FabricCoreTests FabricJSONTests --scratch-path .build/b -- --filter 'AccountFolderTests'
+#   scripts/test-target.sh FabricUITests --build-only --scratch-path .build/b
+#
+# scripts/test.sh builds the whole package with every test target (`swift build --build-tests`) before any suite,
+# whatever its --filter. This runs `swift build --target <TestTarget>` for each target named, which builds that test
+# bundle and the library targets it depends on, and then runs each bundle the way scripts/test.sh's unit suite runs a
+# bundle: through SwiftPM's swiftpm-testing-helper, with the testing frameworks and the build's products on the
+# loader's paths, and with TMPDIR and the test scratch root in a folder of .build/test-tmp that is deleted when the run
+# ends. Arguments after `--` go to every bundle's helper as they are: --filter PATTERN, --skip PATTERN,
+# --repetitions N. A bundle that the filter leaves without tests says so and does not fail the run, unless no bundle
+# ran a test (exit 69, as Swift Testing exits). The opt-in suites stay off (their tests check FABRIC_OPT_IN_SUITE,
+# which this never sets); the calls and wire-bytes suites are skipped as `unit` skips them. --build-only builds and
+# runs nothing.
+#
+# It is not a suite run: no watchdog, no run report, no history. Run it through the machine limiter, whose timeout
+# ends a run that hangs. A target whose tests start FabricHost or servers (integration, interop, system, design,
+# capability) runs through scripts/test.sh, and the suites a brief names and lint always do.
+set -uo pipefail
+
+fail() { echo "test-target.sh: $*" >&2; exit 1; }
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+TOOLS="$REPO_ROOT/.tools"
+NO_TESTS=69
+
+TARGETS=()
+SCRATCH=()
+BUILD_ONLY=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --scratch-path) [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"; SCRATCH=(--scratch-path "$2"); shift 2 ;;
+        --scratch-path=*) SCRATCH=(--scratch-path "${1#--scratch-path=}"); shift ;;
+        --build-only) BUILD_ONLY=1; shift ;;
+        --) shift; break ;;
+        -*) fail "unknown option $1 (helper arguments go after --)" ;;
+        *) TARGETS+=("$1"); shift ;;
+    esac
+done
+[[ ${#TARGETS[@]} -gt 0 ]] \
+    || fail "usage: scripts/test-target.sh <TestTarget>... [--build-only] [--scratch-path DIR] [-- HELPER ARGUMENTS...]"
+for target in "${TARGETS[@]}"; do
+    [[ -d "$REPO_ROOT/Tests/$target" || "$target" == FabricPlatformChecks ]] || fail "$target is not a test target (no Tests/$target)"
+done
+
+cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
+for target in "${TARGETS[@]}"; do
+    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --target $target failed"
+done
+[[ $BUILD_ONLY -eq 0 ]] || exit 0
+BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+
+HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"
+[[ -x "$HELPER" ]] || fail "no swiftpm-testing-helper at $HELPER"
+PLATFORM="$(xcrun --show-sdk-platform-path)" && SDK="$(xcrun --show-sdk-path)" || fail "xcrun names no macOS platform"
+
+mkdir -p "$REPO_ROOT/.build/test-tmp" || fail "cannot create .build/test-tmp"
+RUN_TMP="$(mktemp -d "$REPO_ROOT/.build/test-tmp/target-XXXXXXXX")" || fail "cannot create a run folder in .build/test-tmp"
+trap 'rm -rf "$RUN_TMP"' EXIT
+mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run folder $RUN_TMP"
+
+failed=()
+tested=0
+for target in "${TARGETS[@]}"; do
+    executable="$BIN_PATH/$target.xctest/Contents/MacOS/$target"
+    [[ -x "$executable" ]] || fail "no test bundle at $executable"
+    echo "test-target.sh: running $target" >&2
+    /usr/bin/env TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch" FABRIC_REPO_ROOT="$REPO_ROOT" \
+        FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" \
+        FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}" FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" \
+        DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
+        DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" SDKROOT="$SDK" \
+        "$HELPER" --test-bundle-path "$executable" --skip Keychain --skip Gui --skip 'CallsTests(/|$)' --skip WireBytes "$@" \
+        "$executable" --testing-library swift-testing
+    status=$?
+    case $status in
+        0) tested=1 ;;
+        "$NO_TESTS") echo "test-target.sh: $target has no test that the arguments select" >&2 ;;
+        *) tested=1; failed+=("$target") ;;
+    esac
+done
+[[ ${#failed[@]} -eq 0 ]] || fail "failed: ${failed[*]}"
+[[ $tested -eq 1 ]] || { echo "test-target.sh: no bundle ran a test" >&2; exit "$NO_TESTS"; }

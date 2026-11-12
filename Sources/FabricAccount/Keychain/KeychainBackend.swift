@@ -53,9 +53,17 @@ package struct KeychainNamespace: Sendable, Hashable {
         KeychainNamespace(prefix: channel.keychainServicePrefix)
     }
 
+    /// The prefix of every test run's namespace.
+    private static let testRunPrefix = "app.fabric.test."
+
     /// The namespace of one opt-in test run: `app.fabric.test.<run>`.
     package static func testRun(_ run: String) -> KeychainNamespace {
-        KeychainNamespace(prefix: "app.fabric.test." + run)
+        KeychainNamespace(prefix: testRunPrefix + run)
+    }
+
+    /// Whether this is a test run's namespace, whose items live in the run's keychain file (`ProcessKeychain`).
+    package var isTestRun: Bool {
+        prefix.hasPrefix(Self.testRunPrefix)
     }
 
     /// The sealing-key item of `account`: service `<prefix>.account`.

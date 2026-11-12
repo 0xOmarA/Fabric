@@ -22,7 +22,7 @@ package import Foundation
 /// | presenter, response delegate | `UserNotificationPresenter` | a recording presenter |
 /// | process signals | `DistributedProcessSignals` | the other role's in-process end |
 /// | system events | `WorkspaceSystemEvents` | none |
-/// | episodes' Keychain, wire, input idle, host | `SystemKeychain`, `systemTransport`, `SystemInputIdle`, `HostIdentity` | `AgentEpisodeSystem` doubles |
+/// | episodes' Keychain, wire, input idle, host | `SystemKeychain` (a test run's file in a suite bundle), `systemTransport`, `SystemInputIdle`, `HostIdentity` | `AgentEpisodeSystem` doubles |
 /// | registration, launcher | `ServiceManagementRegistration`, `ApplicationLauncher` | recording doubles |
 /// | agent access's listener | `XPCAccessListener` on `<bundle id>.mcp` | an in-process listener |
 /// | the end of the lifecycle | `_exit(0)` (`ImmediateProcessExit`) | returns, so the role's tasks are cancelled and end |
@@ -97,13 +97,20 @@ package struct AgentSystem: Sendable {
         } catch {
             throw .presenter(error)
         }
+        let paths: FabricPaths
+        do {
+            paths = try options.paths()
+        } catch {
+            throw .dataRoot(error)
+        }
         let appVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         let service = XPCAccessListener.serviceName(bundleIdentifier: bundle.bundleIdentifier ?? "app.fabric")
         let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
         return AgentSystem(
             options: options, builds: builds, own: BundlePath(bundle.bundleURL), appVersion: appVersion, presenter: presenter,
-            responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(),
-            episodes: .production(appVersion: appVersion), registration: ServiceManagementRegistration(),
+            responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
+            episodes: .production(appVersion: appVersion, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths)),
+            registration: options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
             launcher: ApplicationLauncher(time: options.time), access: AgentAccessEndpoint(listener: listener) { listener.start() },
             exit: ImmediateProcessExit())
     }
@@ -136,11 +143,11 @@ package struct AgentEpisodeSystem: Sendable {
         self.activity = activity
     }
 
-    /// The login Keychain, the URL loading system reporting `appVersion`, the HID idle time, this Mac's identity and
-    /// `ProcessInfo`'s activities.
-    package static func production(appVersion: String) -> AgentEpisodeSystem {
+    /// `keychain` (the login Keychain unless a suite bundle's test run keeps its own file, `ProcessKeychain`), the URL
+    /// loading system reporting `appVersion`, the HID idle time, this Mac's identity and `ProcessInfo`'s activities.
+    package static func production(appVersion: String, keychain: any KeychainBackend = SystemKeychain()) -> AgentEpisodeSystem {
         AgentEpisodeSystem(
-            keychain: SystemKeychain(), transport: SystemEpisodeTransport(appVersion: appVersion), inputIdle: SystemInputIdle(), host: HostIdentity(),
+            keychain: keychain, transport: SystemEpisodeTransport(appVersion: appVersion), inputIdle: SystemInputIdle(), host: HostIdentity(),
             activity: ProcessActivityAssertions())
     }
 }
