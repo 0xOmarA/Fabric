@@ -411,16 +411,23 @@ def undecryptable_from(peer: NioPeer, room: str, sender: str) -> List[str]:
 
 def find_app_request(t: Row, peer: NioPeer, app_user: matrix.User, app_device: str, room: str,
                      timeout: float = 120) -> Tuple[PeerFlow, Dict[str, Any]]:
-    """The app's verification request at `peer`: an `m.key.verification.request` message in the direct chat, or a
-    to-device `m.key.verification.request`. Returns the flow and the request's content."""
+    """The app's verification request at `peer`: an `m.key.verification.request` message in a room (the direct chat
+    `room`, or a new one the app creates and invites the peer to, which the peer joins), or a to-device
+    `m.key.verification.request`. Returns the flow and the request's content."""
+    joined: set = {room}
+
     def found() -> Optional[Tuple[int, Dict[str, Any], Optional[str], str]]:
         for _ in range(2):
             for index, event in peer.events():
                 data = event.get("data", {})
-                if event["event"] in ROOM_KINDS and data.get("room_id") == room and data.get("sender") == app_user.user_id:
+                if (event["event"] == "invite" and data.get("room_id") not in joined
+                        and data.get("sender") == app_user.user_id):
+                    joined.add(data["room_id"])
+                    peer.call("join", room=data["room_id"])
+                if event["event"] in ROOM_KINDS and data.get("room_id") in joined and data.get("sender") == app_user.user_id:
                     content = (data.get("source") or {}).get("content") or {}
                     if content.get("msgtype") == "m.key.verification.request":
-                        return index, content, room, data.get("event_id")
+                        return index, content, data["room_id"], data.get("event_id")
                 if (event["event"] == "to_device" and data.get("sender") == app_user.user_id
                         and data.get("event_type") == "m.key.verification.request"):
                     content = data.get("content") or {}
@@ -464,8 +471,11 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
                 f"{person.name}: Conversation > “{seen['menu']}” sent m.key.verification.request {flow.transport} "
                 f"(flow {flow.id[:14]}…) from the Mac {mac} offering {request.get('methods')}"
                 + (f", to {request.get('to')}" if flow.room else ""))
+        if flow.room and flow.room != person.room:
+            t.note(f"{person.name}: the request went to a NEW room {flow.room}, not to the direct chat {person.room} "
+                   f"the window had accepted")
         if flow.room:
-            held = next((e for e in steps_events_of(other, person.room, me.user_id) if e.get("event_id") == flow.id), {})
+            held = next((e for e in steps_events_of(other, flow.room, me.user_id) if e.get("event_id") == flow.id), {})
             t.check(held.get("type") == "m.room.encrypted",
                     f"{person.name}: the server holds the request {flow.id[:14]}… as {held.get('type')}")
         flow.send("m.key.verification.ready", {"from_device": peer.device_id, "methods": METHODS})
