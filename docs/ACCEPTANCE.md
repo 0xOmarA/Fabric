@@ -10,7 +10,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1` |
+| A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | A2 | Sign in with a password by server address and by Matrix ID. | `scripts/acceptance.sh --only A2` |
 | A3 | Sign in through the system browser (SSO, OAuth). | not automated yet; needs an unlocked screen (a system consent alert and a browser window) |
 | A4 | Register an account (registration token, staged auth). | not automated yet |
@@ -25,9 +25,9 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1` |
-| B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2` |
-| B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3` |
+| B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
+| B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
+| B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |

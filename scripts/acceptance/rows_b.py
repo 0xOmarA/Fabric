@@ -9,7 +9,7 @@ import steps
 from kit import Row, row
 
 
-@row("B1", "An invitation appears; accept; decline")
+@row("B1", "An invitation appears; accept; decline", unlocked=True)
 def b1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -31,7 +31,7 @@ def b1(t: Row) -> None:
         t.note(f"{button} on “{name}”: the server shows alice's membership as {expected}")
 
 
-@row("B2", "Others' messages appear live")
+@row("B2", "Others' messages appear live", unlocked=True)
 def b2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -45,7 +45,7 @@ def b2(t: Row) -> None:
         t.note(f"bob's “{text}” showed in the open conversation {took:.2f} s after the server accepted it")
 
 
-@row("B3", "Send text once; it reaches the server")
+@row("B3", "Send text once; it reaches the server", unlocked=True)
 def b3(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")

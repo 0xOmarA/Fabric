@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 import socket
 import threading
@@ -45,7 +46,7 @@ class SilentServer:
         self.sock.close()
 
 
-@row("A1", "First launch shows sign-in; a later launch shows cached content before any network request")
+@row("A1", "First launch shows sign-in; a later launch shows cached content before any network request", unlocked=True)
 def a1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -83,6 +84,12 @@ def a2(t: Row) -> None:
     steps.sign_in(t, app, server, alice)
     app.wait_for("the main window after signing in by user name", 20, role="AXRadioButton", label="Home")
     t.note("by server address and user name: the main window replaced the sign-in pages")
+    account = t.wait("the account's store", t.stores, 15)[0].parent.name
+    keychain = json.loads((t.root / "host-keychain.json").read_text())
+    services = sorted(item["service"] for item in keychain["items"] if item["account"] == account)
+    t.check(any(service.endswith(".account") for service in services),
+            f"the account's sealing key is in the run's keychain file in its data root ({', '.join(services)}), not the "
+            f"login keychain")
     app.quit()
     t.new_root()
     second = t.launch(agent=False)
