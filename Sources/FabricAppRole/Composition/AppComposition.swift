@@ -782,8 +782,7 @@ package final class AppComposition {
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
                     case .quitRequested:
-                        Log.launch.notice("the agent passed on a request to quit Fabric")
-                        self.parts.activator.requestQuit()
+                        await self.quitPassedOn()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
@@ -812,6 +811,13 @@ package final class AppComposition {
             helperStarts.finish()
             group.cancelAll()
         }
+    }
+
+    /// The agent passed on a request to quit Fabric that reached it (`quitRequested`): AppKit is asked to quit as the
+    /// Quit menu item asks it, so the delegate and the quit sheet decide as for any quit.
+    private func quitPassedOn() {
+        Log.launch.notice("the agent passed on a request to quit Fabric")
+        parts.activator.requestQuit()
     }
 
     /// The agent's status, its activity or its requests changed (`agentStatusChanged`): an open Settings window reads
