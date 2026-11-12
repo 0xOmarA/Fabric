@@ -286,7 +286,7 @@ package final class WindowHealth {
             window.closeRightCardForLock()
             window.refreshShell()
             if arriving {
-                poster.announce(page.headlineLabel.stringValue, from: page)
+                poster.announce(page.headlineLabel.stringValue, priority: .high, from: page)
             }
         }
     }

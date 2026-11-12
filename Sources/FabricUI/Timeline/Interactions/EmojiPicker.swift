@@ -155,8 +155,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
             string: L10n.reactionPickerSearch(),
             attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
         searchField.delegate = self
-        searchField.setAccessibilityLabel(L10n.reactionPickerSearch())
-        searchField.cell?.setAccessibilityLabel(L10n.reactionPickerSearch())
+        searchField.setVoiceOverLabel(L10n.reactionPickerSearch())
         addSubview(searchField)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
