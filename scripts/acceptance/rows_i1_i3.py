@@ -590,7 +590,7 @@ class FirstSync:
 # MARK: I1
 
 
-@row("I1", "Nothing is requested before the first frame; launch time on a large account")
+@row("I1", "Nothing is requested before the first frame; launch time on a large account", unlocked=True)
 def i1(t: Row) -> None:
     """Five launches of a signed-in, synced large account behind a counting proxy: no connection and no request may
     reach the proxy before the app's first frame (gating, a count); the launch time is reported against ES-B1."""
@@ -741,7 +741,7 @@ def press_page_up(app: kit.App, scroll_bar: str) -> None:
 # MARK: I3
 
 
-@row("I3", "First sync of a large account")
+@row("I3", "First sync of a large account", unlocked=True)
 def i3(t: Row) -> None:
     """Signs in to the large account on an empty data root through a counting proxy; times a usable sidebar and the
     whole first sync from outside (the store read-only, the window by Accessibility, ps for processor time). Gating:
