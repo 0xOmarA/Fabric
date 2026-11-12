@@ -247,3 +247,78 @@ class NioPeer:
             except (OSError, subprocess.TimeoutExpired):
                 self.process.kill()
         self.log.close()
+
+
+class CuttableLink:
+    """A TCP relay between the app and its server that the row can cut: while cut, every open connection is closed and
+    new ones are refused (the listener is closed), as when the Mac loses its network; the server itself keeps running,
+    so others' messages still arrive at it. `url` is what the app signs in to."""
+
+    def __init__(self, t: kit.Row, server, port: int):
+        import socket
+        self.socket = socket
+        self.target = server.port
+        self.port = port
+        self.url = f"http://127.0.0.1:{port}"
+        self.lock = threading.Lock()
+        self.open: List[Any] = []
+        self.listener = None
+        self.cuts = 0
+        t.cleanups.append(self.close)
+        self.restore()
+
+    def restore(self) -> None:
+        listener = self.socket.socket(self.socket.AF_INET, self.socket.SOCK_STREAM)
+        listener.setsockopt(self.socket.SOL_SOCKET, self.socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", self.port))
+        listener.listen(64)
+        self.listener = listener
+        threading.Thread(target=self._accept, args=(listener,), daemon=True).start()
+
+    def _accept(self, listener) -> None:
+        while True:
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return
+            try:
+                upstream = self.socket.create_connection(("127.0.0.1", self.target))
+            except OSError:
+                client.close()
+                continue
+            with self.lock:
+                self.open += [client, upstream]
+            for a, b in ((client, upstream), (upstream, client)):
+                threading.Thread(target=self._pipe, args=(a, b), daemon=True).start()
+
+    def _pipe(self, source, sink) -> None:
+        try:
+            while True:
+                data = source.recv(65536)
+                if not data:
+                    break
+                sink.sendall(data)
+        except OSError:
+            pass
+        for end in (source, sink):
+            try:
+                end.shutdown(self.socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def cut(self) -> None:
+        self.cuts += 1
+        if self.listener:
+            self.listener.close()
+            self.listener = None
+        with self.lock:
+            for connection in self.open:
+                try:
+                    connection.shutdown(self.socket.SHUT_RDWR)
+                    connection.close()
+                except OSError:
+                    pass
+            self.open = []
+
+    def close(self) -> None:
+        self.cut()

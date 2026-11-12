@@ -203,3 +203,361 @@ def e11(t: Row) -> None:
     alice.call("POST", f"/_matrix/client/v3/rooms/{notify.quote(direct)}/receipt/m.read/{notify.quote(later)}", {})
     expect("", "after the direct chat was read on another device, the muted group's unread messages showing nothing")
     t.note("the Dock's tile of the row's app read, in turn: " + "; ".join(seen) + f" (mention {mention['event_id']})")
+
+
+class Via:
+    """The address the app signs in to, when it is not the server's own (a relay in front of it)."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+
+@row("E8", "No gap and no duplicate across launch, quit, kill -9, network loss, and a freeze standing in for sleep",
+     notifications=True)
+def e8(t: Row) -> None:
+    import os
+    import signal
+    import threading
+
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    link = notify.CuttableLink(t, server, t.instance.port_base + 5)
+    log = notify.SystemLog(t)
+    app = t.launch()
+    steps.sign_in(t, app, Via(link.url), alice)
+    log.account = notify.account_key(t)
+    t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    tag = secrets.token_hex(2)
+    phases = ["app runs", "across quit", "agent alone", "across launch", "kill -9 of the app", "kill -9 of the agent",
+              "network loss", "freeze and resume"]
+    rooms = {phase: joined_room(t, alice, bob, f"{phase} {tag}") for phase in phases}
+    sent = []
+
+    def say(phase: str) -> str:
+        body = f"{phase} #{sum(1 for p, _ in sent if p == phase) + 1} {secrets.token_hex(3)}"
+        bob.send_text(rooms[phase], body)
+        sent.append((phase, body))
+        return body
+
+    def posted(count: int, what: str, timeout: float = 30) -> None:
+        log.wait_post(what, 0, timeout, category="message", count=count)
+
+    def agent_owns() -> int:
+        return t.wait("the agent to hold the account store",
+                      lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
+
+    say("app runs"), say("app runs")
+    posted(2, "the two posts while the app runs")
+
+    say("across quit")
+    quitting = threading.Thread(target=lambda: t.note(f"across quit: the app quit {app.quit(timeout=120):.1f} s after Quit"))
+    quitting.start()
+    time.sleep(0.3)
+    say("across quit")
+    quitting.join()
+    agent = agent_owns()
+    say("across quit")
+    posted(5, "the posts across the quit")
+
+    say("agent alone")
+    posted(6, "the post while the agent runs alone")
+
+    second = t.launch()
+    say("across launch")
+    t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
+    say("across launch")
+    posted(8, "the posts across the launch")
+
+    say("kill -9 of the app")
+    posted(9, "the post before the kill")
+    os.kill(second.pid, signal.SIGKILL)
+    say("kill -9 of the app")
+    agent = agent_owns()
+    say("kill -9 of the app")
+    posted(11, "the posts after the app was killed", 60)
+    t.note(f"kill -9 of the app: the agent (pid {agent}) took the account store over from the killed app (pid {second.pid})")
+
+    os.kill(agent, signal.SIGKILL)
+    killed = time.monotonic()
+    say("kill -9 of the agent"), say("kill -9 of the agent")
+    restarted = t.wait("launchd to restart the killed agent and it to hold the store",
+                       lambda: (lambda p: p if p and p != agent and set(t.store_writers()) == {p} else None)(t.agent_pid()), 60)
+    t.note(f"kill -9 of the agent: launchd restarted it (pid {agent} -> {restarted}) {time.monotonic() - killed:.1f} s later")
+    posted(13, "the posts of the messages sent while the agent was dead", 60)
+    agent = restarted
+
+    t.wait("the agent to talk to the server through the relay", lambda: t.connected(agent, link.port), 30)
+    link.cut()
+    t.wait("the agent to lose its connection", lambda: not t.connected(agent, link.port), 30)
+    say("network loss"), say("network loss")
+    time.sleep(5)
+    before = len(log.posts(category="message"))
+    t.check(before == 13, f"network loss: nothing posted while the server could not be reached ({before - 13} posts)")
+    link.restore()
+    restored = time.monotonic()
+    posted(15, "the posts after the network came back", 180)
+    t.note(f"network loss: the two messages sent while the server was unreachable were posted "
+           f"{time.monotonic() - restored:.1f} s after the network came back")
+
+    os.kill(agent, signal.SIGSTOP)
+    frozen = time.monotonic()
+    try:
+        say("freeze and resume")
+        time.sleep(30)
+    finally:
+        os.kill(agent, signal.SIGCONT)
+    posted(16, "the post after the agent resumed", 120)
+    t.note(f"freeze and resume: the agent was stopped (SIGSTOP) {time.monotonic() - frozen:.0f} s with a message "
+           f"arriving meanwhile, and posted it once resumed")
+
+    time.sleep(5)
+    posts = log.posts(category="message")
+    listed = t.delivered()
+    problems = []
+    for phase, body in sent:
+        entries = [n for n in listed if body in n["body"]]
+        if len(entries) != 1:
+            problems.append(f"“{body}” is listed {len(entries)} times")
+            continue
+        deliveries = [p for p in posts if p.req == entries[0]["identifier"]]
+        if len(deliveries) != 1:
+            problems.append(f"“{body}” was delivered {len(deliveries)} times")
+    strays = [p.req for p in posts if not any(p.req == n["identifier"] for n in listed if any(b in n["body"] for _, b in sent))]
+    if strays:
+        problems.append(f"posts for no message sent: {strays}")
+    t.check(not problems and len(posts) == len(sent),
+            f"{len(sent)} messages across {len(phases)} phases ({', '.join(phases)}): each delivered exactly once "
+            f"and listed once in Notification Center ({len(posts)} deliveries in usernoted's log)"
+            + (f"; problems: {'; '.join(problems)}" if problems else ""))
+    t.note("not exercised: a real system sleep and wake (it would put the owner's Mac to sleep); a SIGSTOP freeze "
+           "stands in for the process side of it, but not for the system's sleep and wake notifications or the clock "
+           "that stops during sleep")
+
+
+@row("E10", "The agent is running after login: the real login item through Service Management", notifications=True)
+def e10(t: Row) -> None:
+    import os
+    import signal
+
+    label = f"{NOTIFYING}.agent"
+    t.contain_login_item()
+    status = t.login_item_status()
+    t.check(status in ("notRegistered", "notFound"), f"before the row Service Management reports the identity's login "
+                                                     f"item {status} and launchd knows no {label}")
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    log = notify.SystemLog(t)
+    app = t.launch(login_item=True)
+    steps.sign_in(t, app, server, alice)
+    log.account = notify.account_key(t)
+    state = t.wait(f"launchd to run {label}", lambda: (lambda j: j if j and j.get("state") == "running" else None)(kit_job(label)), 60)
+    printed = t_run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"])
+    program = next((l.split("=", 1)[1].strip() for l in printed.splitlines() if l.strip().startswith("program =")), "")
+    managed = [l.strip() for l in printed.splitlines() if any(k in l for k in ("managed_by", "parent bundle identifier", "BTM", "spawn type"))]
+    t.check(program == str(t.bundle / "Contents" / "MacOS" / "Fabric") and "--fabric-role=agent" in printed,
+            f"launchd runs {label} (pid {state.get('pid')}): program {program}, argument --fabric-role=agent; "
+            f"{'; '.join(managed[:4])}")
+    status = t.login_item_status()
+    t.check(status == "enabled", f"Service Management reports the bundle's login item {status}")
+    room = joined_room(t, alice, bob, f"Login item {secrets.token_hex(2)}")
+    agent = int(state["pid"])
+    took = app.quit(timeout=120)
+    t.wait("the login item's agent to hold the account store",
+           lambda: set(t.store_writers()) == {int(kit_job(label).get("pid", 0))}, 60)
+    text = f"through the login item {secrets.token_hex(3)}"
+    post, sent = notified(t, log, lambda: bob.send_text(room, text), "a notification from the login item's agent")
+    t.note(f"the app quit {took:.1f} s after Quit; {log.describe(post, sent)}")
+    os.kill(int(kit_job(label)["pid"]), signal.SIGKILL)
+    killed = time.monotonic()
+    again = t.wait("launchd to start the login item's agent again",
+                   lambda: (lambda j: int(j["pid"]) if j and j.get("pid", "").isdigit() and int(j["pid"]) != agent else None)(kit_job(label)), 40)
+    t.note(f"after kill -9 launchd started the login item's agent again (pid {again}) {time.monotonic() - killed:.1f} s "
+           f"later, as RunAtLoad and KeepAlive in the shipped plist ask")
+    t.note("not exercised: a real log out and log in, which would end the owner's session; at login launchd loads the "
+           "jobs Service Management registered, which is the registration this row checks")
+
+
+def kit_job(label: str):
+    import kit
+    return kit.job(label)
+
+
+def t_run(command):
+    import kit
+    return kit.run(command, check=False).stdout
+
+
+@row("E12", "Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows",
+     notifications=True)
+def e12(t: Row) -> None:
+    server, alice, bob, app, log = setup(t)
+    room = joined_room(t, alice, bob, f"Focus {secrets.token_hex(2)}")
+    results = []
+    for phase in ("app open", "app closed"):
+        if phase == "app closed":
+            quit_to_agent(t, app)
+        text = f"under the current Focus {phase} {secrets.token_hex(3)}"
+        post, sent = notified(t, log, lambda: bob.send_text(room, text), f"the post ({phase})")
+        t.check(post.suppression is not None, f"{phase}: {log.describe(post, sent)}; Focus mode "
+                                              f"{post.focus_mode or 'none'} active")
+        results.append(post)
+    time.sleep(10)
+    again = [p for p in log.posts(category="message") if p.req in {r.req for r in results}]
+    t.check(len(again) == 2, f"10 s later each was delivered once ({len(again)} deliveries of the two); the app reads no "
+                             f"Focus state and never posts again when a Focus ends")
+    t.note("not exercised: a Focus that silences Fabric, which needs the owner's Focus settings changed")
+
+
+def send_event(user, room: str, event_type: str, content: dict) -> str:
+    return user.call("PUT", f"/_matrix/client/v3/rooms/{notify.quote(room)}/send/{event_type}/{secrets.token_hex(8)}",
+                     content)["event_id"]
+
+
+def mention(user, room: str, target) -> str:
+    return send_event(user, room, "m.room.message", {"msgtype": "m.text", "body": f"{target.localpart}: over to you "
+                      f"{secrets.token_hex(2)}", "m.mentions": {"user_ids": [target.user_id]}})
+
+
+@row("E6", "Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is "
+           "silent; a rule edited in Settings takes effect", notifications=True, unlocked=True)
+def e6(t: Row) -> None:
+    server, alice, bob, app, log = setup(t)
+    carol = server.register("carol")
+    tag = secrets.token_hex(2)
+    group = bob.create_room(f"Group {tag}", invite=[alice.user_id, carol.user_id])
+    alice.join(group), carol.join(group)
+    direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True)
+    alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
+    muted = bob.create_room(f"Muted {tag}", invite=[alice.user_id, carol.user_id])
+    alice.join(muted), carol.join(muted)
+    alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{notify.quote(muted)}",
+               {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": muted}], "actions": []})
+    seen = []
+
+    def posts(what, send, category="message"):
+        post, sent = notified(t, log, send, what, 20, category)
+        seen.append(f"{what}: {post.category} {post.at - sent:.2f} s")
+        return post
+
+    root = {}
+    posts("a group message", lambda: root.setdefault("id", bob.send_text(group, f"group {secrets.token_hex(2)}")))
+    posts("a thread reply", lambda: send_event(bob, group, "m.room.message", {
+        "msgtype": "m.text", "body": f"in the thread {secrets.token_hex(2)}",
+        "m.relates_to": {"rel_type": "m.thread", "event_id": root["id"], "is_falling_back": True,
+                         "m.in_reply_to": {"event_id": root["id"]}}}))
+    posts("a direct message", lambda: bob.send_text(direct, f"direct {secrets.token_hex(2)}"))
+    posts("an invitation", lambda: bob.create_room(f"Invite {tag}", invite=[alice.user_id]), category="invite")
+    call = f"call-{secrets.token_hex(3)}"
+    posts("a call", lambda: send_event(bob, direct, "m.call.invite", {
+        "call_id": call, "lifetime": 60000, "version": "1", "party_id": "bob-party",
+        "offer": {"type": "offer", "sdp": "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"}}),
+          category="ring")
+    send_event(bob, direct, "m.call.hangup", {"call_id": call, "version": "1", "party_id": "bob-party", "reason": "user_hangup"})
+    not_notified(t, log, lambda: bob.send_text(muted, f"muted {secrets.token_hex(2)}"),
+                 lambda: bob.send_text(direct, f"after the muted room {secrets.token_hex(2)}"), "a message in the muted room")
+    not_notified(t, log, lambda: mention(bob, muted, alice),
+                 lambda: bob.send_text(direct, f"after the muted mention {secrets.token_hex(2)}"),
+                 "a mention in the muted room")
+
+    keyword = f"pineapple{secrets.token_hex(2)}"
+    app.menu("Fabric/Settings…")
+    app.wait_for("the Notifications settings", 15, role="AXCheckBox", exact="Mentions and keywords only")
+    app.press("role=AXCheckBox;exact=Mentions and keywords only")
+    app.set("role=AXTextField;exact=Keywords", keyword)
+    app.ax("action", "role=AXTextField;exact=Keywords", "AXConfirm")
+    rules = lambda: alice.call("GET", "/_matrix/client/v3/pushrules/global/")  # noqa: E731
+    t.wait("the server's rules to say group messages no longer notify",
+           lambda: "notify" not in next((r["actions"] for r in rules()["underride"] if r["rule_id"] == ".m.rule.message"), ["notify"]), 20)
+    content = t.wait(f"the server's rules to hold the keyword {keyword}",
+                     lambda: [r for r in rules().get("content", []) if r.get("pattern") == keyword and "notify" in r["actions"]], 20)
+    t.note(f"Settings › Notifications: “Mentions and keywords only” and the keyword “{keyword}” set through the window; "
+           f"the server's .m.rule.message no longer notifies and content rule {content[0]['rule_id']} notifies")
+
+    quit_to_agent(t, app)
+    not_notified(t, log, lambda: bob.send_text(group, f"plain group {secrets.token_hex(2)}"),
+                 lambda: mention(bob, group, alice), "a plain group message after the edit, with the app closed")
+    seen.append("a mention in the group (the sentinel above): notified")
+    posts("a keyword in the group, app closed", lambda: bob.send_text(group, f"who has the {keyword}?"))
+    posts("a direct message, app closed", lambda: bob.send_text(direct, f"direct again {secrets.token_hex(2)}"))
+    t.note("posted in turn: " + "; ".join(seen))
+
+
+def banner_action(t: Row, text: str, *action: str) -> None:
+    import kit
+    deadline = time.monotonic() + 6
+    while True:
+        result = kit.run([str(kit.AXDRIVE), "banner", text, *action], check=False, timeout=30)
+        if result.returncode == 0:
+            t.note(f"Notification Center's banner showing “{text}”: {' '.join(action)} through Accessibility "
+                   f"({result.stdout.strip()})")
+            return
+        if time.monotonic() > deadline:
+            raise Fail(f"no banner action on “{text}”: {result.stderr.strip()[-400:]}")
+        time.sleep(0.2)
+
+
+def owner_away(t: Row) -> None:
+    idle = notify.idle_seconds()
+    if idle < 120:
+        raise Skip(f"the row brings Fabric to the front through a notification, and the Mac was used {idle:.0f} s ago; "
+                   f"it runs after two minutes without input")
+
+
+def interfaces(t: Row) -> list:
+    import kit
+    return [pid for pid in kit.processes_under(t.folder)
+            if "Contents/MacOS/Fabric" in t_run(["/bin/ps", "-o", "command=", "-p", str(pid)])
+            and "--fabric-role=agent" not in t_run(["/bin/ps", "-o", "command=", "-p", str(pid)])
+            and "--self-test" not in t_run(["/bin/ps", "-o", "command=", "-p", str(pid)])]
+
+
+@row("E4", "A click opens the room, also when only the agent runs", notifications=True, unlocked=True)
+def e4(t: Row) -> None:
+    import kit
+    owner_away(t)
+    server, alice, bob, app, log = setup(t)
+    before = notify.int_frontmost()
+    t.cleanups.append(lambda: notify.give_back(before))
+    for phase in ("app open", "agent only"):
+        name = f"Click {phase} {secrets.token_hex(2)}"
+        room = joined_room(t, alice, bob, name)
+        if phase == "agent only":
+            quit_to_agent(t, app)
+        text = f"click me {phase} {secrets.token_hex(3)}"
+        post, sent = notified(t, log, lambda: bob.send_text(room, text), f"the notification ({phase})")
+        t.check(post.banner, f"{phase}: {log.describe(post, sent)}")
+        banner_action(t, text, "press")
+        if phase == "agent only":
+            pid = t.wait("the agent to start the app", lambda: (interfaces(t) or [None])[0], 30)
+            app = kit.App(t, pid)
+            t.apps.append(app)
+            t.note(f"agent only: the click started a new app process (pid {pid}) beside the agent (pid {t.agent_pid()})")
+        app.wait_for(f"the window to open “{name}” ({phase})", 30, role="AXTextArea", label="Message")
+        shown = t.wait(f"the window to show “{name}” and the message ({phase})",
+                       lambda: steps.shows(app, name) and steps.shows(app, text), 20)
+        t.check(bool(shown), f"{phase}: the window shows “{name}” with its composer and bob's message")
+        notify.give_back(before)
+
+
+@row("E5", "Reply from the notification", notifications=True, unlocked=True)
+def e5(t: Row) -> None:
+    owner_away(t)
+    server, alice, bob, app, log = setup(t)
+    before = notify.int_frontmost()
+    t.cleanups.append(lambda: notify.give_back(before))
+    for phase in ("app open", "agent only"):
+        room = joined_room(t, alice, bob, f"Reply {phase} {secrets.token_hex(2)}")
+        if phase == "agent only":
+            quit_to_agent(t, app)
+        text = f"answer me {phase} {secrets.token_hex(3)}"
+        post, sent = notified(t, log, lambda: bob.send_text(room, text), f"the notification ({phase})")
+        reply = f"replied from the banner {phase} {secrets.token_hex(3)}"
+        banner_action(t, text, "reply", reply)
+        found = t.wait(f"alice's reply on the server ({phase})",
+                       lambda: [m for m in bob.texts(room) if reply in (m["body"] or "") and m["sender"] == alice.user_id], 30)
+        time.sleep(3)
+        copies = [m for m in bob.texts(room) if reply in (m["body"] or "")]
+        t.check(len(copies) == 1, f"{phase}: the server holds alice's reply “{reply}” exactly once "
+                                  f"(event {found[0]['event_id']}, {len(copies)} copies 3 s later)")
+        notify.give_back(before)

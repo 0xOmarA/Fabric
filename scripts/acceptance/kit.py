@@ -528,13 +528,20 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False) -> App:
+    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
+               login_item: bool = False) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
-        with its windows hidden, so no display shows them)."""
+        with its windows hidden, so no display shows them). `login_item`: the app registers its agent as the bundle's
+        real login item through Service Management instead of the instance's launchd job; only after
+        `contain_login_item()` made the copy's agent run on the row's data root."""
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         env.update(extra_env or {})
-        self.refuse_unless_contained(env)
+        if login_item:
+            del env["FABRIC_AGENT_LABEL"]
+            self.refuse_unless_login_item_contained()
+            self.login_item = True
+        self.refuse_unless_contained(env, login_item=login_item)
         hidden = hidden or self.hidden
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
@@ -548,7 +555,49 @@ class Row:
             self.wait("the app's first window", lambda: app.tree(1), 30)
         return app
 
-    def refuse_unless_contained(self, env: Dict[str, str]) -> None:
+    def agent_plist(self) -> Path:
+        return self.bundle / "Contents" / "Library" / "LaunchAgents" / f"{self.identity}.agent.plist"
+
+    def contain_login_item(self) -> None:
+        """Makes the row's bundle copy a login item that stays inside the row: its agent plist gains the row's data
+        root and Keychain run in `EnvironmentVariables` (launchd gives an agent Service Management starts nothing else),
+        and the copy's outer bundle is signed again by the certificate that signed it, its identifier, entitlements and
+        hardening kept (bundle.sh refuses a plist that differs from the template). Everything else of the job is the
+        shipped plist."""
+        plist = self.agent_plist()
+        with open(plist, "rb") as handle:
+            job = plistlib.load(handle)
+        environment = dict(job.get("EnvironmentVariables", {}))
+        environment.update({"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
+                            "FABRIC_WINDOW_SCREEN": "builtin"})
+        job["EnvironmentVariables"] = environment
+        with open(plist, "wb") as handle:
+            plistlib.dump(job, handle, fmt=plistlib.FMT_XML)
+        details = run(["/usr/bin/codesign", "-dvv", str(self.bundle)]).stderr
+        authority = next((line.split("=", 1)[1] for line in details.splitlines() if line.startswith("Authority=")), "")
+        if not authority.startswith("Apple Development"):
+            raise SetupError(f"the row's bundle is not signed with an Apple Development certificate ({authority or 'none'})")
+        run(["/usr/bin/codesign", "--force", "--sign", authority, "--timestamp=none",
+             "--preserve-metadata=identifier,entitlements,requirements,flags,runtime", str(self.bundle)], timeout=120)
+        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(self.bundle)], timeout=120)
+
+    def refuse_unless_login_item_contained(self) -> None:
+        """Refuses a login-item launch unless it runs on the authorised identity of a suite bundle whose agent plist
+        names the row's data root and Keychain run, and no login item of the identity exists already (the owner's
+        would be replaced)."""
+        problems = []
+        if self.identity != NOTIFYING:
+            problems.append(f"a login item is only registered on {NOTIFYING}")
+        with open(self.agent_plist(), "rb") as handle:
+            environment = plistlib.load(handle).get("EnvironmentVariables", {})
+        if environment.get("FABRIC_DATA_ROOT") != str(self.root) or environment.get("FABRIC_KEYCHAIN_RUN") != self.keychain_run:
+            problems.append("the copy's agent plist does not name the row's data root and Keychain run")
+        if job(f"{self.identity}.agent") is not None and not getattr(self, "login_item", False):
+            problems.append(f"launchd already runs a login item {self.identity}.agent, which this row would replace")
+        if problems:
+            raise SetupError("refusing to register a login item: " + "; ".join(problems))
+
+    def refuse_unless_contained(self, env: Dict[str, str], login_item: bool = False) -> None:
         """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
         identifier other than the row's, or a data root, keychain run or agent label outside the instance's own."""
@@ -561,7 +610,7 @@ class Row:
             problems.append(f"the bundle's identifier is not {self.identity}")
         if not env.get("FABRIC_DATA_ROOT", "").startswith(str(self.instance.folder) + "/"):
             problems.append("the data root is not inside the instance folder")
-        if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
+        if not env.get("FABRIC_KEYCHAIN_RUN") or (env.get("FABRIC_AGENT_LABEL") != self.instance.label and not login_item):
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
@@ -664,6 +713,27 @@ class Row:
                     continue
         return [e for e in entries if "eventMessage" in e]
 
+    def login_item_status(self) -> str:
+        """Service Management's status of the bundle's background item, read by a process of the bundle."""
+        lines = self.self_test("login-item")
+        return next((line["status"] for line in lines if line.get("event") == "loginItem"), "?")
+
+    def unregister_login_item(self) -> None:
+        """Removes the login item the row registered through the app's own unregister call, and checks launchd lets
+        the job go."""
+        lines = self.self_test("unregister-login-item")
+        status = next((line["status"] for line in lines if line.get("event") == "loginItem"), "?")
+        label = f"{self.identity}.agent"
+        deadline = time.monotonic() + 15
+        while job(label) is not None and time.monotonic() < deadline:
+            time.sleep(0.2)
+        gone = job(label) is None
+        self.note(f"clean-up: the app's unregister call left the login item {status}; launchd "
+                  f"{'no longer knows' if gone else 'still knows'} {label}")
+        if status != "notRegistered" or not gone:
+            raise Fail(f"the login item {label} is still registered ({status}) after the clean-up")
+        self.login_item = False
+
     def clear_notifications(self) -> None:
         """Takes every notification of the authorised identity off Notification Center (banners and the list) once the
         row's app and agent are gone, through the bundle's own removal, and says so in the evidence."""
@@ -694,6 +764,8 @@ class Row:
                 cleanup()
             except Exception as error:  # noqa: BLE001 - every clean-up step runs
                 print(f"  - clean-up step failed: {error}")
+        if getattr(self, "login_item", False):
+            self.unregister_login_item()
         if self.identity == NOTIFYING:
             self.clear_notifications()
         stop_processes_under(self.folder)
