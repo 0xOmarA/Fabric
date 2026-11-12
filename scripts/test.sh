@@ -929,9 +929,11 @@ SUITE_PROCESS_WIDTH="${FABRIC_SUITE_PROCESS_WIDTH:-$(sysctl -n hw.ncpu 2>/dev/nu
 [[ "$SUITE_PROCESS_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_PROCESS_WIDTH must be a whole number, at least 1"
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
-# 55 of 65). FabricDesignTests has its shards (scripts/design-shards.txt); FabricPresentationTests runs in `unit` in
-# seconds, beside the other unit bundles.
-SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:6 FabricCapabilityTests:3)
+# 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take
+# longer each (in a full run its six processes of about 165 tests all took about 290 s, the UI ones 15 to 284 s).
+# FabricDesignTests has its shards (scripts/design-shards.txt); FabricPresentationTests runs in `unit` in seconds,
+# beside the other unit bundles.
+SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:10 FabricCapabilityTests:3)
 
 # report_suite_filters: sets REPORT_FILTERS to one --filter per report suite (see `report` in the header): every
 # `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait in code (a comment that
