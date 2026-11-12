@@ -314,7 +314,9 @@ package final class MainWindowController: NSWindowController {
         let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
         let threadScheduler = scheduler
-        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        // The card's rows go to the window's publisher in the thread's own slot: the conversation's read state still
+        // follows the conversation card alone, and the thread's rows mark the thread read (threaded receipts).
+        let threadAttention = publisher
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
@@ -326,7 +328,7 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    reactions: reactions, options: parts.displayOptions))
+                    reactions: reactions, options: parts.displayOptions, attentionSlot: .thread))
         }
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
@@ -1110,13 +1112,6 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
     }
-}
-
-/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
-/// follows the conversation card alone.
-private final class QuietAttention: AttentionSink {
-    /// Takes nothing.
-    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.

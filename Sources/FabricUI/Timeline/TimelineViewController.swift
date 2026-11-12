@@ -376,7 +376,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
         table.reloadData()
-        environment.publisher.timelineChanged(.none)
+        environment.publisher.timelineChanged(.none, in: environment.attentionSlot)
     }
 
     /// The number of the timeline's own gap requests in flight (tests and diagnostics).
@@ -985,6 +985,8 @@ package struct TimelineEnvironment {
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
+    /// Where the timeline's visible rows go in the attention facts: the conversation card's, or the thread card's.
+    package let attentionSlot: TimelineSlot
 
     /// An environment from its parts.
     package init(
@@ -993,8 +995,9 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared
+        options: DisplayOptionsSource = .shared, attentionSlot: TimelineSlot = .conversation
     ) {
+        self.attentionSlot = attentionSlot
         self.census = census
         self.today = today
         self.people = people

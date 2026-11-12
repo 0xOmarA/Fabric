@@ -39,7 +39,8 @@ extension TimelineViewController {
         let newestVisible = displayed.last.map { last in visible.contains { $0.item.id == last.id } } ?? false
         let edge: LiveEdgeVisibility = atLiveEnd && newestVisible ? .visible : .scrolledAway
         environment.publisher.timelineChanged(
-            .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)))
+            .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)),
+            in: environment.attentionSlot)
     }
 
     /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, for newer
