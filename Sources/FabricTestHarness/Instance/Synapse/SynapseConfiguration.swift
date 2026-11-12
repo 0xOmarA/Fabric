@@ -89,6 +89,13 @@ struct SynapseConfiguration: Sendable {
             ("federation_domain_whitelist", []),
             ("url_preview_enabled", false),
             ("presence", ["enabled": .bool(options.presence == .enabled)]),
+            // Synapse gives a /sync request the answer it gave the same request (user, device, since, filter,
+            // timeout) in the last two minutes when that answer moved the token. The tests' listeners ask the same
+            // `since` with `timeout=0` more than once in one long poll and must see what arrived in between; on a
+            // shared server the token moves with every other test's writes, so a cached answer without news would hide
+            // the news. Fabric's own requests always carry the last `next_batch`, so the cache never changes what it
+            // is served, and switching it off changes nothing a test checks of Fabric.
+            ("caches", ["sync_response_cache_duration": "0"]),
             ("allow_guest_access", .bool(options.guests == .allowed)),
         ]
         switch options.registration {
@@ -111,6 +118,10 @@ struct SynapseConfiguration: Sendable {
         }
         if let bytes = options.maxUploadBytes {
             settings.append(("max_upload_size", .string("\(bytes)")))
+        }
+        switch options.roomPublication {
+        case .anyone: settings.append(("room_list_publication_rules", [["action": "allow"]]))
+        case .synapseDefault: break
         }
         if options.rateLimits == .raised {
             settings += Self.rateLimitSettings

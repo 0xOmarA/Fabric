@@ -45,13 +45,16 @@ package struct SynapseOptions: Sendable, Hashable {
     package var ssoClientWhitelist: [String]
     /// Whether the server-notices room is configured (`server_notices`).
     package var serverNotices: SynapseServerNotices
+    /// Who may list rooms in the public room directory.
+    package var roomPublication: SynapseRoomPublication
 
     /// Options; every default is the test default.
     package init(
         serverName: String = "synapse.test", presence: SynapsePresence = .enabled, rateLimits: SynapseRateLimits = .raised,
         registration: SynapseRegistration = .tokenRequired, passwordSignIn: SynapsePasswordSignIn = .offered,
         tokens: SynapseTokens = .serverDefaults, maxUploadBytes: Int? = nil, guests: SynapseGuests = .refused,
-        identityProvider: OIDCProvider? = nil, ssoClientWhitelist: [String] = [], serverNotices: SynapseServerNotices = .absent
+        identityProvider: OIDCProvider? = nil, ssoClientWhitelist: [String] = [], serverNotices: SynapseServerNotices = .absent,
+        roomPublication: SynapseRoomPublication = .anyone
     ) {
         self.serverName = serverName
         self.presence = presence
@@ -64,6 +67,7 @@ package struct SynapseOptions: Sendable, Hashable {
         self.identityProvider = identityProvider
         self.ssoClientWhitelist = ssoClientWhitelist
         self.serverNotices = serverNotices
+        self.roomPublication = roomPublication
     }
 
     /// The options of a shared Synapse for `configuration`, the tuwunel configuration a farm tenant asks for: what
@@ -146,6 +150,16 @@ package enum SynapseGuests: Sendable, Hashable {
     case refused
     /// `allow_guest_access: true`.
     case allowed
+}
+
+/// Who may list a room in Synapse's public room directory (`room_list_publication_rules`).
+package enum SynapseRoomPublication: Sendable, Hashable {
+    /// Any member allowed to change the room's directory visibility, as on tuwunel: the tests' default, so a test of
+    /// the directory finds the rooms it listed.
+    case anyone
+    /// Synapse's default: nobody. `createRoom` with `visibility: public` answers 200 and leaves the room unlisted, and
+    /// `PUT /directory/list/room/{roomId}` answers 403 `Not allowed to publish room`.
+    case synapseDefault
 }
 
 /// Whether Synapse has a server-notices user and room.
