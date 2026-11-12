@@ -6,47 +6,47 @@ import Testing
 enum MeasurementMessage {
     /// L20 on a footprint, heap or rusage reading.
     static func reading(_ name: String) -> String {
-        "\(name) reads a footprint, the heap or rusage in test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench"
+        "\(name) reads a footprint, the heap or rusage in test code; assert an exact count instead, or report the reading from a *ReportTests suite or FabricBench"
     }
 
     /// L20 on a measuring tool.
     static func tool(_ name: String) -> String {
-        "\(name) measures a process from test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench"
+        "\(name) measures a process from test code; assert an exact count instead, or report the reading from a *ReportTests suite or FabricBench"
     }
 
     /// L20 on stopwatch timing.
     static func stopwatch(_ name: String) -> String {
-        "\(name) times test code; assert a deterministic work count instead (docs/TESTING.md rule 4), or report the time from a *ReportTests suite or FabricBench"
+        "\(name) times test code; assert a deterministic work count instead, or report the time from a *ReportTests suite or FabricBench"
     }
 
     /// L20 on a suite named for a measurement.
     static func suite(_ name: String) -> String {
-        "suite \(name) is named for a budget, soak, footprint or long run; gating tests assert exact counts (docs/TESTING.md rules 3 and 4), and measurements go to a *ReportTests suite or FabricBench"
+        "suite \(name) is named for a budget, soak, footprint or long run; gating tests assert exact counts, and measurements go to a *ReportTests suite or FabricBench"
     }
 
     /// L21 on a `.timeLimit` trait.
     static func timeLimit(on name: String) -> String {
-        ".timeLimit trait on \(name): the runner's no-progress watchdog is the only hang guard (docs/TESTING.md section 2, Waiting)"
+        ".timeLimit trait on \(name): the runner's no-progress watchdog is the only hang guard"
     }
 
     /// L21 on a condition trait outside the allowlist.
     static func gate(_ kind: String, on name: String) -> String {
-        ".\(kind)(if:) on \(name) outside scripts/allow/L21.txt: an environment gate is allowed only for an opt-in suite, so every run runs the test (docs/TESTING.md section 3)"
+        ".\(kind)(if:) on \(name) outside scripts/allow/L21.txt: an environment gate is allowed only for an opt-in suite, so every run runs the test"
     }
 
     /// L21 on a quiet-machine or run-alone marker.
     static func marker(_ name: String) -> String {
-        "\(name) marks a run that needs a quiet machine or to run alone; tests pass at any load and width (docs/TESTING.md rule 1)"
+        "\(name) marks a run that needs a quiet machine or to run alone; tests pass at any load and width"
     }
 
     /// L21 on a run-marker tag.
     static func tag(_ name: String) -> String {
-        "tag .\(name) marks a run that needs a quiet machine, to run alone or for long; tests pass at any load and width (docs/TESTING.md rule 1)"
+        "tag .\(name) marks a run that needs a quiet machine, to run alone or for long; tests pass at any load and width"
     }
 
     /// L21 on `--no-parallel` in scripts/test.sh.
     static let serial =
-        "--no-parallel outside the serial flag of cost (COST_SERIAL): suites run at the default width, and only cost measures serially (docs/TESTING.md rule 6)"
+        "--no-parallel outside the serial flag of cost (COST_SERIAL): suites run at the default width, and only cost measures serially"
 
     /// L22 on a loop over an async sequence that never drains its group.
     static func asyncLoop(_ call: String, in function: String, remedy: TaskGroupRemedy) -> String {
@@ -112,7 +112,7 @@ struct MeasurementFixture: Sendable, CustomTestStringConvertible {
             "Tests/FabricStoreTests/CommitTimingTests.swift:10: \(MeasurementMessage.stopwatch("measure"))",
         ]),
         MeasurementFixture(rule: "L21", name: "bad-allocator-mode", findings: [
-            "Tests/FabricSystemTests/AllocatorTests.swift:7: MallocSpaceEfficient picks an allocator mode for a footprint reading; gating tests assert exact counts (docs/TESTING.md rule 3)",
+            "Tests/FabricSystemTests/AllocatorTests.swift:7: MallocSpaceEfficient picks an allocator mode for a footprint reading; gating tests assert exact counts",
         ]),
         MeasurementFixture(rule: "L21", name: "bad-environment-gate", findings: [
             "Tests/FabricUITests/WindowTests.swift:7: \(MeasurementMessage.gate("disabled", on: "windowOpensWithTheLastRoom"))",
@@ -121,7 +121,7 @@ struct MeasurementFixture: Sendable, CustomTestStringConvertible {
             "scripts/test.sh:6: \(MeasurementMessage.serial)",
         ]),
         MeasurementFixture(rule: "L21", name: "bad-proxy-profile", findings: [
-            "Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:8: FABRIC_PROXY_PROFILE: whole-suite proxy profile sweeps do not exist; parameterise the test over ServerFace (docs/TESTING.md rule 7)",
+            "Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:8: FABRIC_PROXY_PROFILE: whole-suite proxy profile sweeps do not exist; parameterise the test over ServerFace",
         ]),
         MeasurementFixture(rule: "L21", name: "bad-run-alone", findings: [
             "Tests/FabricStoreTests/VacuumTests.swift:6: \(MeasurementMessage.tag("quiet"))",
@@ -159,7 +159,7 @@ struct MeasurementFixture: Sendable, CustomTestStringConvertible {
     ]
 }
 
-/// The measurement rule L20, the run-marker rule L21 and the task-group-loop rule L22 (docs/TESTING.md section 3):
+/// The measurement rule L20, the run-marker rule L21 and the task-group-loop rule L22:
 /// the exact findings of each violating fixture, and the symbols through which allowlist and debt entries lift one
 /// trait, one runner line or one function at a time.
 @Suite(.scratchDirectory)

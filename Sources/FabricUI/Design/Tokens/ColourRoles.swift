@@ -88,8 +88,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.7; used by 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own
     /// blue, never the system accent (new role, 2.6.15)
     case securityMark
-    /// 2.6.7; used by C69 and the forms: Slack's spinner arc (`search/030`, `031`), never the system's spinner (new role,
-    /// 2.6.15)
+    /// 2.6.7; used by C69, the forms and the searches that wait on the server (C63's people search, C64's server row):
+    /// Slack's spinner arc (`search/030`, `031`), never the system's spinner (new role, 2.6.15)
     case spinnerArc
     /// 2.6.7; used by C64 the results card's chosen scope chip, Slack's active search filter (`search/024`, `search/023`)
     case filterChipChosen

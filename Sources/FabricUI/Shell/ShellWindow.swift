@@ -29,6 +29,35 @@ package final class ShellWindow: NSWindow {
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
     private var linkedStops: [WeakKeyView] = []
+    /// Whether Keyboard Navigation (System Settings > Keyboard) is on for the window's controls, read each time a control
+    /// is asked whether it takes keyboard focus: the Mac's setting in the running app, a test's value otherwise, so the
+    /// key-view loop and F6's stops never depend on the Mac a test runs on (3.0, 3.32.5).
+    package var keyboardNavigation: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// The toolbar's own content (the band), which lives outside the content view: its controls follow the window's
+    /// Keyboard Navigation setting too.
+    package weak var toolbarContent: NSView?
+    /// Whether the window's sheet holder shows a sheet: the window's controller hands over where its sheets begin
+    /// (AppKit's own attached sheet in the running app, a test's stand-in queue otherwise).
+    package var holdsSheet: @MainActor () -> Bool = { false }
+
+    /// Whether a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet"): the window's views then answer
+    /// no menu item, since the sheet is what the person works in.
+    package var isUnderSheet: Bool {
+        attachedSheet != nil || holdsSheet()
+    }
+
+    /// Whether Keyboard Navigation is on for `view`: its main window's setting, or the Mac's for a view elsewhere.
+    package static func keyboardNavigation(for view: NSView) -> Bool {
+        holding(view)?.keyboardNavigation() ?? NSApp.isFullKeyboardAccessEnabled
+    }
+
+    /// The main window whose content holds `view`, if any: found among the app's windows, since a view's own `window`
+    /// is an unowned reference the strict memory checks refuse.
+    package static func holding(_ view: NSView) -> ShellWindow? {
+        NSApp?.windows.lazy.compactMap { $0 as? ShellWindow }.first { window in
+            [window.contentView, window.toolbarContent].contains { root in root.map { view.isDescendant(of: $0) } ?? false }
+        }
+    }
 
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -92,8 +121,13 @@ package final class ShellWindow: NSWindow {
     }
 
     /// A Tab or ⇧Tab no view took (a custom control such as the list header's scope button passes keys it does not use up
-    /// the responder chain) moves along the key-view loop from the focused view, so no control is a dead end (3.0).
+    /// the responder chain) moves along the key-view loop from the focused view, so no control is a dead end (3.0). An
+    /// Escape no view took is the cancel action of the focused view's responder chain, as AppKit's key window sends it,
+    /// so Escape in the right card closes it whatever control there has focus (3.3.6).
     override package func keyDown(with event: NSEvent) {
+        if Self.isEscape(event), let focused = firstResponder, focused.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: self) {
+            return
+        }
         guard let direction = Self.tabDirection(of: event), let focused = firstResponder as? NSView else {
             super.keyDown(with: event)
             return
@@ -102,6 +136,12 @@ package final class ShellWindow: NSWindow {
         case .forward: selectKeyView(following: focused)
         case .backward: selectKeyView(preceding: focused)
         }
+    }
+
+    /// Whether `event` is a key-down of Escape with no modifier.
+    package static func isEscape(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && (event.keyCode == 53 || event.charactersIgnoringModifiers == "\u{1b}")
+            && event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
     }
 
     /// The direction Tab (forward) or ⇧Tab (backward) moves in, for a key-down of Tab with no modifier but Shift; nil

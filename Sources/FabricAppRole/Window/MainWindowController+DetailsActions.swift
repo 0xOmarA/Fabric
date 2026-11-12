@@ -25,7 +25,7 @@ extension MainWindowController {
         let peer = person ?? details.facts.flatMap(Self.directPeer(of:))
         switch command {
         case .close:
-            closeDetails()
+            closeDetailsOrRightCard()
         case .back:
             details.panel?.pop()
         case .invitePeople:

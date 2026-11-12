@@ -7,8 +7,9 @@ import CoreText
 /// records each view's next key view and the runs of text it draws (DESIGN.md 5.4 step 6), so these reads, and the one
 /// write a fixture makes to build a key-view loop, happen here and nowhere else; so do the read of a view's `assign`
 /// window, the menu pictures' bitmap contexts, whose initializer takes a data pointer, the menu pictures' read of a
-/// title's paragraph style, and the one message that asks hosted SwiftUI for its accessibility elements
-/// (`perform(_:with:)` hands back an unmanaged reference).
+/// title's paragraph style, the one message that asks hosted SwiftUI for its accessibility elements
+/// (`perform(_:with:)` hands back an unmanaged reference), and the text fit audit's read of where a field editor laid
+/// out its line (`firstRect(forCharacterRange:actualRange:)` takes a range pointer).
 @MainActor
 enum ViewTreeIsland {
     /// Turns on the application's enhanced user interface, the attribute VoiceOver sets, so hosted SwiftUI builds its
@@ -35,6 +36,12 @@ enum ViewTreeIsland {
     /// `text.textStorage`.
     static func textStorage(of text: NSTextView) -> NSTextStorage? {
         unsafe text.textStorage
+    }
+
+    /// Where `text` lays out the first line of the characters in `range`, in screen coordinates, as it tells an input
+    /// method (`firstRect(forCharacterRange:actualRange:)` takes a range pointer, nil here); empty when it laid out none.
+    static func firstLineRect(of text: NSTextView, range: NSRange) -> NSRect {
+        unsafe text.firstRect(forCharacterRange: range, actualRange: nil)
     }
 
     /// An sRGB bitmap context `width` by `height` pixels that owns its memory: `CGContext`'s initializer takes a data

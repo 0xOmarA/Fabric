@@ -2,8 +2,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The notification permission prompt is raised only where the rule allows it (docs/TESTING.md section 2 "Devices",
-/// product owner 2026-11-09): the presenter of both roles asks only through `NotificationPermission.request()`, which a
+/// The notification permission prompt is raised only where the rule allows it: the presenter of both roles asks only through `NotificationPermission.request()`, which a
 /// suite bundle answers from the permission as it stands (FabricPlatformTests' `NotificationMappingTests`), and the
 /// platform probe's request is the owner's setup command. A presenter that asked the center itself would raise the
 /// prompt in a suite bundle, and no process of a test run can build one, so this reading of the code guards the wiring.
@@ -15,7 +14,7 @@ struct NotificationPermissionAskTests {
     @Test func thePresenterAsksOnlyThroughItsPermission() async throws {
         // Arrange
         let root = Tooling.repositoryRoot
-        let sources = try await AffectedRepository.trackedFiles().filter { $0.hasPrefix("Sources/") && $0.hasSuffix(".swift") }
+        let sources = try await RepositoryFiles.tracked().filter { $0.hasPrefix("Sources/") && $0.hasSuffix(".swift") }
         let presenter = try Self.codeLines(of: root.appending(path: "Sources/FabricPlatform/Notifications/UserNotificationPresenter.swift"))
 
         // Act

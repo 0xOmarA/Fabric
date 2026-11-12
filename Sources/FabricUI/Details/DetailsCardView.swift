@@ -92,8 +92,16 @@ nonisolated package enum DetailsMetrics {
     package static let photoRadius: CGFloat = 8
     /// The gap between the profile's identity lines, each on a 22 pt line.
     package static let identityGap: CGFloat = 8
-    /// The profile's overflow button's side.
-    package static let overflowSide: CGFloat = 28
+    /// The profile's overflow button's side: square, as tall as the profile's buttons.
+    package static let overflowSide: CGFloat = profileButtonHeight
+    /// The profile's buttons' height: Slack's profile pane buttons, about 29.5 pt in `people/027` at 2x and 32 pt in the
+    /// gallery's profile.
+    package static let profileButtonHeight: CGFloat = 30
+    /// The profile's buttons' corner radius: Slack's 8 pt (`people/027`: 16 px at 2x).
+    package static let profileButtonRadius: CGFloat = 8
+    /// How many buttons share the profile's row, the overflow aside: Slack's two (Message and Huddle, `people/033`; Set a
+    /// status and View as, the gallery's profile), each about 45 percent of the pane, so a lone button keeps that width.
+    package static let profileButtonShares = 2
 
     /// The sheet's height in a window `windowHeight` tall: min(640, the window's height minus 80), at least 400.
     package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
@@ -122,6 +130,8 @@ enum DetailsType {
     static var row: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
     /// A link, a pill's words and a tab: 13 pt Bold.
     static var link: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
+    /// A profile button's words: 15 pt Bold, as Slack's profile pane's Message (`people/027`).
+    static var profileButton: NSFont { FabricFont.font(size: 15, weight: .bold, design: .standard) }
     /// A tab's count: 13 pt Regular.
     static var count: NSFont { FabricFont.font(size: 13, weight: .regular, design: .standard) }
     /// Subtitles, roles, presence and the context row: 13 pt.

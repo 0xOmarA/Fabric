@@ -329,7 +329,7 @@ package final class InlineEditorView: ComposerFlippedView {
 /// One of the edit's two buttons, Slack's small buttons (`composer/047`): 28 pt tall, radius 4, a 13 pt bold title 10 pt
 /// in from each side; Cancel outlined on the card, Save Changes filled `primaryGreen` with Slack's return glyph before its
 /// title.
-package final class InlineEditorButton: NSButton {
+package final class InlineEditorButton: KeyStopButton {
     /// The two looks.
     package enum Style: Sendable {
         /// The card's fill with a 1 pt edge, the title in the message text's colour.

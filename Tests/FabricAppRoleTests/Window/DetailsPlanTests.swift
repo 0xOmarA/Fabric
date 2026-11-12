@@ -452,4 +452,44 @@ struct DetailsTopicTextTests {
         #expect(bare.text == "Launch Oct 14 on track runbook")
         #expect(bare.emphasis.isEmpty)
     }
+
+    /// A spoiler in the topic's HTML rendering stays hidden: the About card shows the previews' word for it, never its
+    /// words, and the runs around it keep their places.
+    @Test func topicSpoilerStaysHidden() {
+        // Arrange
+        let rich = RoomTopicContent(
+            topic: "Ending [Spoiler] soon",
+            richTopic: TopicBlock(text: [
+                TextContentBlock(mimeType: "text/html", body: "Ending <span data-mx-spoiler>the butler did it</span> <b>soon</b>"),
+            ]))
+
+        // Act
+        let shown = DetailsTopicText.text(of: rich)
+
+        // Assert
+        #expect(!shown.text.contains("butler"), "\(shown.text)")
+        #expect(shown.text == "Ending \(L10n.a11ySpoiler()) soon")
+        let words = shown.text as NSString
+        #expect(shown.emphasis == [DetailsEmphasis(location: words.range(of: "soon").location, length: 4, bold: true, italic: false)])
+    }
+
+    /// A rendering whose words start after whitespace keeps its bold and italic runs, moved to the words once the
+    /// whitespace is cut: "&nbsp;<b>x</b> and <i>y</i>" and "<br><b>x</b> and <i>y</i>" show "x and y" with "x" bold and
+    /// "y" italic. (HTML's own leading spaces never reach the topic: the content pipeline drops them; a no-break space and
+    /// a line break are the whitespace it keeps.)
+    @Test func topicStartingWithWhitespaceKeepsItsRuns() {
+        // Arrange
+        let bodies = ["&nbsp;<b>x</b> and <i>y</i>", "<br><b>x</b> and <i>y</i>", " <b>x</b> and <i>y</i>"]
+        let topics = bodies.map { RoomTopicContent(topic: "x and y", richTopic: TopicBlock(text: [TextContentBlock(mimeType: "text/html", body: $0)])) }
+
+        // Act
+        let shown = topics.map(DetailsTopicText.text(of:))
+
+        // Assert
+        let runs = [DetailsEmphasis(location: 0, length: 1, bold: true, italic: false), DetailsEmphasis(location: 6, length: 1, bold: false, italic: true)]
+        for (body, topic) in zip(bodies, shown) {
+            #expect(topic.text == "x and y", "\(body)")
+            #expect(topic.emphasis == runs, "\(body)")
+        }
+    }
 }

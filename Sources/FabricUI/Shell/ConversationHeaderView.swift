@@ -258,6 +258,19 @@ package final class ConversationHeaderView: NSView {
 
     /// What the header shows.
     package private(set) var content: ConversationHeaderContent?
+    /// The display options the header's colours follow: under Increase Contrast every role it draws takes its
+    /// increased-contrast value and the badge gains its edge (3.7.4), which no offscreen appearance reports (2.6, 5.4).
+    /// The window gives the header its parts' options.
+    package var options: DisplayOptionsSource = .shared {
+        didSet {
+            guard options !== oldValue else {
+                return
+            }
+            observeOptions()
+        }
+    }
+    /// The registration with `options`.
+    private var optionsRegistration: DisplayOptionsRegistration?
     /// The title and tab rows' parts, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
     /// The width kept free at the trailing end of the title row, before the buttons: the close circle of the card beside
@@ -302,11 +315,11 @@ package final class ConversationHeaderView: NSView {
     /// The member count on the facepile.
     private let memberCount = NSTextField(labelWithString: "")
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
-    package let facepileButton = NSButton()
+    package let facepileButton = KeyStopButton()
     /// The call split button's outlined box [D26]; the in-call button and the Join pill fill it with their own colour.
     package let callBox = HeaderButtonBox()
     /// The call segment: Voice Call, Join, or the call under way.
-    package let callButton = NSButton()
+    package let callButton = KeyStopButton()
     /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
     /// chevron white on it; Slack's mint Join pill with its green edge while the call rings for the user (`huddles/039`).
     package let callFill = NSView()
@@ -321,7 +334,7 @@ package final class ConversationHeaderView: NSView {
     /// hairline between the in-call button's headphones and its chevron.
     package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
-    package let callChevron = NSButton()
+    package let callChevron = KeyStopButton()
     /// The notification level's button: a bare glyph, as Slack's.
     package let bell = HeaderGlyphButton()
     /// Find in Conversation: a bare glyph, as Slack's.
@@ -356,14 +369,14 @@ package final class ConversationHeaderView: NSView {
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
-    /// The conversation's name as a heading (3.32.4): around the name button that opens the details, or the name itself
-    /// where no details open (a preview, an invitation).
+    /// The conversation's name as a heading (3.32.4) around the name button that opens the details; where no details
+    /// open (a preview, an invitation) the plain title is the heading itself (`readTitle(asHeading:)`).
     private lazy var nameHeading = makeNameHeading()
 
-    /// The heading around the conversation's name: the name button while it shows, else the name.
+    /// The heading around the name button while it shows; none while it is hidden.
     private func makeNameHeading() -> VoiceOverGroup {
         VoiceOverGroup(role: VoiceOverHeading.role, label: "", host: self) { [unowned self] in
-            [titleButton.isHidden ? name : titleButton]
+            titleButton.isHidden ? [] : [titleButton]
         }
     }
 
@@ -487,11 +500,41 @@ package final class ConversationHeaderView: NSView {
         addSubview(hairline)
         // Over the hairline, which it covers where the tab is selected.
         addSubview(underline)
+        observeOptions()
     }
 
     /// Headers are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Cancels the display options' observation.
+    isolated deinit {
+        optionsRegistration?.cancel()
+    }
+
+    /// Follows `options`: every colour again at each change.
+    private func observeOptions() {
+        optionsRegistration?.cancel()
+        optionsRegistration = options.observe { [weak self] _ in
+            self?.refreshColours()
+        }
+        refreshColours()
+    }
+
+    /// The contrast the header's colours resolve at.
+    private var contrast: ContrastSetting {
+        options.options.contrast
+    }
+
+    /// The colour of `role` at the header's contrast.
+    private func roleColour(_ role: ColourRole) -> NSColor {
+        FabricColor.color(.fixed(role), contrast: contrast)
+    }
+
+    /// The colour of the theme's `role` at the header's contrast.
+    private func roleColour(_ role: ThemeColourRole) -> NSColor {
+        FabricColor.color(.theme(role), contrast: contrast)
     }
 
     /// Top-left coordinates, as C35 states its places.
@@ -545,6 +588,7 @@ package final class ConversationHeaderView: NSView {
         setAccessibilityValue(content.name)
         titleButton.setVoiceOverLabel(content.name)
         nameHeading.setAccessibilityLabel(content.name)
+        readTitle(asHeading: content.details != .offered)
         switch content.kind {
         case .publicRoom:
             kindGlyph.image = nil
@@ -737,7 +781,7 @@ package final class ConversationHeaderView: NSView {
         }
         x = offersDetails ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
         titleButton.isHidden = !offersDetails
-        name.setVoiceOverElement(!offersDetails)
+        readTitle(asHeading: !offersDetails)
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)
         titleHover.frame = titleButton.frame
         if !offersDetails {
@@ -958,26 +1002,26 @@ package final class ConversationHeaderView: NSView {
     /// Every colour in the header's appearance, resolved now.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            name.textColor = FabricColor.color(.nameText)
-            topic.textColor = FabricColor.color(.headerSecondary)
-            kindMark.textColor = FabricColor.color(.nameText)
-            kindGlyph.contentTintColor = FabricColor.color(.nameText)
-            chevron.contentTintColor = FabricColor.color(.nameText)
-            star.contentTintColor = content?.star == .on ? FabricColor.color(.favouriteStar) : FabricColor.color(.bodyText)
-            memberCount.textColor = FabricColor.color(.headerGlyph)
+            name.textColor = roleColour(.nameText)
+            topic.textColor = roleColour(.headerSecondary)
+            kindMark.textColor = roleColour(.nameText)
+            kindGlyph.contentTintColor = roleColour(.nameText)
+            chevron.contentTintColor = roleColour(.nameText)
+            star.contentTintColor = content?.star == .on ? roleColour(.favouriteStar) : roleColour(.bodyText)
+            memberCount.textColor = roleColour(.headerGlyph)
             for button in [bell, find, callChevron, more] {
-                button.contentTintColor = FabricColor.color(.headerGlyph)
+                button.contentTintColor = roleColour(.headerGlyph)
             }
-            callDivider.layer?.backgroundColor = FabricColor.color(.headerButtonEdge).cgColor
+            callDivider.layer?.backgroundColor = roleColour(.headerButtonEdge).cgColor
             callFill.layer?.borderWidth = 0
             switch content?.call {
             case .join(let join) where join.purpose == .answer:
                 // Slack's Join pill while the call rings for the user (`huddles/039`): mint with a 1 pt green edge and a
                 // green hairline, the headphones, the count and the chevron in its dark green ink, the chevron at full
                 // ink although it offers nothing while the call rings.
-                let ink = FabricColor.color(.callRingPillInk)
-                let edge = FabricColor.color(.callRingPillEdge)
-                callFill.layer?.backgroundColor = FabricColor.color(.callRingPill).cgColor
+                let ink = roleColour(.callRingPillInk)
+                let edge = roleColour(.callRingPillEdge)
+                callFill.layer?.backgroundColor = roleColour(.callRingPill).cgColor
                 callFill.layer?.borderColor = edge.cgColor
                 callFill.layer?.borderWidth = 1
                 callDivider.layer?.backgroundColor = edge.cgColor
@@ -990,32 +1034,48 @@ package final class ConversationHeaderView: NSView {
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = true
                 // Slack fills its huddle button green with a white glyph and chevron while the call runs, and parts the
                 // two with a darker hairline.
-                let green = FabricColor.color(.callActive)
+                let green = roleColour(.callActive)
                 callFill.layer?.backgroundColor = green.cgColor
                 callDivider.layer?.backgroundColor = (green.blended(withFraction: 0.12, of: .black) ?? green).cgColor
-                callButton.contentTintColor = FabricColor.color(.onPrimary)
-                callChevron.contentTintColor = FabricColor.color(.onPrimary)
+                callButton.contentTintColor = roleColour(.onPrimary)
+                callChevron.contentTintColor = roleColour(.onPrimary)
                 callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.inCallChevron, .semibold))
                 callButton.attributedTitle = NSAttributedString(
                     string: callButton.title,
-                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.onPrimary)])
+                    attributes: [.font: FabricFont.font(size: 13, weight: .semibold, design: .standard), .foregroundColor: roleColour(.onPrimary)])
             case .menu, .hidden, .none:
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = true
-                callButton.contentTintColor = FabricColor.color(.headerGlyph)
+                callButton.contentTintColor = roleColour(.headerGlyph)
                 callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
             }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let selected = tab == selectedTab
-                let colour = selected ? FabricColor.color(.nameText) : FabricColor.color(.headerGlyph)
+                let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
                 button.attributedTitle = NSAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
             }
-            underline.layer?.backgroundColor = FabricColor.color(.tabUnderline).cgColor
-            hairline.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
-            titleHover.layer?.backgroundColor = FabricColor.color(.rowHover).cgColor
+            underline.layer?.backgroundColor = roleColour(.tabUnderline).cgColor
+            hairline.layer?.backgroundColor = roleColour(.hairline).cgColor
+            titleHover.layer?.backgroundColor = roleColour(.rowHover).cgColor
         }
+        for part in [star, bell, find, more] {
+            part.contrast = contrast
+        }
+        facepileBox.contrast = contrast
+        callBox.contrast = contrast
+        badge.contrast = contrast
         badge.needsDisplay = true
+    }
+
+    /// Where no title button reads the name (a preview or an invite), the plain title is the conversation's heading
+    /// (3.32.4): one element of the heading role named for the conversation, the field itself, with its cell out of the
+    /// tree so VoiceOver reads the name once. Where the title button reads it, the field is not an element.
+    private func readTitle(asHeading heading: Bool) {
+        name.setVoiceOverRole(heading ? .headingRole : nil)
+        name.setVoiceOverLabel(heading ? content?.name : nil)
+        name.setAccessibilityElement(heading)
+        name.cell?.setAccessibilityElement(false)
     }
 
     /// Opens the header menu under `more`.
@@ -1112,6 +1172,11 @@ package final class HeaderButtonBox: NSView {
     package private(set) var isHovered = false {
         didSet { needsDisplay = true }
     }
+    /// The display options' contrast the fill and the edge resolve at (`headerButtonEdge`'s increased-contrast value
+    /// under Increase Contrast, 3.7.4).
+    package var contrast = ContrastSetting.standard {
+        didSet { needsDisplay = true }
+    }
     /// The tracking area.
     private var tracking: NSTrackingArea?
 
@@ -1142,11 +1207,11 @@ package final class HeaderButtonBox: NSView {
         let inset = bounds.insetBy(dx: 0.5, dy: 0.5)
         let shape = NSBezierPath(roundedRect: inset, xRadius: max(cornerRadius - 0.5, 0), yRadius: max(cornerRadius - 0.5, 0))
         if isHovered {
-            FabricColor.color(.rowHover).setFill()
+            FabricColor.color(.fixed(.rowHover), contrast: contrast).setFill()
             shape.fill()
         }
         if drawsEdge {
-            FabricColor.color(.headerButtonEdge).setStroke()
+            FabricColor.color(.fixed(.headerButtonEdge), contrast: contrast).setStroke()
             shape.lineWidth = 1
             shape.stroke()
         }
@@ -1182,9 +1247,13 @@ package final class HeaderButtonBox: NSView {
 
 /// A header button drawn as Slack's bare glyph (C35): the star, the bell, Find and More. No bezel, no box and no fill at
 /// rest; `rowHover` with 6 pt corners behind the glyph while the pointer is over it.
-package final class HeaderGlyphButton: NSButton {
+package final class HeaderGlyphButton: KeyStopButton {
     /// Whether the pointer is over the button.
     package private(set) var isHovered = false {
+        didSet { refreshHover() }
+    }
+    /// The display options' contrast the hover fill resolves at.
+    package var contrast = ContrastSetting.standard {
         didSet { refreshHover() }
     }
     /// The tracking area.
@@ -1209,7 +1278,7 @@ package final class HeaderGlyphButton: NSButton {
     /// The hover fill behind the glyph, in the button's appearance; none at rest or while disabled.
     private func refreshHover() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = isHovered && isEnabled ? FabricColor.color(.rowHover).cgColor : nil
+            layer?.backgroundColor = isHovered && isEnabled ? FabricColor.color(.fixed(.rowHover), contrast: contrast).cgColor : nil
         }
     }
 
@@ -1243,7 +1312,7 @@ package final class HeaderGlyphButton: NSButton {
 
 /// The header's title button (3.7.1 item 4): transparent over the kind, the name and the chevron; it tells the header
 /// while the pointer is over it, so the header shows `rowHover` behind them (radius 6).
-package final class HeaderTitleButton: NSButton {
+package final class HeaderTitleButton: KeyStopButton {
     /// Called with true when the pointer comes over the button and false when it leaves.
     var hovered: (Bool) -> Void = { _ in }
     /// The tracking area.
@@ -1284,9 +1353,13 @@ package final class HeaderTitleButton: NSButton {
     }
 }
 
-/// The "Not encrypted" badge (C35): a 20 pt capsule in `notEncryptedBadge` with `shield.slash` and the words. Not a
-/// button; it never truncates.
+/// The "Not encrypted" badge (C35): a 20 pt capsule in `notEncryptedBadge` with `shield.slash` and the words, and under
+/// Increase Contrast a 1 pt `notEncryptedBadgeEdge` inside its outline (3.7.4). Not a button; it never truncates.
 final class NotEncryptedBadge: NSView {
+    /// The display options' contrast the badge's colours resolve at; Increase Contrast adds the edge.
+    var contrast = ContrastSetting.standard {
+        didSet { needsDisplay = true }
+    }
     /// The words.
     private let words = NSTextField(labelWithString: L10n.headerNotEncrypted())
     /// The shield.
@@ -1329,11 +1402,15 @@ final class NotEncryptedBadge: NSView {
         LayoutMirror(self).apply(to: [shield, words])
     }
 
-    /// Colours in the badge's appearance.
+    /// Colours in the badge's appearance and contrast, with the Increase Contrast edge.
     override func updateLayer() {
-        layer?.backgroundColor = FabricColor.color(.notEncryptedBadge).cgColor
-        words.textColor = FabricColor.color(.metaText)
-        shield.contentTintColor = FabricColor.color(.metaText)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        layer?.backgroundColor = FabricColor.resolved(.notEncryptedBadge, in: appearance).color.cgColor
+        words.textColor = FabricColor.color(.fixed(.metaText), contrast: contrast)
+        shield.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: contrast)
+        let edged = FabricColor.draws(.notEncryptedBadgeEdge, in: appearance)
+        layer?.borderWidth = edged ? ColourRole.notEncryptedBadgeEdge.strokeWidth(in: appearance) ?? 1 : 0
+        layer?.borderColor = edged ? FabricColor.resolved(.notEncryptedBadgeEdge, in: appearance).color.cgColor : nil
     }
 
     /// The badge draws through its layer.
@@ -1345,7 +1422,7 @@ final class NotEncryptedBadge: NSView {
 /// A header tab as Slack draws it: the glyph, 6 pt, then the label, the button exactly as wide as their ink, so the
 /// header places each tab's ink where Slack's is. The cell draws the glyph in the tab's tint and the title through
 /// AppKit, so the title stays the button's own text.
-package final class HeaderTabButton: NSButton {
+package final class HeaderTabButton: KeyStopButton {
     /// The ink of each glyph a tab has shown, measured once.
     private static var inks: [TabGlyph: InkSpan] = [:]
 

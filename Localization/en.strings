@@ -2573,20 +2573,11 @@
 /* @args server:text */
 "searchServerUnsupported" = "%1$@ doesn't search older messages.";
 
-/* Title of the empty results state. */
-"searchNoResultsTitle" = "No Results";
+/* Title of the empty results state of every tab, as Slack's. */
+"searchNoResultsTitle" = "Nothing turned up";
 
-/* Title of the Messages tab with no results. */
-"searchNoMessages" = "No Messages";
-
-/* Title of the Conversations tab with no results. */
-"searchNoConversations" = "No Conversations";
-
-/* Title of the Files tab with no results. */
-"searchNoFiles" = "No Files";
-
-/* Sentence under every empty results state. */
-"searchNoResultsHint" = "Check the spelling or try a new search.";
+/* Sentence under every empty results state, as Slack's. */
+"searchNoResultsHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
 
 /* Shown in place of the results when the local index cannot answer. */
 "searchUnavailable" = "Search isn't available right now.";
@@ -2748,37 +2739,37 @@
 "detailsUpgradeRecommended" = "Upgrade recommended";
 
 /* Tooltip of the details sheet's favourite pill while the conversation is not a favourite. */
-"detailsFavouriteAdd" = "Add to Favourites";
+"detailsFavouriteAdd" = "Add to favourites";
 
 /* Tooltip of the details sheet's favourite pill while the conversation is a favourite. */
-"detailsFavouriteRemove" = "Remove from Favourites";
+"detailsFavouriteRemove" = "Remove from favourites";
 
 /* The notification level in effect when the room's default notifies for every message. */
-"detailsLevelEveryMessage" = "Every Message";
+"detailsLevelEveryMessage" = "All new posts";
 
 /* The notification level in effect when the room's default notifies for mentions and keywords only. */
-"detailsLevelMentions" = "Mentions and Keywords";
+"detailsLevelMentions" = "Mentions and keywords";
 
 /* The notification level in effect while Hide Alerts is chosen. */
-"detailsLevelHidden" = "Alerts Hidden";
+"detailsLevelHidden" = "Alerts hidden";
 
 /* The notification level menu's default item when the room's default notifies for every message. */
-"detailsUseDefaultEvery" = "Use Default (Every Message)";
+"detailsUseDefaultEvery" = "Use default (All new posts)";
 
 /* The notification level menu's default item when the room's default notifies for mentions and keywords. */
-"detailsUseDefaultMentions" = "Use Default (Mentions and Keywords)";
+"detailsUseDefaultMentions" = "Use default (Mentions and keywords)";
 
 /* Subtitle of the notification level menu's default item. */
 "detailsUseDefaultSubtitle" = "Follows your notification settings";
 
 /* The notification level menu's item that notifies for every message in a mentions-only room. */
-"detailsNotifyEvery" = "Notify for Every Message";
+"detailsNotifyEvery" = "Notify for all new posts";
 
 /* Subtitle of Notify for Every Message in the notification level menu. */
 "detailsNotifyEverySubtitle" = "Notify for every new message";
 
 /* The notification level menu's item that hides the conversation's alerts. */
-"detailsHideAlerts" = "Hide Alerts";
+"detailsHideAlerts" = "Hide alerts";
 
 /* Subtitle of Hide Alerts when mentions and keywords still notify. */
 "detailsHideAlertsMentionsSubtitle" = "Mentions and keywords still notify";
@@ -2802,7 +2793,7 @@
 "detailsEdit" = "Edit";
 
 /* The Address row's trailing link, which copies the conversation's link. */
-"detailsCopyLink" = "Copy Link";
+"detailsCopyLink" = "Copy link";
 
 /* The Encryption row of an encrypted conversation. */
 "detailsEncrypted" = "Encrypted";
@@ -2814,46 +2805,46 @@
 "detailsHistoryShared" = "Earlier messages may be shared with new members";
 
 /* The switch row for the per-conversation read receipt setting. */
-"detailsSendReadReceipts" = "Send Read Receipts";
+"detailsSendReadReceipts" = "Send read receipts";
 
 /* The sentence beside the Send Read Receipts checkbox, saying what it does. */
 "detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";
 
 /* The switch row for showing joins and leaves in the conversation. */
-"detailsShowJoinsAndLeaves" = "Show Joins and Leaves";
+"detailsShowJoinsAndLeaves" = "Show joins and leaves";
 
 /* The sentence beside the Show Joins and Leaves checkbox, saying what it does. */
 "detailsShowJoinsAndLeavesLine" = "Show people joining and leaving among this conversation's messages.";
 
 /* The About tab's action that reports the conversation to the server's administrators. */
-"detailsReportConversation" = "Report Conversation…";
+"detailsReportConversation" = "Report conversation…";
 
 /* The destructive action that leaves the conversation. */
-"detailsLeave" = "Leave this Conversation";
+"detailsLeave" = "Leave conversation";
 
 /* The destructive action that forgets a conversation the user is no longer in. */
-"detailsForget" = "Forget Conversation…";
+"detailsForget" = "Forget conversation…";
 
 /* The destructive action that removes a conversation the user is no longer in from the list. */
-"detailsRemoveFromList" = "Remove from List…";
+"detailsRemoveFromList" = "Remove from list…";
 
 /* The Space kind's static row with the space's joined member count. */
 "detailsMembersRow" = "Members";
 
 /* The Space kind's row that opens the space browser. */
-"detailsBrowseConversations" = "Browse Conversations";
+"detailsBrowseConversations" = "Browse conversations";
 
 /* The Space kind's action that invites people to the space. */
-"detailsInvitePeople" = "Invite People…";
+"detailsInvitePeople" = "Invite people…";
 
 /* The Space kind's action that adds conversations to the space. */
-"detailsAddConversations" = "Add Conversations…";
+"detailsAddConversations" = "Add conversations…";
 
 /* The Space kind's destructive action that leaves the space. */
-"detailsLeaveSpace" = "Leave Space…";
+"detailsLeaveSpace" = "Leave space…";
 
 /* The Members tab's first row, which opens Invite People. */
-"detailsAddPeople" = "Add People";
+"detailsAddPeople" = "Add people";
 
 /* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
 "detailsFindMembers" = "Find members";
@@ -2862,7 +2853,7 @@
 "detailsLoadingAllMembers" = "Loading all members…";
 
 /* The Members tab's group of people who asked to join. */
-"detailsGroupAskedToJoin" = "Asked to Join";
+"detailsGroupAskedToJoin" = "Asked to join";
 
 /* The Members tab's group of joined members. */
 "detailsGroupJoined" = "Joined";
@@ -2894,7 +2885,7 @@
 "detailsProfile" = "Profile";
 
 /* The caption over the Person kind's card of rows that act on the one-to-one conversation. */
-"detailsThisConversation" = "This Conversation";
+"detailsThisConversation" = "This conversation";
 
 /* The Person kind's notification level row. */
 "detailsNotifications" = "Notifications";
@@ -2907,16 +2898,16 @@
 "detailsVerified" = "Verified";
 
 /* The disclosure row that lists the conversations the user shares with the person. */
-"detailsSharedConversations" = "Shared Conversations";
+"detailsSharedConversations" = "Shared conversations";
 
 /* The disclosure row that opens Server Administration for the person. */
-"detailsServerAdministration" = "Server Administration";
+"detailsServerAdministration" = "Server administration";
 
 /* The person page's first button, which opens the one-to-one conversation. */
 "detailsMessage" = "Message";
 
 /* The profile card's second button, which opens the person's profile in the profile panel. */
-"detailsViewProfile" = "View Profile";
+"detailsViewProfile" = "View profile";
 
 /* VoiceOver's name for the profile card a click on a person opens. */
 /* @args name:user */
@@ -2942,6 +2933,33 @@
 /* @args time:text */
 "detailsLocalTime" = "%1$@ local time";
 
+/* The profile's Local Time line when the person's time zone is ahead of the Mac's, with how far ("9 hours"). */
+/* @args time:text, difference:text */
+"detailsLocalTimeAhead" = "%1$@ local time, %2$@ ahead";
+
+/* The profile's Local Time line when the person's time zone is behind the Mac's, with how far ("3 hours"). */
+/* @args time:text, difference:text */
+"detailsLocalTimeBehind" = "%1$@ local time, %2$@ behind";
+
+/* How far one time zone is from another when it is exactly one hour. */
+"detailsHourOne" = "1 hour";
+
+/* How far one time zone is from another, in hours ("9", "5.5"). */
+/* @args hours:text */
+"detailsHoursMany" = "%1$@ hours";
+
+/* What VoiceOver reads for the profile's Local Time line. */
+/* @args time:text */
+"a11yLocalTime" = "Local time, %1$@";
+
+/* What VoiceOver reads for the profile's Local Time line when the person's zone is ahead of the Mac's. */
+/* @args time:text, difference:text */
+"a11yLocalTimeAhead" = "Local time, %1$@, %2$@ ahead";
+
+/* What VoiceOver reads for the profile's Local Time line when the person's zone is behind the Mac's. */
+/* @args time:text, difference:text */
+"a11yLocalTimeBehind" = "Local time, %1$@, %2$@ behind";
+
 /* Title of the details page that explains a conversation's encryption. */
 "detailsEncryptionPage" = "Encryption";
 
@@ -2956,16 +2974,16 @@
 
 /* The key sharing item that follows the account's choice, naming that choice. */
 /* @args policy:text */
-"detailsKeysUseDefault" = "Use Default (%1$@)";
+"detailsKeysUseDefault" = "Use default (%1$@)";
 
 /* The key sharing item that sends keys to devices their owners verified. */
-"detailsKeysVerifiedDevices" = "Devices Their Owners Verified";
+"detailsKeysVerifiedDevices" = "Devices their owners verified";
 
 /* The key sharing item that also sends keys to people who have not set up verification. */
-"detailsKeysUnverifiedPeople" = "Also People Who Don't Verify";
+"detailsKeysUnverifiedPeople" = "Also people who don't verify";
 
 /* The key sharing item that sends keys only to people the user verified. */
-"detailsKeysVerifiedPeople" = "Only People I've Verified";
+"detailsKeysVerifiedPeople" = "Only people I've verified";
 
 /* What sending keys to devices their owners verified means. */
 "detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
@@ -2986,19 +3004,19 @@
 "detailsSharedNone" = "You aren't in any conversation with this person.";
 
 /* The action that asks the server for more of a list. */
-"detailsShowMore" = "Show More";
+"detailsShowMore" = "Show more";
 
 /* The action that asks the server again after it did not answer. */
-"detailsTryAgain" = "Try Again";
+"detailsTryAgain" = "Try again";
 
 /* Title of the space details page that adds the user's conversations to the space. */
-"detailsAddConversationsPage" = "Add Conversations";
+"detailsAddConversationsPage" = "Add conversations";
 
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
 
 /* The profile overflow menu item that copies the person's user ID. */
-"detailsCopyUserID" = "Copy User ID";
+"detailsCopyUserID" = "Copy user ID";
 
 /* The profile overflow menu item that blocks the person. */
 /* @args name:user */
@@ -3033,3 +3051,86 @@
 
 /* The space tile's menu item that opens the space's details. */
 "menuSpaceDetails" = "Space Details…";
+
+/* The name the Settings window's modal header shows: Preferences, as Slack's does. */
+"settingsWindowTitle" = "Preferences";
+
+/* The Settings window's close button, its accessibility label and tooltip. */
+"settingsClose" = "Close";
+
+/* The Settings window's title while an account row of its pane list is chosen. */
+"settingsAccounts" = "Accounts";
+
+/* The command row under the account rows of the Settings pane list. */
+"settingsAddAccount" = "Add Account…";
+
+/* The second line of a guest account's row in the Settings pane list. */
+"settingsGuest" = "Guest";
+
+/* Accessibility label of the Settings window's pane list. */
+"settingsPaneList" = "Settings sections";
+
+/* The Settings pane list's row and pane title for notifications. */
+"settingsPaneNotifications" = "Notifications";
+
+/* The Settings pane list's row and pane title for the appearance of messages. */
+"settingsPaneAppearance" = "Appearance";
+
+/* The Settings pane list's row and pane title for messages and media. */
+"settingsPaneMessagesAndMedia" = "Messages & media";
+
+/* The Settings pane list's row and pane title for calls. */
+"settingsPaneCalls" = "Calls";
+
+/* The Settings pane list's row and pane title for privacy and security. */
+"settingsPanePrivacyAndSecurity" = "Privacy & security";
+
+/* The Settings pane list's row and pane title for agent access. */
+"settingsPaneAgents" = "Agents";
+
+/* The Settings pane list's row and pane title for storage. */
+"settingsPaneStorage" = "Storage";
+
+/* The Settings pane list's row and pane title for advanced settings. */
+"settingsPaneAdvanced" = "Advanced";
+
+/* Settings › Messages & Media: the heading of the media section. */
+"settingsMedia" = "Media";
+
+/* Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves. */
+"settingsDownloadLabel" = "Download encrypted pictures automatically";
+
+/* Settings › Messages & Media: the help under the download limit. */
+"settingsDownloadHelp" = "Larger pictures, videos and files download when you open them.";
+
+/* Settings › Messages & Media: the download limit's item that downloads no picture by itself. */
+"settingsDownloadNever" = "Never";
+
+/* Settings › Messages & Media: a download limit's item, the largest picture in megabytes that downloads by itself. */
+/* @args megabytes:int */
+"settingsDownloadUpTo" = "Up to %1$d MB";
+
+/* Settings › Messages & Media: the media cache line while its size is measured. */
+"settingsMediaCacheMeasuring" = "Measuring the media cache…";
+
+/* Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB"). */
+/* @args size:text */
+"settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
+
+/* Settings › Messages & Media: the media cache line when its size cannot be read. */
+"settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";
+
+/* Settings › Messages & Media: the button that clears downloaded media, after asking. */
+"settingsClearMediaCache" = "Clear Media Cache…";
+
+/* The setup window's first sign-in page: its title. */
+"setupSignInTitle" = "Sign in to Matrix";
+
+/* The setup window's first sign-in page: the line under its title. */
+"setupServerBody" = "Use your Matrix ID, or the address of your server.";
+
+/* The setup window's first sign-in page: the server field's placeholder. */
+"setupServerPlaceholder" = "@you:example.org or example.org";
+
+/* The setup window's primary footer button on most pages. */
+"setupContinue" = "Continue";

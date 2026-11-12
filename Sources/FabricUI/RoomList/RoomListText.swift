@@ -1,8 +1,9 @@
 internal import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
-package import FabricSync
+internal import FabricSync
 package import Foundation
 
 /// The words of a room row (ES 1.8.4, 1.8.9): its title, preview, badge, and the label VoiceOver reads ("name, unread
@@ -127,13 +128,18 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// The list's status line for the account's freshness; nil while live.
-    package static func status(_ freshness: StreamFreshness) -> String? {
-        switch freshness {
-        case .live: nil
-        case .catchingUp: L10n.listCatchingUp()
-        case .offline: L10n.timelineGapOffline()
-        case .neverLoaded: L10n.roomListLoading()
+    /// The account's stream standing (ES 1.8.3) as the list pane's footer line [C36] (DESIGN.md 3.20.2), one way
+    /// wherever it is drawn: the server out of reach while the network path is up (`serverUnreachable`) as "Can't reach
+    /// example.org · Fabric will keep trying" with the outline triangle (`HealthLine.serverUnreachable`), never the
+    /// offline line; no path (`noPath`) as nothing, since the network path's own offline line says it after its 3 s; the
+    /// first sync's skeleton as a waiting line with the spinner; nil while live and while catching up, which is the
+    /// catch-up's own progress line once it lasts (`HealthLine.catchingUp`), never a second line for the same fact.
+    package static func freshnessLine(_ standing: StreamStanding, wording: HealthWording) -> HealthLine? {
+        switch standing {
+        case .serverUnreachable: HealthLine.serverUnreachable(wording)
+        case .noPath: nil
+        case .answering(.neverLoaded), .serverTrouble(.neverLoaded): HealthLine(glyph: .waiting, text: L10n.roomListLoading())
+        case .answering(.live), .answering(.catchingUp), .serverTrouble(.live), .serverTrouble(.catchingUp): nil
         }
     }
 
