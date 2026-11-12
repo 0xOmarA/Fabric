@@ -13,6 +13,11 @@
 //                                           process draws for the app is found by diffing this list around the action
 //                                           that opens it; every other command then drives it by that owner's pid
 //   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions
+//   axdrive audit <pid> [depth]             the windows' elements as JSON lines for an accessibility audit: each
+//                                           element once, with how its parent reaches it (`via`: children, rows or
+//                                           navigation, the parent's AXChildren, AXRows or AXChildrenInNavigationOrder),
+//                                           whether its AXParent names that parent, the parent's raw counts of each,
+//                                           its frame, its AXTitleUIElement's text and which attributes are settable
 //   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
@@ -66,6 +71,84 @@ func labels(_ element: AXUIElement) -> [String] {
 func settable(_ element: AXUIElement, _ name: String) -> Bool {
     var flag = DarwinBoolean(false)
     return AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success && flag.boolValue
+}
+
+/// The elements an audit walks under `element`, each with how the parent offers it: its AXChildren first, then what
+/// only its AXRows or only its AXChildrenInNavigationOrder add. VoiceOver moves through the children; an element offered
+/// only as a row is one the tree reports but VoiceOver's own walk does not enter.
+func auditKids(_ element: AXUIElement) -> (kids: [(AXUIElement, String)], children: Int, rows: Int, navigation: Int) {
+    let own = (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    let rows = attribute(element, kAXRowsAttribute) as? [AXUIElement]
+    let navigation = attribute(element, "AXChildrenInNavigationOrder") as? [AXUIElement]
+    var kids = own.map { ($0, "children") }
+    for (extra, via) in [(rows ?? [], "rows"), (navigation ?? [], "navigation")] {
+        for kid in extra where !kids.contains(where: { CFEqual($0.0, kid) }) {
+            kids.append((kid, via))
+        }
+    }
+    return (kids, own.count, rows?.count ?? -1, navigation?.count ?? -1)
+}
+
+/// An element's frame from its AXPosition and AXSize, as x, y, width, height (zeros when it has none).
+func auditFrame(_ element: AXUIElement) -> [Double] {
+    var origin = CGPoint.zero
+    var extent = CGSize.zero
+    if let value = attribute(element, kAXPositionAttribute), CFGetTypeID(value) == AXValueGetTypeID() {
+        _ = AXValueGetValue(value as! AXValue, .cgPoint, &origin)
+    }
+    if let value = attribute(element, kAXSizeAttribute), CFGetTypeID(value) == AXValueGetTypeID() {
+        _ = AXValueGetValue(value as! AXValue, .cgSize, &extent)
+    }
+    return [origin.x, origin.y, extent.width, extent.height].map(Double.init)
+}
+
+/// Prints the audit lines of `pid`'s windows (see `axdrive audit`); an element reached twice is printed once.
+func audit(_ pid: pid_t, depth limit: Int) {
+    struct Visit {
+        let element: AXUIElement
+        let parent: AXUIElement?
+        let path: String
+        let depth: Int
+        let via: String
+    }
+    var seen: [CFHashCode: [AXUIElement]] = [:]
+    var stack = windows(of: pid).1.enumerated().reversed().map {
+        Visit(element: $0.element, parent: nil, path: "w\($0.offset)", depth: 0, via: "window")
+    }
+    while let visit = stack.popLast() {
+        let element = visit.element
+        let hash = CFHash(element)
+        if seen[hash, default: []].contains(where: { CFEqual($0, element) }) {
+            continue
+        }
+        seen[hash, default: []].append(element)
+        let offered = auditKids(element)
+        let parentOK: Bool = visit.parent.map { parent in
+            attribute(element, kAXParentAttribute).map { CFEqual($0, parent) } ?? false
+        } ?? true
+        let labelled = attribute(element, kAXTitleUIElementAttribute).map { $0 as! AXUIElement }
+        let value = text(element, kAXValueAttribute)
+        print(json([
+            "path": visit.path, "depth": visit.depth, "via": visit.via, "parentOK": parentOK,
+            "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
+            "roleDescription": text(element, kAXRoleDescriptionAttribute), "title": text(element, kAXTitleAttribute),
+            "description": text(element, kAXDescriptionAttribute), "value": String(value.prefix(400)),
+            "placeholder": text(element, kAXPlaceholderValueAttribute), "help": text(element, kAXHelpAttribute),
+            "identifier": text(element, kAXIdentifierAttribute),
+            "titleElement": labelled.map { text($0, kAXTitleAttribute) + text($0, kAXValueAttribute) } ?? "",
+            "enabled": text(element, kAXEnabledAttribute) != "0", "focused": text(element, kAXFocusedAttribute) == "1",
+            "selected": text(element, kAXSelectedAttribute) == "1", "actions": actions(element),
+            "valueSettable": settable(element, kAXValueAttribute), "selectedSettable": settable(element, kAXSelectedAttribute),
+            "frame": auditFrame(element), "children": offered.children, "rows": offered.rows,
+            "navigation": offered.navigation,
+        ]))
+        guard visit.depth < limit else {
+            continue
+        }
+        for (index, kid) in offered.kids.enumerated().reversed() {
+            stack.append(Visit(element: kid.0, parent: element, path: visit.path + "/\(index)", depth: visit.depth + 1, via: kid.1))
+        }
+    }
 }
 
 /// One element and its path from the application: `w<window>/<child>/<child>...`.
@@ -267,6 +350,11 @@ case "tree":
         print(json(entry))
         return true
     }
+case "audit":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive audit <pid> [depth]")
+    }
+    audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
 case "press", "action", "set", "focus", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
