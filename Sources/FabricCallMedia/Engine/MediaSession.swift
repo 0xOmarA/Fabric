@@ -254,7 +254,7 @@ final class MediaSession {
     }
 
     /// Whether the audio carries DTMF now.
-    private var keypad: KeypadAvailability {
+    var keypad: KeypadAvailability {
         toneSender?.canInsertDtmf == true ? .available : .unavailable
     }
 

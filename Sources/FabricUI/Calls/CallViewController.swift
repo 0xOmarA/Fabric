@@ -104,8 +104,11 @@ package final class CallViewController: NSViewController {
     package private(set) var keypad: CallKeypadController?
     /// The popover of the open keypad.
     private var keypadPopover: NSPopover?
-    /// The open keypad's tones on their way to the call, one task sending them in the order they were pressed.
-    private var tones: AsyncStream<DialTone>.Continuation?
+    /// Tones pressed and not yet handed to the call, in the order pressed; one task at a time sends them and ends when
+    /// none is left, so an open keypad keeps no task waiting.
+    private var pendingTones: [DialTone] = []
+    /// Whether a task is sending `pendingTones`.
+    private var sendingTones = false
     /// The engine's remote camera view, once attached.
     private var remoteCamera: NSView?
     /// The engine's remote screen view, once attached.
@@ -322,16 +325,8 @@ package final class CallViewController: NSViewController {
             return
         }
         let room = content.facts.room
-        let actions = actions
-        let (pressed, tones) = AsyncStream<DialTone>.makeStream()
-        self.tones = tones
-        tasks.spawn {
-            for await tone in pressed {
-                await actions.sendTone(tone, in: room)
-            }
-        }
-        let keypad = CallKeypadController { tone in
-            tones.yield(tone)
+        let keypad = CallKeypadController { [weak self] tone in
+            self?.press(tone, in: room)
         }
         let popover = NSPopover()
         popover.behavior = .transient
@@ -355,8 +350,30 @@ package final class CallViewController: NSViewController {
     private func forgetKeypad() {
         keypadPopover = nil
         keypad = nil
-        tones?.finish()
-        tones = nil
+    }
+
+    /// Queues a pressed tone and starts the task that sends the queue in order, unless one runs.
+    private func press(_ tone: DialTone, in room: RoomId) {
+        pendingTones.append(tone)
+        guard !sendingTones else {
+            return
+        }
+        sendingTones = true
+        let actions = actions
+        tasks.spawn { [weak self] in
+            while let next = self?.nextTone() {
+                await actions.sendTone(next, in: room)
+            }
+        }
+    }
+
+    /// The next queued tone, or none, which ends the sending task.
+    private func nextTone() -> DialTone? {
+        guard !pendingTones.isEmpty else {
+            sendingTones = false
+            return nil
+        }
+        return pendingTones.removeFirst()
     }
 
     /// Builds the window's views.

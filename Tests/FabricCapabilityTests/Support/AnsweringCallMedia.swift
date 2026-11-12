@@ -86,17 +86,14 @@ final class AnsweringCallEngine: CallMediaEngine {
         state.withLock { $0.openStreams }
     }
 
-    /// Reports that the network connected `session`'s call.
+    /// Reports that the network connected `session`'s call, and then, as WebRTC does at each connection, whether its
+    /// audio carries telephone tones: only when the peer's description for the session names a `telephone-event` codec
+    /// (WebRTC's `canInsertDtmf` rule, stood in for here; `AiortcToneCallsTests` checks the rule itself).
     func connect(_ session: MediaSessionID) {
-        let stream = state.withLock { $0.streams[session] }
+        let (stream, remote) = state.withLock { ($0.streams[session], $0.remote[session]) }
         stream?.yield(.connection(.connected))
-    }
-
-    /// Reports whether `session`'s audio carries DTMF, as WebRTC reports it once the peer negotiated (or did not
-    /// negotiate) a `telephone-event` codec.
-    func keypad(_ session: MediaSessionID, _ availability: KeypadAvailability) {
-        let stream = state.withLock { $0.streams[session] }
-        stream?.yield(.keypad(availability))
+        let tones = remote?.contains("telephone-event/") == true
+        stream?.yield(.keypad(tones ? .available : .unavailable))
     }
 
     /// The tones sent, in order, with their session.
@@ -124,14 +121,22 @@ final class AnsweringCallEngine: CallMediaEngine {
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
-        state.withLock { $0.answeredOffers.append(offer.revealForEngine().sdp) }
+        state.withLock { state in
+            let sdp = offer.revealForEngine().sdp
+            state.answeredOffers.append(sdp)
+            state.remote[session] = sdp
+        }
         let sdp = sendsVideo(session) ? Self.videoAnswerSDP : Self.answerSDP
         return SignallingPayload(SessionDescription(type: .answer, sdp: sdp))
     }
 
     /// Records the peer's answer.
     func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {
-        state.withLock { $0.acceptedAnswers.append(answer.revealForEngine().sdp) }
+        state.withLock { state in
+            let sdp = answer.revealForEngine().sdp
+            state.acceptedAnswers.append(sdp)
+            state.remote[session] = sdp
+        }
     }
 
     /// Ignores remote candidates: the network is the test's.
@@ -222,6 +227,8 @@ private struct AnsweringEngineRecord {
     var openStreams = 0
     /// The tones sent, in order.
     var tones: [SentTone] = []
+    /// The peer's last description of each session.
+    var remote: [MediaSessionID: String] = [:]
 }
 
 /// A tone the answering engine was asked to send.
