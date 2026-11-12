@@ -339,7 +339,7 @@ package final class ThreadCardController: NSViewController {
                 return
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
-        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
+        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
             .reviewDevices, .sendAnyway, .deleteUnsent:
             fallback?.perform(action, on: item, in: key)
         }

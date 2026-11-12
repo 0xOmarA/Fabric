@@ -443,6 +443,9 @@ package final class MainWindowController: NSWindowController {
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }
+        pane.reportEvent = { [weak self] event, timeline in
+            self?.presentReport(.event(timeline.room, event))
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }

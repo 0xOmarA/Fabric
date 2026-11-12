@@ -242,6 +242,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case delete
     /// Show the event's source.
     case viewSource
+    /// Report another person's event to the server's administrators (`POST /rooms/{roomId}/report/{eventId}`).
+    case report
     /// Load the history a gap row stands for.
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
@@ -273,6 +275,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .unpin: L10n.actionsMenuUnpin()
         case .delete: L10n.actionDelete()
         case .viewSource: L10n.actionViewSource()
+        case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendAsFile: L10n.timelineFixSendAsFile()
@@ -326,6 +329,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .replyInThread: .account(.replyInThread)
         case .edit: .account(.edit)
         case .delete: .account(.redact)
+        case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent:
             .local
@@ -344,12 +348,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
             let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
+            let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
+            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
-            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource]
+            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
@@ -422,7 +427,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _):
             true
         }
