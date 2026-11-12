@@ -4,11 +4,11 @@ package Lint::Rule::L2;
 use strict;
 use warnings;
 
-# Files that hold `unsafe`, as BB 1.6 lists them: one path per file, no folders, so a file of a listed module that
-# needs no unsafe code stays checked. The first ten are the files of the owner's decision of 2026-10-03
-# (docs/REQUIREMENTS.md, "Owner decisions": the SQLite wrapper's three, the store executors, the CommonCrypto shim,
-# CryptoKit shared-secret bytes, Keychain calls, host identity, the Core Text bridge and synthetic test frames); the
-# rest await the owner's decision. Test files are compiled with `.strictMemorySafety()` too, so an entry may name one.
+# Files that hold `unsafe`, as BB 1.6 lists them, one path per file (no folders, so a file of a listed module that
+# needs no unsafe code stays checked). A file belongs here only when a C or Objective-C interface leaves no safe form
+# on the toolchain: it holds those calls behind functions that take and return plain Swift values, and its `Safety:`
+# doc paragraph and its BB 1.6 row say why the call is needed and what keeps it safe. Test files are compiled with
+# `.strictMemorySafety()` too, so an entry may name one.
 our @ISLAND_FILES = (
     'Sources/FabricSQLite/SQLiteConnection.swift',
     'Sources/FabricSQLite/SQLiteStatement.swift',

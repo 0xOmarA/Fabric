@@ -9,6 +9,9 @@ internal import Foundation
 /// ```swift
 /// let session = try HostIdentity().bootSession()
 /// ```
+///
+/// Safety: `gethostuuid` writes the 16 bytes of a local `uuid_t`, and `sysctlbyname` is told the size of its local
+/// buffer and writes no more than that.
 package struct HostIdentity: HostIdentitySource {
     /// The system source.
     package init() {}

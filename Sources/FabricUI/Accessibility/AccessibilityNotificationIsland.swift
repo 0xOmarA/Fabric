@@ -7,6 +7,9 @@ internal import AppKit
 /// Swift; the Accessibility framework's safe `AccessibilityNotification` has no focus-changed notification. Re-posting
 /// `focusedUIElementChanged` for a row whose view an update replaced (ES 1.8.5, attack R1-P16) needs it, so this one
 /// call is the island and every other caller goes through `AccessibilityPosting`.
+///
+/// Safety: the SDK marks the whole `NSAccessibility` namespace unsafe; this call passes only an element its caller
+/// holds for the length of the call and a notification name, and keeps no pointer.
 enum AccessibilityNotificationIsland {
     /// Posts `notification` for `element`.
     static func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {

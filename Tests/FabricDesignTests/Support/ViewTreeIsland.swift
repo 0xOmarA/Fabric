@@ -10,6 +10,11 @@ import CoreText
 /// title's paragraph style, the one message that asks hosted SwiftUI for its accessibility elements
 /// (`perform(_:with:)` hands back an unmanaged reference), and the text fit audit's read of where a field editor laid
 /// out its line (`firstRect(forCharacterRange:actualRange:)` takes a range pointer).
+///
+/// Safety: the `assign` properties are read and written on the main actor while the test holds the window and every
+/// view it reads or links, so none of them names a freed object; the bitmap context gets no data pointer and owns its
+/// memory; the unmanaged result of `perform(_:with:)` is discarded unread; range pointers are passed as nil; and the
+/// enumeration's stop pointer is never written.
 @MainActor
 enum ViewTreeIsland {
     /// Turns on the application's enhanced user interface, the attribute VoiceOver sets, so hosted SwiftUI builds its

@@ -7,6 +7,9 @@ internal import Security
 ///
 /// This is the unsafe island of backbone 1.6 for client measurement: Security offers no other form of these calls, and
 /// the file holds them and nothing else. Each answers a plain optional; `SystemProcessTable` reads the results.
+///
+/// Safety: each out-pointer is a local optional that outlives its call, and Swift owns the object Security returns
+/// through it.
 enum CodeSigningCalls {
     /// The running code of process `pid`, or nil when Security finds no such guest.
     static func guest(pid: Int32) -> SecCode? {

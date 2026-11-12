@@ -12,6 +12,9 @@ internal import Foundation
 /// let figures = try ProcessKernel.footprint()      // figures.current, figures.lifetimeMaximum
 /// let record = ProcessKernel.record(of: pid)       // nil once the process is gone
 /// ```
+///
+/// Safety: each call fills a local structure of exactly the type its flavor writes, `proc_pidinfo` is told that
+/// structure's size, and an answer shorter than the structure counts as none.
 package enum ProcessKernel {
     /// This process's physical footprint now and the kernel's lifetime maximum of it, from one
     /// `proc_pid_rusage(getpid(), RUSAGE_INFO_V4)` call, which fills a `rusage_info_v4` through a pointer rebound to
@@ -26,7 +29,8 @@ package enum ProcessKernel {
         guard status == 0 else {
             throw .failed(errno: errno)
         }
-        return KernelFootprint(current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
+        return KernelFootprint(
+            current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
     }
 
     /// The kernel's record of process `pid` from `proc_pidinfo(PROC_PIDTBSDINFO)`, which fills a `proc_bsdinfo` through a

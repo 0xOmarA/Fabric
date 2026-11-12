@@ -13,6 +13,10 @@ internal import Foundation
 /// own; `mmap` and `munmap` map and give back the anonymous pages of `TransientPages`. A process's state comes from
 /// FabricCore's `ProcessKernel.record(of:)`, the package's one `proc_pidinfo` call. The values leave the file as the
 /// plain Swift values of `KernelCallOutcomes.swift`.
+///
+/// Safety: every pointer argument is a local value or array buffer that outlives its call and goes with its own size (a
+/// send with the count left after its offset), and the anonymous mapping of `TransientPages` is touched only within its
+/// `bytes` before `munmap`.
 enum KernelCalls {
     /// Blocks the calling thread until child `pid` reaches `change` or exits, without reaping it (`WNOWAIT`), so
     /// Foundation's own exit handling still sees the exit.
