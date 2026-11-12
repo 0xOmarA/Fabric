@@ -19,6 +19,7 @@ Each launch is checked from outside the app:
 
 from __future__ import annotations
 
+import json
 import secrets
 import shutil
 import statistics
@@ -322,7 +323,9 @@ def show_room(t: Row, app: kit.App) -> None:
 
 
 def look_at(t: Row, app: kit.App, mode: str, pictures: bool) -> Look:
-    look = Look(mode, app.tree())
+    tree = app.tree()
+    (t.folder / f"k7-{mode}-tree.json").write_text("\n".join(json.dumps(n, ensure_ascii=False) for n in tree))
+    look = Look(mode, tree)
     buttons = look.window_buttons()
     if set(buttons) != {"close", "minimise", "zoom"}:
         raise Fail(f"{mode}: the window's close, minimise and zoom buttons are not all reported ({sorted(buttons)})")
