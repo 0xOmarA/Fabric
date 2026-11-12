@@ -2894,6 +2894,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The space browser: a row's context menu item that takes the conversation out of the space.
     case spaceRemoveFromSpace
 
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    case composerAddLocation
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefused
+
+    /// Said when Location was chosen and no position could be read.
+    case locationUnavailable
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    case locationNotRecorded
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -7108,6 +7120,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .spaceRemoveFromSpace:
             L10nTemplate(segments: [
                 .literal("Remove from Space"),
+            ])
+        case .composerAddLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .locationRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+            ])
+        case .locationUnavailable:
+            L10nTemplate(segments: [
+                .literal("Your location isn't available right now."),
+            ])
+        case .locationNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your location's message. Try again."),
             ])
         }
     }
@@ -15106,5 +15134,37 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func spaceRemoveFromSpace(resolver: L10nResolver = .main) -> String {
         resolver.render(.spaceRemoveFromSpace, arguments: [])
+    }
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddLocation, arguments: [])
+    }
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefused, arguments: [])
+    }
+
+    /// Said when Location was chosen and no position could be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationUnavailable, arguments: [])
+    }
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationNotRecorded, arguments: [])
     }
 }

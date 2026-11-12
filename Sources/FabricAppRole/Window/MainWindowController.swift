@@ -457,6 +457,9 @@ package final class MainWindowController: NSWindowController {
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
+        pane.composerSurface.shareLocation = { [weak self] composer in
+            self?.shareLocation(from: composer)
+        }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
                 return nil
@@ -1167,6 +1170,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
+    /// Locations whose message was recorded.
+    package var locationsSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// Send as File asked for a message of an account the window does not show, and refused with a notice.
