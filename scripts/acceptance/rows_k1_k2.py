@@ -41,7 +41,18 @@ WEB_SYMBOLS = re.compile(r"(WKWebView|WKNavigation|WKUserContent|_OBJC_CLASS_\$_
 ELEMENT_MARKS = re.compile(rb"(vodozemac|matrix_sdk|matrix-rust-sdk|matrix_sdk_crypto|uniffi_matrix|MatrixRustSDK|"
                            rb"libolm|_olm_account|olm_create_account|element-hq|im\.vector\.app|io\.element\.)")
 RUST_SYMBOL = re.compile(r"^(_?_ZN.*17h[0-9a-f]{16}E|_?_R[NCMsv][0-9])")
-SWIFT_MODULE = re.compile(r"^_?\$s(\d+)([A-Za-z_][A-Za-z0-9_]*)")
+SWIFT_MODULE = re.compile(r"^_?\$s(\d+)")
+
+
+def swift_module(symbol: str) -> str:
+    """The module a mangled Swift symbol starts with (`$s10Foundation10CocoaError...` is Foundation's), or "" when it
+    starts with something else: a generic parameter's associated type (`$s7ElementQz...`) names no module."""
+    match = SWIFT_MODULE.match(symbol)
+    if not match:
+        return ""
+    start, size = match.end(), int(match.group(1))
+    name, rest = symbol[start:start + size], symbol[start + size:start + size + 1]
+    return name if len(name) == size and rest.isdigit() else ""
 
 
 def machos(bundle: Path) -> List[Path]:
@@ -101,16 +112,17 @@ def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
         if rust:
             problems.append(f"{rel} defines {len(rust)} Rust symbols (no Rust code is Fabric's): {rust[:3]}")
         modules: Dict[str, int] = {}
-        for symbol in defined:
-            match = SWIFT_MODULE.match(symbol)
-            if match and len(match.group(2)) >= int(match.group(1)):
-                name = match.group(2)[:int(match.group(1))]
+        # A nominal type descriptor (`...Mn`) is defined for every type compiled into the binary, under the module that
+        # declares it; other symbols name generic parameters and associated types in the same position.
+        for symbol in (s for s in defined if s.endswith("Mn")):
+            name = swift_module(symbol)
+            if name:
                 modules[name] = modules.get(name, 0) + 1
         foreign = {m: n for m, n in modules.items() if not m.startswith("Fabric") and m not in allowed}
-        facts.append(f"{rel}: {len(libraries)} linked libraries, {len(defined)} defined symbols, Swift modules "
-                     f"defined: {', '.join(sorted(m for m in modules if m.startswith('Fabric'))[:6])}… "
+        facts.append(f"{rel}: {len(libraries)} linked libraries, {len(defined)} defined symbols, Swift types "
+                     f"defined in modules: {', '.join(sorted(m for m in modules if m.startswith('Fabric'))[:6])}… "
                      f"({sum(1 for m in modules if m.startswith('Fabric'))} Fabric modules)"
-                     + (f"; other module names in defined symbols: {foreign}" if foreign else ""))
+                     + (f"; types defined under other modules: {foreign}" if foreign else ""))
         # Specialisations of Apple and standard-library generics are defined in Fabric's binary under their own module
         # names; a module that is neither Apple's nor Fabric's would be third-party code compiled in.
         unknown = {m: n for m, n in foreign.items() if not apple_module(m)}

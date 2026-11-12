@@ -139,8 +139,8 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| K1 | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project. | not automated yet |
-| K2 | Unsafe code only in the approved files. | not automated yet |
+| K1 | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project. | `scripts/acceptance.sh --only K1`: every Mach-O file of the built bundle read with `otool -L` and `nm` (no WebKit, WebKitLegacy, JavaScriptCore or SafariServices, no web view symbol, only system libraries and the frameworks docs/DEPENDENCIES.md lists, Swift types only under Fabric's and Apple's modules, no Rust symbols, no vodozemac, matrix-rust-sdk, libolm or Element app names); Package.swift brings in only what that file lists |
+| K2 | Unsafe code only in the approved files. | `scripts/acceptance.sh --only K2`: lint rule L2 over Sources and Tests finds nothing, every approved file exists, and on a copy of the tree with one `unsafe` planted outside the approved files and one inside, it finds exactly the first |
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
 | K5 | No flaky test. | not automated yet |
