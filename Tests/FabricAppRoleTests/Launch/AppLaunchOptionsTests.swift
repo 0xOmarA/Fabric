@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricPlatform
 import Foundation
 import Testing
 
@@ -46,6 +47,30 @@ struct AppLaunchOptionsTests {
         #expect(options.scenario == .none)
         #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
+    }
+
+    /// A suite bundle on its own data root runs its agent as the launchd job `FABRIC_AGENT_LABEL` names, and its signals
+    /// carry that root's namespace; on the channel's root it keeps the bundle's item and the channel's namespace; a
+    /// production bundle ignores the label.
+    @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() {
+        // Arrange
+        let environment = ["FABRIC_DATA_ROOT": "/private/tmp/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let root = URL(filePath: "/private/tmp/acceptance/2/root", directoryHint: .isDirectory)
+
+        // Act
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let channelRoot = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [AgentJobChoice.variable: "app.fabric.x"], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+
+        // Assert
+        #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
+        #expect(suite.registration == .reconcile)
+        #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
+        #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)
+        #expect(channelRoot.agentJob == .bundleItem)
+        #expect(channelRoot.signalNamespace == BuildIdentity.bundleIdentifier)
+        #expect(production.agentJob == .bundleItem)
+        #expect(production.signalNamespace == BuildIdentity.bundleIdentifier)
     }
 
     /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls
