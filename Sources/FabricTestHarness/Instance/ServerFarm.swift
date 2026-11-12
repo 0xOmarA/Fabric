@@ -110,6 +110,7 @@ struct FarmServer: Sendable {
             switch configuration.sso {
             case .none: nil
             case .upstream(let issuer): try await SSOBroker.prepare(issuer: issuer)
+            case .standIn: nil
             }
         do throws(HarnessFailure) {
             let running = try await TuwunelLauncher(environment: environment).start(

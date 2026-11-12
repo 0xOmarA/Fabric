@@ -40,7 +40,13 @@ package final class CapabilityServer: Sendable {
 
     /// A tenant of the standard configuration's shared server named after `test` in `file`.
     package static func open(test: String, file: String) async throws(HarnessFailure) -> CapabilityServer {
-        CapabilityServer(tenant: try await ServerFarm.shared.tenant(.standard, test: test, file: file))
+        try await open(test: test, file: file, configuration: .standard)
+    }
+
+    /// A tenant of `configuration`'s shared server named after `test` in `file`: a server that signs in through the
+    /// stand-in identity provider, for one (`StandInIdentityProvider.configuration`).
+    package static func open(test: String, file: String, configuration: ServerConfiguration) async throws(HarnessFailure) -> CapabilityServer {
+        CapabilityServer(tenant: try await ServerFarm.shared.tenant(configuration, test: test, file: file))
     }
 
     /// The server's parts.
