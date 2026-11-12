@@ -17,7 +17,7 @@ struct RunnerTemporaryFolderTests {
         // Arrange
         let repository = try await RunnerStandIns.make()
         let testTmp = Self.testTmp(of: repository)
-        let printed = try await RunnerCalls.printed("all", runner: repository.runner)
+        let printed = try await RunnerCalls.printed("all", runner: repository.runner, environment: repository.environment)
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)

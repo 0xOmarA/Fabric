@@ -331,6 +331,38 @@ struct RunnerSuiteSelectionTests {
         // Assert
         #expect(candidates.filter(selection.selects) == [SampleTests.aiortcReceiveOnlyVideo])
     }
+
+    /// The interface bundles run in several test processes each (their tests are nearly all `@MainActor`, so one
+    /// process runs them one at a time), and every test of them runs in exactly one process: a test of each file a
+    /// process's pattern names, and of a file no pattern names (one added after the split was dealt), is selected by
+    /// exactly one call, also when a caller's --filter narrows the suite.
+    @Test(arguments: [
+        TargetSuite(suite: "ui", module: "FabricUITests"),
+        TargetSuite(suite: "ui", module: "FabricAppRoleTests"),
+        TargetSuite(suite: "integration", module: "FabricCapabilityTests"),
+    ])
+    func splitBundleRunsEachTestInExactlyOneProcess(target: TargetSuite) async throws {
+        // Arrange
+        let whole = try await RunnerSelection.of(target.suite)
+        let narrowed = try await RunnerSelection.of(target.suite, extra: ["--filter", "Tests"])
+        let printed = try await RunnerCalls.printed(target.suite)
+        let named = Set(printed.filter { $0.label.hasPrefix("\(target.suite)-\(target.module)-") }.flatMap(\.arguments)
+            .flatMap { argument in argument.matches(of: #/\(\?:([^)]*)\)\\\.swift:/#).flatMap { $0.output.1.split(separator: "|") } }
+            .map { $0.replacing("\\", with: "") + ".swift" })
+        let tests = (named.sorted() + ["AddedAfterTheSplitTests.swift"]).map { file in
+            TestID(module: target.module, suites: [String(file.dropLast(".swift".count))], function: "runs()", file: file)
+        }
+
+        // Act
+        let wholeRuns = tests.filter { whole.labels(running: $0).count != 1 }.map(\.description)
+        let narrowedRuns = tests.filter { narrowed.labels(running: $0).count != 1 }.map(\.description)
+
+        // Assert
+        #expect(named.count > 20)
+        #expect(Set(whole.calls.filter { $0.bundle == target.module }.map(\.label)).count > 1)
+        #expect(wholeRuns == [])
+        #expect(narrowedRuns == [])
+    }
 }
 
 /// A target suite of the runner and the test module it selects.
@@ -490,17 +522,48 @@ struct SwiftTestingSelection {
     }
 }
 
-/// The selection of the one `swift test` call of a suite, read from `scripts/test.sh <suite> --print-calls`: one bash,
-/// no throwaway repository, nothing written or started (RunnerTemporaryFolderTests ties the printed calls to the ones
-/// a run makes).
+/// What a suite of `scripts/test.sh` runs, read from `--print-calls`: one bash, no throwaway repository, nothing written
+/// or started (RunnerTemporaryFolderTests ties the printed calls to the ones a run makes). A suite whose test processes
+/// the runner launches itself prints one call per process, labelled with the bundle it runs when it has several
+/// (`ui-FabricUITests-3`); such a call runs only the tests of that bundle.
 enum RunnerSelection {
-    /// The selection of `suite`'s one call, with `extra` after `--` when given.
-    static func of(_ suite: String, extra: [String] = []) async throws -> SwiftTestingSelection {
-        let calls = try await RunnerCalls.printed(suite, extra: extra)
-        guard calls.count == 1, let call = calls.first else {
-            throw ToolingError.runnerCallsUnexpected("expected one swift test call, got \(calls.count)")
+    /// The tests `suite` runs, with `extra` after `--` when given.
+    static func of(_ suite: String, extra: [String] = []) async throws -> SuiteSelection {
+        try SuiteSelection(calls: try await RunnerCalls.printed(suite, extra: extra))
+    }
+}
+
+/// The union of a suite's printed calls, each limited to the bundle its label names.
+struct SuiteSelection {
+    /// One printed call: the bundle its label names (none for a call that may run any bundle), and its selection.
+    struct Call {
+        /// The call's label.
+        let label: String
+        /// The test target whose bundle the call runs, when its label names one.
+        let bundle: String?
+        /// Its `--filter` and `--skip` patterns.
+        let selection: SwiftTestingSelection
+    }
+
+    /// Every call of the suite.
+    let calls: [Call]
+
+    /// Reads printed calls.
+    init(calls printed: [RunnerCalls]) throws {
+        calls = try printed.map { call in
+            let bundle = call.label.split(separator: "-").first { $0.wholeMatch(of: #/Fabric[A-Za-z]+Tests/#) != nil }
+            return Call(label: call.label, bundle: bundle.map(String.init), selection: try SwiftTestingSelection(words: call.arguments))
         }
-        return try SwiftTestingSelection(words: call.arguments)
+    }
+
+    /// The labels of the calls that run `test`.
+    func labels(running test: TestID) -> [String] {
+        calls.filter { ($0.bundle == nil || $0.bundle == test.module) && $0.selection.selects(test) }.map(\.label)
+    }
+
+    /// Whether the suite runs `test`.
+    func selects(_ test: TestID) -> Bool {
+        !labels(running: test).isEmpty
     }
 }
 
@@ -511,13 +574,18 @@ struct RunnerCalls {
     /// Its selection arguments, as the runner passes them.
     let arguments: [String]
 
+    /// The runner's default way of running suites (each suite's test processes launched by the runner), whatever the
+    /// environment of the process running these tests says.
+    static let defaultEnvironment = ["FABRIC_UNIT_BUNDLE_WIDTH": "4"]
+
     /// The calls of `suite` with `extra` after `--`, run through the repository's own runner (`runner`, when given,
-    /// is another copy of it).
+    /// is another copy of it) in `environment`.
     static func printed(
-        _ suite: String, options: [String] = [], extra: [String] = [], runner: URL = Tooling.script("test.sh")
+        _ suite: String, options: [String] = [], extra: [String] = [], runner: URL = Tooling.script("test.sh"),
+        environment: [String: String] = defaultEnvironment
     ) async throws -> [RunnerCalls] {
         let arguments = [suite] + options + ["--print-calls"] + (extra.isEmpty ? [] : ["--"] + extra)
-        let result = try await Tooling.run(runner, arguments: arguments)
+        let result = try await Tooling.run(runner, arguments: arguments, environment: environment)
         guard result.status == 0 else {
             throw ToolingError.runnerCallsUnexpected("--print-calls failed: \(result.standardError)")
         }

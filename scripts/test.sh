@@ -63,13 +63,45 @@
 #   system       FabricHost processes (FabricSystemTests)
 #   ui           the interface tests: FabricUITests and FabricAppRoleTests (the app role's composition, scenes and
 #                settings panes), which `unit` leaves to it
+#
+# Every suite above but `unit` (and `design` below) also runs its tests in test processes launched directly through the
+# testing helper, whenever `unit` would (`direct_apply`: FABRIC_UNIT_BUNDLE_WIDTH above 1, no --coverage, not `cost`)
+# and outside admission's passes, since a second `swift test` call on one build folder waits for the first one's lock,
+# so suites could never run side by side. A suite's processes (`direct_entries`): one per bundle its own --filter names
+# (a target, or a pattern that starts with `<Target>\.`), with the patterns that name it and the suite's other
+# arguments; for a pattern that names no target (the calls and locale suites), one per test target whose folder holds
+# a Swift file named for the suite's word (`suite_word`) or declares a type or function whose name holds it, with the
+# whole selection, since every test the pattern selects has that word in its ID. A bundle of SPLIT_BUNDLES is split
+# across the number of processes the table gives: its tests are nearly all @MainActor, so one process runs them one
+# after another on its main thread. `split_patterns` deals the bundle's Swift files (by file name, the one a test's ID
+# ends in) to the processes, the file with the most `@Test`s first, each to the process that holds the fewest so far;
+# every process but the last selects the tests of its own files (`^<Target>\..*/(?:<File>|...)\.swift:L:C$`, ANDed
+# with the caller's --filter) and the last selects the rest of the bundle by skipping every other process's pattern, so
+# each test runs in exactly one process, also one in a file added after the split was dealt. A suite with one process
+# keeps its label; otherwise each process is labelled <label>-<Target>, or <label>-<Target>-<n> for the n-th process of
+# a split bundle. The processes of one suite call run at most FABRIC_SUITE_PROCESS_WIDTH (the Mac's processor count) at
+# a time in numbered places, as unit's bundles do, and each writes its own log, event stream and xUnit report.
+# --print-calls prints one line per process of such a suite (its label and selection), and one line for `unit` as
+# before.
+#
+# `all` runs its suites side by side when they launch their own processes (FABRIC_SUITE_WIDTH, default every suite of
+# `all`, at a time; 1 or `direct_apply` false runs them one after another, as `swift test` calls must): each suite in a
+# child of its own with its own TMPDIR folder (the hang guard reads the test streams that appear there), its own
+# manifest of calls (joined into the run's in the order of `all` once all ended) and its console output in
+# <run>/suite-<suite>.log, printed when every suite ended. No two suites share anything a test writes: the tuwunel
+# templates, the server folders under the run folder, ports, the test scratch folders and the notification journal
+# are all safe across processes already (a lock, an exclusive create, a retried bind or a folder per process). Every
+# suite run prints `test.sh: suite <suite>: W s wall, P s processor (C cores)`, P being the user and system time of the
+# suite's whole process tree (bash `times` of the processes it waited for), and every run its own line over the build,
+# lint and suites; <run>/suite-times.tsv keeps the figures (suite, wall seconds, processor seconds).
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
 #   design       the design harness and renders of wave 14 (FabricDesignTests) in process: the scene composes the
 #                app role over MemoryHomeserver worlds and in-process peers on one manual clock, so no tuwunel, nio or
 #                other process starts; offscreen: no window is shown, nothing reads the screen, nothing asks for a
 #                permission and no logged-in GUI session is needed beyond the one every AppKit test uses. Sharded by
-#                surface (scripts/design-shards.txt): one `swift test` call per shard, labelled design-<shard>, one
-#                after another, or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
+#                surface (scripts/design-shards.txt): one call per shard, labelled design-<shard>, the shards' test
+#                processes side by side when `direct_apply` holds (one `swift test` call after another otherwise),
+#                or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
 #                of its own; a caller's --filter without --shard runs one call over the whole target instead, since
 #                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 4.4, 5.1; CR-W14-14)
@@ -208,7 +240,8 @@
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
-# bundles run at once, at least 1; see `unit`), FABRIC_TESTING_HELPER (SwiftPM's swiftpm-testing-helper, which launches
+# bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
+# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TESTING_HELPER (SwiftPM's swiftpm-testing-helper, which launches
 # a unit bundle; replaced only by the runner's own tests). Set only by the runner's own tests (run-17
 # package U-TOOLING), so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
@@ -446,6 +479,15 @@ swift_test() {
     [[ $COST -eq 1 ]] && label="cost-$label"
     [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
     [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
+    if [[ -z "$ADMIT_PASS" ]] && direct_suite "$suite" && direct_apply; then
+        direct_entries "$label" "$(suite_word "$suite")" "$@"
+        if [[ $PRINT_CALLS -eq 1 ]]; then
+            print_entries
+            return 0
+        fi
+        direct_run "$label"
+        return
+    fi
     narrow "$@"
     if [[ $PRINT_CALLS -eq 1 ]]; then
         printf '%s' "$label"
@@ -524,7 +566,7 @@ design_suite() {
 # width 1, not with --coverage, not in `cost` or admission's serial pass (both measure a test's own duration, so
 # bundles one after another), and only when `helper_arguments` can spell every extra argument for the testing helper.
 unit_bundles_apply() {
-    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && "$ADMIT_PASS" != serial ]] && helper_arguments
+    direct_apply
 }
 
 # helper_arguments: sets HELPER_ARGUMENTS to the extra arguments (EXTRA, the caller's filters taken out) as
@@ -615,90 +657,328 @@ testing_helper_setup() {
     )
 }
 
-# unit_bundles_run LABEL: the unit suite as one test process per bundle (see `unit` in the header), each in one of the
-# numbered places 0 to UNIT_BUNDLE_WIDTH-1 (no more places than bundles, so filling the FIFO takes a few bytes), so at
-# most UNIT_BUNDLE_WIDTH run at once. A FIFO holds the number of every free place. The runner reads one and prints
-# `test.sh: LABEL: <Bundle> takes place N` before it starts the bundle; when the bundle's call ended, the bundle prints
-# `test.sh: LABEL: <Bundle> gives back place N` and only then writes N back. So the runner waits on the bundles
-# themselves and never on a clock, the take and give-back lines come out in causal order (a place is given back before
-# it is taken again), and a person reading a stuck run sees which bundles hold the places. While bundles run the runner
-# holds only the FIFO's read end and each running bundle a write end of its own, so when every running bundle ended
-# without giving its place back the read finds the FIFO's end instead of waiting for good: the run then fails and names
-# the bundles it never started. Each bundle's call is `run_call LABEL-<Bundle>` of the helper with the suite's
-# selection (NARROWED, set by `swift_test`) and the extra arguments in the helper's spelling (HELPER_ARGUMENTS, set by
-# `unit_bundles_apply`), listed in a manifest of its own that joins STREAMS in launch order once all ended. Then merges
-# the started bundles' logs, in launch order, into <run>/swift-test-LABEL.log, prints it and names each failed bundle;
-# fails when a bundle failed or never started, or none was found.
+# unit_bundles_run LABEL: the unit suite as one test process per bundle (see `unit` in the header), through
+# `bundle_pool_run` at FABRIC_UNIT_BUNDLE_WIDTH, each bundle's call `run_call LABEL-<Bundle>` of the helper with the
+# suite's selection (NARROWED, set by `swift_test`) and the extra arguments in the helper's spelling (HELPER_ARGUMENTS,
+# set by `unit_bundles_apply`). Fails when a bundle failed or never started, or none was found.
 unit_bundles_run() {
-    local label="$1" bundles=() bundle executable pids=() started=() unstarted=() index status=0 failed=()
-    local places="$RUN_TMP/unit-places" place fill count
+    local label="$1" bundle
     unit_bundles || return 1
-    bundles=(${UNIT_BUNDLES[@]+"${UNIT_BUNDLES[@]}"})
-    [[ ${#bundles[@]} -gt 0 ]] || { echo "test.sh: $label: no unit test bundle in $BIN_PATH" >&2; return 1; }
+    [[ ${#UNIT_BUNDLES[@]} -gt 0 ]] || { echo "test.sh: $label: no unit test bundle in $BIN_PATH" >&2; return 1; }
     testing_helper_setup || return 1
+    POOL_NAMES=() POOL_LABELS=() POOL_BUNDLES=() POOL_ARGS=()
+    for bundle in "${UNIT_BUNDLES[@]}"; do
+        POOL_NAMES+=("$bundle")
+        POOL_LABELS+=("$label-$bundle")
+        POOL_BUNDLES+=("$bundle")
+        POOL_ARGS+=("$(joined ${NARROWED[@]+"${NARROWED[@]}"})")
+    done
+    bundle_pool_run "$label" "$UNIT_BUNDLE_WIDTH" bundle bundles
+}
+
+# joined ARGS...: prints ARGS joined by the unit separator (0x1F), the form a pool entry keeps its arguments in, since
+# bash 3.2 has no array of arrays; `split_joined` takes them apart again. No argument holds that byte.
+joined() {
+    local IFS=$'\x1f'
+    printf '%s' "$*"
+}
+
+# split_joined TEXT: sets SPLIT to the arguments `joined` made TEXT of.
+split_joined() {
+    SPLIT=()
+    [[ -n "$1" ]] || return 0
+    local IFS=$'\x1f'
+    read -r -a SPLIT <<< "$1"
+}
+
+# pool_run LABEL WIDTH SINGULAR PLURAL STARTER: runs `STARTER <index>` for every entry of POOL_NAMES, each in a child
+# of its own and in one of the numbered places 0 to WIDTH-1 (no more places than entries, so filling the FIFO takes a
+# few bytes), so at most WIDTH run at once. A FIFO holds the number of every free place. The runner reads one and prints
+# `test.sh: LABEL: <name> takes place N` before it starts the child; when STARTER returned, the child prints
+# `test.sh: LABEL: <name> gives back place N` and only then writes N back. So the runner waits on the children
+# themselves and never on a clock, the take and give-back lines come out in causal order (a place is given back before
+# it is taken again), and a person reading a stuck run sees which entries hold the places. While children run the
+# runner holds only the FIFO's read end and each running child a write end of its own (STARTER runs with it closed, so
+# nothing it starts holds it), so when every running child ended without giving its place back the read finds the
+# FIFO's end instead of waiting for good: the run then fails and names the entries it never started. Sets POOL_STARTED
+# to the indexes it started and POOL_FAILED to the names whose STARTER failed; fails when one failed or never started.
+pool_run() {
+    local label="$1" width="$2" singular="$3" plural="$4" starter="$5" index pids=() status=0 place fill count ended name
+    local places="$RUN_TMP/places-$label" names=("${POOL_NAMES[@]}")
+    POOL_STARTED=() POOL_FAILED=()
     rm -f "$places"
     mkfifo "$places" || { echo "test.sh: cannot make $places" >&2; return 1; }
     # The read and write opening (6) lets the read end (7) open at once; the runner keeps no write end after the fill.
     exec 6<>"$places" 7<"$places" || { rm -f "$places"; echo "test.sh: cannot open $places" >&2; return 1; }
-    count=$((UNIT_BUNDLE_WIDTH < ${#bundles[@]} ? UNIT_BUNDLE_WIDTH : ${#bundles[@]}))
+    count=$((width < ${#POOL_NAMES[@]} ? width : ${#POOL_NAMES[@]}))
     for ((fill = 0; fill < count; fill++)); do echo "$fill" >&6; done
     exec 6>&-
-    echo "test.sh: $label: ${#bundles[@]} bundles, at most $UNIT_BUNDLE_WIDTH at a time" >&2
-    for index in "${!bundles[@]}"; do
-        bundle="${bundles[$index]}"
+    echo "test.sh: $label: ${#POOL_NAMES[@]} $plural, at most $width at a time" >&2
+    for index in "${!POOL_NAMES[@]}"; do
         place=""
         if ! read -r -u 7 place; then
-            unstarted=("${bundles[@]:index}")
-            echo "test.sh: $label: every running bundle ended without giving its place back; not started: ${unstarted[*]}" >&2
+            echo "test.sh: $label: every running $singular ended without giving its place back; not started: ${POOL_NAMES[*]:index}" >&2
             status=1
             break
         fi
-        echo "test.sh: $label: $bundle takes place $place" >&2
-        executable="$BIN_PATH/$bundle.xctest/Contents/MacOS/$bundle"
-        # The bundle's own write end, opened by name while the runner holds the read end, so it opens at once.
+        name="${POOL_NAMES[$index]}"
+        echo "test.sh: $label: $name takes place $place" >&2
+        # The child's own write end, opened by name while the runner holds the read end, so it opens at once. The
+        # child keeps the entry's name, since STARTER may run a pool of its own, which sets POOL_NAMES anew.
         exec 6>"$places"
         (
-            STREAMS="$FABRIC_RUN_DIR/streams-$label-$bundle.tsv"
-            run_call "$label-$bundle" "$WATCHDOG_SECONDS" bundle /usr/bin/env "${HELPER_ENVIRONMENT[@]}" "$TESTING_HELPER" \
-                --test-bundle-path "$executable" ${NARROWED[@]+"${NARROWED[@]}"} \
-                ${HELPER_ARGUMENTS[@]+"${HELPER_ARGUMENTS[@]}"} --event-stream-output-path "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" \
-                --xunit-output "$FABRIC_RUN_DIR/xunit-$label-$bundle.xml" "$executable" --testing-library swift-testing 6>&-
+            "$starter" "$index" 6>&-
             ended=$?
-            echo "test.sh: $label: $bundle exited $ended" >&2
-            echo "test.sh: $label: $bundle gives back place $place" >&2
+            echo "test.sh: $label: $name exited $ended" >&2
+            echo "test.sh: $label: $name gives back place $place" >&2
             echo "$place" >&6
             exit "$ended"
         ) 7<&- &
         pids+=($!)
-        started+=("$bundle")
+        POOL_STARTED+=("$index")
         exec 6>&-
     done
     rm -f "$places"
     for index in "${!pids[@]}"; do
-        wait "${pids[$index]}" || { status=1; failed+=("${started[$index]}"); }
+        wait "${pids[$index]}" || { status=1; POOL_FAILED+=("${names[${POOL_STARTED[$index]}]}"); }
     done
-    # The read end closes only now: a bundle that gave its place back after the last start must not write to a FIFO
+    # The read end closes only now: a child that gave its place back after the last start must not write to a FIFO
     # without a reader.
     exec 7<&-
-    # Each bundle listed its call in a manifest of its own, so no two bundles append to STREAMS at once.
-    for bundle in ${started[@]+"${started[@]}"}; do
-        cat "$FABRIC_RUN_DIR/streams-$label-$bundle.tsv" >> "$STREAMS" 2>/dev/null \
-            || { echo "test.sh: $label: $bundle listed no call" >&2; status=1; }
-        rm -f "$FABRIC_RUN_DIR/streams-$label-$bundle.tsv"
-    done
-    for bundle in ${started[@]+"${started[@]}"}; do
-        echo "== $label-$bundle"
-        cat "$FABRIC_RUN_DIR/swift-test-$label-$bundle.log" 2>/dev/null
-    done > "$FABRIC_RUN_DIR/swift-test-$label.log"
-    cat "$FABRIC_RUN_DIR/swift-test-$label.log"
-    # A filter that matches nothing is announced, as for one `swift test` call: no bundle's stream started a test.
-    local tested=no
-    for bundle in ${started[@]+"${started[@]}"}; do
-        grep -qs '"kind":"testStarted"' "$FABRIC_RUN_DIR/events-$label-$bundle.jsonl" && tested=yes
-    done
-    [[ "$tested" == yes ]] || echo "test.sh: NOTICE suite $label matched no tests" >&2
-    [[ ${#failed[@]} -eq 0 ]] || echo "test.sh: $label: failed bundles: ${failed[*]}" >&2
     return $status
+}
+
+# bundle_start INDEX: one pool entry's test process (POOL_LABELS, POOL_BUNDLES and POOL_ARGS at INDEX), launched
+# through the testing helper (`testing_helper_setup`) with the entry's selection and HELPER_ARGUMENTS as
+# `run_call <label>`, which lists the call in a manifest of its own, so no two processes append to STREAMS at once.
+bundle_start() {
+    local call="${POOL_LABELS[$1]}" bundle="${POOL_BUNDLES[$1]}" executable interval="$WATCHDOG_SECONDS"
+    split_joined "${POOL_ARGS[$1]}"
+    executable="$BIN_PATH/$bundle.xctest/Contents/MacOS/$bundle"
+    [[ "$call" == design || "$call" == design-* ]] && interval="$DESIGN_WATCHDOG_SECONDS"
+    STREAMS="$FABRIC_RUN_DIR/streams-$call.tsv"
+    run_call "$call" "$interval" bundle /usr/bin/env "${HELPER_ENVIRONMENT[@]}" "$TESTING_HELPER" \
+        --test-bundle-path "$executable" ${SPLIT[@]+"${SPLIT[@]}"} ${HELPER_ARGUMENTS[@]+"${HELPER_ARGUMENTS[@]}"} \
+        --event-stream-output-path "$FABRIC_RUN_DIR/events-$call.jsonl" --xunit-output "$FABRIC_RUN_DIR/xunit-$call.xml" \
+        "$executable" --testing-library swift-testing
+}
+
+# bundle_pool_run LABEL WIDTH SINGULAR PLURAL: the test processes of POOL_NAMES (with POOL_LABELS, POOL_BUNDLES and
+# POOL_ARGS) through `pool_run` and `bundle_start`; then joins their manifests to STREAMS in launch order, merges the
+# started processes' logs, in launch order, into <run>/swift-test-LABEL.log (unless one process is LABEL's own call,
+# whose log that already is), prints it and names each failed process; fails when one failed or never started.
+bundle_pool_run() {
+    local label="$1" index call status=0 own=no tested=no
+    pool_run "$label" "$2" "$3" "$4" bundle_start || status=1
+    for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
+        call="${POOL_LABELS[$index]}"
+        [[ "$call" == "$label" ]] && own=yes
+        cat "$FABRIC_RUN_DIR/streams-$call.tsv" >> "$STREAMS" 2>/dev/null \
+            || { echo "test.sh: $label: ${POOL_NAMES[$index]} listed no call" >&2; status=1; }
+        rm -f "$FABRIC_RUN_DIR/streams-$call.tsv"
+        grep -qs '"kind":"testStarted"' "$FABRIC_RUN_DIR/events-$call.jsonl" && tested=yes
+    done
+    if [[ "$own" == no ]]; then
+        for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
+            echo "== ${POOL_LABELS[$index]}"
+            cat "$FABRIC_RUN_DIR/swift-test-${POOL_LABELS[$index]}.log" 2>/dev/null
+        done > "$FABRIC_RUN_DIR/swift-test-$label.log"
+    fi
+    cat "$FABRIC_RUN_DIR/swift-test-$label.log"
+    # A filter that matches nothing is announced, as for one `swift test` call: no process's stream started a test.
+    [[ "$tested" == yes ]] || echo "test.sh: NOTICE suite $label matched no tests" >&2
+    [[ ${#POOL_FAILED[@]} -eq 0 ]] || echo "test.sh: $label: failed $4: ${POOL_FAILED[*]}" >&2
+    return $status
+}
+
+# direct_suite SUITE: whether SUITE's calls launch their own test processes when `direct_apply` holds (see the header;
+# `unit` has `unit_bundles_apply`, the opt-in suites stay `swift test` calls).
+direct_suite() {
+    case "$1" in
+        integration | interop | calls | system | ui | locale-* | design | design-*) return 0 ;;
+    esac
+    return 1
+}
+
+# direct_apply: whether this run's suite calls launch their test processes themselves (see the header): the conditions
+# of `unit`'s bundles, which a `swift test` call needs for a test's own duration or SwiftPM's merged coverage.
+direct_apply() {
+    [[ "$UNIT_BUNDLE_WIDTH" -gt 1 && $COVERAGE -eq 0 && $COST -eq 0 && "$ADMIT_PASS" != serial ]] && helper_arguments
+}
+
+# suite_word SUITE: prints the word every test of SUITE's pattern has in its ID when the pattern names no target
+# (SUITE_WORDS in the header), nothing when SUITE has none.
+suite_word() {
+    case "$1" in
+        calls) echo CallsTests ;;
+        locale-*) echo WireBytes ;;
+    esac
+}
+
+# word_bundles WORD: sets WORD_BUNDLES to the test targets (Tests/Fabric*Tests, the folder of each test target but the
+# opt-in platform checks) that can hold a test whose ID holds WORD: a Swift file named for it, or a type or function
+# declared with it in its name. An empty WORD names every one.
+word_bundles() {
+    local word="$1" folder
+    WORD_BUNDLES=()
+    for folder in "$REPO_ROOT"/Tests/Fabric*Tests; do
+        [[ -d "$folder" ]] || continue
+        if [[ -z "$word" ]] || find "$folder" -name "*$word*.swift" | grep -q . \
+            || grep -rqsE --include='*.swift' "(struct|class|enum|actor|extension|func)[[:space:]]+[A-Za-z0-9_]*$word" "$folder"; then
+            WORD_BUNDLES+=("${folder##*/}")
+        fi
+    done
+}
+
+# split_count TARGET: prints how many processes SPLIT_BUNDLES gives TARGET, 1 for a target it does not list.
+split_count() {
+    local entry
+    for entry in "${SPLIT_BUNDLES[@]}"; do
+        [[ "${entry%%:*}" == "$1" ]] && { echo "${entry#*:}"; return; }
+    done
+    echo 1
+}
+
+# split_patterns TARGET COUNT: sets SPLIT_PATTERNS to the --filter patterns of every process of TARGET's split but the
+# last (see the header): the target's Swift files (Tests/TARGET, by file name) dealt to COUNT processes, the file with
+# the most `@Test`s first (ties by name), each to the process holding the fewest so far (ties to the first); a file
+# without one goes to the last process, which also gets every test a pattern misses. A process dealt no file gets no
+# pattern, so a target of fewer files than COUNT runs in fewer processes.
+split_patterns() {
+    local pattern
+    SPLIT_PATTERNS=()
+    while IFS= read -r pattern; do
+        [[ -n "$pattern" ]] && SPLIT_PATTERNS+=("$pattern")
+    done < <(find "$REPO_ROOT/Tests/$1" -name '*.swift' -type f 2>/dev/null | LC_ALL=C sort | perl -e '
+        my ($target, $count) = @ARGV;
+        my %tests;
+        while (my $path = <STDIN>) {
+            chomp $path;
+            my ($name) = $path =~ m{([^/]+)\.swift$} or next;
+            open(my $fh, "<", $path) or next;
+            local $/;
+            my $text = <$fh> // "";
+            close($fh);
+            my $found = () = $text =~ /\@Test\b/g;
+            $tests{$name} += $found;
+        }
+        my @files = sort { $tests{$b} <=> $tests{$a} || $a cmp $b } grep { $tests{$_} > 0 } keys %tests;
+        my @load = (0) x $count;
+        my @dealt = map { [] } 1 .. $count;
+        for my $file (@files) {
+            my $least = 0;
+            for my $process (1 .. $count - 1) { $least = $process if $load[$process] < $load[$least]; }
+            $load[$least] += $tests{$file};
+            push @{ $dealt[$least] }, $file;
+        }
+        for my $process (0 .. $count - 2) {
+            my @names = sort @{ $dealt[$process] } or next;
+            print "^\Q$target\E\\..*/(?:", join("|", map { quotemeta } @names), ")\\.swift:[0-9]+:[0-9]+\$\n";
+        }' "$1" "$2")
+}
+
+# direct_entries LABEL WORD ARGS...: sets ENTRY_LABELS, ENTRY_NAMES, ENTRY_BUNDLES and ENTRY_ARGS to the test
+# processes of the suite call LABEL whose own selection is ARGS (see the header): one per bundle a --filter of ARGS
+# names, with those of its filters and the rest of ARGS (a split bundle's processes each with its own pattern instead,
+# the last with the bundle's name and a --skip of every other pattern), or, for a pattern that names no target, one per
+# bundle of WORD (`word_bundles`) with the whole of ARGS; each selection narrowed by the caller's --filter (`narrow`)
+# and kept `joined`.
+direct_entries() {
+    local label="$1" word="$2" own=() rest=() pattern bundle bundles=() wordy=0 count number filters selection=() patterns=()
+    local target='^(Fabric[A-Za-z]+Tests)(\\\.|$)' processes=() index
+    shift 2
+    ENTRY_LABELS=() ENTRY_NAMES=() ENTRY_BUNDLES=() ENTRY_ARGS=()
+    while [[ $# -gt 0 ]]; do
+        if [[ "$1" == --filter && $# -ge 2 ]]; then own+=("$2"); shift 2; else rest+=("$1"); shift; fi
+    done
+    for pattern in ${own[@]+"${own[@]}"}; do
+        if [[ "$pattern" =~ $target ]]; then
+            case " ${bundles[*]-} " in *" ${BASH_REMATCH[1]} "*) ;; *) bundles+=("${BASH_REMATCH[1]}") ;; esac
+        else
+            wordy=1
+        fi
+    done
+    if [[ $wordy -eq 1 ]]; then
+        word_bundles "$word"
+        for bundle in ${WORD_BUNDLES[@]+"${WORD_BUNDLES[@]}"}; do
+            case " ${bundles[*]-} " in *" $bundle "*) ;; *) bundles+=("$bundle") ;; esac
+        done
+    fi
+    # Each process as `<bundle><TAB><n or empty><TAB><joined selection>`, its label settled once the count is known.
+    for bundle in ${bundles[@]+"${bundles[@]}"}; do
+        count=1
+        case " ${own[*]-} " in *" $bundle "*) count="$(split_count "$bundle")" ;; esac
+        if [[ $wordy -eq 1 ]]; then
+            filters=(${own[@]+"${own[@]}"})
+        else
+            filters=()
+            for pattern in "${own[@]}"; do
+                [[ "$pattern" =~ $target && "${BASH_REMATCH[1]}" == "$bundle" ]] && filters+=("$pattern")
+            done
+        fi
+        patterns=()
+        [[ "$count" -gt 1 ]] && { split_patterns "$bundle" "$count"; patterns=(${SPLIT_PATTERNS[@]+"${SPLIT_PATTERNS[@]}"}); }
+        if [[ ${#patterns[@]} -eq 0 ]]; then
+            selection=()
+            for pattern in ${filters[@]+"${filters[@]}"}; do selection+=(--filter "$pattern"); done
+            narrow ${selection[@]+"${selection[@]}"} ${rest[@]+"${rest[@]}"}
+            processes+=("$bundle"$'\t\t'"$(joined ${NARROWED[@]+"${NARROWED[@]}"})")
+            continue
+        fi
+        number=0
+        for pattern in "${patterns[@]}"; do
+            number=$((number + 1))
+            narrow --filter "$pattern" ${rest[@]+"${rest[@]}"}
+            processes+=("$bundle"$'\t'"$number"$'\t'"$(joined ${NARROWED[@]+"${NARROWED[@]}"})")
+        done
+        selection=()
+        for pattern in ${filters[@]+"${filters[@]}"}; do selection+=(--filter "$pattern"); done
+        for pattern in "${patterns[@]}"; do selection+=(--skip "$pattern"); done
+        narrow ${selection[@]+"${selection[@]}"} ${rest[@]+"${rest[@]}"}
+        processes+=("$bundle"$'\t'"$((number + 1))"$'\t'"$(joined ${NARROWED[@]+"${NARROWED[@]}"})")
+    done
+    for index in ${processes[@]+"${!processes[@]}"}; do
+        bundle="${processes[$index]%%$'\t'*}"
+        number="${processes[$index]#*$'\t'}"; number="${number%%$'\t'*}"
+        ENTRY_BUNDLES+=("$bundle")
+        ENTRY_ARGS+=("${processes[$index]#*$'\t'*$'\t'}")
+        if [[ ${#processes[@]} -eq 1 ]]; then
+            ENTRY_LABELS+=("$label"); ENTRY_NAMES+=("$bundle")
+        else
+            ENTRY_LABELS+=("$label-$bundle${number:+-$number}"); ENTRY_NAMES+=("$bundle${number:+-$number}")
+        fi
+    done
+}
+
+# print_entries: prints each test process of ENTRY_* as --print-calls does a call (see the header): its label, then its
+# selection and the extra arguments, separated by tabs.
+print_entries() {
+    local index
+    for index in ${ENTRY_LABELS[@]+"${!ENTRY_LABELS[@]}"}; do
+        split_joined "${ENTRY_ARGS[$index]}"
+        printf '%s' "${ENTRY_LABELS[$index]}"
+        printf '\t%s' ${SPLIT[@]+"${SPLIT[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
+        printf '\n'
+    done
+}
+
+# direct_run LABEL: runs the test processes of ENTRY_* (`direct_entries`, or the design shards collected by
+# `run_suite design-shards`) through `bundle_pool_run` at FABRIC_SUITE_PROCESS_WIDTH; fails, naming them, when a
+# bundle they need is not in the build folder.
+direct_run() {
+    local label="$1" bundle missing=()
+    for bundle in ${ENTRY_BUNDLES[@]+"${ENTRY_BUNDLES[@]}"}; do
+        [[ -d "$BIN_PATH/$bundle.xctest" ]] || case " ${missing[*]-} " in *" $bundle "*) ;; *) missing+=("$bundle") ;; esac
+    done
+    [[ ${#missing[@]} -eq 0 ]] || { echo "test.sh: $label: test targets without a bundle in $BIN_PATH: ${missing[*]}" >&2; return 1; }
+    if [[ ${#ENTRY_LABELS[@]} -eq 0 ]]; then
+        echo "test.sh: NOTICE suite $label matched no tests (no test target holds one)" >&2
+        return 0
+    fi
+    testing_helper_setup || return 1
+    POOL_NAMES=("${ENTRY_NAMES[@]}") POOL_LABELS=("${ENTRY_LABELS[@]}") POOL_BUNDLES=("${ENTRY_BUNDLES[@]}")
+    POOL_ARGS=("${ENTRY_ARGS[@]}")
+    bundle_pool_run "$label" "$SUITE_PROCESS_WIDTH" "test process" "test processes"
 }
 
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
@@ -729,6 +1009,17 @@ NON_UNIT_BUNDLES=(
 UNIT_LONG_BUNDLES=(FabricSearchTests FabricRuntimeTests FabricSyncTests FabricNotifyTests FabricToolingTests)
 UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
 [[ "$UNIT_BUNDLE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"
+# How many suites of `all` run at once (see the header): every one of them unless FABRIC_SUITE_WIDTH says fewer.
+SUITE_WIDTH="${FABRIC_SUITE_WIDTH:-7}"
+[[ "$SUITE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_WIDTH must be a whole number, at least 1"
+# How many test processes of one call of another suite run at once (see the header): one per processor.
+SUITE_PROCESS_WIDTH="${FABRIC_SUITE_PROCESS_WIDTH:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
+[[ "$SUITE_PROCESS_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_PROCESS_WIDTH must be a whole number, at least 1"
+# The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
+# tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
+# 55 of 65). FabricDesignTests has its shards (scripts/design-shards.txt); FabricPresentationTests runs in `unit` in
+# seconds, beside the other unit bundles.
+SPLIT_BUNDLES=(FabricUITests:8 FabricAppRoleTests:6 FabricCapabilityTests:3)
 
 # report_suite_filters: sets REPORT_FILTERS to one --filter per report suite (see `report` in the header): every
 # `<Name>ReportTests.swift` under Tests/ (fixtures aside) that carries the `.reportRun` trait in code (a comment that
@@ -758,8 +1049,23 @@ run_suite() {
         ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests ;;
         design) swift_test design --filter FabricDesignTests ;;
         design-shards)
-            # The sharded design run (see the header): one call per shard, or the one --shard names.
-            local entry status=0
+            # The sharded design run (see the header): one call per shard, or the one --shard names; when the shards
+            # launch their own test processes, all of them in one pool, side by side.
+            local entry status=0 labels=() names=() bundles=() arguments=()
+            if [[ $PRINT_CALLS -eq 0 && -z "$ADMIT_PASS" ]] && direct_apply; then
+                for entry in "${DESIGN_SHARDS[@]}"; do
+                    [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                    direct_entries "design-${entry%%$'\t'*}" "" --filter "${entry#*$'\t'}"
+                    labels+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]}"})
+                    names+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]#design-}"})
+                    bundles+=(${ENTRY_BUNDLES[@]+"${ENTRY_BUNDLES[@]}"})
+                    arguments+=(${ENTRY_ARGS[@]+"${ENTRY_ARGS[@]}"})
+                done
+                ENTRY_LABELS=(${labels[@]+"${labels[@]}"}) ENTRY_NAMES=(${names[@]+"${names[@]}"})
+                ENTRY_BUNDLES=(${bundles[@]+"${bundles[@]}"}) ENTRY_ARGS=(${arguments[@]+"${arguments[@]}"})
+                direct_run design
+                return
+            fi
             for entry in "${DESIGN_SHARDS[@]}"; do
                 [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
                 swift_test_shard "${entry%%$'\t'*}" "${entry#*$'\t'}" || status=1
@@ -800,6 +1106,85 @@ run_suite() {
             "$SCRIPT_DIR/bench.sh" --report --include "$figures" ${EXTRA[@]+"${EXTRA[@]}"} || status=1
             return $status ;;
     esac
+}
+
+# processor_snapshot NAME: writes bash's `times` (the user and system time of the shell and of every process it waited
+# for, theirs included) into the run's temporary folder as NAME. Called directly, never inside a command substitution,
+# whose subshell starts again at zero.
+processor_snapshot() {
+    times > "$RUN_TMP/times-$1"
+}
+
+# processor_seconds NAME [EARLIER]: prints the processor seconds of snapshot NAME, user and system summed, less those of
+# snapshot EARLIER when given.
+processor_seconds() {
+    LC_ALL=C awk -v later="$RUN_TMP/times-$1" '
+        { for (i = 1; i <= NF; i++) { split($i, part, "m"); sub(/s$/, "", part[2]); total[FILENAME] += part[1] * 60 + part[2] } }
+        END { printf "%.1f\n", total[later] - (ARGC > 2 ? total[ARGV[1]] : 0) }' ${2:+"$RUN_TMP/times-$2"} "$RUN_TMP/times-$1"
+}
+
+# timing_line WHAT WALL PROCESSOR: prints `test.sh: WHAT: WALL s wall, PROCESSOR s processor (C cores)`, C being the
+# processor seconds per wall second, the cores the work kept busy on average (`-` for a wall time of 0).
+timing_line() {
+    LC_ALL=C awk -v what="$1" -v wall="$2" -v used="$3" 'BEGIN {
+        printf "test.sh: %s: %d s wall, %.1f s processor (%s cores)\n", what, wall, used, (wall > 0 ? sprintf("%.1f", used / wall) : "-") }' >&2
+}
+
+# suite_timed SUITE: runs SUITE (`design_suite` for design, `run_suite` otherwise) and prints its wall seconds and the
+# processor seconds of its whole process tree (see the header), which it also adds to <run>/suite-times.tsv.
+suite_timed() {
+    local suite="$1" status started wall used
+    started="$(runner_clock "suite start $suite")"
+    processor_snapshot "suite-$suite-start"
+    if [[ "$suite" == design ]]; then design_suite; else run_suite "$suite"; fi
+    status=$?
+    processor_snapshot "suite-$suite-end"
+    wall=$(($(runner_clock "suite end $suite") - started))
+    used="$(processor_seconds "suite-$suite-end" "suite-$suite-start")"
+    printf '%s\t%s\t%s\n' "$suite" "$wall" "$used" >> "$FABRIC_RUN_DIR/suite-times.tsv"
+    timing_line "suite $suite" "$wall" "$used"
+    return $status
+}
+
+# suite_start INDEX: one suite of a side-by-side `all` (POOL_NAMES at INDEX, see the header), with its own manifest of
+# calls, its own TMPDIR folder and its output in <run>/suite-<suite>.log; prints its timing line when it ended.
+suite_start() {
+    local suite="${POOL_NAMES[$1]}" status
+    STREAMS="$FABRIC_RUN_DIR/streams-suite-$suite.tsv"
+    TMPDIR="$RUN_TMP/tmp/$suite"
+    export TMPDIR
+    mkdir -p "$TMPDIR" || { echo "test.sh: cannot create $TMPDIR" >&2; return 1; }
+    suite_timed "$suite" > "$FABRIC_RUN_DIR/suite-$suite.log" 2>&1
+    status=$?
+    grep "^test.sh: suite $suite: " "$FABRIC_RUN_DIR/suite-$suite.log" >&2
+    return $status
+}
+
+# run_suites SUITE...: the suites of `all` (see the header): side by side through `pool_run` when they launch their own
+# test processes, then each suite's calls joined to STREAMS and its output printed, in the order given; one after
+# another otherwise. Names each failed suite; fails when one failed.
+run_suites() {
+    local suite status=0 started
+    if [[ "$SUITE_WIDTH" -eq 1 ]] || ! direct_apply; then
+        for suite in "$@"; do
+            suite_timed "$suite" || { echo "test.sh: suite $suite failed" >&2; status=1; }
+        done
+        return $status
+    fi
+    started="$(runner_clock "suites start")"
+    processor_snapshot suites-start
+    POOL_NAMES=("$@")
+    pool_run all "$SUITE_WIDTH" suite suites suite_start || status=1
+    processor_snapshot suites-end
+    for suite in "$@"; do
+        cat "$FABRIC_RUN_DIR/streams-suite-$suite.tsv" >> "$STREAMS" 2>/dev/null
+        rm -f "$FABRIC_RUN_DIR/streams-suite-$suite.tsv"
+        echo "== suite $suite"
+        cat "$FABRIC_RUN_DIR/suite-$suite.log" 2>/dev/null
+    done
+    for suite in ${POOL_FAILED[@]+"${POOL_FAILED[@]}"}; do echo "test.sh: suite $suite failed" >&2; done
+    timing_line "suites side by side" "$(($(runner_clock "suites end") - started))" "$(processor_seconds suites-end suites-start)"
+    return $status
 }
 
 # --print-calls (see the header): every `swift test` call of the run, printed by `swift_test`, then the end of the
@@ -1377,10 +1762,7 @@ run_admission() {
 # statuses).
 OVERALL=0
 case "$SUITE" in
-    all)
-        for suite in unit integration interop calls system ui locale; do
-            run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
-        done ;;
+    all) run_suites unit integration interop calls system ui locale || OVERALL=1 ;;
     affected)
         if [[ $AFFECTED_EVERYTHING -eq 1 ]]; then
             for suite in unit integration interop calls system ui locale; do
@@ -1416,9 +1798,12 @@ case "$SUITE" in
             fi
         done
         COST=0 ;;
-    design) design_suite || OVERALL=1 ;;
-    *) run_suite "$SUITE" || OVERALL=1 ;;
+    design) suite_timed design || OVERALL=1 ;;
+    *) suite_timed "$SUITE" || OVERALL=1 ;;
 esac
+# The whole run's figures (see the header): from the runner's start, lint and build included.
+processor_snapshot run-end
+timing_line "run" "$(($(runner_clock "run end") - RUN_STARTED))" "$(processor_seconds run-end)"
 case "$SUITE" in
     report | admit) ;;
     cost) report_run cost || OVERALL=1 ;;
