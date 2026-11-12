@@ -55,6 +55,10 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+class Skip(Exception):
+    """A row that cannot run now without disturbing the person at the Mac; the message says why."""
+
+
 class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
@@ -482,6 +486,7 @@ class Row:
         self.started = time.monotonic()
         self.wall_start = datetime.now()
         self.watches: List[LogWatch] = []
+        self.cleanups: List[Callable[[], None]] = []
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -561,6 +566,43 @@ class Row:
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
+    def self_test(self, name: str) -> List[Dict[str, Any]]:
+        """Runs the suite self-test `name` in a new hidden process of the row's bundle on the row's data root, waits for
+        it to exit and returns its report lines. The self-tests run before the app takes `app.lock`, so they run beside
+        the row's app and agent."""
+        report = self.folder / f"self-test-{secrets.token_hex(4)}.jsonl"
+        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
+               "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
+        self.refuse_unless_contained(env)
+        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
+        for key, value in env.items():
+            command += ["--env", f"{key}={value}"]
+        pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
+        deadline = time.monotonic() + 40
+        while alive(pid):
+            if time.monotonic() > deadline:
+                os.kill(pid, signal.SIGKILL)
+                raise Fail(f"the self-test {name} did not end within 40 s")
+            time.sleep(0.1)
+        lines = [json.loads(line) for line in report.read_text().splitlines() if line.startswith("{")] if report.exists() else []
+        report.unlink(missing_ok=True)
+        if not any(line.get("event") == "selfTest" and line.get("outcome") == "passed" for line in lines):
+            raise Fail(f"the self-test {name} did not pass: {lines}")
+        return lines
+
+    def delivered(self) -> List[Dict[str, Any]]:
+        """Every notification Notification Center holds for the row's bundle identifier, with its text, read by a
+        process of that identifier (the only kind that may list them): identifier, category, thread, title, subtitle,
+        body, activation (the x-fabric-open URL) and deliveredMilliseconds."""
+        lines = self.self_test("delivered-notifications")
+        return next((line["notifications"] for line in lines if line.get("event") == "delivered"), [])
+
+    def remove_notifications(self) -> int:
+        """Removes every delivered and pending notification of the row's identifier; returns how many the center still
+        lists afterwards (0 once the removal took)."""
+        lines = self.self_test("remove-notifications")
+        return len(next((line["notifications"] for line in lines if line.get("event") == "delivered"), []))
+
     def onscreen_windows(self, pid: int) -> int:
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
 
@@ -622,6 +664,21 @@ class Row:
                     continue
         return [e for e in entries if "eventMessage" in e]
 
+    def clear_notifications(self) -> None:
+        """Takes every notification of the authorised identity off Notification Center (banners and the list) once the
+        row's app and agent are gone, through the bundle's own removal, and says so in the evidence."""
+        deadline = time.monotonic() + 10
+        while any(alive(app.pid) for app in self.apps) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        try:
+            left = self.remove_notifications()
+        except (Fail, SetupError) as error:
+            self.note(f"clean-up: the notifications could not be removed: {error}")
+            raise
+        self.note(f"clean-up: Notification Center lists {left} notifications of {NOTIFYING} after the removal")
+        if left:
+            raise Fail(f"{left} notifications of {NOTIFYING} are still listed after the clean-up")
+
     def clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
@@ -632,6 +689,13 @@ class Row:
                 except ProcessLookupError:
                     pass
         bootout(self.instance.label)
+        for cleanup in reversed(self.cleanups):
+            try:
+                cleanup()
+            except Exception as error:  # noqa: BLE001 - every clean-up step runs
+                print(f"  - clean-up step failed: {error}")
+        if self.identity == NOTIFYING:
+            self.clear_notifications()
         stop_processes_under(self.folder)
         for server in self.servers:
             server.stop()

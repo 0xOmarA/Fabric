@@ -73,10 +73,15 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     t = None
     started = time.monotonic()
     passed = False
+    skipped = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden)
         spec.body(t)
         passed = True
+    except kit.Skip as reason:
+        if t:
+            t.note(f"SKIPPED: {reason}")
+        skipped = f"skipped: {reason}"
     except kit.Fail as failure:
         if t:
             t.note(f"FAILED: {failure}")
@@ -90,13 +95,13 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         t.note(message) if t else print("  " + message)
     finally:
         if t:
-            for line in t.evidence:
-                print(f"  - {line}")
             try:
                 t.clean(keep)
             except Exception as error:  # noqa: BLE001
-                print(f"  - clean-up failed: {error}")
+                t.note(f"clean-up failed: {error}")
                 passed = False
+            for line in t.evidence:
+                print(f"  - {line}")
     if kit.channel_state() != channel_before:
         print(f"  !! a channel data folder ({', '.join(str(r) for r in kit.CHANNEL_ROOTS)}) changed during {spec.id}; "
               f"this runner's launches never use them, so check other processes", flush=True)
@@ -104,6 +109,9 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         kit.bootout(f"{kit.NOTIFYING}.agent")
         print(f"  !! the real login item {kit.NOTIFYING}.agent appeared during {spec.id}; booted it out", flush=True)
         passed = False
+    if skipped:
+        print(f"SKIP {spec.id} ({time.monotonic() - started:.1f} s): {skipped[9:]}", flush=True)
+        return skipped
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
                                        "windows hidden" if hidden else "") if c)
@@ -174,7 +182,7 @@ def main(argv: List[str]) -> int:
     skipped = [r for r, v in results.items() if v.startswith("skipped")]
     passed = len(results) - len(failed) - len(skipped)
     print(f"{passed} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
-          + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else ""))
+          + (f", {len(skipped)} skipped: {' '.join(skipped)}" if skipped else ""))
     return 1 if failed or len(results) < len(selected) else 0
 
 
