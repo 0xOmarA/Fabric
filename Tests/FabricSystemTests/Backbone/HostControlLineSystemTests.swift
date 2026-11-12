@@ -3,6 +3,7 @@ import FabricCore
 @testable import FabricHostKit
 import FabricJSON
 import FabricNotify
+import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -175,6 +176,60 @@ struct HostControlLineSystemTests {
             #expect(dormant == 1)
             #expect(ownedAgain == nil)
             #expect(end == .quit)
+        }
+    }
+
+    /// `--ignore-yields true`, on the in-process rig: the agent member never yields on the app's request, so the app's
+    /// escalation ends it once ten seconds of the app's awake time passed (PN 1.3.3) and the app owns with the next
+    /// generation; the agent never yielded as requested (no `yielding(requested)` state among its ownership events) and
+    /// exits. An owner that ignores yields ignores their stand-in at its commit boundaries too (`BoundaryYield.never`),
+    /// so the agent imports and runs a command submitted through it while the app waits (one `createRoom` of the
+    /// account's device reaches the server): an agent that yielded at that commit would hand the account over before
+    /// the escalation, short of ten seconds.
+    ///
+    /// The rig's clocks move 9 s, settled, with the app still waiting; the last 2 s move the app's clocks alone, with no
+    /// settle of the whole rig while the escalation's `SIGTERM` (the rig probe's) hands `owner.lock` over
+    /// (`InProcessTwin.advanceAcrossHandover(by:to:)`), and the rig settles once the app owns. At that point the app has
+    /// probed the agent once and found the headless role: without that `SIGTERM` nothing ends the agent's lease and the
+    /// test fails there instead of waiting for the app's `owning` event.
+    @Test func ignoredYieldRequestsEndOnlyAtTheEscalationOnTheRig() async throws {
+        try await HostRig.with(named: "ignore-line") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let agent = try await rig.launch(.agent, ["--ignore-yields", "true"])
+            let account = try await rig.signIn("ignoreline", through: agent)
+            let first = try await agent.waitForOwning(account.key)
+            try await rig.time.settle()
+
+            // Act
+            let app = try await rig.launch(.app)
+            _ = try await app.waitForState("observing", of: account.key)
+            try await agent.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "ignoreline"]])
+            try await rig.time.settle()
+            let createdWhileWaiting = rig.server.count(
+                matching: RequestPattern(.post, "/_matrix/client/v3/createRoom", caller: .only(.bearer(account.user.accessToken))))
+            let signalsBeforeTheClocksMoved = rig.signals.counts.posted
+            try await rig.time.advance(by: .seconds(9))
+            let ownedShortOfTheEscalation = app.ownership(of: account.key).contains { $0.state == "owning" }
+            try await InProcessTwin(rig: rig).advanceAcrossHandover(by: .seconds(2), to: app)
+            let probes = app.probes(of: agent.identity.pid)
+            try #require(
+                probes == ["headlessRole"],
+                """
+                at 11 s the app's escalation probed the agent \(probes), not once as the headless role, so no SIGTERM \
+                ends its lease; the members posted \(rig.signals.counts.posted - signalsBeforeTheClocksMoved) signals \
+                while the clocks moved, and each commit of the agent moves the escalation
+                """)
+            let next = try await app.waitForOwning(account.key, after: first)
+            _ = try await agent.next(event: "exited") { _ in true }
+            try await rig.time.settle()
+            let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
+
+            // Assert
+            #expect(createdWhileWaiting == 1)
+            #expect(!ownedShortOfTheEscalation)
+            #expect(next == first + 1)
+            #expect(requestedYields.isEmpty)
         }
     }
 

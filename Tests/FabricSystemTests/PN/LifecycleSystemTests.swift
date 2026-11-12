@@ -3,6 +3,8 @@ import FabricCore
 @testable import FabricHostKit
 import FabricJSON
 import FabricNotify
+import FabricRuntime
+import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -20,6 +22,11 @@ struct LifecycleSystemTests {
     /// a time: the app's listener never had two of its `/sync` requests in flight, the agent standing by sent none, and
     /// the app stores each message once and keeps running. The 100 room keys of PN-S33, each opening one message once,
     /// are owed in process (scripts/test-verdicts.txt).
+    ///
+    /// It must be processes: `app.lock` is held by another process, and the refused copy is a process that exits with
+    /// `EX_SOFTWARE`, which no in-process member shows (a refused member's launch throws in the test process instead,
+    /// `HostRigTests.secondMemberOfARoleIsRefusedItsRoleLockUntilTheFirstQuits`). It is also the cross-process half of
+    /// the proof that `flock` on one root excludes in-process members as it excludes processes.
     @Test func secondAppCopyIsRefusedAndTheAccountKeepsOneLongPollAtATime() async throws {
         try await ProcessRig.with { rig in
             // Arrange
@@ -303,6 +310,92 @@ struct LifecycleSystemTests {
         }
     }
 
+    /// The inbox between the roles (backbone 3.5; C3), on the in-process rig: the app owns the account and the agent
+    /// stands by on `app.lock`; a send the agent writes into the account's inbox reaches the app through the signal the
+    /// agent posts, the app imports it and sends it, and once the rig settled the server holds it exactly once, every
+    /// send request of it carrying the transaction ID the agent gave it, the app's store holds it once, and the agent
+    /// never owned.
+    @Test func inboxCommandOfTheStandbyAgentIsSentOnceByTheOwningAppOnTheRig() async throws {
+        try await HostRig.with(named: "standby-inbox") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let twin = InProcessTwin(rig: rig)
+            let bob = try rig.model.registerUser("bob")
+            let alice = try rig.model.registerUser("alice")
+            let room = try await twin.room(createdBy: bob, joining: [alice])
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.time.settle()
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+
+            // Act
+            let sent = try await agent.submitSend("from the standby agent", to: room, account: account.key)
+            try await rig.time.settle()
+            let atServer = rig.serverMessages(in: room).filter { $0.content.field("body")?.textValue == "from the standby agent" }
+            let transactions = Set(rig.server.messageTransactions(of: alice))
+            let stored = try await app.timeline(of: room, account: account.key).filter { entry in atServer.contains { $0.eventId == entry.event } }
+
+            // Assert
+            #expect(atServer.count == 1)
+            #expect(transactions == [sent.transaction])
+            #expect(stored.map(\.event) == atServer.map(\.eventId))
+            #expect(agent.ownership(of: account.key).allSatisfy { $0.state != "owning" })
+        }
+    }
+
+    /// C66 on the in-process rig: the agent stands by on `app.lock` while the app owns the account and has posted a
+    /// notification of bob's message (its reconciler's pass runs once the coalescing window passed); the user signs out
+    /// in the app (the host's `logout` line) and the app quits at once. Once the rig settled, the agent never owned the
+    /// logging-out account, the wipe completed (the account's directory is gone) and none of the account's
+    /// notifications is delivered.
+    @Test func agentStandingByNeverOwnsTheAccountTheQuittingAppSignedOutAndTheWipeCompletesOnTheRig() async throws {
+        try await HostRig.with(named: "c66-standby") { rig in
+            // Arrange
+            IdleServer.answer(rig.server)
+            let twin = InProcessTwin(rig: rig)
+            let bob = try rig.model.registerUser("bob")
+            let alice = try rig.model.registerUser("alice")
+            let room = try await twin.room(createdBy: bob, joining: [alice])
+            let agent = try await rig.launch(.agent)
+            try await rig.time.settle()
+            let app = try await rig.launch(.app)
+            let account = try await rig.signIn(alice, through: app)
+            _ = try await app.waitForOwning(account.key)
+            try await rig.time.settle()
+            _ = try await twin.deliver("before-logout-c66", to: room, as: bob, owner: app)
+            try await rig.time.advance(by: PresentationReconciler.coalescing)
+            let postedBefore = try rig.center.isDelivered(containing: "before-logout-c66")
+            let directory = rig.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+
+            // Act
+            try await app.command("logout", ["account": .string(account.key.rawValue)])
+            try await app.quit()
+            // The app's end releases `app.lock` and `owner.lock`; the agent's journal, blocked on one of them, wakes in
+            // its own time. Until it left both waits, a settle of the rig could end before the wake and find the
+            // journal's work (its `POST /logout`) after it.
+            try await agent.settle(waitingOnlyOn: Self.agentWaitsOnceTheAppQuit, what: "\(agent.name) to leave its lock waits once the app quit")
+            try await rig.time.settle()
+            let agentOwned = agent.ownership(of: account.key).contains { $0.state == "owning" }
+            let directoryLeft = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+            let delivered = try rig.center.state().delivered.filter {
+                $0.request.identifier.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(account.key))
+            }
+
+            // Assert
+            #expect(postedBefore)
+            #expect(!agentOwned)
+            #expect(!directoryLeft)
+            #expect(delivered.isEmpty)
+        }
+    }
+
+    /// The external waits an agent member may rest at once no app runs: requests on the wire. A standby on `app.lock`
+    /// and a wait for another holder's `owner.lock` are outside waits while an app holds them, and end on their own once
+    /// it quit.
+    private static let agentWaitsOnceTheAppQuit = HostQuiescence.outsideWaits.subtracting([RoleLock.appStandbyWaitSource, FileLeaseAcquirer.holderWaitSource])
+
     /// Cross-process visibility of the inbox (backbone 3.5; C3): the app owns the account and the agent stands by on
     /// `app.lock`; a send the agent writes into the account's inbox reaches the app through the relayed signal, the app
     /// imports it and sends it, and once the rig settled the server holds it exactly once with the transaction ID the
@@ -498,20 +591,4 @@ struct EscalationOutcome: Sendable {
     let agentYields: [String]
     /// How the agent process ended, `nil` while it runs.
     let agentExit: ProcessExit?
-}
-
-/// The app's `holderProbe` events about the agent over the steps of a PN-S34 case.
-struct ProbeTally: Sendable, Equatable {
-    /// How many probes each step of the clocks brought.
-    let perStep: [Int]
-    /// The answers they gave.
-    let answers: Set<String>
-}
-
-extension HostEndpoint {
-    /// The answers of the host's `holderProbe` events about process `pid`, oldest first.
-    func probes(of pid: Int32) -> [String] {
-        events(named: "holderProbe").filter { (try? $0.data.decode(Int64.self, at: "pid")) == Int64(pid) }
-            .compactMap { try? $0.data.decode(String.self, at: "answer") }
-    }
 }
