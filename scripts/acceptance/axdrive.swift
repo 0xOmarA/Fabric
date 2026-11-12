@@ -20,6 +20,14 @@
 //   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"
+//   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches
+//   axdrive --in-app <socket> <command> ... the in-app backend: a test copy of the bundle started with
+//                                           FABRIC_SUITE_DRIVER=<socket> answers tree, find, press, action, set, focus,
+//                                           select, menu, onscreen and windows itself, walking its own accessibility
+//                                           tree, with the same output and exit statuses (onscreen and windows count
+//                                           only its own windows). It works while the screen is locked, when macOS
+//                                           gives an outside process no windows; what it sees can differ from what
+//                                           VoiceOver gets, so only the outside backend's results are the record
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
@@ -30,6 +38,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import Network
 
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
@@ -138,6 +147,19 @@ func json(_ value: Any) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
+/// The tree's JSON line of `node`.
+func entry(of node: Node) -> [String: Any] {
+    let element = node.element
+    return [
+        "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
+        "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
+        "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
+        "identifier": text(element, kAXIdentifierAttribute), "enabled": text(element, kAXEnabledAttribute) != "0",
+        "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
+        "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
+    ]
+}
+
 func fail(_ status: Int32, _ message: String) -> Never {
     FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(status)
@@ -192,7 +214,60 @@ func report(_ result: AXError, _ what: String) -> Never {
     exit(0)
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+/// Sends `argv` to the app listening at `socket` and ends as its answer says: its output, its error text, its status.
+func inApp(socket: String, _ argv: [String]) -> Never {
+    let connection = NWConnection(to: .unix(path: socket), using: .tcp)
+    let queue = DispatchQueue(label: "axdrive.in-app")
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var received = Data()
+    nonisolated(unsafe) var problem: String?
+    func read() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, complete, error in
+            if let data { received.append(data) }
+            if complete || error != nil {
+                done.signal()
+            } else {
+                read()
+            }
+        }
+    }
+    connection.stateUpdateHandler = { state in
+        switch state {
+        case .ready:
+            var request = (try? JSONSerialization.data(withJSONObject: ["argv": argv])) ?? Data()
+            request.append(UInt8(ascii: "\n"))
+            connection.send(content: request, completion: .contentProcessed { _ in read() })
+        case .failed(let error), .waiting(let error):
+            problem = "\(error)"
+            done.signal()
+        default:
+            break
+        }
+    }
+    connection.start(queue: queue)
+    guard done.wait(timeout: .now() + 50) == .success else {
+        fail(4, "the app did not answer on \(socket) within 50 s")
+    }
+    connection.cancel()
+    if let problem {
+        fail(2, "no windows: the app's driver socket \(socket) does not answer (\(problem))")
+    }
+    guard let answer = (try? JSONSerialization.jsonObject(with: received)) as? [String: Any], let status = answer["status"] as? Int else {
+        fail(4, "the app's answer on \(socket) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
+    }
+    FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
+    FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    exit(Int32(status))
+}
+
+let given = Array(CommandLine.arguments.dropFirst())
+if given.first == "--in-app" {
+    guard given.count >= 3 else {
+        fail(64, "usage: axdrive --in-app <socket> <command> ...")
+    }
+    inApp(socket: given[1], Array(given.dropFirst(2)))
+}
+let arguments = given
 guard let command = arguments.first else {
     fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu ...")
 }
@@ -255,16 +330,7 @@ case "tree":
     }
     let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
     walk(windows(of: pid).1, depth: limit) { node in
-        let element = node.element
-        let entry: [String: Any] = [
-            "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
-            "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
-            "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
-            "identifier": text(element, kAXIdentifierAttribute), "enabled": text(element, kAXEnabledAttribute) != "0",
-            "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
-            "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
-        ]
-        print(json(entry))
+        print(json(entry(of: node)))
         return true
     }
 case "press", "action", "set", "focus", "select":
@@ -295,6 +361,23 @@ case "press", "action", "set", "focus", "select":
         guard let row, let table else { fail(3, "the match is in no table row") }
         report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
     }
+case "find":
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive find <pid> <query>")
+    }
+    let query = Query(arguments[2])
+    var seen = 0
+    var hit: Node?
+    walk(windows(of: pid).1, depth: 60) { node in
+        guard query.matches(node) else { return true }
+        seen += 1
+        if seen == query.nth { hit = node; return false }
+        return true
+    }
+    guard let hit else {
+        fail(3, "no element matches \(arguments[2])")
+    }
+    print(json(entry(of: hit)))
 case "windows":
     let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
     var titles: [pid_t: [String]] = [:]

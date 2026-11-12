@@ -1,0 +1,339 @@
+package import AppKit
+internal import Foundation
+
+/// The acceptance driver's commands as the app answers them itself (`axdrive --in-app <socket> <command> <pid> ...`):
+/// the same commands, arguments, output lines and exit statuses as `scripts/acceptance/axdrive.swift` gives from
+/// outside, computed by walking the app's own accessibility tree on the main thread (`AccessibilityElement`).
+///
+/// | Command | Answer |
+/// |---------|--------|
+/// | `tree <pid> [depth]` | one JSON line per element of the windows: path, role, subrole, title, description, value, placeholder, identifier, enabled, focused, actions, valueSettable, children |
+/// | `find <pid> <query>` | the JSON line of the element the query matches |
+/// | `press <pid> <query>`, `action <pid> <query> <action>` | performs the action, after the answer, so an action that opens a modal loop never holds the answer |
+/// | `set <pid> <query> <text>`, `focus <pid> <query>`, `select <pid> <query>` | sets the value, the focus, the selected row |
+/// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
+/// | `onscreen <pid>` | how many of the app's windows show at the normal level |
+/// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
+///
+/// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 64 bad arguments or another process's pid.
+@MainActor
+package enum SuiteDriverCommands {
+    /// The answer to one request.
+    package struct Answer: Equatable, Sendable {
+        /// The process exit status the driver ends with.
+        package let status: Int32
+        /// What it prints on standard output.
+        package let out: String
+        /// What it prints on standard error.
+        package let err: String
+
+        /// An answer that prints `out` and succeeds.
+        static func done(_ out: String) -> Answer { Answer(status: 0, out: out, err: "") }
+
+        /// An answer that fails with `status` and the message `err`.
+        static func failed(_ status: Int32, _ err: String) -> Answer { Answer(status: status, out: "", err: err + "\n") }
+    }
+
+    /// An answer and the action that follows it once the answer is on its way.
+    package struct Outcome {
+        /// The answer.
+        package let answer: Answer
+        /// The action to perform after answering, if any.
+        package let then: (@MainActor () -> Void)?
+    }
+
+    /// The deepest walk.
+    static let defaultDepth = 60
+
+    /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over `application`.
+    package static func answer(_ argv: [String], pid: pid_t, application: NSApplication) -> Outcome {
+        guard let command = argv.first else {
+            return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
+        }
+        if command == "windows" {
+            return Outcome(answer: windows(of: application, pid: pid), then: nil)
+        }
+        guard argv.count >= 2, let asked = pid_t(argv[1]) else {
+            return Outcome(answer: .failed(64, "usage: axdrive \(command) <pid> ..."), then: nil)
+        }
+        guard asked == pid else {
+            return Outcome(answer: .failed(64, "this socket answers for pid \(pid), not \(asked)"), then: nil)
+        }
+        let rest = Array(argv.dropFirst(2))
+        switch command {
+        case "tree":
+            let depth = rest.first.flatMap { Int($0) } ?? defaultDepth
+            return Outcome(answer: tree(of: application, depth: depth), then: nil)
+        case "find":
+            guard let query = rest.first else { return usage(command) }
+            return Outcome(answer: find(Query(query), in: application).map { .done(json(entry(of: $0)) + "\n") } ?? noMatch(query, application), then: nil)
+        case "press", "action", "set", "focus", "select":
+            guard let query = rest.first else { return usage(command) }
+            return operate(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "menu":
+            guard let path = rest.first else { return usage(command) }
+            return menu(path, application: application)
+        case "onscreen":
+            let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
+            return Outcome(answer: .done("\(count)\n"), then: nil)
+        default:
+            return Outcome(answer: .failed(64, "unknown command \(command)"), then: nil)
+        }
+    }
+
+    // MARK: Walking
+
+    /// One element and its path from the application: `w<window>/<child>/<child>...`.
+    package struct Node {
+        /// The element.
+        package let element: AccessibilityElement
+        /// Its path.
+        package let path: String
+        /// Its depth below its window.
+        package let depth: Int
+    }
+
+    /// The application's windows as a client gets them: its accessibility windows, then its other children but the
+    /// menu bar (an alert or sheet it lists only among its children); when it reports none (as AppKit does for some
+    /// states), its visible windows, front to back.
+    package static func windows(of application: NSApplication) -> [AccessibilityElement] {
+        var found = AccessibilityElement.unignored(application.accessibilityWindows())
+        for child in AccessibilityElement.unignored(application.accessibilityChildren()) where child.role != "AXMenuBar" {
+            if !found.contains(where: { $0.same(as: child) }) {
+                found.append(child)
+            }
+        }
+        if found.isEmpty {
+            found = application.orderedWindows.filter(\.isVisible).compactMap { AccessibilityElement($0) }
+        }
+        return found
+    }
+
+    /// Visits the elements below `windows` depth first, in order, down to `limit`, until `visit` returns false.
+    package static func walk(_ windows: [AccessibilityElement], depth limit: Int, _ visit: (Node) -> Bool) {
+        var stack = windows.enumerated().reversed().map { Node(element: $0.element, path: "w\($0.offset)", depth: 0) }
+        while let node = stack.popLast() {
+            guard visit(node) else {
+                return
+            }
+            guard node.depth < limit else {
+                continue
+            }
+            for (index, kid) in node.element.children.enumerated().reversed() {
+                stack.append(Node(element: kid, path: node.path + "/\(index)", depth: node.depth + 1))
+            }
+        }
+    }
+
+    /// The tree's JSON line of `node`.
+    package static func entry(of node: Node) -> [String: Any] {
+        let element = node.element
+        var entry: [String: Any] = ["path": node.path, "role": element.role, "subrole": element.subrole, "title": element.title]
+        entry["description"] = element.label
+        entry["value"] = element.value
+        entry["placeholder"] = element.placeholder
+        entry["identifier"] = element.identifier
+        entry["enabled"] = element.enabled
+        entry["focused"] = element.focused
+        entry["actions"] = element.actions
+        entry["valueSettable"] = element.valueSettable
+        entry["children"] = element.children.count
+        return entry
+    }
+
+    /// The `tree` command's answer.
+    static func tree(of application: NSApplication, depth: Int) -> Answer {
+        let windows = windows(of: application)
+        guard !windows.isEmpty else {
+            return .failed(2, "no windows")
+        }
+        var lines = ""
+        walk(windows, depth: depth) { node in
+            lines += json(entry(of: node)) + "\n"
+            return true
+        }
+        return .done(lines)
+    }
+
+    // MARK: Queries
+
+    /// A query of the driver: `key=value` pairs joined by `;` (role, subrole, label, exact, id, path, nth).
+    package struct Query {
+        /// The role, exactly.
+        var role: String?
+        /// The subrole, exactly.
+        var subrole: String?
+        /// Text contained, ignoring case, in the title, description, value, placeholder, help or identifier.
+        var label: String?
+        /// The whole title or description.
+        var exact: String?
+        /// The identifier, exactly.
+        var identifier: String?
+        /// A path the tree printed.
+        var path: String?
+        /// The n-th match, from 1.
+        var nth = 1
+
+        /// The query `source` spells.
+        package init(_ source: String) {
+            for pair in source.split(separator: ";") {
+                let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else {
+                    continue
+                }
+                switch parts[0] {
+                case "role": role = parts[1]
+                case "subrole": subrole = parts[1]
+                case "label": label = parts[1]
+                case "exact": exact = parts[1]
+                case "id": identifier = parts[1]
+                case "path": path = parts[1]
+                case "nth": nth = Int(parts[1]) ?? 1
+                default: break
+                }
+            }
+        }
+
+        /// Whether `node` matches.
+        @MainActor
+        func matches(_ node: Node) -> Bool {
+            let element = node.element
+            if let path, node.path != path { return false }
+            if let role, element.role != role { return false }
+            if let subrole, element.subrole != subrole { return false }
+            if let identifier, element.identifier != identifier { return false }
+            if let exact, element.title != exact, element.label != exact { return false }
+            if let label, !element.labels.contains(where: { $0.localizedCaseInsensitiveContains(label) }) { return false }
+            return true
+        }
+    }
+
+    /// The node `query` matches in `application`'s windows.
+    static func find(_ query: Query, in application: NSApplication) -> Node? {
+        var seen = 0
+        var hit: Node?
+        walk(windows(of: application), depth: defaultDepth) { node in
+            guard query.matches(node) else {
+                return true
+            }
+            seen += 1
+            if seen == query.nth {
+                hit = node
+                return false
+            }
+            return true
+        }
+        return hit
+    }
+
+    /// The answer when nothing matches `source`: no windows, or no match.
+    static func noMatch(_ source: String, _ application: NSApplication) -> Answer {
+        windows(of: application).isEmpty ? .failed(2, "no windows") : .failed(3, "no element matches \(source)")
+    }
+
+    // MARK: Actions
+
+    /// `press`, `action`, `set`, `focus` and `select` on the element `query` matches.
+    static func operate(_ command: String, query: String, arguments: [String], application: NSApplication) -> Outcome {
+        guard let node = find(Query(query), in: application) else {
+            return Outcome(answer: noMatch(query, application), then: nil)
+        }
+        let element = node.element
+        switch command {
+        case "press":
+            return later("press", element, AccessibilityAction.press.rawValue)
+        case "action":
+            guard let name = arguments.first else { return usage(command) }
+            return later(name, element, name)
+        case "set":
+            guard let text = arguments.first else { return usage(command) }
+            return Outcome(answer: element.setValue(text) ? .done("set: ok\n") : unsupported("set"), then: nil)
+        case "focus":
+            return Outcome(answer: element.focus() ? .done("focus: ok\n") : unsupported("focus"), then: nil)
+        default:
+            var row: AccessibilityElement? = element
+            while let current = row, current.role != "AXRow" {
+                row = current.parent
+            }
+            var table = row
+            while let current = table, !AccessibilityElement.collections.contains(current.role) {
+                table = current.parent
+            }
+            guard let row, let table else {
+                return Outcome(answer: .failed(3, "the match is in no table row"), then: nil)
+            }
+            return Outcome(answer: table.selectRows([row]) ? .done("select: ok\n") : unsupported("select"), then: nil)
+        }
+    }
+
+    /// Answers `what: ok` when `element` performs `action`, and performs it after answering.
+    static func later(_ what: String, _ element: AccessibilityElement, _ action: String) -> Outcome {
+        let known = AccessibilityAction(rawValue: action).map { element.performs($0) } ?? element.actions.contains { $0 == action || $0.hasPrefix("Name:\(action)\n") }
+        guard known else {
+            return Outcome(answer: unsupported(what), then: nil)
+        }
+        return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
+    }
+
+    /// `menu`: presses the menu bar item at `path`, its titles joined by `/`.
+    static func menu(_ path: String, application: NSApplication) -> Outcome {
+        guard let bar = application.accessibilityMenuBar().flatMap({ AccessibilityElement($0) }) else {
+            return Outcome(answer: .failed(3, "no menu bar"), then: nil)
+        }
+        var current = bar
+        for title in path.split(separator: "/").map(String.init) {
+            var level = current.children
+            if level.count == 1, level[0].role == "AXMenu" {
+                level = level[0].children
+            }
+            guard let next = level.first(where: { $0.title == title }) else {
+                return Outcome(answer: .failed(3, "no menu item \(title); found \(level.map(\.title))"), then: nil)
+            }
+            current = next
+        }
+        return later("menu", current, AccessibilityAction.press.rawValue)
+    }
+
+    // MARK: Windows
+
+    /// The application's windows, front to back.
+    static func windowList(of application: NSApplication) -> [NSWindow] {
+        application.orderedWindows
+    }
+
+    /// The `windows` command: the application's visible windows in the outside backend's JSON.
+    static func windows(of application: NSApplication, pid: pid_t) -> Answer {
+        let name = ProcessInfo.processInfo.processName
+        let visible = windowList(of: application).filter(\.isVisible)
+        let titles = windows(of: application).map(\.title)
+        let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+        let lines = visible.map { window in
+            let frame = window.frame
+            return json([
+                "pid": Int(pid), "owner": name, "layer": window.level.rawValue, "x": frame.minX, "y": screenHeight - frame.maxY, "width": frame.width,
+                "height": frame.height, "titles": titles,
+            ]) + "\n"
+        }
+        return .done(lines.joined())
+    }
+
+    // MARK: Output
+
+    /// The answer of a command whose element refused it, as the outside backend reports `kAXErrorActionUnsupported`.
+    static func unsupported(_ what: String) -> Answer {
+        .failed(4, "\(what) failed: AXError -25206")
+    }
+
+    /// The usage answer of `command`.
+    static func usage(_ command: String) -> Outcome {
+        Outcome(answer: .failed(64, "usage: axdrive \(command) <pid> <query> ..."), then: nil)
+    }
+
+    /// `value` as one line of JSON with sorted keys.
+    static func json(_ value: Any) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else {
+            return "{}"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
