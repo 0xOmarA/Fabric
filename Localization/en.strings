@@ -1162,6 +1162,18 @@
 /* Notice above the composer when a send could not be recorded because of another storage failure. */
 "composerSendFailedStorage" = "Your message wasn't sent because of a storage problem. It's back in the composer.";
 
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full. */
+"composerForwardFailedDiskFull" = "The message wasn't forwarded because the disk is full.";
+
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available. */
+"composerForwardFailedKeyUnavailable" = "The message wasn't forwarded because Fabric can't unlock its storage right now.";
+
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure. */
+"composerForwardFailedStorage" = "The message wasn't forwarded because of a storage problem.";
+
+/* Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made. */
+"composerForwardUnreadable" = "The message wasn't forwarded because it was removed or can't be read any more.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 

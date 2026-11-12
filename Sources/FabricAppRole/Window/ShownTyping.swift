@@ -64,7 +64,7 @@ package final class ShownTyping {
         guard shows() else {
             return
         }
-        strip?.showTyping(TypingLine.attributedText(of: members))
+        strip?.showTyping(members)
     }
 
     /// The window shows another room, none, or another account: the line goes (while the strip is still the room's) and
@@ -76,7 +76,7 @@ package final class ShownTyping {
         ended = true
         tasks.cancelAll()
         if shows() {
-            strip?.showTyping(nil)
+            strip?.showTyping([])
         }
     }
 }

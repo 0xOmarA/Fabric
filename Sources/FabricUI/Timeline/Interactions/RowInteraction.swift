@@ -38,8 +38,9 @@ extension TimelineRowHandling {
     package func menuCovers(_ row: TimelineRowView) -> Bool { false }
 }
 
-/// The hover bar's cells for one row (DESIGN.md C51): absent where the row does not offer the action (owner decision 15),
-/// disabled while the room's facts are unknown or the message has no event ID yet.
+/// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision
+/// 15; Forward where no conversation qualifies), disabled while the room's facts are unknown or the message has no event ID
+/// yet.
 nonisolated package enum HoverBarCells {
     /// The cells of `item` in `context`, the first three of `recents` (`RecentReactions.list`) the row offers as its
     /// emoji: a key the account gave and may not take back is left out (C49), matched as the relations index groups
@@ -54,7 +55,7 @@ nonisolated package enum HoverBarCells {
         let sent: Bool =
             if case .item(.event) = item.id { true } else { false }
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
-        let actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
+        let actions = TimelineRowAction.available(for: item, in: context)
         if actions.contains(.react), gating.adding != .denied, sent {
             let leftOut = Set(reactions.filter { reaction in
                 if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
@@ -79,6 +80,7 @@ nonisolated package enum HoverBarCells {
                 disabled.insert(.replyInThread)
             }
         }
+        // Forward… sends nothing to this room: it is absent only when no conversation qualifies, which `available` decides.
         if actions.contains(.forward) {
             cells.append(.forward)
             if !sent {

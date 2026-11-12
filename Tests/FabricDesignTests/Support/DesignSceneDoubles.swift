@@ -209,6 +209,11 @@ struct ChosenFile: FileChoosing {
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         chosen(nil)
     }
+
+    /// No picture.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
 }
 
 /// Frame sources the test drives by hand, one per window, standing in for the display link.

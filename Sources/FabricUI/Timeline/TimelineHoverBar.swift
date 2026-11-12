@@ -31,7 +31,7 @@ package final class TimelineHoverBar: NSView {
         case reply
         /// Reply in Thread.
         case replyInThread
-        /// Forward… (DESIGN 2.9.2).
+        /// Forward… to another conversation (DESIGN.md 3.8.5).
         case forward
         /// Open the message menu.
         case more
