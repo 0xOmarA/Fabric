@@ -112,8 +112,9 @@ package enum AppRole {
         let frames: any FrameSourceMaking =
             switch scenario {
             case .drive(_, _, let meter, _, _, _): meter
-            case .none: DisplayLinkFrames()
+            case .none: options.frames.sources(time: time)
             }
+        Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
             parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths), interval: interval,
             signIn: options.signIn,
