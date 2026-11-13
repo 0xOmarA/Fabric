@@ -3,7 +3,7 @@ internal import FabricAPI
 internal import FabricAccount
 package import FabricCore
 internal import FabricE2EE
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricSync
@@ -505,6 +505,13 @@ extension MainWindowController: MenuCommandHandling {
                 self?.closeForm()
                 self?.navigate(to: .link(account, link))
             },
+            preview: mayPreview(in: session)
+                ? { [weak self, weak session, weak model] room in
+                    guard let self, let session else {
+                        return
+                    }
+                    self.presentRoomPreview(.room(room.id), via: model?.state.query?.server.map { [$0] } ?? [], in: session)
+                } : nil,
             createAccount: processParts.flatMap { parts in
                 parts.guestUpgrades.isFilled
                     ? { [weak self] in
@@ -684,6 +691,8 @@ package enum PresentedFormKind {
     case report(ReportModel)
     /// Room Info › Explore Space.
     case spaceExplorer(SpaceExplorerModel)
+    /// A room the account has not joined, previewed from the directory or a link.
+    case roomPreview(RoomPreviewModel)
     /// An operation that waits for the user's authentication.
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
