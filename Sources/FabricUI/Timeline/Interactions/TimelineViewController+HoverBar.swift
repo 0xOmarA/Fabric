@@ -46,6 +46,7 @@ extension TimelineViewController {
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
             hoverBar.isHidden = false
+            followPointerInBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
         }
@@ -102,6 +103,28 @@ extension TimelineViewController {
         if menuItem == nil {
             applyPointer(place)
         }
+        followPointerInBar()
+    }
+
+    /// The bar's cells draw their hover fill where the pointer was last reported, after the bar moved or showed under
+    /// a pointer that may not have moved.
+    private func followPointerInBar() {
+        hoverBar.pointerIsAt(hoverBar.isHidden ? nil : pointerReport?.point)
+    }
+
+    /// The rows were updated: the bar shows its message's cells as the message now has them (a reaction the account
+    /// gave arrived and draws pressed, one it took back no longer does), or goes when the message offers none.
+    func refreshHoverBar() {
+        guard !hoverBar.isHidden, let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
+            return
+        }
+        let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
+        guard !shown.cells.isEmpty else {
+            hideHoverBar()
+            return
+        }
+        hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
+        placeHoverBar()
     }
 
     /// Where the pointer is, in window coordinates, while the window tracks it (its key window); a test sets
@@ -270,6 +293,7 @@ extension TimelineViewController {
         let y = flipped ? top : top - height
         // At the row's trailing end: its top left corner in a right-to-left language (C40).
         hoverBar.frame = LayoutMirror(view)(CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height))
+        followPointerInBar()
     }
 
     /// Takes the bar away.
