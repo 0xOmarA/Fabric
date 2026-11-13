@@ -83,7 +83,7 @@ package enum CrashPointAction: Sendable, Equatable {
     case terminate
     /// Make `reach()` return `.fail`.
     case fail
-    /// Stop the process with `SIGTRAP` raised in `CrashPoints.trap(at:)`, as a Swift runtime trap does: a real crash,
+    /// Stop the process with the trap instruction in `CrashPoints.trap(at:)`, as a Swift runtime trap does: a real crash,
     /// which a test copy's crash file reports by its frame (backbone 1.6.1) and which, without it, macOS reports as any
     /// crash.
     case trap

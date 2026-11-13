@@ -14,6 +14,11 @@
 /// so the owner's app holds neither the handler nor its name.
 #if DEBUG
 int fabric_crash_file_install(void);
+
+/// Stops the calling thread with the trap instruction, the hardware trap a Swift runtime trap executes, after unblocking
+/// `SIGTRAP` on it: a real crash at a crash point's `trap` rule (`CrashPoints.trap(at:)`), delivered on whatever thread
+/// reached the point, a cooperative pool thread included. Debug builds only.
+__attribute__((noreturn)) void fabric_crash_file_trap(void);
 #endif
 
 #endif

@@ -41,7 +41,7 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
 
   --plant-crash POINT
                   every launch of the run's app gets FABRIC_CRASH_POINTS=POINT=trap, so a debug copy dies of
-                  SIGTRAP, as of a Swift runtime trap, when it first reaches the crash point POINT (such as sync.afterParse): the proof
+                  the trap instruction, as of a Swift runtime trap, when it first reaches the crash point POINT (such as sync.afterParse): the proof
                   that a crashed copy shows no Problem Reporter window and that its row fails with "the app crashed"
                   and the crash's top frames. A run with it is never recorded
 

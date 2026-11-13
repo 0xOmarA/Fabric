@@ -12,6 +12,7 @@ struct CrashFileTests {
     /// The program: installs the crash file, then fails as its argument says, in a function of its own that the account
     /// must name.
     private static let program = """
+        #include <pthread.h>
         #include <signal.h>
         #include <stdlib.h>
         #include <string.h>
@@ -20,6 +21,12 @@ struct CrashFileTests {
         __attribute__((noinline)) void plantedCrashFrame(const char *how) {
             if (strcmp(how, "trap") == 0) {
                 __builtin_trap();
+            } else if (strcmp(how, "blocked") == 0) {
+                sigset_t trap;
+                sigemptyset(&trap);
+                sigaddset(&trap, SIGTRAP);
+                pthread_sigmask(SIG_BLOCK, &trap, NULL);
+                fabric_crash_file_trap();
             } else if (strcmp(how, "segv") == 0) {
                 volatile int *nowhere = (volatile int *)16;
                 *nowhere = 1;
@@ -37,7 +44,8 @@ struct CrashFileTests {
         }
         """
 
-    /// A trap, a bad access and an abort each end the program with 96 plus the signal, and leave one account in the
+    /// A trap, the crash point trap on a thread that blocks `SIGTRAP` (as a Swift concurrency thread blocks most
+    /// signals), a bad access and an abort each end the program with 96 plus the signal, and leave one account in the
     /// data root that names the signal, the role, the process and the planted frame; standard error carries the same
     /// account. The agent role is named from its launch argument.
     @Test func eachFatalSignalLeavesAnAccountAndAnExitStatusOfItsOwn() async throws {
@@ -45,7 +53,7 @@ struct CrashFileTests {
         let folder = try Tooling.makeScratchDirectory()
         let program = try await Self.compile(in: folder, debug: true)
         let cases: [(how: String, signal: String, number: Int32, role: String, arguments: [String])] = [
-            ("trap", "SIGTRAP", 5, "app", []), ("segv", "SIGSEGV", 11, "app", []),
+            ("trap", "SIGTRAP", 5, "app", []), ("blocked", "SIGTRAP", 5, "app", []), ("segv", "SIGSEGV", 11, "app", []),
             ("abort", "SIGABRT", 6, "agent", ["--fabric-role=agent"]),
         ]
 

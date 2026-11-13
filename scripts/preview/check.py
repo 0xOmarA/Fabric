@@ -67,6 +67,7 @@ DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("CrashPoint.(debugReach in _)", re.compile(r"\bCrashPoint\.\(debugReach in _")),
     ("CrashPoints.trap(at:)", re.compile(r"\bCrashPoints\.trap\(at:")),
     ("fabric_crash_file_install", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_install\b")),
+    ("fabric_crash_file_trap", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_trap\b")),
     ("handleCrash (the crash file's signal handler)", re.compile(r"(?<![A-Za-z0-9])_?handleCrash\b")),
 ]
 

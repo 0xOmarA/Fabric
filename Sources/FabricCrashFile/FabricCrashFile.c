@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -179,6 +180,14 @@ static bool isAgent(void) {
         }
     }
     return false;
+}
+
+__attribute__((noinline, noreturn)) void fabric_crash_file_trap(void) {
+    sigset_t trap;
+    sigemptyset(&trap);
+    sigaddset(&trap, SIGTRAP);
+    pthread_sigmask(SIG_UNBLOCK, &trap, NULL);
+    __builtin_trap();
 }
 
 int fabric_crash_file_install(void) {
