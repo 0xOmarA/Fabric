@@ -49,6 +49,39 @@ struct AdmissionTests {
         #expect(joined.failure == nil)
     }
 
+    /// A read that waits out rate limits (a people search as the person types) answered 429 with `Retry-After: 12` is
+    /// not sent again before twelve seconds, then goes again by itself and returns the server's answer, never the 429;
+    /// a 403 after that is returned as it is.
+    @Test func readThatWaitsOutRateLimitsGoesAgainAfterTheDelayAndReturnsOtherFailures() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let options = ReadOptions(base: fixture.options(), retry: .waitOutRateLimits)
+        let search = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(
+                SearchUserDirectory(request: SearchUserDirectoryRequest(searchTerm: "ali", limit: 10)), scope: fixture.scope, options: options)
+        }
+        await fixture.transport.next().respond(status: 429, headers: ["Retry-After": "12"], body: #"{"errcode":"M_LIMIT_EXCEEDED"}"#)
+
+        // Act
+        await fixture.advance(by: .seconds(12) - .nanoseconds(1))
+        let beforeTheDelay = fixture.transport.requests.count
+        await fixture.advance(by: .nanoseconds(1))
+        await fixture.transport.next().respond(status: 200, body: #"{"results":[],"limited":false}"#)
+        let found = await search.value
+        let refused = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(
+                SearchUserDirectory(request: SearchUserDirectoryRequest(searchTerm: "alic", limit: 10)), scope: fixture.scope, options: options)
+        }
+        await fixture.transport.next().respond(status: 403, body: #"{"errcode":"M_FORBIDDEN"}"#)
+        let forbidden = await refused.value
+
+        // Assert
+        #expect(beforeTheDelay == 1)
+        #expect(found.failure == nil)
+        #expect(fixture.transport.requests.count == 3)
+        #expect(forbidden.failure == .rejected(.forbidden, status: 403))
+    }
+
     /// A request that must not wait offline fails at once with `noPath`; one that may wait goes out as soon
     /// as the path is satisfied again, with nothing sent meanwhile.
     @Test func offlineRequestsFailOrWaitPerTheirBehaviour() async throws {

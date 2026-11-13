@@ -30,6 +30,27 @@ extension RequestCoordinator: RequestSender {
             return try await attempt(endpoint, request: request, attempt: 1)
         case .retryRead(let profile):
             return try await retrying(endpoint, request: request, profile: profile)
+        case .waitOutRateLimits:
+            return try await waitingOutRateLimits(endpoint, request: request)
+        }
+    }
+
+    /// Sends `endpoint` again after each rate limit and returns its first other outcome. The 429 recorded the
+    /// operation's pause, so the next attempt waits at admission for exactly the server's delay (at least the gate's
+    /// minimum), never a hot loop.
+    private func waitingOutRateLimits<E: ReadEndpoint>(_ endpoint: E, request: PreparedRequest)
+        async throws(NetworkFailure) -> Received<E.Response>
+    {
+        var wireAttempt = 1
+        while true {
+            do {
+                return try await attempt(endpoint, request: request, attempt: wireAttempt)
+            } catch {
+                guard case .rateLimited = error else {
+                    throw error
+                }
+                wireAttempt += 1
+            }
         }
     }
 
