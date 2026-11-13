@@ -166,7 +166,8 @@ package final class LinkPreviewCardView: NSView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(
+            rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -176,9 +177,33 @@ package final class LinkPreviewCardView: NSView {
         setHovering(true)
     }
 
-    /// The pointer left the card: the hide button goes.
+    /// The pointer left the card: the hide button goes, and a hand the card set goes back to the arrow.
     package override func mouseExited(with event: NSEvent) {
         setHovering(false)
+        pointerCursor.leave()
+    }
+
+    /// The pointer's shape over the card: the pointing hand where a click opens the link, as over a link.
+    package let pointerCursor = PointerCursor()
+
+    /// The shape for the pointer at `point` (window coordinates): the pointing hand over the card where a click would
+    /// reach it and open the link (not over Hide Preview, nor under something lying over the card), the arrow elsewhere.
+    package func cursor(at point: CGPoint) -> PointerShape {
+        let local = convert(point, from: nil)
+        guard bounds.contains(local), !hideButton.frame.contains(local), receivesClick(at: point) else {
+            return .arrow
+        }
+        return .pointingHand
+    }
+
+    /// The pointer came over the card: its shape follows.
+    package override func cursorUpdate(with event: NSEvent) {
+        pointerCursor.follow(cursor(at: event.locationInWindow))
+    }
+
+    /// The pointer moved over the card, onto or off Hide Preview.
+    package override func mouseMoved(with event: NSEvent) {
+        pointerCursor.follow(cursor(at: event.locationInWindow))
     }
 
     /// Shows the hide button's symbol while the pointer is over the card; the button itself stays in place, so an
@@ -186,11 +211,6 @@ package final class LinkPreviewCardView: NSView {
     package func setHovering(_ hovering: Bool) {
         self.hovering = hovering
         hideButton.image = hovering ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
-    }
-
-    /// The pointing hand over the card, as over a link.
-    package override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
     }
 
     /// A click on the card, outside the hide button, opens the link.
