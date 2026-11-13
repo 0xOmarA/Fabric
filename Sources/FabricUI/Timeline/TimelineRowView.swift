@@ -815,6 +815,15 @@ package final class TimelineRowView: NSTableRowView {
         return children + elements
     }
 
+    /// What pressing the row's message does for an assistive application: Open on a picture, video, audio or file, as
+    /// a double click does; nil on every other row, which has no press.
+    package var pressAction: TimelineRowAction? {
+        guard let configuration else {
+            return nil
+        }
+        return TimelineRowAction.available(for: configuration.item, in: configuration.context).contains(.open) ? .open : nil
+    }
+
     /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
     /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
     package var messageElement: TimelineMessageElement? {

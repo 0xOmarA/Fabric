@@ -190,7 +190,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }
