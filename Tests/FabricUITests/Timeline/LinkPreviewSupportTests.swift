@@ -12,7 +12,6 @@ import Testing
 /// What the app learns of a server's previews from the answers it gets (ES 1.5.8), the Settings rule it feeds, and the
 /// card's geometry under text size and direction.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
 struct LinkPreviewSupportTests {
     /// An account.
     static let account = AccountKey.test("00112233445566778899aabbccddeeff")

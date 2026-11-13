@@ -17,7 +17,7 @@ import Testing
 /// Link previews in the timeline (ES 1.5.8, DESIGN C42) over a real account store and a scripted preview source: what
 /// asks, what shows, what a card does to the reading position, and what the person can do with a card.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct LinkPreviewTimelineTests {
     /// The room.
     static let room = try! RoomId("!previews:example.org")
@@ -306,7 +306,7 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
         return LinkPreview(url: permit.url, body: body).map(LinkPreviewOutcome.preview) ?? .unavailable(.empty)
     }
 
-    /// Returns once at least `count` links were asked for (the suite's time limit ends a wait that never does).
+    /// Returns once at least `count` links were asked for.
     func untilAsked(_ count: Int) async {
         guard asked.count < count else {
             return

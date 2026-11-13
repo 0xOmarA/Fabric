@@ -165,6 +165,7 @@ private enum RowPreviews {
     }
 }
 
+/// An asynchronous map of an optional, for the preview fetch.
 extension Optional {
     /// The value mapped by an asynchronous `transform`, or nil.
     fileprivate func asyncMap<Mapped>(_ transform: (Wrapped) async -> Mapped) async -> Mapped? {
@@ -212,6 +213,7 @@ nonisolated package struct LinkPreviewStatistics: Sendable, Equatable {
     package var hidden = 0
 }
 
+/// The preview policy's room encryption from the room's capabilities.
 extension PreviewRoomEncryption {
     /// The preview policy's view of a room's capability encryption.
     package init(_ encryption: CapabilityEncryption) {

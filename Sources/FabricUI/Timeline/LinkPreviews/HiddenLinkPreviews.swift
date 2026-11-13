@@ -1,4 +1,4 @@
-internal import CryptoKit
+internal import FabricCrypto
 package import FabricAPI
 package import FabricCore
 
@@ -52,7 +52,7 @@ package final class HiddenLinkPreviews: LinkPreviewHiding {
 
     /// The key of one hidden preview: the hexadecimal SHA-256 of the event ID, a zero byte and the URL.
     static func key(_ url: PreviewURL, of event: EventId) -> String {
-        let digest = SHA256.hash(data: Array(event.rawValue.utf8) + [0] + Array(url.text.utf8))
+        let digest = SHA256Digest.hash(Array(event.rawValue.utf8) + [0] + Array(url.text.utf8))
         return digest.map { byte in
             let text = String(byte, radix: 16)
             return text.count == 1 ? "0" + text : text
