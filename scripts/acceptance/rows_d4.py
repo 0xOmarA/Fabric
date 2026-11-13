@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -301,18 +301,49 @@ def changed_since(user: matrix.User, since: str) -> List[str]:
 # MARK: Windows
 
 
-def window_of(app: kit.App, title: str) -> str:
-    """The path of the app's window titled `title`, or "" when none shows."""
-    return next((n["path"] for n in app.tree(1) if n["role"] == "AXWindow" and n.get("title") == title), "")
+# A window is chosen by what it holds, from one snapshot of the tree: its path (`w0`, `w1`, ...) follows the windows'
+# order, which changes as windows come and go, so a path from one read never names the window of the next.
+Pick = Callable[[Dict[str, Any], List[Dict[str, Any]]], bool]
 
 
-def inside(app: kit.App, window: str) -> List[Dict[str, Any]]:
-    return [n for n in app.tree() if window and n["path"].startswith(window + "/")]
+def window(app: kit.App, pick: Pick) -> Tuple[str, List[Dict[str, Any]]]:
+    """The path and the elements of the first window `pick` accepts, read in one tree; ("", []) when none does."""
+    tree = app.tree()
+    for top in (n for n in tree if n["role"] == "AXWindow" and "/" not in n["path"]):
+        kids = [n for n in tree if n["path"].startswith(top["path"] + "/")]
+        if pick(top, kids):
+            return top["path"], kids
+    return "", []
 
 
-def texts_in(app: kit.App, window: str) -> List[str]:
+def on_fresh_paths(t: Row, what: str, find: Callable[[], Any], act: Callable[[Any], None], timeout: float = 30) -> Any:
+    """Finds elements with `find` (one tree read) and acts on their paths with `act`; when a window moved between the
+    read and the act (the path no longer matches), reads again and acts again, until `timeout`."""
+    deadline = time.monotonic() + timeout
+    while True:
+        found = t.wait(what, find, max(1.0, deadline - time.monotonic()))
+        try:
+            act(found)
+            return found
+        except Fail as failure:
+            if "no element matches" not in str(failure) or time.monotonic() > deadline:
+                raise
+            t.note(f"a window moved while acting on {what}; read the tree again")
+
+
+def titled(title: str) -> Pick:
+    return lambda top, kids: top.get("title") == title
+
+
+def holding(role: str = "", subrole: str = "", text: str = "") -> Pick:
+    """A window holding an element of `role`/`subrole` whose label contains `text`."""
+    return lambda top, kids: any((not role or n["role"] == role) and (not subrole or n.get("subrole") == subrole)
+                                 and text in label(n) for n in kids)
+
+
+def texts_in(app: kit.App, pick: Pick) -> List[str]:
     found = []
-    for node in inside(app, window):
+    for node in window(app, pick)[1]:
         for key in ("value", "title", "description"):
             if node.get(key):
                 found.append(node[key])
@@ -320,37 +351,82 @@ def texts_in(app: kit.App, window: str) -> List[str]:
     return found
 
 
-def button_in(app: kit.App, window: str, title: str) -> Optional[Dict[str, Any]]:
-    return next((n for n in inside(app, window) if n["role"] == "AXButton"
+def button_in(app: kit.App, pick: Pick, title: str) -> Optional[Dict[str, Any]]:
+    return next((n for n in window(app, pick)[1] if n["role"] in ("AXButton", "AXLink")
                  and title in (n.get("title"), n.get("description"))), None)
 
 
-def press_in(t: Row, app: kit.App, window: Callable[[], str], title: str, timeout: float = 30) -> None:
-    """Presses the button `title` of the window `window()` finds, by its path, so a same-named button elsewhere is
-    never pressed."""
-    node = t.wait(f"the “{title}” button", lambda: button_in(app, window(), title), timeout)
-    app.press(f"path={node['path']}")
+def press_in(t: Row, app: kit.App, pick: Pick, title: str, timeout: float = 30) -> None:
+    """Presses the button (or link) `title` of the window `pick` chooses, by its path in the same read, so a
+    same-named button of another window is never pressed."""
+    try:
+        on_fresh_paths(t, f"the “{title}” button", lambda: button_in(app, pick, title),
+                       lambda node: app.press(f"path={node['path']}"), timeout)
+    except Fail as failure:
+        if "no element matches" in str(failure):
+            raise
+        path, kids = window(app, pick)
+        shown = [(n["role"], label(n)[:60], n.get("actions")) for n in kids if label(n)]
+        raise Fail(f"{failure}; the window ({path or 'none'}) shows {shown[-30:]}") from None
 
 
-def open_privacy(t: Row, app: kit.App) -> Callable[[], str]:
-    """Opens Settings… and its Privacy & security pane; returns the finder of the Settings window."""
+VERIFY = titled("Verify")
+SETTINGS = holding(role="AXList", text="Settings sections")
+
+
+def submit_password(t: Row, app: kit.App, password: str) -> None:
+    """Types `password` into the password sheet and presses the Continue of that sheet (the innermost sheet or window
+    holding the field), read in one tree, never another Continue of the same window."""
+    def found() -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
+        tree = app.tree()
+        field = next((n for n in tree if n.get("subrole") == "AXSecureTextField"), None)
+        if not field:
+            return None
+        holders = [n["path"] for n in tree if n["role"] in ("AXSheet", "AXWindow")
+                   and field["path"].startswith(n["path"] + "/")]
+        scope = max(holders, key=len, default=field["path"].split("/")[0])
+        button = next((n for n in tree if n["path"].startswith(scope + "/") and n["role"] == "AXButton"
+                       and "Continue" in (n.get("title"), n.get("description"))), None)
+        return (field, button) if button else None
+    on_fresh_paths(t, "the password sheet's field", found, lambda pair: app.set(f"path={pair[0]['path']}", password))
+    on_fresh_paths(t, "the password sheet's Continue", found, lambda pair: app.press(f"path={pair[1]['path']}"))
+
+
+# The Settings list's fixed panes after the account rows, Add Account… and the hairline (SettingsPaneKind's order).
+SETTINGS_PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
+                  "Advanced"]
+
+
+def label(node: Dict[str, Any]) -> str:
+    return node.get("title", "") + node.get("description", "") + node.get("value", "")
+
+
+def open_privacy(t: Row, app: kit.App) -> Pick:
+    """Opens Settings… and its Privacy & security pane; returns the pick of the Settings window. The pane's row is
+    chosen by its label; while the list's rows carry none (defect 1 of .build/acceptance-defects/accounts-rooms.md), by its
+    place, and the pane's own This Mac line then proves the right pane opened."""
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
+    t.wait("the Settings window and its sections list", lambda: window(app, SETTINGS)[0], 30)
 
-    def settings() -> str:
-        return next((n["path"] for n in app.tree(1) if n["role"] == "AXWindow" and n.get("title") not in ("Verify",)
-                     and any("Privacy" in (c.get("title", "") + c.get("description", "") + c.get("value", ""))
-                             for c in inside(app, n["path"]))), "")
-    window = t.wait("the Settings window with a Privacy & security pane", settings, 30)
-    pane = next(n for n in inside(app, window) if "Privacy & security" in
-                (n.get("title", "") + n.get("description", "") + n.get("value", "")))
-    if pane["role"] == "AXButton" or "AXPress" in pane.get("actions", []):
-        app.press(f"path={pane['path']}")
+    def privacy_row() -> Optional[Tuple[Dict[str, Any], bool, int]]:
+        kids = window(app, SETTINGS)[1]
+        rows = [n for n in kids if n["role"] == "AXRow"]
+        labelled = next((n for n in kids if n["role"] in ("AXRow", "AXCell") and "Privacy & security" in label(n)), None)
+        if labelled:
+            return labelled, True, len(rows)
+        index = len(rows) - len(SETTINGS_PANES) + SETTINGS_PANES.index("Privacy & security")
+        return (rows[index], False, len(rows)) if 0 <= index < len(rows) else None
+    node, by_label, count = on_fresh_paths(t, "the Privacy & security row", privacy_row,
+                                           lambda found: app.select(f"path={found[0]['path']}"))
+    if by_label:
+        t.note("chose “Privacy & security” in the Settings list by its label")
     else:
-        app.select(f"path={pane['path']}")
+        t.note(f"the Settings list's {count} rows carry no label through Accessibility (defect 1 of "
+               f"accounts-rooms.md); chose row {count - len(SETTINGS_PANES) + 5}, the place of “Privacy & security”")
     t.wait("the Privacy & security pane's This Mac line",
-           lambda: any(s.startswith("This Mac") for s in texts_in(app, settings())), 30)
-    return settings
+           lambda: any(s.startswith("This Mac") for s in texts_in(app, SETTINGS)), 30)
+    return SETTINGS
 
 
 def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
@@ -385,8 +461,8 @@ def d4(t: Row) -> None:
     seen_by_bob = identity(oracle, bob, alice.user_id, [mac])
     t.check(seen_by_bob["master"] == first["master"] and seen_by_bob["devices"][mac]["signed"],
             "bob's /keys/query returns the same master key and the Mac signed by the self-signing key")
-    settings = open_privacy(t, app)
-    t.wait("Settings to say “This Mac is verified.”", lambda: "This Mac is verified." in texts_in(app, settings()), 60)
+    open_privacy(t, app)
+    t.wait("Settings to say “This Mac is verified.”", lambda: "This Mac is verified." in texts_in(app, SETTINGS), 60)
     t.note("Settings > Privacy & security says “This Mac is verified.”")
 
     # 2. An own second device: alice's nio phone starts a SAS with the Mac; she answers it in the app.
@@ -399,22 +475,22 @@ def d4(t: Row) -> None:
     sas = SpecSas(t, phone, alice.user_id, mac)
     sas.begin()
 
-    def sheet() -> str:
-        return window_of(app, "Verify")
-    press_in(t, app, sheet, "Accept", 60)
+    press_in(t, app, VERIFY, "Accept", 60)
     sas.send_key()
     codes = sas.codes()
     expected = [SAS_EMOJI[i] for i in codes["emoji"]]
     t.wait("the sheet's symbols", lambda: any("Check that these symbols are the same" in s
-                                              for s in texts_in(app, sheet())), 60)
-    shown = [s for s in texts_in(app, sheet()) if bare(s) in {bare(e) for e, _ in SAS_EMOJI}]
+                                              for s in texts_in(app, VERIFY)), 60)
+    shown = [s for s in texts_in(app, VERIFY) if bare(s) in {bare(e) for e, _ in SAS_EMOJI}]
     t.check([bare(s) for s in shown] == [bare(e) for e, _ in expected],
             f"the sheet shows {' '.join(shown)}; vodozemac on the phone computes {' '.join(e for e, _ in expected)} "
             f"({', '.join(n for _, n in expected)})")
-    names = [s for s in texts_in(app, sheet()) if s.lower() in {n.lower() for _, n in SAS_EMOJI}]
-    t.note(f"the sheet names them {', '.join(names)}")
+    names = [s for s in texts_in(app, VERIFY) if s.lower() in {n.lower() for _, n in SAS_EMOJI}]
+    t.note(f"the sheet names them {', '.join(names)}" if names else
+           f"the sheet does not name the symbols with the spec's English names, though the app runs in English "
+           f"(defect D4-1 of .build/acceptance-defects/d4.md); its texts are {texts_in(app, VERIFY)}")
     sas.send_mac([[f"ed25519:{phone.device_id}", phone_key]])
-    press_in(t, app, sheet, "They Match")
+    press_in(t, app, VERIFY, "They Match")
     mac_answer = sas.their_mac_accepted({f"ed25519:{mac}": first["devices"][mac]["key"],
                                          f"ed25519:{first['master']}": first["master"]})
     t.check(mac_answer.get("accepted"), "vodozemac on the phone accepts the app's MAC over the Mac's device key and "
@@ -425,27 +501,25 @@ def d4(t: Row) -> None:
     t.check(signed["self_signing"] == first["self_signing"],
             f"after: the server lists the phone {phone.device_id} signed by the self-signing key "
             f"{short(first['self_signing'])}; vodozemac accepts the signature over the phone's device keys")
-    t.wait("the sheet to say “Verified.”", lambda: "Verified." in texts_in(app, sheet()), 30)
-    press_in(t, app, sheet, "Done")
+    t.wait("the sheet to say “Verified.”", lambda: "Verified." in texts_in(app, VERIFY), 30)
+    press_in(t, app, VERIFY, "Done")
 
     # 3. Reset the identity from Settings; bob shares a room with alice and watches.
     since = sync_token(bob)
-    press_in(t, app, settings, "Reset Identity…")
-    t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, settings()), 30)
-    t.note("the confirmation says: " + " ".join(s for s in texts_in(app, settings()) if s.endswith(".")
+    press_in(t, app, SETTINGS, "Reset Identity…")
+    t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, SETTINGS), 30)
+    t.note("the confirmation says: " + " ".join(s for s in texts_in(app, SETTINGS) if s.endswith(".")
                                                  and ("verified" in s or "identity" in s or "recovery" in s)))
-    press_in(t, app, settings, "Continue")
+    press_in(t, app, SETTINGS, "Continue")
     try:
         secure = t.wait("a password prompt, or the new identity on the server",
                         lambda: app.find(subrole="AXSecureTextField") or (
                             identity(oracle, alice, alice.user_id, [])["master"] not in (None, first["master"])), 90)
     except Fail as failure:
         raise Fail(f"after Reset Identity… > Continue: {failure}; Settings shows "
-                   f"{texts_in(app, settings())[-8:]}") from None
+                   f"{texts_in(app, SETTINGS)[-8:]}") from None
     if isinstance(secure, dict):
-        app.set(f"path={secure['path']}", alice.password)
-        window = secure["path"].split("/")[0]
-        press_in(t, app, lambda: window, "Continue")
+        submit_password(t, app, alice.password)
         t.note("the reset asked for the account password in a sheet; it was typed through Accessibility")
     after = t.wait("a new identity on the server that signs the Mac",
                    lambda: (lambda s: s if s["master"] not in (None, first["master"]) and s["complete"]
@@ -469,7 +543,7 @@ def d4(t: Row) -> None:
             f"bob, who shares a room with alice, is told her keys changed (device_lists.changed) and his /keys/query "
             f"now returns master {short(seen['master'])}, not {short(first['master'])}")
     t.wait("Settings to say “This Mac is verified.” after the reset",
-           lambda: "This Mac is verified." in texts_in(app, settings()), 60)
+           lambda: "This Mac is verified." in texts_in(app, SETTINGS), 60)
     t.note("Settings says “This Mac is verified.” after the reset")
     leaks = log_leaks(t, [app.pid], [alice.password])
     t.check(not leaks, f"the app's unified log never holds alice's password ({len(leaks)} entries: {leaks[:2]})")
