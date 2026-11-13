@@ -166,14 +166,16 @@ struct AppLaunchOptionsTests {
     /// A suite bundle reads `--self-test delivered-notifications` and `--self-test remove-notifications` as the
     /// notification self-tests the acceptance runner reads and empties Notification Center with, and a production bundle
     /// ignores both.
-    @Test func suiteBundleReadsTheNotificationSelfTestsAndProductionIgnoresThem() {
+    @Test func suiteBundleReadsTheNotificationSelfTestsAndProductionIgnoresThem() throws {
         // Arrange
         let names = ["delivered-notifications", "remove-notifications"]
 
         // Act
-        let suite = names.map { AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded).selfTest }
-        let production = names.map {
-            AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded)
+        let suite = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded)
                 .selfTest
         }
 
@@ -184,14 +186,14 @@ struct AppLaunchOptionsTests {
 
     /// `FABRIC_SUITE_INPUT=attending` makes a suite bundle read the person as at the Mac (no idle time at any reading);
     /// another value, none, or a production bundle reads the session's input.
-    @Test func suiteBundleReadsTheAttendingInputAndProductionIgnoresIt() {
+    @Test func suiteBundleReadsTheAttendingInputAndProductionIgnoresIt() throws {
         // Arrange
         let attending = ["FABRIC_SUITE_INPUT": "attending"]
 
         // Act
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
-        let other = AppLaunchOptions.suite(arguments: ["Fabric"], environment: ["FABRIC_SUITE_INPUT": "present"], benchmarks: .excluded)
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(attending), benchmarks: .excluded)
+        let other = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(["FABRIC_SUITE_INPUT": "present"]), benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
 
         // Assert
         #expect(suite.input == .attending)
