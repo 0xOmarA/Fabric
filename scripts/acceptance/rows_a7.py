@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
@@ -36,15 +37,13 @@ def continue_as_guest(t: Row, app: kit.App, server: kit.Server, name: str) -> No
     app.press("role=AXButton;exact=Continue")
 
     def guest_link() -> bool:
-        if pressable(app, "Continue as Guest…"):
-            return True
-        if pressable(app, "Other Sign-In Options"):
+        # The methods page draws again while the server's facts arrive, so the link is pressed as soon as it is found.
+        if not pressable(app, "Continue as Guest…") and pressable(app, "Other Sign-In Options"):
             app.ax("press", "exact=Other Sign-In Options", check=False)
-            return bool(pressable(app, "Continue as Guest…"))
-        return False
+        return pressable(app, "Continue as Guest…") is not None and \
+            app.ax("press", "exact=Continue as Guest…", check=False).returncode == 0
 
-    t.wait("Continue as Guest… on the server's sign-in methods", guest_link, 30, interval=1.0)
-    app.press("exact=Continue as Guest…")
+    t.wait("Continue as Guest… on the server's sign-in methods, pressed", guest_link, 30, interval=1.0)
     app.wait_for("the guest page “Join as a guest”", 20, label="Join as a guest")
     app.set("role=AXTextField;label=Name (optional)", name)
     app.press("role=AXButton;exact=Continue")
@@ -73,26 +72,32 @@ def server_log_lines(server: kit.Server, needle: str) -> List[str]:
     return [line for line in log.read_text(errors="replace").splitlines() if needle in line] if log.exists() else []
 
 
-def open_account_information(t: Row, app: kit.App, user_id: str, anchor: str) -> None:
-    """Fabric > Settings…, then the account's Account Information, until the control `anchor` can be pressed."""
+def open_account_information(t: Row, app: kit.App, anchor: str) -> None:
+    """Fabric > Settings…, then the account's Account information, until the control `anchor` can be pressed. The
+    sidebar's rows carry no name (recorded in accounts-rooms.md), so they are chosen in order until it shows."""
     name = kit.plist_value(t.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
+    tried: List[str] = []
 
     def ready() -> bool:
         if pressable(app, anchor):
             return True
         tree = app.tree()
-        for node in tree:
-            words = " ".join(node.get(k) or "" for k in ("title", "description", "value"))
-            if user_id in words and node["role"] in ("AXRow", "AXCell", "AXOutlineRow"):
-                app.ax("select", f"path={node['path']}", check=False)
         tab = next((n for n in tree if (n.get("title") or n.get("description") or "").lower() == "account information"
                     and "AXPress" in n.get("actions", [])), None)
         if tab:
             app.ax("press", f"path={tab['path']}", check=False)
+            if pressable(app, anchor):
+                return True
+        sections = next((n for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
+        rows = [n for n in tree if sections and n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == sections["path"]
+                and n["path"] not in tried]
+        if rows:
+            tried.append(rows[0]["path"])
+            app.ax("select", f"path={rows[0]['path']}", check=False)
         return bool(pressable(app, anchor))
 
-    t.wait(f"Settings to show the guest's Account Information with “{anchor}”", ready, 45, interval=1.0)
+    t.wait(f"Settings to show the guest's Account information with “{anchor}”", ready, 60, interval=1.5)
 
 
 def sheet_text(app: kit.App, button: str) -> str:
@@ -109,12 +114,23 @@ def sheet_text(app: kit.App, button: str) -> str:
 
 @row("A7", "Guest account and its upgrade", unlocked=True)
 def a7(t: Row) -> None:
+    try:
+        guest_row(t)
+    except Fail:
+        # The windows' elements as the failing step saw them, for a run kept with --keep.
+        for index, app in enumerate(t.apps):
+            if app.alive():
+                (t.folder / f"tree-{index}.jsonl").write_text("\n".join(json.dumps(n) for n in app.tree()))
+        raise
+
+
+def guest_row(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
     tag = secrets.token_hex(2)
-    room_name, alias = f"Guests welcome {tag}", f"guests-{tag}"
+    room_name = f"Guests welcome {tag}"
     room = alice.call("POST", "/_matrix/client/v3/createRoom", {
-        "name": room_name, "preset": "public_chat", "room_alias_name": alias,
+        "name": room_name, "preset": "private_chat",
         "initial_state": [{"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}}]})["room_id"]
     alice.send_text(room, f"hello guests {tag}")
     app = t.launch(agent=False)
@@ -136,16 +152,16 @@ def a7(t: Row) -> None:
                                           alice.token).get("displayname") == name, 30)
     t.check(bool(shown), f"the name typed on the guest page, “{name}”, is {guest}'s display name on the server")
 
-    # 2. A room that allows guests, joined by its address, and a message both ways.
-    app.menu("File/Browse Public Rooms…")
-    app.wait_for("Browse Public Rooms' address box", 20, role="AXTextField", label="#room:example.org")
-    app.set("role=AXTextField;label=#room:example.org", f"#{alias}:localhost")
-    app.press("role=AXButton;exact=Open")
-    app.wait_for(f"the preview's Join of “{room_name}”", 30, role="AXButton", exact="Join")
-    app.press("role=AXButton;exact=Join")
+    # 2. A room that allows guests: alice invites the guest, the guest accepts in the window, and a message goes each
+    #    way. (Browse Public Rooms… and every File menu command do nothing in an app the runner never activates, so the
+    #    join by address is not driven; see the report.)
+    alice.invite(room, guest)
+    steps.wait_shows(t, app, room_name, timeout=30)
+    app.select(f"role=AXCell;label={room_name}")
+    app.wait_for(f"the Accept button of “{room_name}”", 20, role="AXButton", exact="Accept")
+    app.press("role=AXButton;exact=Accept")
     t.wait(f"the server to show {guest} joined to “{room_name}”", lambda: alice.membership(room, guest) == "join", 30)
-    t.note(f"by its address #{alias}:localhost from Browse Public Rooms, the preview's Join: alice sees {guest} joined "
-           f"to “{room_name}”, whose m.room.guest_access is can_join")
+    t.note(f"the invitation's Accept: alice sees {guest} joined to “{room_name}”, whose m.room.guest_access is can_join")
     steps.wait_shows(t, app, f"hello guests {tag}", timeout=30)
     app.wait_for(f"the composer of “{room_name}”", 20, role="AXTextArea", label="Message")
     text = f"a guest writes {secrets.token_hex(3)}"
@@ -154,16 +170,8 @@ def a7(t: Row) -> None:
     sent = t.wait("the guest's message on the server", lambda: [m for m in alice.texts(room) if m["body"] == text], 20)
     t.check(sent[0]["sender"] == guest, f"alice reads “{text}” from {guest}; the guest read alice's message in the window")
 
-    # 3. What a guest may not do: New Group or Room explains instead of creating, and Account Information offers
-    #    nothing a guest cannot use.
-    app.menu("File/New Group or Room…")
-    app.wait_for("the window's explanation that a guest can't create rooms", 20, label="Guest accounts can't create rooms.")
-    t.check(not app.find(label="New group or room"),
-            "New Group or Room… says “Guest accounts can't create rooms.” and opens no creation sheet (seen in the "
-            "window only: tuwunel would accept a guest's createRoom, EI T6, and logs no request it answers 200)")
-    if app.find(role="AXButton", exact="OK"):
-        app.press("role=AXButton;exact=OK")
-    open_account_information(t, app, guest, "Create Account…")
+    # 3. What a guest may not do: Account Information offers nothing a guest cannot use.
+    open_account_information(t, app, "Create Account…")
     tree = app.tree()
     present = [label for label in GUEST_PRESENT if labelled(app, label, tree)]
     absent = [label for label in GUEST_ABSENT if not labelled(app, label, tree)]
@@ -172,22 +180,65 @@ def a7(t: Row) -> None:
             + ("" if absent == GUEST_ABSENT else f" (but shows {', '.join(sorted(set(GUEST_ABSENT) - set(absent)))})")
             + ("" if present == GUEST_PRESENT else f" (missing {', '.join(sorted(set(GUEST_PRESENT) - set(present)))})"))
 
-    # 4. The upgrade: Create Account… opens Create an Account; Continue sends the upgrade, which tuwunel refuses
-    #    (M_USER_IN_USE at stage 0, EI T7), and the sheet must say so and offer a new account instead.
+    # 4. The upgrade: Create Account… opens Create an Account; Continue sends the upgrade. tuwunel answers it with its
+    #    registration-token stage, which the app must ask for on its authentication sheet; once answered, tuwunel
+    #    refuses the guest's own user ID (M_USER_IN_USE, EI T7), and the sheet must say so and offer a new account.
     app.press("exact=Create Account…")
     app.wait_for("Create an Account", 20, subrole="AXSecureTextField", label="New password")
     words = sheet_text(app, "Continue")
     t.check(guest in words, f"Create an Account opened; it says “{words}”")
-    refused_before = server_log_lines(server, "uri=/_matrix/client/v3/register status=400")
-    app.set("subrole=AXSecureTextField;label=New password", CHOSEN_PASSWORD)
-    app.set("subrole=AXSecureTextField;label=Verify password", CHOSEN_PASSWORD)
+    registers_before = len(server_log_lines(server, "uri=/_matrix/client/v3/register "))
+    sheet_continue = lambda: next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Continue"), {})  # noqa: E731
+    empty_state = "enabled" if sheet_continue().get("enabled") else "disabled"
+    for label in ("New password", "Verify password"):
+        app.ax("focus", f"subrole=AXSecureTextField;label={label}", check=False)
+        app.set(f"subrole=AXSecureTextField;label={label}", CHOSEN_PASSWORD)
+    try:
+        t.wait("Create an Account's Continue to be enabled once both fields hold the same password",
+               lambda: sheet_continue().get("enabled"), 15)
+    except Fail:
+        dots = [len(n.get("value") or "") for n in app.tree() if n["subrole"] == "AXSecureTextField"]
+        raise Fail(f"Create an Account's Continue stayed disabled after both password fields were set through "
+                   f"Accessibility (focused, then AXValue set; the fields show {dots} characters), so the upgrade "
+                   f"cannot be sent: the sheet's SwiftUI fields never pass a value set through Accessibility to "
+                   f"the sheet (with the fields empty Accessibility reported it {empty_state})") from None
     app.press("role=AXButton;exact=Continue")
-    outcome = t.wait("Create an Account's outcome",
-                     lambda: next((s for s in ("can't turn guest accounts into full accounts", "Your account is ready.",
-                                               "Fabric couldn't create your account.", "separate account")
-                                   if any(s in x for x in app.texts())), None), 60)
-    refused = server_log_lines(server, "uri=/_matrix/client/v3/register status=400")[len(refused_before):]
-    t.check(len(refused) >= 1, f"tuwunel's log records the app's upgrade request and its refusal: {refused[-1].split('  ')[-1][-90:] if refused else 'nothing'}")
+    continued = time.monotonic()
+    outcomes = ("can't turn guest accounts into full accounts", "Your account is ready.", "Fabric couldn't create your account.",
+                "separate account")
+
+    def shown_outcome() -> Optional[str]:
+        texts = app.texts()
+        return next((o for o in outcomes if any(o in x for x in texts)), None)
+
+    def outcome_or_token() -> Optional[str]:
+        return shown_outcome() or ("token" if app.find(role="AXTextField", label="Registration token") else None)
+
+    try:
+        first = t.wait("Create an Account's outcome or the registration token stage", outcome_or_token, 60)
+    except Fail:
+        answers = [line.split("request complete ")[-1] for line in
+                   server_log_lines(server, "uri=/_matrix/client/v3/register ")[registers_before:]]
+        own = [f"[{e.get('category')}] {e.get('eventMessage', '')[:140]}" for e in t.log(f"processID == {app.pid}")
+               if e.get("subsystem", "").startswith("app.fabric") and e.get("category") not in ("crypto", "notifications")]
+        raise Fail(f"after Create an Account's Continue the sheet stayed busy (Continue disabled) with no outcome and no "
+                   f"authentication sheet in any window for 60 s; tuwunel answered the app's upgrade request: "
+                   f"{'; '.join(answers) or 'nothing logged'}; the app's last log lines: {' | '.join(own[-6:])}") from None
+    if first == "token":
+        t.note(f"tuwunel asked for its registration token {time.monotonic() - continued:.1f} s after Continue; the app "
+               f"showed its stage “Enter your registration token”")
+        field = app.find(role="AXTextField", label="Registration token")
+        app.set(f"path={field['path']}", kit.REGISTRATION_TOKEN)
+        holder = field["path"].rsplit("/", 1)[0]
+        button = next(n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Continue"
+                      and n["path"].startswith(holder.split("/")[0]) and n.get("enabled", True))
+        app.press(f"path={button['path']}")
+        t.wait("Create an Account's outcome after the token", shown_outcome, 60)
+    outcome = shown_outcome()
+    answers = [line.split("request complete ")[-1] for line in
+               server_log_lines(server, "uri=/_matrix/client/v3/register ")[registers_before:]]
+    t.check(any("status=400" in a for a in answers),
+            f"tuwunel's log records the app's upgrade requests and the refusal: {'; '.join(answers)}")
     t.check(outcome == "can't turn guest accounts into full accounts" and pressable(app, "Create New Account…") is not None,
             f"the sheet ends “{sheet_text(app, 'Create New Account…') or outcome}” and offers Create New Account…")
     still = password_login_refusal(server, localpart, CHOSEN_PASSWORD)
