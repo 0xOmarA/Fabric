@@ -24,7 +24,7 @@ nonisolated package enum TimelineText {
         case .media(let media): mediaSummary(media)
         case .location: L10n.previewLocation()
         case .call(let call): callSummary(call)
-        case .verificationRequest(let header): L10n.verificationRequestUser(requester: sender(header.senderLabel))
+        case .verificationRequest(_, let line): VerificationLineText.sentence(of: line)
         case .poll(let poll): L10n.previewPoll(question: poll.question)
         case .stateChange(let change): StateChangeText.text(of: change)
         case .collapsedRun(let run): RunSentence.text(of: run)
@@ -46,7 +46,7 @@ nonisolated package enum TimelineText {
     package static func compactSummary(of content: TimelineItemContent) -> String? {
         switch content {
         case .call(let call): callSummary(call)
-        case .verificationRequest(let header): L10n.verificationRequestUser(requester: sender(header.senderLabel))
+        case .verificationRequest(_, let line): VerificationLineText.sentence(of: line)
         case .collapsedRun(let run): RunSentence.text(of: run)
         case .redacted: L10n.timelineRedacted()
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()

@@ -83,6 +83,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the notification for a request to verify from another user whose device offers no method Fabric supports.
     case verificationRequestUserUnsupported
 
+    /// The conversation's one line for the account's own in-room request to verify a person, while it is open (DESIGN.md 3.14.7, C46).
+    case verificationLineAsked
+
+    /// The conversation's line for an in-room verification that ended with the account verifying the person (DESIGN.md 3.14.7).
+    case verificationLineVerified
+
+    /// The conversation's line for an in-room verification the other person cancelled (DESIGN.md 3.14.7).
+    case verificationLineCancelledByThem
+
+    /// The conversation's line for an in-room verification the user cancelled or ignored on this Mac (DESIGN.md 3.14.7).
+    case verificationLineCancelledByYou
+
+    /// The conversation's line for another person's in-room request to verify that lapsed unanswered (DESIGN.md 3.14.7).
+    case verificationLineTheirsExpired
+
+    /// The conversation's line for the account's own in-room request to verify a person that lapsed unanswered (DESIGN.md 3.14.7).
+    case verificationLineYoursExpired
+
+    /// The conversation's line for another person's in-room request to verify that another of the user's devices answered (DESIGN.md 3.14.7).
+    case verificationLineAnsweredElsewhere
+
+    /// The conversation's line for an in-room verification that ended without trust: the codes differed, a key did not match, or a signature could not be made (DESIGN.md 3.14.7).
+    case verificationLineFailed
+
+    /// The conversation's line for another person's in-room request to verify that this Mac holds no flow for (sent before it joined, or answered elsewhere): the past tense, true whatever happened (DESIGN.md 3.14.7).
+    case verificationLineTheyAsked
+
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.
     case responseNotSent
 
@@ -3534,6 +3561,55 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" wants to verify, but their device doesn't offer a method Fabric supports."),
+            ])
+        case .verificationLineAsked:
+            L10nTemplate(segments: [
+                .literal("You asked "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to verify"),
+            ])
+        case .verificationLineVerified:
+            L10nTemplate(segments: [
+                .literal("You verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .verificationLineCancelledByThem:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" cancelled the verification"),
+            ])
+        case .verificationLineCancelledByYou:
+            L10nTemplate(segments: [
+                .literal("You cancelled the verification with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .verificationLineTheirsExpired:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to verify expired"),
+            ])
+        case .verificationLineYoursExpired:
+            L10nTemplate(segments: [
+                .literal("Your request to verify "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" expired"),
+            ])
+        case .verificationLineAnsweredElsewhere:
+            L10nTemplate(segments: [
+                .literal("You answered "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request on another device"),
+            ])
+        case .verificationLineFailed:
+            L10nTemplate(segments: [
+                .literal("The verification with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" failed"),
+            ])
+        case .verificationLineTheyAsked:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to verify"),
             ])
         case .responseNotSent:
             L10nTemplate(segments: [
@@ -8607,6 +8683,87 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func verificationRequestUserUnsupported(requester: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.verificationRequestUserUnsupported, arguments: [.user(requester)])
+    }
+
+    /// The conversation's one line for the account's own in-room request to verify a person, while it is open (DESIGN.md 3.14.7, C46).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineAsked(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineAsked, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for an in-room verification that ended with the account verifying the person (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineVerified(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineVerified, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for an in-room verification the other person cancelled (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineCancelledByThem(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineCancelledByThem, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for an in-room verification the user cancelled or ignored on this Mac (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineCancelledByYou(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineCancelledByYou, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for another person's in-room request to verify that lapsed unanswered (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineTheirsExpired(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineTheirsExpired, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for the account's own in-room request to verify a person that lapsed unanswered (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineYoursExpired(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineYoursExpired, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for another person's in-room request to verify that another of the user's devices answered (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineAnsweredElsewhere(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineAnsweredElsewhere, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for an in-room verification that ended without trust: the codes differed, a key did not match, or a signature could not be made (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineFailed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineFailed, arguments: [.user(name)])
+    }
+
+    /// The conversation's line for another person's in-room request to verify that this Mac holds no flow for (sent before it joined, or answered elsewhere): the past tense, true whatever happened (DESIGN.md 3.14.7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verificationLineTheyAsked(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verificationLineTheyAsked, arguments: [.user(name)])
     }
 
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.

@@ -670,7 +670,7 @@ nonisolated package enum TimelineRowLines {
             case .profile?: .pencil
             case .other?, nil: .person2
             }
-        case .verificationRequest: .personBadgeShieldCheckmark
+        case .verificationRequest(_, let line): VerificationLineText.symbol(of: line)
         case .boundary: nil
         default: nil
         }

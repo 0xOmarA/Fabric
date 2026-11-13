@@ -110,6 +110,42 @@
 /* @args requester:user */
 "verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
 
+/* The conversation's one line for the account's own in-room request to verify a person, while it is open (DESIGN.md 3.14.7, C46). */
+/* @args name:user */
+"verificationLineAsked" = "You asked %1$@ to verify";
+
+/* The conversation's line for an in-room verification that ended with the account verifying the person (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineVerified" = "You verified %1$@";
+
+/* The conversation's line for an in-room verification the other person cancelled (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByThem" = "%1$@ cancelled the verification";
+
+/* The conversation's line for an in-room verification the user cancelled or ignored on this Mac (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByYou" = "You cancelled the verification with %1$@";
+
+/* The conversation's line for another person's in-room request to verify that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheirsExpired" = "%1$@'s request to verify expired";
+
+/* The conversation's line for the account's own in-room request to verify a person that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineYoursExpired" = "Your request to verify %1$@ expired";
+
+/* The conversation's line for another person's in-room request to verify that another of the user's devices answered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineAnsweredElsewhere" = "You answered %1$@'s request on another device";
+
+/* The conversation's line for an in-room verification that ended without trust: the codes differed, a key did not match, or a signature could not be made (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineFailed" = "The verification with %1$@ failed";
+
+/* The conversation's line for another person's in-room request to verify that this Mac holds no flow for (sent before it joined, or answered elsewhere): the past tense, true whatever happened (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheyAsked" = "%1$@ asked to verify";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 

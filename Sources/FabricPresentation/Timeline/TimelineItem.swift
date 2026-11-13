@@ -48,8 +48,9 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     case location(LocationItem)
     /// A call event.
     case call(CallItem)
-    /// An in-room verification request.
-    case verificationRequest(EventHeader)
+    /// An in-room verification request, as one system line that says who asked whom and how it came out (3.14.7); the
+    /// flow's other events show nothing.
+    case verificationRequest(EventHeader, VerificationRequestLine)
     /// A poll's question.
     case poll(PollItem)
     /// A state change other than membership, or a single membership change.
