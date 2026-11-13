@@ -49,6 +49,8 @@ GATED: Dict[str, Set[str]] = {
     "FabricAgentRole/AgentLaunchOptions.swift": {"FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", "FABRIC_DATA_JOB"},
     "FabricPlatform/Registration/LaunchdJobRegistration.swift": {"FABRIC_AGENT_LABEL", "FABRIC_DATA_ROOT",
                                                                  "FABRIC_KEYCHAIN_RUN"},
+    # Read only by LaunchdJobRegistration, which only AgentJobChoice.launchdJob builds.
+    "FabricPlatform/Registration/LaunchctlRunner.swift": {"FABRIC_SUITE_LAUNCHD"},
 }
 ENVIRONMENT: Dict[str, Tuple[str, str]] = {
     "FABRIC_WINDOW_SCREEN": ("FabricCore/Launch/WindowScreenRequest.swift",
