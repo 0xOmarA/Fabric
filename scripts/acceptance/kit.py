@@ -1306,6 +1306,10 @@ class App:
         """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
         may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
+        if inside and getattr(self.row, "measures", False):
+            raise SetupError(f"{self.row.id} measures the app, so it makes no in-app request: one would set the app's "
+                             f"AXEnhancedUserInterface, as VoiceOver does, and change what the row measures "
+                             f"(axdrive {arguments[0]} {' '.join(arguments[1:])[:80]})")
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
         started = time.monotonic()
@@ -1556,7 +1560,9 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True):
+                 place: bool = True, measures: bool = False):
+        # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
+        self.measures = measures
         # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
         # does; the permission commands, which only start the test identity's self-tests, do not wait for one.
         self.uses_place = place
@@ -2224,9 +2230,10 @@ class LogWatch:
 
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False):
         self.frames = frames
         self.pixels = pixels
+        self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
         self.title = title
         self.body = body
@@ -2235,10 +2242,15 @@ class RowSpec:
 
 
 ROWS: Dict[str, RowSpec] = {}
+# Rows that measure the app (timings, wake-ups), counted as `row(..., measures=True)` until their own files say so. An
+# in-app request sets the application's AXEnhancedUserInterface, as VoiceOver does, which changes how the app behaves,
+# so such a row never makes one (`App.ax`), never runs on the in-app driver and is never compared (run.py).
+MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        frames: str = "timer", pixels: bool = False,
+        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2257,7 +2269,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
         return body
 
     return register
