@@ -38,7 +38,7 @@ extension StepRunner {
             jitter: jitter.next())
         let resumeStep = resumeStep(for: plan, after: action)
         Log.intents.info(
-            "intent \(header.id.description, privacy: .public) step \(header.step, privacy: .public) failed: \(failureClass.name.rawValue, privacy: .public)")
+            "intent \(header.id, privacy: .public) step \(header.step, privacy: .public) failed: \(failureClass.name.rawValue, privacy: .public)")
         switch decision {
         case .retry(let delay):
             let counted: RetryAttempt? =
@@ -66,7 +66,7 @@ extension StepRunner {
         case .abandonOwnership:
             return .ownershipLost
         case .failAsLocalFault:
-            Log.intents.fault("intent \(header.id.description, privacy: .public) failed with a local fault")
+            Log.intents.fault("intent \(header.id, privacy: .public) failed with a local fault")
             return try await settle(plan, .failed(.localFault))
         case .giveUp:
             return try await settle(plan, .failed(.gaveUp))
@@ -95,14 +95,14 @@ extension StepRunner {
             return .ownershipLost
         case .localFault:
             Log.intents.fault(
-                "intent \(header.id.description, privacy: .public) hit a local fault: \(String(describing: failure), privacy: .public)")
+                "intent \(header.id, privacy: .public) hit a local fault: \(cases: failure)")
             return (try? await settle(plan, .failed(.localFault))) ?? retry
         case .storageFatal:
             return (try? await settle(plan, .park(.storageUnavailable))) ?? retry
         case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .protocolViolation, .storageTransient,
             .storageFull, .credentialsRejected, .sessionEnded, .needsUser, .permanent:
             Log.intents.error(
-                "intent \(header.id.description, privacy: .public) waits for storage: \(String(describing: failure), privacy: .public)")
+                "intent \(header.id, privacy: .public) waits for storage: \(cases: failure)")
             return retry
         }
     }

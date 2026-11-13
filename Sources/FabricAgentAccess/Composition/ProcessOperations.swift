@@ -181,6 +181,12 @@ package final class ProcessOperationsSource: OperationsSource, DemandOperationsS
         }
     }
 
+    /// Closes the inbox this process opened for reading `account`'s commands, which is being logged out or was removed,
+    /// so it keeps no descriptor on the account's files once they are wiped (`ProcessAccess.forget(_:)`).
+    package func forget(_ account: AccountKey) {
+        inboxes.withLock { $0[account] = nil }
+    }
+
     /// A coalesced wakeup per commit of `account`.
     fileprivate func wakeups(of account: AccountKey) -> TrackedStream<Void> {
         relays.wakeups(of: account)

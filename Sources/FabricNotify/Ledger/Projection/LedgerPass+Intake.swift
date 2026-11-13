@@ -61,6 +61,8 @@ extension LedgerPass {
             seen = .readBeforeShown
         } else if case .visibleGap(let shownRoom) = origin, shownRoom == roomId, isShowing(roomId) {
             seen = .viewedInTimeline
+        } else if case .unignoreRefetch = origin {
+            seen = .missedWhileIgnored
         } else {
             seen = nil
         }
@@ -250,7 +252,7 @@ extension LedgerPass {
     /// than leaving them pending for a later final segment.
     var isDecidingCatchUpNow: Bool {
         switch origin {
-        case .stream(_, .final, _, _), .gapFillPage, .visibleGap, .otherPagination, .job, .other: true
+        case .stream(_, .final, _, _), .gapFillPage, .visibleGap, .otherPagination, .unignoreRefetch, .job, .other: true
         case .stream(_, .partial, _, _), .initialSkeleton: false
         }
     }
@@ -261,7 +263,7 @@ extension LedgerPass {
         switch origin {
         case .stream: episode?.id
         case .gapFillPage: pageEpisodes[room]
-        case .visibleGap, .otherPagination, .job, .other, .initialSkeleton: nil
+        case .visibleGap, .otherPagination, .unignoreRefetch, .job, .other, .initialSkeleton: nil
         }
     }
 

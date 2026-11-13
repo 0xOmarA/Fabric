@@ -86,7 +86,8 @@ package struct TimelineRowDescription {
             parts.append(L10n.a11yReactions(list: reactions.formatted(.list(type: .and).locale(context.locale))))
         }
         if case .root(let replies, _) = header.thread {
-            parts.append(L10n.a11yThreadReplies(count: Int(clamping: replies.shownCount)))
+            let count = Int(clamping: replies.shownCount)
+            parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -115,6 +116,12 @@ package struct TimelineRowDescription {
         case .status(let words):
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
+            }
+            if case .slowedByServer = echo.queue {
+                switch echo.phase {
+                case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
+                case .sent, .blocked, .failed: return nil
+                }
             }
             switch echo.phase {
             case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()

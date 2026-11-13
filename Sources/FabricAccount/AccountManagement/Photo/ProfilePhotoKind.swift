@@ -89,7 +89,7 @@ package struct ProfilePhotoKind: IntentKind {
     ) throws(StoreFailure) -> StepResult<ProfilePhotoStep, ProfilePhotoPayload> {
         switch (step, response) {
         case (.prepare, .withheld(let refusal)):
-            Log.identity.notice("the profile photo is withheld by the server: \(String(describing: refusal), privacy: .public)")
+            Log.identity.notice("the profile photo is withheld by the server: \(cases: refusal)")
             context.staging.remove(payload.photo)
             return .failed(.notPermittedByServer)
         case (.prepare, .tooLarge):
@@ -420,7 +420,7 @@ package struct ProfilePhotoStaging: Sendable {
             defer { try? handle.close() }
             try handle.synchronize()
         } catch {
-            Log.identity.error("a profile photo could not be staged: \(String(describing: error), privacy: .public)")
+            Log.identity.error("a profile photo could not be staged: \(cases: error)")
             throw .notWritten
         }
         return StagedPhoto(name: name, byteCount: UInt64(bytes.count), contentType: contentType)

@@ -20,7 +20,8 @@ internal import os
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
-/// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
+/// | Threads | the header offers the shown conversation's tabs (a joined or held conversation) and the account is not locked | the header's Threads tab: the room's threads in place of its messages (DESIGN.md 3.7.3) |
+/// | Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
 /// | Reply, Reply in Thread, React | the selected row of the card with focus offers it, or its last message while no row is selected (DESIGN.md 3.29.4; the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the picker, the account's recent reactions first |
 /// | Back, Forward | the history has a room that way and the account is not locked | the room shown before or after |
 /// | Previous/Next Room, Previous/Next Unread | the list has such a room that way and the account is not locked | that room, focus kept in the list |
@@ -57,7 +58,9 @@ extension MainWindowController: MenuCommandHandling {
             offersDetails && lockedSlots.state == .active
         case .roomInfo:
             showsConversationWithDetails && lockedSlots.state == .active
-        case .threads, .members:
+        case .threads:
+            offersConversationTabs
+        case .members:
             session?.shownRoom != nil && lockedSlots.state == .active
         case .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil && lockedSlots.state == .active
@@ -125,7 +128,7 @@ extension MainWindowController: MenuCommandHandling {
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
         case .toggleAlerts: toggleAlerts()
-        case .threads: showThreads()
+        case .threads: chooseTab(.threads)
         case .members: showMembers()
         case .roomInfo: openConversationDetails()
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
@@ -255,7 +258,7 @@ extension MainWindowController: MenuCommandHandling {
                 do {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
-                    Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
                 }
             }
         }
@@ -287,7 +290,7 @@ extension MainWindowController: MenuCommandHandling {
                 do {
                     end = try await actions.leave(room)
                 } catch {
-                    Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a leave could not be recorded: \(cases: error)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
@@ -308,35 +311,51 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// File › New Message: asks for the person, then writes to them.
+    /// File › New Message: the New Message pane, its To field taking names and Matrix IDs.
     private func askForNewMessage() {
         guard let session, offered(.startDirectChat, in: session) else {
             return
         }
-        session.ui.askForPerson(on: window) { [weak self, weak session] answer in
-            guard case .person(let user) = answer, let session else {
-                return
-            }
-            self?.openDirectMessage(with: user, in: session)
-        }
+        showNewMessage(in: session)
     }
 
-    /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
-    /// meanwhile (File › New Message, a profile's Send Message). The wait is work of the account's scope: an answer that
-    /// comes after the account left, or after the window moved to another account, shows nothing.
+    /// Opens the direct chat with `user`, the one path of every place that starts one (File › New Message, a profile's
+    /// Message, the person page of a member or a mention, a conversation's details, a `chat` link): the existing chat
+    /// with them (`RoomLinks.directChat`) is shown and nothing is created; with none, `sync.openDM` is recorded and the
+    /// chat shows once the server made it, unless the user moved to another room meanwhile. A store that cannot be read
+    /// creates nothing and says so. The wait is work of the account's scope: an answer that comes after the account
+    /// left, or after the window moved to another account, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
         }
         let shownBefore = session.shownRoom
+        let links = session.surface.links
         let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
         let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
+            switch await links.directChat(with: user) {
+            case .existing(let room):
+                guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
+                    return
+                }
+                session.show(room, anchor: .liveEnd, thread: .main)
+                self.parts.recording.record(.navigated(.room(session.surface.key, room)))
+                return
+            case .unreadable:
+                guard let self, let session else {
+                    return
+                }
+                session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
+                return
+            case .none:
+                break
+            }
             let intent: IntentID
             do {
                 intent = try await actions.openDirectMessage(with: user)
             } catch {
-                Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a direct chat could not be recorded: \(cases: error)")
                 return
             }
             guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {
@@ -376,7 +395,6 @@ extension MainWindowController: MenuCommandHandling {
         switch content {
         case .empty, .roomInfo: L10n.sideCardDetails()
         case .members: L10n.sideCardMembers()
-        case .threads: L10n.sideCardThreads()
         case .search: L10n.sideCardSearch()
         case .profile: L10n.sideCardProfile()
         case .thread: L10n.threadCardTitle()
@@ -394,26 +412,6 @@ extension MainWindowController: MenuCommandHandling {
             MemberListModel(
                 room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
         inspect(.members(room), controller: members)
-    }
-
-    /// View › Threads: the shown room's threads, with the server's thread list fetched through the lease; choosing one
-    /// opens it in the thread card, which takes the list's place beside the conversation (DESIGN.md 3.9).
-    private func showThreads() {
-        guard let session, let room = session.shownRoom else {
-            return
-        }
-        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
-            self?.openThread(root, in: conversation)
-        }
-        threads.show(
-            ThreadListModel(
-                room: room,
-                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
-                reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
-                events: session.surface.events))
-        inspect(.threads(room), controller: threads)
     }
 
     /// The revision 2 room info in the right card: the shown room's settings form, read from the store, below the room's

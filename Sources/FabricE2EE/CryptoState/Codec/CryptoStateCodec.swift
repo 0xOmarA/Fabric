@@ -43,13 +43,13 @@ package enum CryptoStateCodec {
                 return try Value(cryptoState: SecretBytes(Array(plaintext.dropFirst())))
             } catch {
                 Log.crypto.fault(
-                    "sealed crypto state in \(location.column.description, privacy: .public) does not decode: \(String(describing: error), privacy: .public)"
+                    "sealed crypto state in \(location.column, privacy: .public) does not decode: \(cases: error)"
                 )
                 throw location.corrupt()
             }
         case .some(let unknown):
             Log.crypto.fault(
-                "sealed crypto state in \(location.column.description, privacy: .public) has unknown codec version \(unknown, privacy: .public)"
+                "sealed crypto state in \(location.column, privacy: .public) has unknown codec version \(Int(unknown), privacy: .public)"
             )
             throw location.corrupt()
         case .none:

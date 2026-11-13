@@ -45,6 +45,8 @@ package import AppKit
     @objc optional func showPeople(_ sender: Any?)
     /// View › Mentions ⌃⌘9.
     @objc optional func showMentions(_ sender: Any?)
+    /// View › Threads: the shown conversation's Threads tab (DESIGN.md 3.7.3).
+    @objc optional func showThreads(_ sender: Any?)
     /// View › Show Times.
     @objc optional func toggleShowTimes(_ sender: Any?)
     /// View › Show Joins and Leaves.
@@ -175,6 +177,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case showPeople
     /// `showMentions(_:)`.
     case showMentions
+    /// `showThreads(_:)`.
+    case showThreads
     /// `toggleShowTimes(_:)`.
     case toggleShowTimes
     /// `toggleJoinsAndLeaves(_:)`.

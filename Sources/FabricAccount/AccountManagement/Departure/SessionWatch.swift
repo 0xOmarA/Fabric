@@ -72,7 +72,7 @@ package struct RegistrySessionWatch: SessionWatch {
         do throws(RegistryFailure) {
             lookup = try await registry.account(account)
         } catch {
-            Log.identity.error("session watch: registry unreadable: \(String(describing: error), privacy: .public)")
+            Log.identity.error("session watch: registry unreadable: \(cases: error)")
             return .exists
         }
         switch lookup {

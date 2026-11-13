@@ -119,7 +119,7 @@ package actor VerificationDeadlines {
             do {
                 wait = try await pass()
             } catch {
-                Log.verification.error("verification deadlines stopped: \(String(describing: error), privacy: .public)")
+                Log.verification.error("verification deadlines stopped: \(cases: error)")
                 return .failed(error)
             }
             await self.wait(wait, since: generation)

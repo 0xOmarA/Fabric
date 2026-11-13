@@ -210,7 +210,7 @@ nonisolated package struct AccountSurface: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
         } catch {
-            Log.launch.error("stored server facts unreadable: \(String(describing: error), privacy: .public)")
+            Log.launch.error("stored server facts unreadable: \(cases: error)")
             return .neverRecorded
         }
     }
@@ -227,7 +227,7 @@ nonisolated package struct AccountSurface: Sendable {
                 store.paths, profile: .app, sealing: environment.custodian.sealingKey(for: account), modules: modules)
             return (OutgoingRepository(readers: readers, submissions: submissions, inbox: .inbox(inbox)), inbox)
         } catch {
-            Log.ui.error("the inbox could not be opened for echoes: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the inbox could not be opened for echoes: \(cases: error)")
             return (OutgoingRepository(readers: readers, submissions: submissions, inbox: .none), nil)
         }
     }

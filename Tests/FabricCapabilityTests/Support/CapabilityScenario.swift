@@ -104,6 +104,14 @@ final class CapabilityScenario {
         return app
     }
 
+    /// Launches the app again on the Mac of `quit`, an app of this scenario that quit, through its listener: the account it
+    /// signed in to comes back from that Mac's data root and Keychain and keeps its homeserver.
+    func relaunch(after quit: CapabilityApp) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: quit.mac, reusing: quit.listener)
+        apps.append(app)
+        return app
+    }
+
     /// Launches the app as it ships on `mac` (a Mac of its own by default) whose system browser sheet is `sheet`, which the
     /// test ends as the person in it would (`TestSheet`).
     func launchApp(on mac: CapabilityMac? = nil, sheet: TestSheet) async throws -> CapabilityApp {

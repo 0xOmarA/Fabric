@@ -10,6 +10,7 @@ package import FabricStore
 /// case .waiting(let wait, let recheck): ...                      // show the wait, prepare again later
 /// case .blocked(let block): ...                                  // park blockedByPolicy (C69)
 /// case .notEncrypted(let decision): ...                          // decide again
+/// case .failed(let failure): ...                                 // not sent, with its reason
 /// }
 /// ```
 package enum SharePreparation: Sendable, Equatable {
@@ -24,16 +25,35 @@ package enum SharePreparation: Sendable, Equatable {
     /// The room's encryption no longer decides `encrypt` (the decision was bypassed, or the algorithm is
     /// unsupported): the send returns to the decision, which never chooses plaintext from this.
     case notEncrypted(EncryptionDecision)
+    /// A wait that cannot be gone around passed its bound (`ShareBounds`): the send fails, and nothing is shared or
+    /// sent for it unless the user tries again.
+    case failed(ShareFailure)
+}
+
+/// Why a send's key shares gave up.
+package enum ShareFailure: Sendable, Equatable {
+    /// No answer from the server told its time, or the Mac's standing in, within `ShareBounds.serverTime`.
+    case serverNotAnswering
+    /// The identity gate was not confirmed within `ShareBounds.identityGate`.
+    case identityUnconfirmed
+
+    /// The case name, logged `.public`.
+    var name: String {
+        switch self {
+        case .serverNotAnswering: "server not answering"
+        case .identityUnconfirmed: "identity unconfirmed"
+        }
+    }
 }
 
 /// What a send's key shares wait for, stored on the send and shown with it (EI 1.17).
 ///
 /// | Wait | Ends when | Bound |
 /// |------|-----------|-------|
-/// | `gateUnconfirmed` | identity gate `confirmed` (1.7) | the gate's intent |
+/// | `gateUnconfirmed` | identity gate `confirmed` (1.7) | 180 s, then the send fails (`identityUnconfirmed`) |
 /// | `ownMembershipPending` | DC's store shows our join (C35) | DC's observation deadline |
 /// | `membersIncomplete` | DC's member list is complete | DC's member fetch |
-/// | `homeserverTimeUnknown` | a response was answered (its `Date`, or the Mac's clock standing in) | the next response |
+/// | `homeserverTimeUnknown` | a response was answered (its `Date`, or the Mac's clock standing in) | 180 s, then the send fails (`serverNotAnswering`) |
 /// | `deviceListsQuerying` | every recipient's list is fresh | 10 s, then known devices, `m.no_olm` for the rest |
 /// | `olmSessionsClaiming` | sessions exist or the claims ended | 10 s, then `m.no_olm` and a later share |
 ///

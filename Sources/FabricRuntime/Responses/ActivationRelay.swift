@@ -57,7 +57,7 @@ package actor ActivationRelay {
         do {
             try await store.deleteAllActivations()
         } catch {
-            Log.platform.error("activation requests could not be cleared at start: \(String(describing: error), privacy: .public)")
+            Log.platform.error("activation requests could not be cleared at start: \(cases: error)")
         }
         while !Task.isCancelled {
             let generation = appended.generation
@@ -77,7 +77,7 @@ package actor ActivationRelay {
                 appended.notify()
                 sequence = .request(seq)
             } catch {
-                Log.platform.error("an activation request could not be written: \(String(describing: error), privacy: .public)")
+                Log.platform.error("an activation request could not be written: \(cases: error)")
             }
             signals.post(.activationRequested)
         }
@@ -97,7 +97,7 @@ package actor ActivationRelay {
                 try await store.deleteActivation(seq)
                 pending[seq] = nil
             } catch {
-                Log.platform.error("an activation request could not be deleted: \(String(describing: error), privacy: .public)")
+                Log.platform.error("an activation request could not be deleted: \(cases: error)")
                 pending[seq] = now + Self.retention
             }
         }

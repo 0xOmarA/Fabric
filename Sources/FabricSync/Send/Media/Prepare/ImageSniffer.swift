@@ -25,7 +25,7 @@ enum ImageSniffer {
         let subsampled: [UTType] = [.jpeg, .heif, .heic, .png, .tiff]
         let decoding: ImageDecodingKind = subsampled.contains { type.conforms(to: $0) } ? .subsampling : .fullOnly
         return SniffedImage(
-            type: FileType(uniformType: type), geometry: geometry, frames: frames,
+            type: FileType(uniformType: type), geometry: geometry, frames: frames, orientation: orientation,
             facts: SniffedImageFacts(width: width, height: height, decoding: decoding))
     }
 }
@@ -38,6 +38,8 @@ struct SniffedImage {
     let geometry: AttachmentGeometry
     /// One frame or several.
     let frames: ImageFrames
+    /// The EXIF orientation of its first frame (1 when it has none).
+    let orientation: Int
     /// Its stored size and whether its format decodes subsampled, for the preparation budget.
     let facts: SniffedImageFacts
 }

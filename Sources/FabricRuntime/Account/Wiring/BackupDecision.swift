@@ -74,7 +74,7 @@ package struct BackupDecidedDriver: BootstrapItemDriver {
         }
         let trust = try BackupTrustEvaluation.evaluate(version, own: own, in: txn)
         try BackupStateStore.setTrust(trust.code, in: &txn)
-        Log.backup.info("m.key_backup asks for backup and the key is held: trust \(String(describing: trust.code), privacy: .public)")
+        Log.backup.info("m.key_backup asks for backup and the key is held: trust \(cases: trust.code)")
         return .awaitingUser
     }
 }

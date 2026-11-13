@@ -46,7 +46,7 @@ package final class MigrationProgressModel {
         do {
             jobs = try await readers.read { snapshot throws(StoreFailure) in try snapshot.runningMigrationJobs() }.value
         } catch {
-            Log.ui.error("the migration progress could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the migration progress could not be read: \(cases: error)")
             return
         }
         reads += 1

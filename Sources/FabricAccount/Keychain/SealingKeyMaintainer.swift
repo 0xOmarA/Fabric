@@ -38,7 +38,7 @@ package struct SealingKeyMaintainer: Sendable {
         case .answered(.success(let write)):
             return write
         case .answered(.failure(let failure)):
-            Log.identity.notice("custody watermark mirror not written: \(String(describing: failure), privacy: .public)")
+            Log.identity.notice("custody watermark mirror not written: \(cases: failure)")
             throw failure
         case .deadlinePassed:
             throw .unavailable(.interactionRequired)

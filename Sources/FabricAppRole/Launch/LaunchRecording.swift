@@ -27,6 +27,8 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case selfTest(SelfTestOutcome)
     /// What Notification Center held for the bundle when a notification self-test read it.
     case delivered([DeliveredContentEntry])
+    /// The bundle's notification permission when a permission self-test read it.
+    case notificationPermission(NotificationPermissionReading)
     /// Sign-in created this account for this device.
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
@@ -144,6 +146,7 @@ nonisolated extension LaunchMilestone {
         case .eventShown: "eventShown"
         case .selfTest: "selfTest"
         case .delivered: "delivered"
+        case .notificationPermission: "notificationPermission"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
         case .callNotOffered: "callNotOffered"
@@ -180,6 +183,10 @@ nonisolated extension LaunchMilestone {
             object["reason"] = .string(reason)
         case .delivered(let entries):
             object["notifications"] = .array(entries.map(\.json))
+        case .notificationPermission(let reading):
+            object["status"] = .string(reading.status)
+            object["alerts"] = .string(reading.alerts)
+            object["alertStyle"] = .string(reading.alertStyle)
         case .signedIn(let account, let device):
             object["account"] = .string(account.rawValue)
             object["deviceId"] = .string(device.rawValue)

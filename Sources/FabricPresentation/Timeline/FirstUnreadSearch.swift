@@ -39,7 +39,7 @@ nonisolated package struct FirstUnreadSearch: Sendable {
                 return try ReadMarkerLine.position(room: nid, account: user, in: snapshot)
             }.value
         } catch {
-            Log.ui.error("the read position could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the read position could not be read: \(cases: error)")
             return .none
         }
         let windows = TimelineWindows(reader: RepositoryReader(readers: readers, area: .timeline, migrations: .empty))
@@ -58,7 +58,7 @@ nonisolated package struct FirstUnreadSearch: Sendable {
                 }
                 page = window.items
             } catch {
-                Log.ui.error("the timeline could not be read for its first unread event: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the timeline could not be read for its first unread event: \(cases: error)")
                 return .none
             }
             walked = page + walked

@@ -73,7 +73,7 @@ extension MainWindowController {
             do {
                 try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
             } catch {
-                Log.ui.error("a request to join could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a request to join could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }

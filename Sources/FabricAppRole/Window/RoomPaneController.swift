@@ -40,6 +40,9 @@ package final class RoomPaneController: NSViewController {
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
     package private(set) var standing = PaneStanding.composer
+    /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
+    /// or nil while the Messages tab shows the transcript and the composer.
+    package private(set) var tabContent: NSViewController?
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -184,6 +187,7 @@ package final class RoomPaneController: NSViewController {
         }
         switch content {
         case .room:
+            tabContent?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
@@ -236,8 +240,37 @@ package final class RoomPaneController: NSViewController {
 
     /// Shows `text` instead of a room.
     package func showStatus(_ text: String) {
+        showTabContent(nil)
         timeline.hide()
         apply(.status(text))
+    }
+
+    /// Shows `controller` in place of the message list and the composer (a header tab other than Messages, DESIGN.md
+    /// 3.7.3), or, with nil, the message list and the composer again. The transcript keeps its model, rows and scroll
+    /// position and the composer its draft; while covered, the transcript reports no visible row, so nothing under the
+    /// tab is marked read.
+    package func showTabContent(_ controller: NSViewController?) {
+        guard controller !== tabContent else {
+            return
+        }
+        if let shown = tabContent {
+            shown.view.removeFromSuperview()
+            shown.removeFromParent()
+        }
+        tabContent = controller
+        if let controller {
+            addChild(controller)
+            body.addSubview(controller.view)
+        }
+        timeline.setAttention(controller == nil ? .reported : .setAside)
+        guard isViewLoaded else {
+            return
+        }
+        if case .room = content {
+            timeline.view.isHidden = controller != nil
+            composerSurface.isHidden = controller != nil
+        }
+        view.needsLayout = true
     }
 
     /// Shows `view` as the banner above the timeline, or removes the banner.
@@ -263,8 +296,8 @@ package final class RoomPaneController: NSViewController {
         case .room(let composer):
             composerSurface.bind(composer)
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
-            timeline.view.isHidden = false
-            composerSurface.isHidden = false
+            timeline.view.isHidden = tabContent != nil
+            composerSurface.isHidden = tabContent != nil
             status.isHidden = true
         case .status(let text):
             standingBar?.removeFromSuperview()

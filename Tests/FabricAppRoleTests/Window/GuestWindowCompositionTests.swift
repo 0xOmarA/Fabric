@@ -38,6 +38,8 @@ struct GuestWindowCompositionTests {
         // Act
         let ownActions = open.rowActions { Self.isOwnMessage($0) }
         open.window.perform(.newMessage)
+        let personPrompts = open.window.newMessage == nil ? 0 : 1
+        open.window.newMessage?.pane.onRequest?(.cancel)
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
         open.window.showRoomInfo()
@@ -46,7 +48,6 @@ struct GuestWindowCompositionTests {
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.commandsSettled()
         let profile = PersonPanelProbe.offers(in: open.window)
-        let personPrompts = open.scene.prompts.personPrompts
         let told = open.scene.prompts.informations
         await open.close()
 
@@ -323,7 +324,7 @@ struct GuestWindowCompositionTests {
     }
 
     /// When the guest's registry row becomes a member's (the upgrade's access transition, EI 1.36 step 5), the open
-    /// window offers a member's actions without being rebuilt: New Message asks for a person instead of explaining.
+    /// window offers a member's actions without being rebuilt: New Message shows its To pane instead of explaining.
     @Test func anUpgradeMakesTheOpenWindowOfferAMembersActions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -338,7 +339,7 @@ struct GuestWindowCompositionTests {
         _ = try await registry.transitionAccess(open.account.key, from: row.sequence, to: .member)
         await open.scene.settle { open.session.capabilities.current.tokenAccess == .member }
         open.window.perform(.newMessage)
-        let personPrompts = open.scene.prompts.personPrompts
+        let personPrompts = open.window.newMessage == nil ? 0 : 1
         let told = open.scene.prompts.informations
         await open.close()
 

@@ -168,7 +168,7 @@ package final class NotificationResponseRouter {
         do {
             _ = try await submitter.submit(command)
         } catch {
-            Log.notifications.error("a notification response could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("a notification response could not be recorded: \(cases: error)")
             await activate(target ?? .lastState)
             return .activated(target ?? .lastState)
         }

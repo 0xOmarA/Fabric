@@ -42,7 +42,7 @@ package struct AccountRetirement: Sendable {
             }
             switch try await registry.transition(account, from: row.sequence, to: .retired(reason)) {
             case .applied(let retired):
-                Log.identity.notice("store retired; store and key kept: \(String(describing: reason), privacy: .public)")
+                Log.identity.notice("store retired; store and key kept: \(cases: reason)")
                 return .retired(retired)
             case .lostRace:
                 continue

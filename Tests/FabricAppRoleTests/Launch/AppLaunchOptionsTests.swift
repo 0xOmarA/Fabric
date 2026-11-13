@@ -184,22 +184,39 @@ struct AppLaunchOptionsTests {
         #expect(production == [.none, .none])
     }
 
-    /// `FABRIC_SUITE_INPUT=attending` makes a suite bundle read the person as at the Mac (no idle time at any reading);
-    /// another value, none, or a production bundle reads the session's input.
-    @Test func suiteBundleReadsTheAttendingInputAndProductionIgnoresIt() throws {
+    /// A suite bundle on a data root of its own reads `--self-test notification-permission` and `--self-test
+    /// request-notification-permission`; one without a data root of its own, or with a relative one, is refused before
+    /// it reads either (`SuiteRefusal`, the gate of every suite setting), and a production bundle ignores both, so only
+    /// a run on its own folder can ask macOS for the permission.
+    @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() throws {
         // Arrange
-        let attending = ["FABRIC_SUITE_INPUT": "attending"]
+        let names = ["notification-permission", "request-notification-permission"]
+        let folder = ["FABRIC_DATA_ROOT": "/Users/someone/permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]
+        let elsewhere: [[String: String]] = [["FABRIC_KEYCHAIN_RUN": "suite"], ["FABRIC_DATA_ROOT": "permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]]
 
         // Act
-        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(attending), benchmarks: .excluded)
-        let other = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(["FABRIC_SUITE_INPUT": "present"]), benchmarks: .excluded)
-        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attending, benchmarks: .excluded)
+        let own = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let refused = elsewhere.flatMap { environment in
+            names.map { name in
+                Result { () throws(SuiteRefusal) in
+                    try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", name], environment: environment, benchmarks: .excluded)
+                }
+            }
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: folder, benchmarks: .excluded)
+                .selfTest
+        }
 
         // Assert
-        #expect(suite.input == .attending)
-        #expect(suite.input.source.idleNow() == .zero)
-        #expect(other.input == .system)
-        #expect(production.input == .system)
+        #expect(own == [.notificationPermission, .requestNotificationPermission])
+        #expect(refused.count == 4)
+        for (index, refusal) in refused.enumerated() {
+            #expect(throws: index < 2 ? SuiteRefusal.noDataRoot : SuiteRefusal.relativeDataRoot) { try refusal.get() }
+        }
+        #expect(production == [.none, .none])
     }
 
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
@@ -290,6 +307,44 @@ struct AppLaunchOptionsTests {
 
         // Assert
         #expect(choices == Array(repeating: SuiteDriverChoice.none, count: refused.count))
+    }
+
+    /// The attention stand-in (`FABRIC_SUITE_ATTENTION`) replaces what the app knows of the person at the Mac, which
+    /// decides when read receipts go out, so a production bundle ignores it even on a data root the same environment
+    /// gives; a suite bundle on its own data root takes `attended` or `idle`, and nothing else. A suite bundle without
+    /// a data root of its own is refused before any setting is read (`AppLaunchRefusalTests`).
+    @Test func onlyASuiteBundleOnItsOwnRootTakesTheAttentionStandIn() throws {
+        // Arrange
+        let attended = Self.isolated([SuiteAttendance.variable: "attended"])
+        let idling = Self.isolated([SuiteAttendance.variable: "idle"])
+        let unknown = [[SuiteAttendance.variable: "Attended"], [SuiteAttendance.variable: ""], [:]].map(Self.isolated)
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let idle = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: idling, benchmarks: .excluded)
+        let choices = try unknown.map { try AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).attention }
+
+        // Assert
+        #expect(production.attention == .observed)
+        #expect(production == .production)
+        #expect(suite.attention == .standIn(.attended))
+        #expect(idle.attention == .standIn(.idle))
+        #expect(choices == Array(repeating: SuiteAttentionChoice.observed, count: unknown.count))
+    }
+
+    /// The process's reading of each choice: as observed, or a stand-in at the chosen value.
+    @Test func eachAttentionChoiceMakesItsReading() {
+        // Arrange
+        let choices = [SuiteAttentionChoice.observed, .standIn(.idle)]
+
+        // Act
+        let observed = choices[0].reading()
+        let idle = choices[1].reading()
+
+        // Assert
+        #expect({ if case .observed = observed { true } else { false } }())
+        #expect({ if case .standIn(let standIn) = idle { standIn.attendance == .idle } else { false } }())
     }
 
     /// A report file that is not absolute, a repeated option, an unknown self-test and a call room that is not a room ID

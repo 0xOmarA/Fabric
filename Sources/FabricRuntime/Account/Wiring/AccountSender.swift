@@ -52,6 +52,7 @@ package struct AccountSender: RequestSender {
         do {
             received = try await base.send(endpoint, scope: scope, options: options)
         } catch {
+            answeredWithError(error)
             refused(error, endpoint, scope: scope)
             throw error
         }
@@ -67,12 +68,27 @@ package struct AccountSender: RequestSender {
         do {
             received = try await base.read(endpoint, scope: scope, options: options)
         } catch {
+            answeredWithError(error)
             refused(error, endpoint, scope: scope)
             throw error
         }
         observe(received.serverDate)
         answered(endpoint, scope: scope, began: order)
         return received
+    }
+
+    /// Tells EI's clock that the server answered, when `failure` is an HTTP answer of it (a refusal, a 5xx, a rate
+    /// limit, an authentication challenge, an undecodable 2xx): its `Date` does not reach the sender, so it counts as an
+    /// answer without one (`ObservedHomeserverClock.observeUndated()`), which lets the Mac's clock stand in while no
+    /// readable `Date` was ever seen. A server that answers only errors then no longer leaves a send waiting for its time.
+    /// A failure with no answer (no path, a timeout, a cancel, a fault of this Mac) tells nothing.
+    private func answeredWithError(_ failure: NetworkFailure) {
+        switch failure {
+        case .rejected, .serverUnavailable, .rateLimited, .interactiveAuthRequired, .protocolViolation:
+            clock.observeUndated()
+        case .connectivity, .outcomeUnknown, .authentication, .cancelled, .localFault:
+            return
+        }
     }
 
     /// Reports a refusal of `endpoint` with an account restriction, or of an account's request with a resource limit.

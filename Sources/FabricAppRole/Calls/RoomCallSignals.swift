@@ -62,7 +62,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         do {
             _ = try await commands.submit(try RoomCommands.command(send, lane: send.queue))
         } catch {
-            Log.voip.error("a call signal could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a call signal could not be recorded: \(cases: error)")
             throw .notSubmitted
         }
         pending.withLock { $0.append(PendingSignal(call: signal.call, transaction: transaction, reporter: reporter, stage: .recorded)) }
@@ -80,7 +80,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             do {
                 _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
             } catch {
-                Log.voip.error("a call signal could not be cancelled: \(String(describing: error), privacy: .public)")
+                Log.voip.error("a call signal could not be cancelled: \(cases: error)")
             }
         }
     }
@@ -132,7 +132,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
                 return found
             }.value
         } catch {
-            Log.voip.error("call signal progress could not be read: \(String(describing: error), privacy: .public)")
+            Log.voip.error("call signal progress could not be read: \(cases: error)")
             return
         }
         for (signal, state) in zip(signals, states) {

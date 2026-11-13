@@ -276,7 +276,7 @@ package actor AgentStoreRequests {
         do {
             try await store.recordAccessRequest(fields, macs: fields.macs(under: await accounts()))
         } catch {
-            Log.agentAccess.error("an agent-access request row could not be written: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access request row could not be written: \(cases: error)")
         }
     }
 
@@ -296,7 +296,7 @@ package actor AgentStoreRequests {
         do {
             _ = try await store.touchAccessRequest(client)
         } catch {
-            Log.agentAccess.error("an agent-access request row could not be refreshed: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access request row could not be refreshed: \(cases: error)")
         }
     }
 

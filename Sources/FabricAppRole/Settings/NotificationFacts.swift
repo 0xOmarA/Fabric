@@ -55,7 +55,7 @@ nonisolated package struct NotificationFacts: Sendable {
                     summary: summary, preferences: try LedgerPreferences.read(in: snapshot), roomRules: try Self.roomRules(summary, user: user, in: snapshot))
             }.value
         } catch {
-            Log.ui.error("the notification settings could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the notification settings could not be read: \(cases: error)")
             return .unreadable(error)
         }
         let background = await backgroundPreference()
@@ -84,7 +84,7 @@ nonisolated package struct NotificationFacts: Sendable {
             case .unrecognized: return .off
             }
         } catch {
-            Log.ui.error("the background-delivery preference could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the background-delivery preference could not be read: \(cases: error)")
             return .off
         }
     }

@@ -79,7 +79,7 @@ package struct AppStoreCreation: AccountStoreCreating {
             try await fill(writer, binding: binding, keys: keys, request: request)
         } catch {
             await writer.release()
-            Log.launch.error("the new account store could not be filled: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the new account store could not be filled: \(cases: error)")
             throw error
         }
         await writer.release()
@@ -171,7 +171,7 @@ package struct AppStoreCreation: AccountStoreCreating {
         let custody = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
         let verdict = await custody.check(account, deadline: .userInitiated)
         guard case .usable = verdict else {
-            Log.launch.error("the new store's custody check found it unusable: \(String(describing: verdict), privacy: .public)")
+            Log.launch.error("the new store's custody check found it unusable: \(cases: verdict)")
             throw .sealingKeyUnavailable(.interactionRequired)
         }
     }

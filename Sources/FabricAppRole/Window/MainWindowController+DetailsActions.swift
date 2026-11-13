@@ -112,7 +112,7 @@ extension MainWindowController {
         let alerts = session.alerts
         tasks.spawn {
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
-                Log.ui.error("a notification level could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -193,7 +193,7 @@ extension MainWindowController {
             do {
                 _ = try await commands.submit(try Command(SharingPolicyCommand(change), lane: .independent, origin: .ui))
             } catch {
-                Log.ui.error("a conversation's key sharing could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a conversation's key sharing could not be recorded: \(cases: error)")
             }
         }
     }
@@ -217,7 +217,7 @@ extension MainWindowController {
                 do {
                     end = try await actions.forget(room)
                 } catch {
-                    Log.ui.error("a forget could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a forget could not be recorded: \(cases: error)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
@@ -316,7 +316,7 @@ extension MainWindowController {
             self?.tasks.spawn {
                 let outcome = await ignored.ignore(user, capabilities: capabilities)
                 if outcome != .recorded {
-                    Log.ui.notice("a block was not recorded: \(String(describing: outcome), privacy: .public)")
+                    Log.ui.notice("a block was not recorded: \(cases: outcome)")
                 }
             }
         }
@@ -332,7 +332,7 @@ extension MainWindowController {
         tasks.spawn {
             let outcome = await ignored.unignore(user, capabilities: capabilities)
             if outcome != .recorded {
-                Log.ui.notice("an unblock was not recorded: \(String(describing: outcome), privacy: .public)")
+                Log.ui.notice("an unblock was not recorded: \(cases: outcome)")
             }
         }
     }
@@ -417,7 +417,7 @@ extension MainWindowController {
                 DetailsConversationEntry(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
-            Log.ui.error("a space's addable conversations could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space's addable conversations could not be read: \(cases: error)")
             return []
         }
     }

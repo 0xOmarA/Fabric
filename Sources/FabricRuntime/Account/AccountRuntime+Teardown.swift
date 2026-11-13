@@ -48,7 +48,7 @@ extension AccountRuntime {
         return await withTrackedTaskGroup(in: environment.time.activity, of: RequestPreparation.self) { group in
             group.addTask("owner.prepareRequests") {
                 if case .attempted(let outcome) = await refresher.prepareForRequests() {
-                    Log.identity.notice("the owner's first request was a refresh: \(String(describing: outcome), privacy: .public)")
+                    Log.identity.notice("the owner's first request was a refresh: \(cases: outcome)")
                 }
                 return .ready
             }
@@ -92,7 +92,7 @@ extension AccountRuntime {
     /// Logs an ownership transition at notice (PN 1.3.2).
     func notice(_ state: OwnershipState) async {
         Log.ownership.notice(
-            "account \(self.account.rawValue, privacy: .private(mask: .hash)) \(String(describing: state), privacy: .public), generation \(self.generation.value, privacy: .public)")
+            "account \(self.account.rawValue, privacy: .private(mask: .hash)) \(cases: state), generation \(self.generation.value, privacy: .public)")
     }
 
     /// Runs `body` until `stop` fires, then cancels it; both are tracked children of `activity`, the runtime's
