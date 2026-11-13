@@ -519,7 +519,7 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -
     seen: Dict[str, bool] = {}
     unreadable_met: List[str] = []
     deadline = time.monotonic() + timeout
-    last_top, still, pages, presses, top_rows = "", 0, 0, 0, []
+    last_top, still, pages, presses, top_rows, pressed = "", 0, 0, 0, [], ""
     while time.monotonic() < deadline:
         nodes = app.tree()
         table = messages_table(nodes)
@@ -541,7 +541,8 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -
         if GAP in top and still >= 4:
             gap = next((n for n in inner if GAP in words(n) and (n["role"] == "AXButton" or "AXPress" in n.get("actions", []))),
                        rows[0])
-            app.ax("press", f"path={gap['path']}", check=False)
+            result = app.ax("press", f"path={gap['path']}", check=False)
+            pressed = f"{gap['role']} {words(gap)[:40]!r} actions {gap.get('actions')} -> exit {result.returncode}"
             presses += 1
             still = 0
         else:
@@ -550,7 +551,7 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -
             pages += 1
         time.sleep(0.5)
     return {"seen": [b for b in bodies if b in seen], "unreadable": unreadable_met, "pages": pages, "presses": presses,
-            "top": top_rows}
+            "top": top_rows, "pressed": pressed}
 
 
 def quit_app(t: Row, app: kit.App) -> None:
@@ -566,17 +567,22 @@ def quit_app(t: Row, app: kit.App) -> None:
 
 
 def leaks(t: Row, secrets_: List[str]) -> List[str]:
-    """Unified log entries of every process since the row began that contain any of `secrets_`."""
-    found: List[str] = []
+    """Unified log entries since the row began, of every app process the row launched (picked by process id, never by
+    path), that contain any of `secrets_`. The secrets are matched here, never put in a `log` predicate: macOS logs
+    each `log` command line, so a predicate would write them into the very log it searches."""
     values = [s for s in secrets_ if s]
-    for start in range(0, len(values), 8):
-        chunk = values[start:start + 8]
-        predicate = " OR ".join(f'eventMessage CONTAINS "{s}"' for s in chunk)
-        for entry in t.log(predicate):
-            hit = next((s for s in chunk if s in entry.get("eventMessage", "")), None)
-            if hit:
-                found.append(f"{entry.get('processImagePath', '?').split('/')[-1]}[{entry.get('processID')}] "
-                             f"{entry.get('subsystem', '')}/{entry.get('category', '')}: a secret of {len(hit)} chars")
+    pids = sorted({app.pid for app in t.apps})
+    if not pids:
+        return []
+    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    t.note(f"log scan: {len(entries)} unified-log entries of the app processes {pids} since the row began")
+    found: List[str] = []
+    for entry in entries:
+        message = entry.get("eventMessage", "")
+        hit = next((s for s in values if s in message), None)
+        if hit:
+            found.append(f"pid {entry.get('processID')} {entry.get('subsystem', '')}/{entry.get('category', '')}: "
+                         f"a secret of {len(hit)} chars")
     return found
 
 
@@ -731,7 +737,7 @@ def d7(t: Row) -> None:
     missing = [b for b in old[before_name] if b not in walked["seen"]]
     problems.check(walked["presses"] == 0,
                    f"scrolling back through “{before_name}” loads older history by itself; it needed "
-                   f"{walked['presses']} presses of “{GAP}”")
+                   f"{walked['presses']} presses of “{GAP}” (last: {walked['pressed'] or 'none'})")
     problems.check(not missing and not walked["unreadable"],
                    f"scrolling back through “{before_name}”: {len(walked['seen'])} of 60 old messages read across its "
                    f"{per_room[before_name]} sessions, unreadable rows met: {len(walked['unreadable'])}"
@@ -821,7 +827,7 @@ def d7(t: Row) -> None:
 
     # 4. No secret and no message text in the unified log, of any process, since the row began.
     leaked = leaks(t, secret_words)
-    problems.check(not leaked, f"the unified log since the row began holds none of the {len(secret_words)} secrets "
+    problems.check(not leaked, f"the app's unified log since the row began holds none of the {len(secret_words)} secrets "
                                f"(both recovery keys whole, compact and in parts, the secret-storage and backup keys, "
                                f"passwords, every message text)" + (f": LEAKED {leaked[:5]}" if leaked else ""))
     problems.finish()
