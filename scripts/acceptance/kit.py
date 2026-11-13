@@ -452,8 +452,10 @@ def queue(arguments: List[str], label: str) -> None:
     """Runs a build through the machine limiter and waits for it."""
     q = ["/usr/bin/python3", str(QUEUE)]
     group = str(REPO / ".build" / "b")
-    submitted = run(q + ["submit", "--class", "build", "--label", label, "--cwd", str(REPO), "--group", group, "--"]
-                    + arguments, timeout=60)
+    # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
+    priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
+    submitted = run(q + ["submit", "--class", "build", "--label", label, "--priority", priority, "--cwd", str(REPO),
+                         "--group", group, "--"] + arguments, timeout=60)
     job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
     print(f"  queued build {job_id}", flush=True)
     while True:
