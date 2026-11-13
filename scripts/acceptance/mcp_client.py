@@ -85,6 +85,11 @@ def other_client(t: kit.Row, name: str = "other-python") -> Path:
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+        # The interpreter loads @rpath/libpython from ../lib beside itself.
+        library = target.parent.parent / "lib"
+        library.mkdir(exist_ok=True)
+        for dylib in (source.parent.parent / "lib").glob("libpython*.dylib"):
+            shutil.copy2(dylib, library / dylib.name)
     return target
 
 
@@ -274,7 +279,7 @@ class Client:
 
 
 
-def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90) -> str:
+def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90, strict: bool = True) -> str:
     """Waits until the app's agent registration has settled, as the app logs it ("agent registration: running" or
     "serving(...)" from the app's pid), and returns that state. A row that quits the app or replaces the job before then
     meets the registrar mid-verification, which loads the job again (a new agent process)."""
@@ -286,6 +291,8 @@ def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90) -> str:
             agents.append(pid)
         entries = t.log('eventMessage BEGINSWITH "agent registration: "', since=t.wall_start)
         mine = [e["eventMessage"][len("agent registration: "):] for e in entries if e.get("processID") == app.pid]
+        if any(s.startswith("notRunning") for s in mine) and not strict:
+            return mine[-1]
         if any(s.startswith("notRunning") for s in mine):
             said = [f"{e.get('timestamp', '')[11:23]} {e.get('processID')} {e.get('category')}: {e['eventMessage'][:160]}"
                     for e in t.log('subsystem == "app.fabric.mac.dev"', since=t.wall_start)
@@ -303,6 +310,14 @@ def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90) -> str:
         raise kit.Fail(f"{failure}; the app (pid {app.pid}) logged: {', '.join(seen) or 'no agent registration line'}; "
                        f"agent pids seen {agents}") from None
     t.note(f"the app (pid {app.pid}) logged “agent registration: {settled}”")
+    if settled.startswith("notRunning"):
+        # strict=False: the registrar gave up (on a loaded Mac launchd throttles the job it loads again within 10 s,
+        # and the second agent reports after the registrar's 10 s bound, f1-f2.md 2); go on once launchd runs an agent
+        # with the service.
+        state = t.wait("launchd to run an agent with the .mcp service anyway",
+                       lambda: (lambda s: s if s["has_service"] and s["pid"].isdigit() else None)(agent_service(t)), 60)
+        t.note(f"FOR AWARENESS: the app's registration ended {settled}, yet launchd runs the agent pid {state['pid']} "
+               f"with {state['service']}")
     return settled
 
 
@@ -474,6 +489,51 @@ def _in_sheet(sheet: Dict[str, Any], role: str, label: str) -> Optional[Dict[str
     return next((n for n in sheet["nodes"] if n["role"] == role and _label(n) == label), None)
 
 
+def _in_app_popup(app: kit.App, shows: str, inside_sheet: bool) -> str:
+    """The in-app backend's query for the pop-up that shows `shows` (in the sheet, or in the pane outside any sheet):
+    its path in the in-app tree, whose paths differ from the outside driver's."""
+    import backends
+    tree = app.walk(80, backend=backends.IN_APP)
+    sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+    pops = [n for n in tree if n["role"] == "AXPopUpButton"]
+    for node in pops:
+        in_sheet = any(node["path"].startswith(p + "/") for p in sheets)
+        if in_sheet == inside_sheet and (_clean(node.get("value")) == shows or _clean(node.get("title")) == shows):
+            return f"path={node['path']}"
+    near = [n for n in tree if any(w in json.dumps({k: n.get(k) for k in ("title", "description", "value")})
+                                   for w in (shows, "Access"))]
+    raise kit.Fail(f"the in-app tree ({len(tree)} nodes) shows no pop-up showing “{shows}”; nodes naming it or "
+                   f"Access: " + "; ".join(f"{n['path']} {n['role']} title={_clean(n.get('title'))!r} "
+                                         f"description={_clean(n.get('description'))!r} value={_clean(n.get('value'))!r} "
+                                         f"actions={n.get('actions')}" for n in near[:12])
+                   + "; its windows: " + "; ".join(f"{n['path']} {n['role']} {_clean(n.get('title'))!r} children={n.get('children')}"
+                                                  for n in tree if "/" not in n["path"])
+                   + "; outside windows: " + "; ".join(f"{n['path']} {n['role']} {_clean(n.get('title'))!r}"
+                                                      for n in app.walk(1, backend=backends.OUTSIDE) if "/" not in n["path"])
+                   + "; its pop-ups: "
+                   + "; ".join(f"{n['path']} title={_clean(n.get('title'))!r} description={_clean(n.get('description'))!r} "
+                               f"value={_clean(n.get('value'))!r}" for n in pops))
+
+
+def pick_scope(t: kit.Row, app: kit.App, access: Dict[str, Any], scope: str, inside_sheet: bool) -> None:
+    """Picks `scope` in the Access pop-up `access` (an outside tree node): the in-app menu step when the in-app tree
+    reaches the pop-up; otherwise fails naming what each way gave (f1-f2.md 3: the in-app walk does not reach the
+    SwiftUI content of the Settings window, and the outside driver is shown no pop-up menu)."""
+    try:
+        query = _in_app_popup(app, _clean(access.get("value")), inside_sheet=inside_sheet)
+    except kit.Fail as failure:
+        tried = app.ax("set", f"path={access['path']}", scope, check=False)
+        after = next((n for n in app.tree() if n["path"] == access["path"]), {})
+        if _clean(after.get("value")) == scope:
+            t.note(f"the Access pop-up took “{scope}” through an outside AXValue set (the in-app step cannot reach it)")
+            return
+        raise kit.Fail(f"cannot pick “{scope}” in the Access pop-up: the in-app step: {failure}; an outside AXValue set "
+                       f"answered {tried.returncode} “{(tried.stderr or tried.stdout).strip()[:160]}” and the pop-up "
+                       f"shows “{_clean(after.get('value'))}” (valueSettable {access.get('valueSettable')}, actions "
+                       f"{access.get('actions')})") from None
+    app.in_app_menu(query, scope, "Access menu")
+
+
 def review(t: kit.Row, app: kit.App, code: str, timeout: float = 60) -> Dict[str, Any]:
     """Settings › Agents: chooses the app row waiting for you, presses Review…, and waits for the approval sheet that
     names request `code`. Returns the sheet (its nodes and the texts it shows)."""
@@ -540,7 +600,7 @@ def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", 
     if access is None:
         raise kit.Fail(f"the approval sheet has no Access pop-up: {' | '.join(sheet['texts'])}")
     if _clean(access.get("value")) != scope:
-        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+        pick_scope(t, app, access, scope, inside_sheet=True)
     chosen = t.wait(f"the Access pop-up to show {scope}",
                     lambda: (lambda s: next((n for n in s["nodes"] if n["role"] == "AXPopUpButton" and _label(n) == "Access"
                                              and _clean(n.get("value")) == scope), None) if s else None)(_sheet(app)),
@@ -591,9 +651,21 @@ def remove(t: kit.Row, app: kit.App, status: str = "Can read") -> str:
     app.press(f"path={button['path']}")
     confirm = t.wait("the removal alert's Remove", lambda: next((n for n in app.tree() if n["role"] == "AXButton"
                                                                    and _label(n) == "Remove"), None), 20, interval=0.5)
-    app.press(f"path={confirm['path']}")
-    t.wait(f"the row “{_label(row_node)}” to leave the card",
-           lambda: not any(_label(n) == _label(row_node) for n in app_rows(app)), 30, interval=1.0)
+    pressed = app.ax("press", f"path={confirm['path']}", check=False)
+    tree = app.tree()
+    alert = [n for n in tree if n["path"].startswith(confirm["path"].rsplit("/", 1)[0] + "/")]
+    if pressed.returncode != 0:
+        t.note(f"pressing the alert's Remove ({confirm['path']}, {confirm['role']}, actions {confirm.get('actions')}) "
+               f"answered {pressed.stderr.strip()[:120]}; the alert holds: "
+               + " | ".join(f"{n['role']} {_label(n) or _clean(n.get('value'))}" for n in alert[:10]))
+    try:
+        t.wait(f"the row “{_label(row_node)}” to leave the card",
+               lambda: not any(_label(n) == _label(row_node) for n in app_rows(app)), 30, interval=1.0)
+    except kit.Fail:
+        if pressed.returncode != 0:
+            raise kit.Fail(f"the removal alert's Remove cannot be pressed through Accessibility: "
+                           f"{pressed.stderr.strip()[:160]}; the row “{_label(row_node)}” stays") from None
+        raise
     t.note(f"Settings › Agents: “{_label(row_node)}” › Remove… › Remove; the row left the card")
     return _label(row_node)
 
@@ -611,7 +683,7 @@ def set_scope(t: kit.Row, app: kit.App, scope: str, status: str = "Can read") ->
                     lambda: next((n for n in app.tree() if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None),
                     20, interval=0.5)
     if _clean(access.get("value")) != scope:
-        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+        pick_scope(t, app, access, scope, inside_sheet=False)
     name = _label(row_node).rsplit(", ", 1)[0]
     changed = t.wait(f"the row to show “{name}, {STATUS[scope]}”",
                      lambda: next((n for n in app_rows(app) if _label(n) == f"{name}, {STATUS[scope]}"), None), 30,

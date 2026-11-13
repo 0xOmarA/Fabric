@@ -119,8 +119,11 @@ package enum AppRole {
         }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser),
-            interval: interval, signIn: options.signIn,
+            parts: .production(
+                recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
+                files: options.files),
+            interval: interval,
+            signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let interface = AppInterface(composition: composition)
