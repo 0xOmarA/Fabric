@@ -4096,8 +4096,9 @@ room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
 with a sheet saying why, as does a refused Decline of an invite
 (`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 picker, whose Frequently Used is the window's `RecentReactions` (the shown account's `m.recent_emoji`, followed by
-`AccountRecentEmoji`, then Slack's ✅ 👀 🙌, the hover bar's emoji the first three); New Message `sync.openDM` for the Matrix ID typed, whose chat
-opens once created unless the user moved on; New Room `sync.createRoom`; Join
+`AccountRecentEmoji`, then Slack's ✅ 👀 🙌, the hover bar's emoji the first three); New Message the conversation with the people chosen in its To field: the existing one shown under its pane, or created
+only by the first send, `sync.openDM` (one person) or `sync.createRoom` version 3 (several) carrying the message, and shown once
+created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
 Room Info `sync.setState` per changed setting, a chosen photo staged as an attachment is and queued as
 `sync.setRoomPhoto`, Remove and Use Monogram `m.room.avatar` with content `{}`; a photo change the room's power levels
@@ -5194,7 +5195,13 @@ token another tenant claimed is answered 500 without being forwarded and
 counted in `foreign_token` (`ProxyCounters.foreignToken`), so a test that leaks
 another test's credentials fails itself. `freeze()` parks every request of the
 listener before it is forwarded and before its answer is written until
-`thaw()`, the listener's stand-in for a stopped server.
+`thaw()`, the listener's stand-in for a stopped server. A connection the server
+refuses or resets at its connect (a live shared server whose queue of
+connections not yet accepted filled on a loaded Mac) is never answered 500: the
+request never left the listener, so it sends it again once another exchange with
+that server ends, and lets the refusal stand only when no other exchange with it
+is underway (a server that is down); a virtual long poll's long ask does not
+count as underway (`upstream.py`).
 
 The server's timers run on the listener's clock too (CR-W13-66), so no test
 waits for one of tuwunel's. **Long polls**: a listener's `LongPollMode` is
@@ -5945,8 +5952,16 @@ one fault-proxy profile.
    lists the stop as a `HANG` failure of the call and every unfinished test of
    it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
    still pending for it; waits of no unfinished test are listed with the call.
-   A total run time is never limited, a hang is never an outcome, and nothing
-   retries. The
+   A total run time is never limited and a hang is never an outcome. The one
+   retry is a starved call's: when the stall watch's verdict file
+   (`<run>/stall-<label>.txt`, named in `FABRIC_STALL_VERDICT`: the verdict's
+   word, its line, the line of tests not ended and their IDs) says the process
+   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until the load
+   is below the processors (at most `FABRIC_STARVED_WAIT_SECONDS`, 600), runs
+   the call's unfinished tests once more as `<label>-rerun`
+   (`scripts/lib/starved-rerun.py`), and the report judges them by that rerun
+   and says STARVED on its first line; a rerun that starves too fails the run,
+   and a busy, parked or slow verdict stays a hang. The
    watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays

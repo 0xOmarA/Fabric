@@ -94,7 +94,9 @@ enum HTMLElementKind: Sendable, Hashable {
     ]
 
     /// Void elements outside the allowlist.
-    private static let otherVoidNames = ["area", "base", "col", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]
+    private static let otherVoidNames = [
+        "area", "base", "basefont", "bgsound", "col", "input", "keygen", "link", "meta", "param", "source", "track", "wbr",
+    ]
 
     /// Whether the element never has children (HTML void elements); `embed` is void and dropped.
     var isVoid: Bool {

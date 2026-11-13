@@ -43,6 +43,24 @@ struct RoomSettingsTests {
         #expect(!hostile)
     }
 
+    /// `?` takes one character of a non-ASCII name, whatever its length in UTF-8 and whether it is composed or
+    /// decomposed, so an ACL or ban rule written with `?` matches the names it names and no others.
+    @Test func globQuestionMarkMatchesOneCharacterOfANonASCIIName() {
+        // Arrange
+        let cases: [GlobCase] = [
+            GlobCase("?.example.org", "ü.example.org", true), GlobCase("@?ser:example.org", "@üser:example.org", true),
+            GlobCase("caf?", "caf\u{E9}", true), GlobCase("caf?", "cafe\u{301}", true), GlobCase("?", "👍🏽", true),
+            GlobCase("??", "ü", false), GlobCase("?", "ab", false), GlobCase("*.пример.рф", "ЧАТ.пример.рф", true),
+            GlobCase("??.example.org", "ü.example.org", false),
+        ]
+
+        // Act
+        let results = cases.map { GlobPattern.matches($0.pattern, $0.text) }
+
+        // Assert
+        #expect(results == cases.map(\.expected))
+    }
+
     /// The ACL judges the name without its port: IP literals only when allowed, a denied name never, an allowed name
     /// only when nothing denies it, everything else not at all.
     @Test func serverAclJudgesDenyBeforeAllowAndIpLiteralsByTheirFlag() throws {

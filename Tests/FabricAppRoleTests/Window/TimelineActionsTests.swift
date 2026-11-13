@@ -414,9 +414,9 @@ struct TimelineActionsTests {
         #expect(joins.map(\.action) == [.join(via: [try ServerName("fabric.test")])])
     }
 
-    /// A user link shows the user's person page in the profile panel, and its Message closes the panel and records
-    /// exactly one direct chat with that user.
-    @Test func userLinkShowsTheProfileWhoseMessageButtonRecordsOneDirectChatWithTheUser() async throws {
+    /// A user link shows the user's person page in the profile panel, and its Message closes the panel and opens the
+    /// New Message draft with that user, recording nothing: the chat is created only by the first message.
+    @Test func userLinkShowsTheProfileWhoseMessageButtonOpensTheDraftAndRecordsNothing() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1)
         let before = try await bench.commandKinds()
@@ -427,6 +427,7 @@ struct TimelineActionsTests {
         #expect(PersonPanelProbe.content(in: bench.window)?.userID == AppScene.alice.rawValue)
         let collapsed = bench.window.inspectorItem.isCollapsed
         PersonPanelProbe.pressMessage(in: bench.window)
+        await bench.scene.settle { bench.window.newMessage?.pane.people == [AppScene.alice] && bench.window.pane.newConversationComposer != nil }
         let rest = await bench.scene.rest()
         let closed = bench.window.details.form
         let kinds = try await bench.commandKinds()
@@ -438,8 +439,8 @@ struct TimelineActionsTests {
         #expect(closed == DetailsForm.none)
         #expect(bench.scene.milestones.milestones.contains(.navigated(.profile(bench.open.account.key, AppScene.alice))))
         #expect(rest == .resting)
-        #expect(kinds == before + [OpenDMCommand.kind.rawValue])
-        #expect(chats.map(\.user) == [AppScene.alice])
+        #expect(kinds == before)
+        #expect(chats.isEmpty)
     }
 
     /// An own text message of the shown room.
