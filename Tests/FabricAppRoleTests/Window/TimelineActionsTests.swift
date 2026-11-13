@@ -349,33 +349,38 @@ struct TimelineActionsTests {
         #expect(redactions.map(\.reason) == [StatedReason.none])
     }
 
-    /// A link to a room the account has not joined is resolved by the server and asks before joining: a declined
-    /// question joins nothing, and an agreed one queues exactly one join of the room the alias names, through the server
-    /// the answer lists.
-    @Test func linkToARoomNotJoinedAsksAndJoinsTheResolvedRoomOnlyWhenAgreed() async throws {
+    /// A link to a room the account has not joined is resolved by the server and opens the room's preview with no
+    /// question (DESIGN.md 3.15.4); nothing is joined until the preview's Join, which queues exactly one join of the room
+    /// the alias names, through the server the answer lists.
+    @Test func linkToARoomNotJoinedOpensItsPreviewAndJoinsTheResolvedRoomOnlyFromIt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#elsewhere:fabric.test", status: 200, body: #"{"room_id":"!elsewhere:fabric.test","servers":["fabric.test"]}"#)
+        open.scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/room_summary/!elsewhere:fabric.test", status: 200,
+            body: #"{"room_id":"!elsewhere:fabric.test","name":"Elsewhere","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
         let link = Destination.room(open.account.key, .alias(try RoomAlias("#elsewhere:fabric.test")), via: [])
-        open.scene.prompts.confirmation = .cancelled
         open.window.navigate(to: link)
-        let restAfterDecline = await open.scene.rest()
-        let joinsAfterDecline = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+        let restAfterOpening = await open.scene.rest()
+        let joinsBeforeJoin = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+        let preview = open.window.form?.window.contentViewController as? RoomPreviewPageController
 
         // Act
-        open.scene.prompts.confirmation = .confirmed
-        open.window.navigate(to: link)
-        let restAfterAgreeing = await open.scene.rest()
+        preview?.actionButton.performClick(nil)
+        let restAfterJoin = await open.scene.rest()
         let joins = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
-        #expect(restAfterDecline == .resting)
-        #expect(joinsAfterDecline.isEmpty)
-        #expect(restAfterAgreeing == .resting)
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(restAfterOpening == .resting)
+        #expect(preview?.shownLines.first == "Elsewhere")
+        #expect(preview?.actionButton.isHidden == false)
+        #expect(joinsBeforeJoin.isEmpty)
+        #expect(restAfterJoin == .resting)
         #expect(joins.map(\.room) == [try RoomId("!elsewhere:fabric.test")])
         #expect(joins.map(\.action) == [.join(via: [try ServerName("fabric.test")])])
     }
