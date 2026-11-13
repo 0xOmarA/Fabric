@@ -31,7 +31,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import backends
 import matrix
@@ -576,11 +576,30 @@ def derive_identity(source: Path, target: Path, identifier: str) -> None:
     run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
 
 
+def driver_fresh() -> bool:
+    return AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime
+
+
 def build_driver() -> None:
-    if AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime:
+    """Compiles the driver when its source is newer than the binary. Runs of one checkout start at the same moment: one
+    compiles under a lock file beside the binary while the others wait for it, and the binary appears only whole, by a
+    rename of the compiler's output, so no run ever executes a half-written file."""
+    if driver_fresh():
         return
     AXDRIVE.parent.mkdir(parents=True, exist_ok=True)
-    run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(AXDRIVE), str(AXDRIVE_SOURCE)], timeout=300)
+    fd = os.open(AXDRIVE.parent / "axdrive.build.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if driver_fresh():
+            return
+        partial = AXDRIVE.parent / f".axdrive.{os.getpid()}.partial"
+        try:
+            run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(partial), str(AXDRIVE_SOURCE)], timeout=300)
+            os.replace(partial, AXDRIVE)
+        finally:
+            partial.unlink(missing_ok=True)
+    finally:
+        os.close(fd)
 
 
 def windows() -> List[Dict[str, Any]]:
@@ -784,6 +803,83 @@ class socket_port:
 # MARK: The app
 
 
+def first_match(nodes: List[Dict[str, Any]], role: Optional[str] = None, label: Optional[str] = None,
+                subrole: Optional[str] = None, exact: Optional[str] = None,
+                within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """`App.find` over tree lines already read."""
+    for node in nodes:
+        if within is not None and not node["path"].startswith(within + "/") and node["path"] != within:
+            continue
+        if role and node["role"] != role:
+            continue
+        if subrole and node["subrole"] != subrole:
+            continue
+        fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
+        if exact is not None and exact not in (node.get("title"), node.get("description")):
+            continue
+        if label is not None and not any(label.lower() in f.lower() for f in fields if f):
+            continue
+        return node
+    return None
+
+
+def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
+    """`App.texts` over tree lines already read."""
+    return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
+
+
+class DriverCheck:
+    """With AXDRIVE_REFERENCE=<an older axdrive>, every outside read a row makes is checked against that driver on the
+    same window: its tree before and after the read, and when the two agree (the window did not change), what the
+    read returned must be what the older driver's tree gives (the same tree, the same first match, the same texts).
+    For proving a change to the driver; the differences go into the row's evidence."""
+
+    def __init__(self, reference: str):
+        self.reference_driver = reference
+        self.reads = 0
+        self.settled = 0
+        self.differences: List[str] = []
+
+    def reference(self, app: "App") -> List[Dict[str, Any]]:
+        out = run([self.reference_driver, "tree", str(app.pid)], check=False, timeout=120).stdout
+        return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+    def bracket(self, app: "App", read: Callable[[], Any]) -> Tuple[Any, Optional[List[Dict[str, Any]]]]:
+        """Runs `read` between two reads of the reference driver's tree; returns what `read` gave and the reference
+        tree when the two agree (the window did not change across the read), else None."""
+        self.reads += 1
+        before = self.reference(app)
+        value = read()
+        after = self.reference(app)
+        if before != after:
+            return value, None
+        self.settled += 1
+        return value, before
+
+    def differ(self, what: str, got: Any, wanted: Any) -> None:
+        line = f"driver check: {what}: the new driver gave {str(got)[:200]}, the reference {str(wanted)[:200]}"
+        if line not in self.differences:
+            self.differences.append(line)
+
+    def tree(self, lines: List[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and wanted != lines:
+            self.differ("tree", f"{len(lines)} lines", f"{len(wanted)} lines")
+
+    def find(self, query: Dict[str, Any], node: Optional[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None:
+            match = first_match(wanted, **query)
+            if node != match:
+                self.differ(f"find {query}", node and node.get("path"), match and match.get("path"))
+
+    def texts(self, shown: List[str], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and tree_texts(wanted) != shown:
+            self.differ("texts", f"{len(shown)} strings", f"{len(tree_texts(wanted))} strings")
+
+    def summary(self) -> str:
+        return (f"driver check against {self.reference_driver}: {self.reads} reads, {self.settled} with the window settled, "
+                f"{len(self.differences)} differences")
+
+
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
@@ -808,7 +904,12 @@ class App:
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        started = time.monotonic()
         result = run(command, check=False, timeout=60)
+        if os.environ.get("AXDRIVE_TIMING"):
+            # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
+            with open(os.environ["AXDRIVE_TIMING"], "a") as log:
+                log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
         for _ in range(3):
             if result.returncode != 5:
@@ -822,14 +923,33 @@ class App:
         return result
 
     def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
-        result = self.ax("tree", str(depth), check=False, backend=backend)
+        outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+        check = self.row.driver_check if outside and depth == 60 else None
+        read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
+        result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
-            # A locked session hands the outside driver no window (it then answers "no windows", status 2).
-            outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
-            if result.returncode == 2 and outside and windows_unreachable():
-                self.row.blind = True
+            self.unreachable(result, outside)
             return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        if check:
+            check.tree(lines, wanted)
+        return lines
+
+    def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
+        """A locked session hands the outside driver no window (it then answers "no windows", status 2)."""
+        if result.returncode == 2 and outside and windows_unreachable():
+            self.row.blind = True
+
+    def searches(self) -> bool:
+        """Whether a search runs in the outside driver itself (`axdrive find` and `texts`, which read only what they test
+        and stop at the match) rather than over a whole tree here: on the outside backend, outside a comparison run."""
+        return not self.in_app("tree") and self.row.comparison is None
+
+    def before_read(self) -> None:
+        """What every read of a window the row launched on the outside backend does first: puts and raises the window
+        at its place, at most once a second (`place`)."""
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
+            self.place()
 
     def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
         result = self.ax("find", query, check=False, backend=backend)
@@ -885,14 +1005,25 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
-            self.place()
+        self.before_read()
         if self.row.comparison is not None and self.socket is not None:
             self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
         return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
+        if self.searches():
+            self.before_read()
+            check = self.row.driver_check
+            read = lambda: self.ax("texts", check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            if result.returncode != 0:
+                self.unreachable(result, True)
+                return []
+            shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+            if check:
+                check.texts(shown, wanted)
+            return shown
         found = []
         for node in self.tree():
             for key in ("title", "description", "value"):
@@ -901,21 +1032,29 @@ class App:
         return found
 
     def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
-             exact: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        for node in self.tree():
-            if role and node["role"] != role:
-                continue
-            if subrole and node["subrole"] != subrole:
-                continue
-            fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
-            if exact is not None and exact not in (node.get("title"), node.get("description")):
-                continue
-            if label is not None and not any(label.lower() in f.lower() for f in fields if f):
-                continue
+             exact: Optional[str] = None, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
+        is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
+        below the path `within` when given. The outside driver searches itself and stops at the match."""
+        given = [(key, value) for key, value in (("role", role), ("subrole", subrole), ("exact", exact), ("text", label),
+                                                 ("within", within)) if value is not None]
+        if self.searches() and all(value and ";" not in value for _, value in given):
+            self.before_read()
+            query = ";".join(f"{key}={value}" for key, value in given)
+            check = self.row.driver_check
+            read = lambda: self.ax("find", query, check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+            node = json.loads(lines[0]) if result.returncode == 0 and lines else None
+            if result.returncode not in (0, 3):
+                self.unreachable(result, True)
+            if check:
+                check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
             return node
-        return None
+        return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
 
     def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
+        """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
@@ -975,6 +1114,9 @@ class Row:
         self.comparison = comparison
         # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
         self.in_app_steps: List[str] = []
+        # With AXDRIVE_REFERENCE set, every outside read is checked against that older driver (`DriverCheck`).
+        self.driver_check: Optional[DriverCheck] = (DriverCheck(os.environ["AXDRIVE_REFERENCE"])
+                                                    if os.environ.get("AXDRIVE_REFERENCE") else None)
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -1048,7 +1190,8 @@ class Row:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
-        (`-AppleInterfaceStyle Dark`)."""
+        (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
+        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`)."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
