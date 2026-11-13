@@ -46,6 +46,22 @@
 			<string>%1$@, %2$d conversations, expanded</string>
 		</dict>
 	</dict>
+	<key>a11yMentionCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d mention</string>
+			<key>other</key>
+			<string>%1$d mentions</string>
+		</dict>
+	</dict>
 	<key>a11yThreadReplies</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

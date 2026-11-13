@@ -137,15 +137,6 @@ package enum ScopeSentence {
 
     /// The clauses of `classes` as an English list: "a", "a and b", "a, b, and c".
     private static func list(_ classes: [ActionClass]) -> String {
-        let clauses = classes.map { ScopeAdmission.row($0).clause.description }
-        guard let last = clauses.last else {
-            return ""
-        }
-        let head = clauses.dropLast()
-        switch head.count {
-        case 0: return last
-        case 1: return "\(head.joined()) and \(last)"
-        default: return head.joined(separator: ", ") + ", and " + last
-        }
+        AgentEnglish.and(classes.map { ScopeAdmission.row($0).clause.description })
     }
 }

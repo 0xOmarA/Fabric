@@ -11,6 +11,11 @@ against the built-in display. Prints one line per check and exits 1 if any faile
 script creates its quit file; nothing is signalled.
 
 Run: /usr/bin/python3 -I -B scripts/acceptance/click_probe.py
+
+With --menu-cancel it measures instead how a stock table's menu (`table.menu`, kept open 30 s) shows to Accessibility
+while it is open, and which element's AXCancel closes it: the AXMenu the window's tree lists under the table, or the one
+Accessibility's hit test finds inside the menu's own window (`axdrive popup-menu --cancel`). Fabric's sidebar menu lists a
+zero-size AXMenu under its table that ignores AXCancel; this tells whether a stock table does the same.
 """
 
 from __future__ import annotations
@@ -87,6 +92,51 @@ def log_lines() -> list:
     return LOG.read_text().splitlines() if LOG.exists() else []
 
 
+MENU_LAYER = 101
+
+
+def menu_windows(pid: int) -> list:
+    return [w for w in kit.windows() if w["pid"] == pid and w["layer"] == MENU_LAYER]
+
+
+def tree(pid: int) -> list:
+    out = kit.drive(["tree", str(pid), "60"]).stdout
+    return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+
+def cancel_case(pid: int, first: str) -> list:
+    """Right-clicks Row Two, reads the open menu, and cancels it through `first` ("tree" or "hit test"), then the other
+    way if it stayed open. Returns PASS/FAIL lines: whether the menu opened, what the tree lists, what closed it."""
+    results = []
+    kit.drive(["right-click", str(pid), "role=AXStaticText;label=Row Two"])
+    opened = wait_for("the table's menu window", lambda: menu_windows(pid), 10)
+    menus = [n for n in tree(pid) if n["role"] == "AXMenu"]
+    listed = "; ".join(f"{n['path']} frame {n.get('frame')}" for n in menus) or "none"
+    items = kit.drive(["popup-menu", str(pid)]).stdout.strip().splitlines()
+    results.append((True, f"{first} first: the open menu", f"window {opened[0]['width']}x{opened[0]['height']} at layer "
+                                                           f"{MENU_LAYER}; AXMenu in the window's tree: {listed}; the hit "
+                                                           f"test inside the menu window finds {len(items)} items"))
+    ways = [("tree", lambda: [kit.drive(["action", str(pid), f"path={n['path']}", "AXCancel"]) for n in menus]),
+            ("hit test", lambda: kit.drive(["popup-menu", str(pid), "--cancel"]))]
+    if first == "hit test":
+        ways.reverse()
+    for name, act in ways:
+        started = time.monotonic()
+        act()
+        while menu_windows(pid) and time.monotonic() - started < 2:
+            time.sleep(0.05)
+        closed = not menu_windows(pid)
+        results.append((True, f"{first} first: AXCancel on the {name} element",
+                        f"{'closed the menu in ' + format(time.monotonic() - started, '.2f') + ' s' if closed else 'left it open after 2 s'}"))
+        if closed:
+            break
+    return results
+
+
+def menu_cancel(pid: int) -> list:
+    return cancel_case(pid, "tree") + cancel_case(pid, "hit test")
+
+
 def main() -> int:
     global SOUND_SERVER
     kit.build_driver()
@@ -94,11 +144,16 @@ def main() -> int:
     SOUND_SERVER = sound_server()
     results = []
     before = (pointer(), frontmost())
-    launched = kit.run([str(kit.AXDRIVE), "launch", str(BUNDLE), "--env", f"CLICK_PROBE_LOG={LOG}"], timeout=90)
+    menu_mode = "--menu-cancel" in sys.argv[1:]
+    environment = ["--env", f"CLICK_PROBE_LOG={LOG}"] + (["--env", "CLICK_PROBE_MENU_SECONDS=30"] if menu_mode else [])
+    launched = kit.run([str(kit.AXDRIVE), "launch", str(BUNDLE), *environment], timeout=90)
     pid = int(launched.stdout.strip().splitlines()[-1])
     try:
         wait_for("the probe's window", lambda: "ready active=false" in "\n".join(log_lines()) and
                  kit.drive(["find", str(pid), "role=AXButton;exact=Probe Button"]).returncode == 0)
+        if menu_mode:
+            results = menu_cancel(pid)
+            raise StopIteration
         steps = [
             ("a left click fires a stock button", ["click", str(pid), "role=AXButton;exact=Probe Button"], "button fired"),
             ("LIMIT a plain left click on a stock table row arrives and is dropped (it would activate the app)",
@@ -145,7 +200,11 @@ def main() -> int:
         results.append((not active, "the probe app never became the active application", active[0] if active else "never"))
         results.append((bool(own) and not outside, "the probe's windows lie on the built-in display",
                         f"{len(own)} windows, {len(outside)} outside {area}"))
+    except StopIteration:
+        pass
     finally:
+        if menu_windows(pid):
+            kit.drive(["popup-menu", str(pid), "--cancel"])
         (FOLDER / "probe.log.quit").write_text("quit")
         wait_for("the probe app to quit", lambda: not kit.alive(pid) or not kit.executable(pid).startswith(str(BUNDLE)), 20)
     for ok, what, evidence in results:
