@@ -21,6 +21,10 @@ struct UnblockCapabilityTests {
     /// Block and Unblock from the app while Alice reads Lunch: after the unblock Plans shows every message the server
     /// serves Alice, in the server's order, Bob's edit, Carol's reaction and the thread replies on both sides included,
     /// and the refetch posted no notification, not even for Bob's mention of Alice newer than what she read in Plans, which notifies when it arrives live.
+    ///
+    /// Open: one run on Synapse, among other capability suites, delivered four notifications after the unblock with the
+    /// unignore boundary in place (2026-11-13), and eight runs since did not; the failure message names each delivered
+    /// notification's sender and text, so the next one says whose messages they were.
     @Test(arguments: HomeserverKind.allCases) func unblockShowsWhatTheyWroteWhileBlockedInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
