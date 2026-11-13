@@ -18,10 +18,10 @@ runs the rows that are not marked as one batch.
 | A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1`; needs an unlocked screen (the window is driven through Accessibility) |
 | A2 | Sign in with a password by server address and by Matrix ID. | `scripts/acceptance.sh --only A2`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A3 | Sign in through the system browser (SSO, OAuth). | not automated yet; needs an unlocked screen (a system consent alert and a browser window) |
-| A4 | Register an account (registration token, staged auth). | not automated yet |
-| A5 | Sign out; soft logout keeps data; deactivate. | not automated yet |
-| A6 | Two accounts side by side and switching. | not automated yet |
-| A7 | Guest account and its upgrade. | not automated yet |
+| A4 | Register an account (registration token, staged auth). | `scripts/acceptance.sh --only A4`; needs an unlocked screen (Accessibility withholds windows while the screen is locked); the server holds no account after a wrong token and signs the typed password in after the right one, listing the app's device; the store and its key are in the data root |
+| A5 | Sign out; soft logout keeps data; deactivate. | `scripts/acceptance.sh --only A5`; needs an unlocked screen (Accessibility withholds windows while the screen is locked); sign out, sign out of all devices, a soft logout from an expired refresh token with Sign In Again, and deactivation, each checked on the server (devices, the runner's own token, last-seen time, `M_USER_DEACTIVATED`) and in the data root (store and keychain items) |
+| A6 | Two accounts side by side and switching. | `scripts/acceptance.sh --only A6`; needs an unlocked screen (drives the window through Accessibility) |
+| A7 | Guest account and its upgrade. | `scripts/acceptance.sh --only A7`; needs an unlocked screen. On tuwunel: guest sign-in (tuwunel answers a password sign-in for it M_USER_DEACTIVATED, its guest answer), joining by invitation a room whose guest access is can_join and a message each way, Account information offering only what a guest can use, and Create an Account up to tuwunel's token stage and refusal (its log is the oracle). An upgrade that succeeds needs a Synapse test server (not automated yet) |
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | not automated yet |
@@ -37,21 +37,21 @@ runs the rows that are not marked as one batch.
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | `scripts/acceptance.sh --only B7`; needs an unlocked screen (the window is driven through Accessibility). Scroll back: a 300-message room joined after it was filled is paged up through the scroll bar until the transcript shows the room's start, its creation and its first message, which the server's `/messages` confirms. Permalink: a link in a message to message 40 of another 300-message room is pressed and that message must show. Jump to a date: not automated yet (the app has no date picker or handler for Conversation › Jump to Date…); a permalink typed into Browse Public Rooms is not checked (File items stay disabled in a window launched in the background) |
-| B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
+| B8 | Read receipts, read marker, unread counts, mark unread. | `scripts/acceptance.sh --only B8`; needs an unlocked screen (the window is driven through Accessibility); the receipt on opening also needs a suite attention setting the app lacks (the app must be active with recent real input) |
 | B9 | Typing notices both ways. | not automated yet |
-| B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
-| B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
+| B10 | Create a room, a direct chat with a new person, a group chat. | `scripts/acceptance.sh --only B10`; needs an unlocked screen; creates each through File › New Group or Room… and New Message, reads the creation settings, invitations, `m.direct` and encryption on the server and against the composer, nio peers join and a message goes each way, and New Message to the same person again must create nothing |
+| B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | `scripts/acceptance.sh --only B11`; needs an unlocked screen (the window is driven through Accessibility). Name, topic, join rule, history and guest access changed in Details > Settings are read back as state events on the server; the same five changed by another member over the API show in the tab; a picture another member sets is fetched into the media cache; at power 0 no Settings tab or control shows, and with power for one setting only that setting's control shows. Not checked: choosing a picture in the app (only the system open panel offers it), power levels and addresses (no control in the app yet) |
 | B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
 | B13 | Leave and forget; follow a room upgrade. | not automated yet |
 | B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
 | B15 | Public room directory and a preview before joining. | not automated yet |
 | B16 | Favourites, low priority, server notices. | not automated yet |
 | B17 | Stickers, image packs, recent emoji. | not automated yet |
-| B18 | Location messages. | not automated yet |
+| B18 | Location messages. | `scripts/acceptance.sh --only B18`; needs an unlocked screen: bob sends an `m.location` (body and `geo_uri`) over the API, the server's `/event` confirms it, and the timeline cell above a later marker must read as a location, carry the body in its label, and show the coordinates or offer an action that opens the place; the window must also hold a control that sends a location (none exists; a suite bundle would also need a fixed position instead of Core Location) |
 | B19 | Presence shown, set, switched off. | not automated yet |
 | B20 | Profile: name, picture, time zone. | not automated yet |
 | B21 | Third-party identifiers and invitations. | not automated yet |
-| B22 | Maths in messages. | not automated yet |
+| B22 | Maths in messages. | `scripts/acceptance.sh --only B22`; needs an unlocked screen: bob sends `data-mx-maths` block, inline and unsettable formulas over the API with plain-text controls; a formula's label reads its TeX either way, so each row's Accessibility height (`axdrive frames`) is compared with its control: the typeset block and inline matrix are more than half a line taller, the unsettable formula is as tall as its three-paragraph fallback, and that row's label must read the fallback it draws; height shows the layout, not the pixels |
 | B23 | Only controls the server and room support are shown. | not automated yet |
 
 ## C. Media
