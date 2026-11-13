@@ -780,6 +780,7 @@ struct PrefsPointer: ViewModifier {
     }
 }
 
+/// Settings' SwiftUI views take the pointer through `PrefsPointer`.
 extension View {
     /// The pointing hand while the pointer is over this enabled view, and `hovered` told whether it is (`PrefsPointer`).
     func prefsPointer(hovered: @escaping (Bool) -> Void = { _ in }) -> some View {
@@ -787,6 +788,7 @@ extension View {
     }
 }
 
+/// The cursor a test hands Settings' SwiftUI controls.
 extension EnvironmentValues {
     /// The cursor the Settings window's SwiftUI controls show their pointer through: a test's recorder, or nil for each
     /// control's own (`PrefsPointer`).
@@ -847,6 +849,7 @@ struct PrefsStatefulButton<Content: View>: View {
     }
 }
 
+/// How a Settings button's state follows the mouse and the pointer.
 extension ContentButtonState {
     /// The state a Settings button draws: pressed over hovered over rest.
     static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
