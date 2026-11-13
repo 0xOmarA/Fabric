@@ -162,7 +162,7 @@ struct ProcessRigTests {
     /// its `ready` event, which reads the option it was given.
     @Test func hostsSkipTheirStoresSyncsUnlessARigKeepsThemOrACrashPointArmsAKill() async throws {
         // Arrange
-        let unreached = [CrashPointRule(name: "sync.afterSegment", index: .exactly(1_000), action: .terminate)]
+        let unreached = [CrashPointRule(name: "sync.afterSegment", index: .exactly(1_000), action: .fail)]
 
         // Act
         let skipping = try await ProcessRig.with { rig in
