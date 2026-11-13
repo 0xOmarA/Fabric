@@ -67,8 +67,8 @@ struct OAuthTests {
     }
 
     /// A redirect with the attempt's `state` and a code is the code; a different `state` is ignored; the
-    /// server's denial is reported with its code; a redirect to another URI, without a state, or without a
-    /// code is not a callback at all.
+    /// server's denial is reported with its code; a redirect to another URI (the release identity's, on purpose),
+    /// without a state, or without a code is not a callback at all.
     @Test func callbackParsingDistinguishesCodeDenialMismatchAndGarbage() throws {
         // Arrange
         var generator = SequenceGenerator(values: Array(0..<200).map { UInt64($0) &* 0x2545_F491_4F6C_DD1D })
@@ -84,7 +84,6 @@ struct OAuthTests {
         let code = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123&state=\(state)"))
         let mismatch = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123&state=other"))
         let denied = attempt.interpret(callback: try url("\(scheme):/oauth/callback?error=access_denied&state=\(state)"))
-        // Another channel's redirect, the release identity's on purpose.
         let wrongRedirect = attempt.interpret(callback: try url("app.fabric.mac:/oauth/callback?code=abc123&state=\(state)"))
         let noState = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123"))
         let noCode = attempt.interpret(callback: try url("\(scheme):/oauth/callback?state=\(state)"))
@@ -148,7 +147,8 @@ struct OAuthTests {
     /// Fabric's registration metadata is what the design fixes: native client, Fabric's name and URI, the
     /// channel's bundle identifier as the one redirect scheme, the code, refresh and device grants, and no
     /// client authentication. The real channels' names are written out on purpose: they are what the owner's builds
-    /// register with his server.
+    /// register with his server. Every channel's scheme starts with the reverse DNS of `client_uri`'s host, as the
+    /// specification and tuwunel require (E13).
     @Test func clientMetadataIsConstantPerChannel() throws {
         // Arrange
         let release = OAuthClientMetadata.fabric(channel: .release)
@@ -165,7 +165,6 @@ struct OAuthTests {
         #expect(development.redirectURIs == ["app.fabric.mac.dev:/oauth/callback"])
         #expect(OAuthRedirect.ssoCallback(channel: .release) == "app.fabric.mac:/sso/callback")
         #expect(tests.redirectURIs == ["app.fabric.mac.tests:/oauth/callback"])
-        // Every scheme starts with the reverse DNS of `client_uri`'s host, as the specification and tuwunel require (E13).
         #expect(Channel.allCases.allSatisfy { OAuthRedirect.oauthCallback(channel: $0).hasPrefix("app.fabric.mac") })
     }
 

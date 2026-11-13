@@ -107,7 +107,7 @@ struct SuiteIsolationTests {
 
     /// The channel's data folder is refused as a data root whether or not it exists yet, spelled in another case, with a
     /// trailing slash, through `.` and `..` parts, or as a folder inside it; so are its caches folder and the release
-    /// channel's folders.
+    /// channel's folders. The tests channel's folders are no person's and pass.
     @Test func channelFoldersAreRefusedExistingOrNot() throws {
         // Arrange
         let library = try Library.make()
@@ -131,7 +131,6 @@ struct SuiteIsolationTests {
         #expect(existing == Array(repeating: .channelFolder(.development, .data), count: spellings.count))
         #expect(caches == .channelFolder(.development, .caches))
         #expect(release == .channelFolder(.release, .data))
-        // The tests channel's folders are no person's: only the real channels' are refused.
         #expect(tests == [nil, nil])
     }
 

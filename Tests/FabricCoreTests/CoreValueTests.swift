@@ -79,7 +79,8 @@ struct CoreValueTests {
     }
 
     /// Every file other packages open comes from `FabricPaths`, so the layout of backbone 2.1 is checked once
-    /// here for an arbitrary root, along with the per-channel names.
+    /// here for an arbitrary root, along with the per-channel names, written out on purpose: they are the identities
+    /// this test pins.
     @Test func pathsFollowTheBackboneLayoutUnderAnyRoot() throws {
         // Arrange
         let root = URL(filePath: "/fabric-root", directoryHint: .isDirectory)
@@ -96,7 +97,6 @@ struct CoreValueTests {
         #expect(account.partialSpillFile(.intent(idBytes: [0xAB, 0x01])).lastPathComponent == "intent-ab01.json.partial")
         #expect(account.mediaCache.path(percentEncoded: false) == "/fabric-root/Caches/0123456789abcdef0123456789abcdef/media/")
         #expect(paths.appLock.lastPathComponent == "app.lock")
-        // The channels' names are written out on purpose: they are the identities this file pins.
         #expect(Channel.allCases.map(\.dataRootName) == ["Fabric", "Fabric Dev", "Fabric Tests"])
         #expect(Channel.allCases.map(\.bundleIdentifier) == ["app.fabric.mac", "app.fabric.mac.dev", "app.fabric.mac.tests"])
         #expect(Channel.development.agentLabel == "app.fabric.mac.dev.agent")

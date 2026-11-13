@@ -26,7 +26,7 @@ struct SSOCallbackTests {
     }
 
     /// Callbacks that are not the attempt's yield no token: no identifier, another attempt's, the identifier twice,
-    /// another path, another channel's scheme, a path that merely starts with the SSO path, and a missing, empty or
+    /// another path, another channel's scheme (the release and development identities', on purpose), a path that merely starts with the SSO path, and a missing, empty or
     /// repeated `loginToken`.
     @Test func callbackThatIsNotTheAttemptsYieldsNoToken() throws {
         // Arrange
@@ -41,8 +41,6 @@ struct SSOCallbackTests {
             "\(scheme):/sso/callback?attempt=\(id)&attempt=\(id)&loginToken=token-1",
             "\(scheme):/sso/callback?attempt=\(id)&attempt=\(other.text)&loginToken=token-1",
             "\(scheme):/oauth/callback?attempt=\(id)&loginToken=token-1",
-            // The real channels' schemes, on purpose: a callback of the release or development identity is never this
-            // channel's.
             "app.fabric.mac:/sso/callback?attempt=\(id)&loginToken=token-1",
             "app.fabric.mac.dev:/sso/callback?attempt=\(id)&loginToken=token-1",
             "\(scheme):/sso/callbacks?attempt=\(id)&loginToken=token-1",
