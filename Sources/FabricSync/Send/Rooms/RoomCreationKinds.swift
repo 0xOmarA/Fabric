@@ -224,7 +224,8 @@ struct CreateRoomHandler: CommandHandler {
             case .standalone: .room
             case .inSpace(let space): .roomInSpace(space)
             }
-        let payload = RoomCreationPayload(request: command.payload.request, thirdParty: command.payload.thirdParty, purpose: purpose)
+        let payload = RoomCreationPayload(
+            request: command.payload.request, thirdParty: command.payload.thirdParty, purpose: purpose, firstMessage: command.payload.firstMessage)
         _ = try creator.insert(NewIntent<CreateRoomKind>(command: command.context, payload: payload), in: &txn)
     }
 }

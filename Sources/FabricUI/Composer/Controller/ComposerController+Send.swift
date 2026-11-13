@@ -18,6 +18,10 @@ extension ComposerController {
         guard case .editing = model.phase, !textView.hasMarkedText() else {
             return
         }
+        guard model.room != nil else {
+            startConversation()
+            return
+        }
         let document = textView.document
         guard !endUnchangedEdit(document) else {
             return
@@ -26,6 +30,7 @@ extension ComposerController {
         guard !document.blocks.isEmpty else {
             if attached {
                 model.finishAttachmentSend()
+                onSent?()
             } else if isEditing {
                 // Slack asks whether to delete a message whose edit was emptied; the edit's owner asks.
                 emptiedEdit()
@@ -61,6 +66,9 @@ extension ComposerController {
     /// Puts the saved draft into an empty composer; a composer the user already typed into, or one with marked text,
     /// keeps what it has (draft restore is suspended during a composition, C103).
     package func restoreDraft() async {
+        guard let draftKey else {
+            return
+        }
         let read: DraftRead
         do {
             read = try await drafts.draft(for: draftKey)
@@ -84,7 +92,7 @@ extension ComposerController {
 
     /// Saves the composer's document as the draft (2 s after the last change).
     func saveDraft() async {
-        guard !textView.hasMarkedText() else {
+        guard let draftKey, !textView.hasMarkedText() else {
             return
         }
         let document = textView.document
@@ -135,6 +143,9 @@ extension ComposerController {
 
     /// Deletes the draft of a sent message.
     private func deleteDraft() async {
+        guard let draftKey else {
+            return
+        }
         do {
             try await drafts.delete(draftKey)
         } catch {
@@ -169,7 +180,7 @@ extension ComposerController {
     private func handle(_ outcome: ComposerOutcome, written: RichDocument) {
         switch outcome {
         case .sent:
-            break
+            onSent?()
         case .restored(let document, let failure):
             restore(document)
             setNotice(.sendFailed(failure))
@@ -194,6 +205,55 @@ extension ComposerController {
             }
         case .busy:
             restore(written)
+        }
+    }
+
+    /// New Message's send before its conversation exists (DESIGN.md 3.17.1): the text as the conversation's first
+    /// message and the attachment chips go to the starter, which creates the conversation (or finds the one that came
+    /// to exist meanwhile) only now. Until it answers the composer is empty and a second send waits; when the
+    /// conversation could not be started, the text and the chips come back and the notice says why.
+    private func startConversation() {
+        guard let starter, !startingConversation else {
+            return
+        }
+        let document = textView.document
+        let message = model.firstMessage(of: document)
+        guard message != nil || !attachments.isEmpty else {
+            return
+        }
+        let chips = takeAttachments()
+        startingConversation = true
+        clearForSend()
+        sendsInFlight += 1
+        tasks.spawn { [weak self] in
+            let start = await starter.start(with: message, attachments: chips)
+            guard let self else {
+                return
+            }
+            self.startingConversation = false
+            switch start {
+            case .started:
+                self.onSent?()
+            case .notRecorded(let failure):
+                self.putBack(document, chips)
+                self.setNotice(.sendFailed(failure))
+            case .notStarted(let sentence):
+                self.putBack(document, chips)
+                self.setNotice(.conversationNotStarted(sentence))
+            }
+            self.stateChanged()
+            self.sendSettled()
+        }
+    }
+
+    /// Puts back what a conversation that could not be started took: the text, before anything typed since, and the
+    /// chips.
+    private func putBack(_ document: RichDocument, _ chips: [ComposerAttachment]) {
+        if !document.blocks.isEmpty {
+            restore(document)
+        }
+        if !chips.isEmpty {
+            attach(chips)
         }
     }
 
