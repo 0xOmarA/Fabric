@@ -31,7 +31,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import backends
 import matrix
@@ -548,9 +548,10 @@ def check_accessibility() -> None:
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
 
-    def __init__(self, folder: Path, port: int):
+    def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
         self.port = port
+        self.extra_config = list(extra_config)
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
@@ -567,7 +568,7 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ]) + "\n")
+        ] + self.extra_config) + "\n")
         log = open(self.folder / "tuwunel.log", "w")
         self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, start_new_session=True)
@@ -837,8 +838,9 @@ class Row:
 
     # Parts
 
-    def server(self) -> Server:
-        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+    def server(self, extra_config: Sequence[str] = ()) -> Server:
+        """A tuwunel of the row's own; `extra_config`: lines added to its `[global]` section."""
+        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers), extra_config)
         self.servers.append(server.start())
         return server
 
