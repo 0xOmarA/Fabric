@@ -138,9 +138,9 @@ never as failed, whatever its marks say.
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | J1 | Everything is in the unified log under the app's subsystem with categories. | `scripts/acceptance.sh --only J1`; needs an unlocked screen (the window is driven through Accessibility) |
-| J2 | No secret or message text in an exported log. | not automated yet |
-| J3 | Export Logs writes a file. | not automated yet |
-| J4 | Signposts for the named intervals. | not automated yet |
+| J2 | No secret or message text in an exported log. | `scripts/acceptance.sh --only J2`; needs an unlocked screen (the window is driven through Accessibility). The app and its agent talk through a recording proxy (the app's access and refresh tokens) to a matrix-nio peer in a plain and an encrypted room, both ways, with the app open and then the agent alone; the Export Logs file and the unified log, read with private values shown for the row's own bundle copy only, are scanned for the password, tokens, room keys, six message bodies, the display name, room names and a file name in every encoding |
+| J3 | Export Logs writes a file. | `scripts/acceptance.sh --only J3`; needs an unlocked screen (the window is driven through Accessibility). The file's line count matches the sheet, every line has six fields, and it holds lines of the app's and of the agent's process ids |
+| J4 | Signposts for the named intervals. | `scripts/acceptance.sh --only J4`; needs an unlocked screen (the window is driven through Accessibility). Launched with `FABRIC_SIGNPOSTS=on` in its own environment; `/usr/bin/log show --signpost` must hold closed intervals of launch.firstFrame, sync.request/parse/prepare/commit, store.transaction, crypto.megolmBatch, timeline.layout and media.decode |
 
 ## K. Native feel and tests
 
