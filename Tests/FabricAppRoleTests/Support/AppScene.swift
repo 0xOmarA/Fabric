@@ -151,7 +151,7 @@ final class AppScene {
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
-        location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed
     ) throws {
         let wake = WakeSignal()
@@ -188,7 +188,7 @@ final class AppScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: .skipped, migrations: migrations, time: time.timeSource,
+            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location)
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
