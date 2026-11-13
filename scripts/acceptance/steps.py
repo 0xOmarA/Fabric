@@ -3,15 +3,90 @@
 from __future__ import annotations
 
 import time
-from typing import List
+from typing import List, Optional
 
 import kit
 import matrix
 
 
-def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "") -> str:
+# What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUndecryptable*):
+# the general sentence, and since develop bb37452c5 one sentence per reason the engine gives.
+UNREADABLE_WORDS = (
+    'Waiting for this message',
+    'Unable to decrypt this message',
+    "The sender's device hasn't shared the key to this message yet.",
+    'Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.',
+    "Sent before you joined, so you can't read it.",
+    "The sender's device didn't share this message because this Mac isn't verified.",
+    "The sender's device blocked this Mac from reading their messages.",
+    "The sender's device didn't share this message with you.",
+    'The key to this message is no longer available.',
+    "The sender's device couldn't set up a secure connection with this Mac.",
+    "Sent before you joined, and this conversation doesn't share earlier messages.",
+    "The sender's device didn't share the key to this message.",
+    'Restoring this message from your key backup…',
+    "Your key backup's copy of this key can't be used. Enter your recovery key to try again.",
+    'This Mac has the key only for later messages. Your key backup may have this one.',
+    "Fabric is repairing the secure connection with the sender's device.",
+    "This message reuses another message's key, so Fabric won't show it.",
+    "This message is damaged and can't be read.",
+    "This message uses encryption Fabric doesn't support.",
+)
+
+
+# The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),
+# and the controls a person who skips them presses, in the order the pages offer them.
+FIRST_RUN_TITLES = ("Verify this Mac", "Enter your recovery key", "Keep your messages safe", "Get notified", "You're signed in")
+FIRST_RUN_SKIPS = ("Skip for Now", "Later", "Not Now", "Back")
+
+
+def first_run_page(app: kit.App) -> Optional[str]:
+    """The title of the first-run page the window shows, or None while it shows none."""
+    shown = set(app.texts())
+    return next((title for title in FIRST_RUN_TITLES if title in shown), None)
+
+
+def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool = True) -> List[str]:
+    """Waits for the first-run pages that follow a sign-in and goes through them as a person who skips them: Skip for
+    Now, Later or Not Now on each page (Back first on the recovery key page), then Done; returns the titles it passed.
+    The window is usable once the sheet is gone. Skipping leaves a reminder along the window's foot while the Mac is
+    unverified or the account has no recovery ("This Mac isn't verified, …" / "Recovery isn't set up, …", with Verify… or
+    Set Up Recovery… and Close); it sits in its own band under the list pane, covers no control, and rows reach controls
+    through Accessibility, so it is left alone. `required=False` for a sign-in that may show no pages (a guest's): it
+    waits at most 20 s for them."""
+    try:
+        t.wait("the first-run pages after signing in", lambda: first_run_page(app), timeout if required else min(timeout, 20))
+    except kit.Fail:
+        if required:
+            raise
+        t.note("no first-run pages after this sign-in")
+        return []
+    passed: List[str] = []
+    for _ in range(12):
+        page = first_run_page(app)
+        if page is None:
+            break
+        passed.append(page)
+        # Get Notified's two halves share their title, so a page counts as left once the window's words change.
+        before = app.texts()
+        if page == "You're signed in":
+            app.press("role=AXButton;exact=Done")
+        else:
+            skip = next((s for s in FIRST_RUN_SKIPS if app.find(role="AXButton", exact=s, quick=True)), None)
+            t.check(skip is not None, f"the first-run page “{page}” offers a way to skip it")
+            app.press(f"role=AXButton;exact={skip}")
+        t.wait(f"first run past “{page}”", lambda: app.texts() != before, 20)
+    t.wait("the first-run pages closed", lambda: first_run_page(app) is None, 20)
+    t.note(f"first run after signing in: {' → '.join(passed) or 'no pages'}, skipped")
+    return passed
+
+
+def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "",
+            keep_first_run: bool = False) -> str:
     """Signs `user` in through the window: the server's address, then `identifier` (the localpart by default) and the
-    password, each set through Accessibility. Returns the device the server issued, checked on the server."""
+    password, each set through Accessibility. Returns the device the server issued, checked on the server. Every
+    sign-in is followed by the first-run pages; they are skipped as a person would (`skip_first_run`) unless
+    `keep_first_run`, for a row about them, which then skips them itself when it is done with them."""
     before = {d["device_id"] for d in user.devices()}
     app.wait_for("the sign-in page", label="Sign in to Matrix")
     app.set("role=AXTextField", server.url)
@@ -24,6 +99,8 @@ def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, ide
     new = t.wait(f"a new device of {user.user_id} on the server",
                  lambda: [d["device_id"] for d in user.devices() if d["device_id"] not in before], 30)
     t.note(f"server lists a new device {new[0]} for {user.user_id} {time.monotonic() - started:.1f} s after Continue")
+    if not keep_first_run:
+        skip_first_run(t, app)
     return new[0]
 
 
