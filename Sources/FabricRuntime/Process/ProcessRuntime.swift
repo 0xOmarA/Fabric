@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricNet
 internal import FabricNotify
 internal import FabricStore
+internal import FabricSync
 internal import os
 
 /// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
@@ -76,6 +77,7 @@ package actor ProcessRuntime {
         await recoverCreations()
         let helpers = await helpers(subscriptions)
         await prefixSweep()
+        Self.sweepPlaintext(environment.temporary)
         _ = await environment.authorization.read(.processStart)
         await withTrackedTaskGroup(in: environment.time.activity, of: ProcessChild.self) { group in
             for helper in helpers {
@@ -110,6 +112,17 @@ package actor ProcessRuntime {
                 }
             }
             group.cancelAll()
+        }
+        // Every account yielded and every upload step returned: nothing of this process's plaintext is in use.
+        environment.temporary.removeOwn()
+    }
+
+    /// Deletes the temporary plaintext folders of processes that no longer run, which a crash or a kill during an
+    /// upload into an unencrypted room left behind (DC 12.5).
+    private static func sweepPlaintext(_ root: TemporaryPlaintextRoot) {
+        let removed = root.sweepEnded()
+        if removed > 0 {
+            Log.ownership.notice("removed the temporary plaintext of \(removed, privacy: .public) processes that ended")
         }
     }
 
