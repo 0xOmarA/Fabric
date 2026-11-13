@@ -32,10 +32,10 @@ package final class DetailsMembersFeed: FrameClient {
     private let scheduler: any FrameScheduling
     /// Takes the rows.
     private let show: @MainActor (DetailsMembersContent) -> Void
-    /// Reads the presence the runtime holds, once per frame: the lookup it returns gives a member's, which the row draws
-    /// as Slack's dot after the name; nil while none was received (and always for a guest, which receives none).
-    /// Setting it draws the rows again.
-    package var presence: @MainActor () -> (UserId) -> DetailsPresence? = { { _ in nil } } {
+    /// Reads the presence the runtime holds, once per frame: the lookup it returns gives a member's latest report, whose
+    /// state the row draws as Slack's dot after the name and whose status message its tooltip and label give; nil while
+    /// none was received (and always for a guest, which receives none). Setting it draws the rows again.
+    package var presence: @MainActor () -> (UserId) -> DetailsMemberPresence? = { { _ in nil } } {
         didSet { requestFrame() }
     }
     /// The rows shown last.
@@ -115,9 +115,9 @@ package final class DetailsMembersFeed: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
-    /// The Members tab's rows for `content` and `facts`, each member with the presence `presence` gives.
+    /// The Members tab's rows for `content` and `facts`, each member with the presence and status `presence` gives.
     package static func rows(
-        of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence? = { _ in nil }
+        of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence? = { _ in nil }
     ) -> DetailsMembersContent {
         guard case .loaded(let output) = content else {
             if case .failedKeeping(let output, _) = content {
@@ -129,7 +129,7 @@ package final class DetailsMembersFeed: FrameClient {
     }
 
     /// The Members tab's rows for one page of the list.
-    private static func rows(of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence?) -> DetailsMembersContent {
+    private static func rows(of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?) -> DetailsMembersContent {
         let partial: Bool
         if case .partial = output.coverage { partial = true } else { partial = false }
         let items = output.items
@@ -160,18 +160,19 @@ package final class DetailsMembersFeed: FrameClient {
             ], more: more)
     }
 
-    /// A member row of `item`, with the presence `presence` gives a joined member (a request or an invitation shows
-    /// none, as Slack lists only its members' presence).
-    static func member(of item: MemberListItem, facts: DetailsMemberFacts, presence: (UserId) -> DetailsPresence?) -> DetailsMember {
+    /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an
+    /// invitation shows neither, as Slack lists only its members' presence).
+    static func member(of item: MemberListItem, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?) -> DetailsMember {
         let name = SenderText.text(of: item.label).revealForDisplay()
         let photo: MxcUri?
         switch item.avatar {
         case .media(let uri): photo = uri
         case .none: photo = nil
         }
+        let reported = item.membership == .join ? presence(item.id) : nil
         return DetailsMember(
             id: item.id, name: name, avatar: .defaultAvatar(userID: item.id.rawValue), photo: photo, isYou: item.id == facts.own,
-            presence: item.membership == .join ? presence(item.id) : nil, role: roleWords(of: item.id, facts: facts))
+            presence: reported?.presence, status: reported?.status, role: roleWords(of: item.id, facts: facts))
     }
 
     /// Where a joined member sorts: creators and admins, then moderators, then the rest.
@@ -197,6 +198,21 @@ package final class DetailsMembersFeed: FrameClient {
         case .moderator: return L10n.detailsRoleModerator()
         case .member: return nil
         }
+    }
+}
+
+/// What a member's row shows of their latest presence report (3.13.12): the short presence, Slack's dot after the name,
+/// and the status message (`status_msg`), which the row's tooltip and VoiceOver give after it ("Online, In a meeting").
+nonisolated package struct DetailsMemberPresence: Sendable, Equatable {
+    /// The short presence; nil for a state the row draws nothing for.
+    package let presence: DetailsPresence?
+    /// The status message; nil without one.
+    package let status: String?
+
+    /// A report's presence and status message.
+    package init(presence: DetailsPresence?, status: String? = nil) {
+        self.presence = presence
+        self.status = status
     }
 }
 

@@ -349,18 +349,24 @@ extension MainWindowController {
     }
 
     /// The Members tab's presence for `session`'s account: each call reads the runtime's reports once and returns the
-    /// lookup of a member's presence, the dot after their name; none for a guest's account.
-    static func memberPresence(in session: AccountSession) -> @MainActor () -> (UserId) -> DetailsPresence? {
+    /// lookup of a member's presence, the dot after their name, and their status message, which the row's tooltip and
+    /// label give; none for a guest's account.
+    static func memberPresence(in session: AccountSession) -> @MainActor () -> (UserId) -> DetailsMemberPresence? {
         let relay = session.surface.ephemeral
         let guest = session.capabilities.current.tokenAccess == .guest
         return {
             let reports = guest ? [:] : relay.snapshot().presence
             return { user in
-                switch presenceMark(of: reports[user], guest: guest) {
-                case .online?: .online
-                case .away?: .away
-                case nil: nil
+                guard let report = reports[user] else {
+                    return nil
                 }
+                let presence: DetailsPresence? =
+                    switch presenceMark(of: report, guest: guest) {
+                    case .online?: .online
+                    case .away?: .away
+                    case nil: nil
+                    }
+                return DetailsMemberPresence(presence: presence, status: report.statusMessage)
             }
         }
     }
