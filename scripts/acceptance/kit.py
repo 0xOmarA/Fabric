@@ -241,7 +241,8 @@ class RowPlace:
             if not announced and time.monotonic() - started > 6:
                 print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
                 announced = True
-            time.sleep(1)
+            # The limiter admits a free place at once: look again soon, then once a second while the place is taken.
+            time.sleep(0.2 if time.monotonic() - started < 10 else 1)
         waited = time.monotonic() - started
         print(f"  row place {self.job} after {waited:.0f} s", flush=True)
         if waited >= 10:
