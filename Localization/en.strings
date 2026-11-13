@@ -4334,6 +4334,9 @@
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";
 
+/* VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does. */
+"actionOpen" = "Open";
+
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
 

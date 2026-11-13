@@ -4001,6 +4001,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    case actionOpen
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
@@ -9849,6 +9852,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionSaveToFile:
             L10nTemplate(segments: [
                 .literal("Save to File…"),
+            ])
+        case .actionOpen:
+            L10nTemplate(segments: [
+                .literal("Open"),
             ])
         case .mediaNotSaved:
             L10nTemplate(segments: [
@@ -21229,6 +21236,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpen, arguments: [])
     }
 
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.

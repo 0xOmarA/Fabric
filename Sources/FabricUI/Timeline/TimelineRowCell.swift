@@ -44,8 +44,8 @@ package final class TimelineRowCell: NSView {
 }
 
 /// A timeline message as Accessibility sees it: role cell (inside AppKit's empty cell, so VoiceOver reads it by its
-/// label as it reads a table cell, and acceptance rows find it as before), the row view's label, actions, parts and
-/// focus, all answered by the row view it lies in (`TimelineRowView`), which builds them when asked.
+/// label as it reads a table cell, and acceptance rows find it as before), the row view's label, actions, parts, press
+/// and focus, all answered by the row view it lies in (`TimelineRowView`), which builds them when asked.
 package final class TimelineMessageElement: NSView {
     /// The row view this element lies in, set by the row view when the table places the cell in it.
     package internal(set) weak var row: TimelineRowView?
@@ -104,6 +104,24 @@ package final class TimelineMessageElement: NSView {
     /// The row's parts, each with this element as its parent.
     package override func accessibilityChildren() -> [Any]? {
         row?.accessibilityChildren()
+    }
+
+    /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does
+    /// (`TimelineRowView.pressAction`), once the press has been answered (`afterAnswering`).
+    package override func accessibilityPerformPress() -> Bool {
+        guard let row, let action = row.pressAction else {
+            return false
+        }
+        Self.afterAnswering { row.perform(action) }
+        return true
+    }
+
+    /// A press is offered only on a row it opens, so a text message lists no press that does nothing.
+    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        guard selector == #selector(accessibilityPerformPress) else {
+            return super.isAccessibilitySelectorAllowed(selector)
+        }
+        return row?.pressAction != nil
     }
 
     /// Whether accessibility focus sits on the row.
