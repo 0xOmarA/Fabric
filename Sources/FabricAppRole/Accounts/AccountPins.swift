@@ -67,7 +67,7 @@ nonisolated package struct AccountPins: Sendable {
         do throws(StoreFailure) {
             return .read(try await self.pins(of: pins.room))
         } catch {
-            Log.ui.error("a pinned list could not be read after its fetches: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a pinned list could not be read after its fetches: \(cases: error)")
             return .unreadable
         }
     }
@@ -81,7 +81,7 @@ nonisolated package struct AccountPins: Sendable {
                 try PinnedEventsReading.mayEditPins(as: user, in: room, snapshot: snapshot)
             }.value
         } catch {
-            Log.ui.error("the power to edit a pinned list could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the power to edit a pinned list could not be read: \(cases: error)")
             return .failed(.unreadable)
         }
         if case .denied(let denial) = verdict {
@@ -92,7 +92,7 @@ nonisolated package struct AccountPins: Sendable {
             _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
             return .recorded
         } catch {
-            Log.ui.error("a pinned-list edit could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a pinned-list edit could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }

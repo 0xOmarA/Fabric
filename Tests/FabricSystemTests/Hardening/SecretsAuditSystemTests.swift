@@ -296,12 +296,12 @@ struct BacklogNotice: Sendable, Equatable, Comparable {
     }
 
     /// The line `HealthBoard` writes when `account`'s delivery health becomes `health`: a change is a `notice` of
-    /// the notifications category (backbone 7.1), the health as `String(describing:)` gives it and the account in full,
-    /// as the tap hears a hashed value.
+    /// the notifications category (backbone 7.1), the health's shape as `\(cases:)` gives it and the account in full,
+    /// as the tap hears hashed values.
     init(healthChangedTo health: DeliveryHealth, account: AccountKey) {
         self.init(
             level: .notice, category: .notifications,
-            text: "delivery health changed: \(String(describing: health)) for account \(account.rawValue)")
+            text: "delivery health changed: \(LogCases.fullText(of: health)) for account \(account.rawValue)")
     }
 
     /// A notice of `text` at `level` in `category`, with every digit of `text` removed.

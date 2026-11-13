@@ -195,7 +195,7 @@ package actor LedgerDeadlines {
             do {
                 try await pass()
             } catch {
-                Log.notifications.error("ledger deadlines stopped: \(String(describing: error), privacy: .public)")
+                Log.notifications.error("ledger deadlines stopped: \(cases: error)")
                 return .failed(error)
             }
             await wait(since: generation)

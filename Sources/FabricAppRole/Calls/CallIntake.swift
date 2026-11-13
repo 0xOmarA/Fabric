@@ -76,7 +76,7 @@ nonisolated package struct CallIntake: Sendable {
                 return .after(newest)
             }.value
         } catch {
-            Log.voip.error("the call intake could not read where to start: \(String(describing: error), privacy: .public)")
+            Log.voip.error("the call intake could not read where to start: \(cases: error)")
             return .beforeEverything
         }
     }
@@ -123,7 +123,7 @@ nonisolated package struct CallIntake: Sendable {
                 }
             }.value
         } catch {
-            Log.voip.error("a call's invite could not be read: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a call's invite could not be read: \(cases: error)")
             return .none
         }
     }
@@ -183,7 +183,7 @@ nonisolated package struct CallIntake: Sendable {
                 return IntakeRead(items: items, waiting: stillWaiting, cursor: next, more: rows.count == Self.batch)
             }.value
         } catch {
-            Log.voip.error("the call intake could not read new events: \(String(describing: error), privacy: .public)")
+            Log.voip.error("the call intake could not read new events: \(cases: error)")
             return IntakeRead(items: [], waiting: waiting, cursor: cursor, more: false)
         }
     }

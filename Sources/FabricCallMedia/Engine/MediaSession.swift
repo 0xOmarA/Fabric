@@ -273,12 +273,12 @@ final class MediaSession {
     /// audio cannot carry tones. WebRTC times the tone on its own worker thread.
     func send(_ tone: DialTone) {
         guard let sender = toneSender, sender.canInsertDtmf else {
-            Log.voip.notice("a keypad tone was not sent: the call's audio carries no tones: \(self.id.description, privacy: .public)")
+            Log.voip.notice("a keypad tone was not sent: the call's audio carries no tones: \(self.id, privacy: .public)")
             return
         }
         let queued = sender.remainingTones() + String(tone.character)
         if !sender.insertDtmf(queued, duration: Self.toneLength, interToneGap: Self.toneGap) {
-            Log.voip.notice("WebRTC refused a keypad tone: \(self.id.description, privacy: .public)")
+            Log.voip.notice("WebRTC refused a keypad tone: \(self.id, privacy: .public)")
         }
     }
 

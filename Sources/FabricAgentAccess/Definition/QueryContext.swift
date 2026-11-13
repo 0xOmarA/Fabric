@@ -292,7 +292,7 @@ package struct DeviceReads: Sendable {
         do {
             return try await Key.reading(from: try await source.preferences())
         } catch {
-            Log.agentAccess.error("this Mac's device preferences could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("this Mac's device preferences could not be read: \(cases: error)")
             throw .internalFault(FaultReference.logged("this Mac's device preferences could not be read"))
         }
     }

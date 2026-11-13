@@ -192,7 +192,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
             hand(.output(built.value, version: built.version))
         case .failed(let failure):
             statistics.failedReads += 1
-            Log.ui.error("a view-model read failed: \(String(describing: failure), privacy: .public)")
+            Log.ui.error("a view-model read failed: \(cases: failure)")
             hand(.failure(failure))
         }
     }

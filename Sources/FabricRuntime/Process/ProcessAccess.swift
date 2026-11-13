@@ -158,7 +158,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
             }
             row = found
         } catch {
-            Log.agentAccess.error("the registry could not be read for an account's facts: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read for an account's facts: \(cases: error)")
             return .unavailable
         }
         guard case .readers(let readers) = await readers(for: account) else {
@@ -168,7 +168,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         do {
             stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
         } catch {
-            Log.agentAccess.error("an account's server facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an account's server facts could not be read: \(cases: error)")
             return .unavailable
         }
         let capabilities = AccountCapabilities(access: row.access, versions: stored.values.versions, policy: AccountManagementPolicy(stored))
@@ -224,14 +224,14 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
                 }
                 homeserver = row.homeserver
             } catch {
-                Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(String(describing: error), privacy: .public)")
+                Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(cases: error)")
                 return .unknown(.notYetLoaded)
             }
             let options = ReadOptions(base: SendOptions(whenOffline: .failImmediately, trace: TraceID.random()))
             do throws(NetworkFailure) {
                 return try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate
             } catch {
-                Log.agentAccess.error("the homeserver's clock could not be read: \(String(describing: error), privacy: .public)")
+                Log.agentAccess.error("the homeserver's clock could not be read: \(cases: error)")
                 return .unknown(.notYetLoaded)
             }
         }

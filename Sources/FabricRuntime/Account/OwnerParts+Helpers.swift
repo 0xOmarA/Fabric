@@ -115,7 +115,7 @@ extension OwnerParts {
             do {
                 try await store.bumpYieldLiveness(context.key)
             } catch {
-                Log.ownership.error("yield liveness could not be published: \(String(describing: error), privacy: .public)")
+                Log.ownership.error("yield liveness could not be published: \(cases: error)")
             }
         }
     }

@@ -33,7 +33,7 @@ extension MainWindowController {
         tasks.spawn {
             switch await verifications.request(.user(user)) {
             case .started: break
-            case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(String(describing: failure), privacy: .public)")
+            case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(cases: failure)")
             case .stoppedWaiting: Log.ui.notice("a verification request was recorded, but its flow was not waited for")
             case .refused(let failure): Log.ui.notice("a verification request was refused: \(String(describing: failure), privacy: .public)")
             }

@@ -39,7 +39,7 @@ enum IntentWrites {
         case .park(let reason):
             if case .undeclaredUserPark = kind.behaviour.userParking.permission(for: reason) {
                 Log.intents.fault(
-                    "intent \(header.id.description, privacy: .public) of a kind that never parks on the user parked for the user")
+                    "intent \(header.id, privacy: .public) of a kind that never parks on the user parked for the user")
             }
             try park(header, reason: reason, in: &txn)
             return .settled(.parked(reason))
@@ -78,7 +78,7 @@ enum IntentWrites {
             switch try control.cancel(id, in: &txn) {
             case .cancelled, .noRow: continue
             case .bytesFrozen, .alreadySettled, .notThisBuild:
-                Log.intents.notice("intent \(id.description, privacy: .public) kept: a failure owner discarded it after its bytes froze")
+                Log.intents.notice("intent \(id, privacy: .public) kept: a failure owner discarded it after its bytes froze")
             }
         }
     }

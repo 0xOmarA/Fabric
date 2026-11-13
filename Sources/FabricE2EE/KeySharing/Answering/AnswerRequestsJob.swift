@@ -109,7 +109,7 @@ package struct AnswerRequestsJob: DeferredJob {
             do {
                 content = try ForwardedKeyContent.content(for: stored, session: session, room: room, withheld: withheld)
             } catch {
-                Log.crypto.fault("held session does not export at its first index: \(String(describing: error), privacy: .public)")
+                Log.crypto.fault("held session does not export at its first index: \(cases: error)")
                 return .refused
             }
             let claims = try OlmChannels(creator: creator).claim(try OlmChannels.withoutSession([recipient], in: txn), in: &txn)

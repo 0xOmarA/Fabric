@@ -139,7 +139,7 @@ package final class SuiteDriverListener: Sendable {
                 }
                 restricted.flag.withLock { $0 = true }
             case .failed(let error):
-                Log.platform.error("the suite driver's socket failed: \(String(describing: error), privacy: .public)")
+                Log.platform.error("the suite driver's socket failed: \(cases: error)")
             case .setup, .waiting, .cancelled: break
             @unknown default: break
             }

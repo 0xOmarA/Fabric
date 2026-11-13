@@ -85,7 +85,7 @@ package final class AccountRecentEmoji {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot).recent }.value
         } catch {
-            Log.ui.error("the recent emoji could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the recent emoji could not be read: \(cases: error)")
             return nil
         }
     }

@@ -89,3 +89,4 @@ Tests/FabricCapabilityTests/:RequestHeader  # boundary: the identity server stan
 Tests/FabricCapabilityTests/:TransportResponse  # boundary: the identity server stand-in's answers on the app's transport seam
 Tests/FabricCapabilityTests/:ResponseHeaders  # boundary: the identity server stand-in's answer headers on the app's transport seam
 Tests/FabricCapabilityTests/:ResponseHeaders.Field  # boundary: one header field of the identity server stand-in's answers
+Tests/FabricCapabilityTests/:LogExportEntry  # value: one unified-log entry the secrets checks write through the export format, as the export makes one of each entry it reads

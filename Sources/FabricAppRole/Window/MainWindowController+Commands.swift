@@ -258,7 +258,7 @@ extension MainWindowController: MenuCommandHandling {
                 do {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
-                    Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
                 }
             }
         }
@@ -290,7 +290,7 @@ extension MainWindowController: MenuCommandHandling {
                 do {
                     end = try await actions.leave(room)
                 } catch {
-                    Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a leave could not be recorded: \(cases: error)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
@@ -355,7 +355,7 @@ extension MainWindowController: MenuCommandHandling {
             do {
                 intent = try await actions.openDirectMessage(with: user)
             } catch {
-                Log.ui.error("a direct chat could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a direct chat could not be recorded: \(cases: error)")
                 return
             }
             guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {

@@ -160,7 +160,7 @@ package actor AgentLifecycle {
         do {
             handle = try await parts.runtimes.start()
         } catch {
-            Log.launch.fault("the agent runtime could not be composed: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the agent runtime could not be composed: \(cases: error)")
             return episode
         }
         await handle.apply(ownership)
@@ -278,7 +278,7 @@ package actor AgentLifecycle {
         phase = next
         Log.launch.notice("agent phase \(next.name, privacy: .public)")
         if case .failed(let failure) = await parts.recorder.record(next) {
-            Log.launch.fault("agent status not written: \(String(describing: failure), privacy: .public)")
+            Log.launch.fault("agent status not written: \(cases: failure)")
         }
     }
 }

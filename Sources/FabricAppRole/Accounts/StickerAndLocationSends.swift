@@ -43,7 +43,7 @@ package struct StickerSends {
             _ = try await sends.submit(try SendRoomEventCommand.sticker(room: room, image: image, relation: relation), origin: .ui)
             return .sent
         } catch {
-            Log.ui.error("a sticker could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a sticker could not be recorded: \(cases: error)")
             return .notRecorded(StoreUnavailability(error))
         }
     }
@@ -92,7 +92,7 @@ package struct LocationSends {
         do throws(GeoURIError) {
             geo = try Self.geo(of: fix)
         } catch {
-            Log.ui.error("a location fix is out of range for a geo URI: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a location fix is out of range for a geo URI: \(cases: error)")
             return .locationFailed(.unavailable)
         }
         let relation = placement.relation(fallback: await PlacedSendRelation.fallback(of: placement, in: room, reading: fallback))
@@ -101,7 +101,7 @@ package struct LocationSends {
             _ = try await sends.submit(send, origin: .ui)
             return .sent
         } catch {
-            Log.ui.error("a location could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a location could not be recorded: \(cases: error)")
             return .notRecorded(StoreUnavailability(error))
         }
     }

@@ -19,7 +19,7 @@ extension MainWindowController {
             explainNeedsFullAccount(action)
             return false
         case .notOfferedByServer(let refusal):
-            Log.ui.notice("\(String(describing: action), privacy: .public) is not offered by the server: \(String(describing: refusal), privacy: .public)")
+            Log.ui.notice("\(cases: action) is not offered by the server: \(cases: refusal)")
             return false
         }
     }

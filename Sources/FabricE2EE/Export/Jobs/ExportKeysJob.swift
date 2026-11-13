@@ -75,7 +75,7 @@ package struct ExportKeysJob: DeferredJob {
         } catch {
             work.reset()
             exports.finish(page.entry.ticket, with: .failed(error))
-            Log.backup.error("key export failed: \(String(describing: error), privacy: .public)")
+            Log.backup.error("key export failed: \(cases: error)")
             return 0
         }
     }

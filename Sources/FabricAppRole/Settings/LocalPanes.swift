@@ -315,7 +315,7 @@ package final class SettingsAccountModels {
                 return
             }
         } catch {
-            Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the blocked people could not be read: \(cases: error)")
             guard blocked.fail(read) else {
                 return
             }
@@ -1222,7 +1222,7 @@ enum SettingsDeparture {
             _ = try await runtime.journal.beginLogout(account, consent: consent)
             return true
         } catch {
-            Log.ui.error("the sign-out could not start: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the sign-out could not start: \(cases: error)")
             return false
         }
     }
@@ -1238,7 +1238,7 @@ enum SettingsMediaCache {
             do {
                 try await cache.clear(consent)
             } catch {
-                Log.media.error("a media cache could not be cleared: \(String(describing: error), privacy: .public)")
+                Log.media.error("a media cache could not be cleared: \(cases: error)")
             }
         }
     }

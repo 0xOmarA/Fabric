@@ -96,7 +96,7 @@ package final class AccountSettings {
                 do {
                     return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
                 } catch {
-                    Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
             })
@@ -190,7 +190,7 @@ package final class AccountSettings {
                 options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random()))
             ).value
         } catch {
-            Log.ui.notice("the server's sign-in methods could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("the server's sign-in methods could not be read: \(cases: error)")
             return nil
         }
         let learnt = SignInMethod(learntFrom: flows)
@@ -202,7 +202,7 @@ package final class AccountSettings {
                 return nil
             }
         } catch {
-            Log.ui.error("the account's sign-in method could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the account's sign-in method could not be recorded: \(cases: error)")
             return nil
         }
         return learnt

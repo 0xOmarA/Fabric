@@ -184,7 +184,7 @@ package final class AppComposition {
         do {
             process = try await AppProcess.open(system)
         } catch {
-            Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role could not be composed: \(cases: error)")
             await deferred.fail()
             window.showStatus(AppCopy.startupFailed)
             let quitting = phase == .quitting
@@ -253,7 +253,7 @@ package final class AppComposition {
     /// terminates at once instead of waiting for a run that does not exist. The notification router's accounts are
     /// failed by the caller (`DeferredAccounts.fail()`), which answers waiting responses `unavailable`.
     package func failBeforeComposing(_ failure: AppCompositionFailure) {
-        Log.launch.fault("the app role could not be composed: \(String(describing: failure), privacy: .public)")
+        Log.launch.fault("the app role could not be composed: \(cases: failure)")
         prepareWindow().showStatus(AppCopy.startupFailed)
         phase = .failed
     }
@@ -301,7 +301,7 @@ package final class AppComposition {
             accounts = try await process.signedInAccounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.launch.error("the registry could not be read at launch: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the registry could not be read at launch: \(cases: error)")
             showAccountsUnreadable(awaiting: .launchContent, in: window)
             return
         }
@@ -324,7 +324,7 @@ package final class AppComposition {
         do {
             selection = try await SelectionStore(database: process.uiState.database).selection()
         } catch {
-            Log.launch.error("the last selection could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the last selection could not be read: \(cases: error)")
             selection = .none
         }
         let selectedAccount: AccountKey? =
@@ -407,7 +407,7 @@ package final class AppComposition {
             registered = try await process.registry.accounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read after a sign-in: \(cases: error)")
             showAccountsUnreadable(awaiting: .account(account), in: window)
             return
         }
@@ -564,7 +564,7 @@ package final class AppComposition {
             rows = try await process.signedInAccounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.ui.error("the registry could not be read to open an account: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read to open an account: \(cases: error)")
             return .unreadable
         }
         await accountListed(account)
@@ -686,7 +686,7 @@ package final class AppComposition {
         do throws(StoreFailure) {
             board.seed(try await StoredStream.read(from: surface.readers), for: surface.key)
         } catch {
-            Log.launch.error("the stored stream could not be read for the freshness board: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the stored stream could not be read for the freshness board: \(cases: error)")
         }
     }
 
@@ -708,7 +708,7 @@ package final class AppComposition {
                 _ = commits.drain()
             }
             let outcome = await calls.start(.voice, in: room)
-            Log.voip.notice("the suite's call: \(String(describing: outcome), privacy: .public)")
+            Log.voip.notice("the suite's call: \(cases: outcome)")
         }
     }
 
@@ -861,7 +861,7 @@ package final class AppComposition {
         } catch {
             unreadableRegistryReads += 1
             accountReads.failed(read)
-            Log.ui.error("the registry could not be read after it changed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read after it changed: \(cases: error)")
             return .unreadable
         }
         await accountsRead()
@@ -1169,11 +1169,11 @@ extension AgentRegistrar {
     func reconcileLogging() async {
         do {
             let state = try await reconcile()
-            Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+            Log.platform.notice("agent registration: \(cases: state)")
         } catch .cancelled {
             Log.platform.notice("agent registration stopped with its task; the background item stays as it was")
         } catch {
-            Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
+            Log.platform.error("agent registration failed: \(cases: error)")
         }
     }
 }

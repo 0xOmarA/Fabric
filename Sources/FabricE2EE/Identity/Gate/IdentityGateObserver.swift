@@ -61,7 +61,7 @@ package struct IdentityGateObserver: Sendable {
                 failures = 0
                 retry = nil
             } catch {
-                Log.identity.error("the identity gate could not be read: \(String(describing: error), privacy: .public)")
+                Log.identity.error("the identity gate could not be read: \(cases: error)")
                 retry = Self.retry(afterFailures: failures)
                 failures += 1
             }

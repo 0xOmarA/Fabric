@@ -80,7 +80,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
         case .lifted(probe: let first, released: let released):
             watch.probeSucceeded(released: [first] + released, began: began)
         case .refused(let intent):
-            Log.intents.info("intent \(intent.description, privacy: .public) is still refused by the account's restriction")
+            Log.intents.info("intent \(intent, privacy: .public) is still refused by the account's restriction")
         case .nothingParked, .interrupted:
             break
         }

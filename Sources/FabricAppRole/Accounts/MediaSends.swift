@@ -79,7 +79,7 @@ nonisolated package struct MediaSends: Sendable {
                 file = try temporary.create()
                 try data.write(to: file.url)
             } catch {
-                Log.media.error("pasted bytes could not be written for staging: \(String(describing: error), privacy: .public)")
+                Log.media.error("pasted bytes could not be written for staging: \(cases: error)")
                 return .notPrepared(.unreadable)
             }
             let made = await prepare(file.url, name: name)
@@ -106,7 +106,7 @@ nonisolated package struct MediaSends: Sendable {
             _ = try await sends.submit(command, origin: .ui)
             return .sent
         } catch {
-            Log.media.error("a media send could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.media.error("a media send could not be recorded: \(cases: error)")
             return .notRecorded(StoreUnavailability(error))
         }
     }

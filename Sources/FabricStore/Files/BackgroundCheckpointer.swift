@@ -147,7 +147,7 @@ private struct CheckpointLink: ~Copyable {
         } catch .busy {
             return .deferred
         } catch {
-            Log.store.error("background checkpoint failed: \(String(describing: error), privacy: .public)")
+            Log.store.error("background checkpoint failed: \(cases: error)")
             return .failed
         }
     }
