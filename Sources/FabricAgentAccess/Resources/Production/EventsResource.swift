@@ -1,4 +1,6 @@
+internal import FabricCore
 internal import FabricJSON
+internal import FabricMCP
 
 /// `fabric://account/{account}/events{?after}` (agent access 9): the account's events after the cursor `after`, or
 /// none and a cursor from now without it, answered at once (`wait_for_events` with `timeout_seconds: 0`), so a re-read
@@ -19,6 +21,12 @@ enum EventsResource: AccessResource {
     ]
     /// `wait_for_events` over the account, answering at once with at most 50 events.
     static let read = ResourceRead.mirroring(WaitForEvents.self, arguments: arguments(for:))
+
+    /// The canonical URI a new event of `account` changes: the listed one, without a cursor (9's canonical form), which
+    /// is the URI a client subscribes to; the hub names it for every event the read returns (8.6).
+    static func touched(account: UserId) -> ResourceURI {
+        ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(account.rawValue))/events")
+    }
 
     /// The wait of the template's values: the account, and the cursor when the URI carries one.
     private static func arguments(for values: [String: String]) -> JSONObject {

@@ -122,6 +122,12 @@ package actor ProcessRuntime {
         if removed > 0 {
             Log.ownership.notice("removed the temporary plaintext of \(removed, privacy: .public) processes that ended")
         }
+        // The one listing of the temporary folder itself, for the `Fabric-<pid>` folders builds before `Fabric/<pid>/`
+        // left there; it must never run on a path a person waits on.
+        let legacy = root.sweepLegacy()
+        if legacy > 0 {
+            Log.ownership.notice("removed \(legacy, privacy: .public) temporary plaintext folders of older builds")
+        }
     }
 
     /// The app's creation recovery at launch (EI 1.9): local only, no request; a row whose store cannot be read stays for

@@ -5993,7 +5993,33 @@ of the message's More actions menu [C65].
   row [C56]; Up in an empty field edits the card's last own message in place
   [C61]; the Format menu's keys format; ⌃⌘Space shows the Character Viewer.
   The text context menu is `NSTextView`'s with a palette row of Bold, Italic,
-  Underline and Strikethrough at the top; no Text Effects.
+  Underline and Strikethrough at the top (an `NSMenu` of `.palette`
+  presentation, each item the formatting row's action on the selection,
+  labelled for VoiceOver by its name), then a separator; no Text Effects.
+- Clicks (owner's report, 2026-11-13): a click anywhere in the box gives the
+  text the keyboard at once: on the text, on the placeholder (drawn only; the
+  click goes through to the text under it), in the padding round the text,
+  in the empty part of the tool row, on the formatting bar's band and on the
+  reply and notice rows' backgrounds (each puts the caret at the end of the
+  text). The text and the box take the first click, the one that brings
+  Fabric's window forward from another app, as Slack's box does: that click
+  focuses the box like any other. A control in the box (a tool, Send, a
+  chip, its ✕) takes its own click.
+- Typing outside the box: a printable key typed while nothing that takes
+  text has the keyboard (the room list, the timeline, the rail, nothing) goes
+  into the shown conversation's box, which takes the keyboard, as in Slack;
+  never while a sheet is up, a menu is open, or a text input (an edit in
+  place, the search field) has the keyboard, and never for a key equivalent.
+  Space stays with the focused view (the timeline opens the selected media
+  with it). The room list never selects a conversation by typed letters.
+- Tool cells (every icon button of the box: +, Aa, Emoji, Mention, Commands,
+  the ⋯ cells, the formatting cells, the reply row's ✕ and a chip's ✕; one
+  button type): hovered, Slack's grey square (`rowHover`) at the cell's
+  radius (`composer/016`, `001`, `003`); held down, the pressed fill; the
+  pointer is the pointing hand. A disabled cell (Commands once the box holds
+  text) shows neither. + shows its pressed fill while the Add menu is open.
+  The narrow bar's "⋯" cell is named "More Formatting" (tooltip and
+  VoiceOver), never Aa's "Formatting".
 - While a message is edited in place [C61] the composer stays in place and is
   disabled: the text takes no input, the tools, + and Send are disabled, and
   the draft stays (dimmed) and returns when the edit ends.
@@ -6019,7 +6045,14 @@ of the message's More actions menu [C65].
   `typingLineWinsOverReturnHint`; `formattingRowPreferencePersists`;
   `emojiButtonInsertsFromPicker`; `mentionButtonOpensPeoplePanel`;
   `commandsButtonInsertsAtMessageStart`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
-  `composerFocusRingOnlyForKeyboardFocus`; ES 1.8.6 rule tests unchanged (ES
+  `composerFocusRingOnlyForKeyboardFocus`; the real-window click checks
+  (`ComposerFocusRealWindowTests`: placeholder, text, padding and tool row
+  in a fresh room, with a draft, after a room switch, after the window came
+  back, with a reply banner, in a thread's box, each as a first click; the
+  window becoming key keeps the keyboard in the box; typed letters reach the
+  box and never choose a conversation; the menu's palette row read through
+  `menu(for:)`); the tool cells' looks read off the rendered layer
+  (`ComposerButtonStateTests`); ES 1.8.6 rule tests unchanged (ES
   C103); ES-B5, ES-B6; render of every layout and mode in the four
   appearances, inactive, and in the thread card.
 
@@ -6111,9 +6144,38 @@ of the message's More actions menu [C65].
     (11 pt Semibold white on a `mediaDim` capsule).
   - Each chip's remove button is a 20 pt `xmark.circle.fill` overlapping its
     top trailing corner by 6 pt, shown on hover and keyboard focus, labelled
-    "Remove" (and always a VoiceOver action of the chip). Dropping or pasting
-    files onto the composer or the card adds chips (ES 1.8.6 rule 7,
-    DESKTOP-07).
+    "Remove" (and always a VoiceOver action of the chip). It stays in the
+    key-view loop while not shown (hidden by its alpha, never `isHidden`),
+    so Tab reaches it and the keyboard can take an attachment out again;
+    while not shown it takes no click. Dropping or pasting files onto the
+    composer or the card adds chips (ES 1.8.6 rule 7, DESKTOP-07).
+  - Drop (Slack's drag to upload): files dragged from Finder, or image data
+    dragged out of another application, onto the conversation card or the
+    box become chips exactly as Add › Files… makes them, with the same
+    limits and refusals; folders are not taken; a drag of text alone stays
+    the box's own. While such a drag is over the card, the card dims under
+    `modalScrim`, a 2 pt dashed edge 8 pt inside it (radius 12, dashes 6 and
+    4) marks the target in `accent`, and a glass card in the middle (radius
+    16, up to 360 pt wide) shows `doc.on.doc` at 28 pt, "Upload to
+    #design-review" (or the person's name) in 17 pt Bold `glassLabel` and
+    "Files are added to your message, ready to send." in 13 pt
+    `glassSecondary`. Where the account cannot send (a bar replaces the box
+    [C60], or the room's rules refuse `m.room.message`) the edge is
+    `metaText`, the symbol `nosign`, the words "You can't share files here"
+    and "You can't send messages in this conversation.", the pointer offers
+    no copy and the drop adds nothing; a guest sees the same with [S22]'s
+    sentence and the drop opens [S22]'s sheet, as Add › Files… does. The
+    highlight is one static text to VoiceOver (title as label, second line
+    as value) and never takes a click.
+- Add Link (the formatting row's cell, Format › Add Link…, ⌘K): Slack's
+  "Add a link" sheet [C67] with two labelled fields, Text (starting with the
+  selected words) and Link (`https://` placeholder), the focus in Link when
+  Text is filled and in Text otherwise; Add Link and Cancel. An address
+  Fabric can't link to keeps the sheet open with "Enter a web or email
+  address, such as https://example.org." under the fields, announced to
+  VoiceOver. The link takes the selection's place, or goes in at the caret,
+  showing the address when Text is empty; the words keep their formatting
+  when unchanged, and typing after the link is not part of it.
   - Too large: when the server's upload limit is known
     (`ServerFacts.mediaConfig`, ES 1.5.7), a file over it shows
     `exclamationmark.triangle` in `warningGlyph` over its tile and "Too large
@@ -6154,7 +6216,12 @@ of the message's More actions menu [C65].
   `tooLargeChipBlocksReturn`; the caption checks of W14.7's row (one
   attachment on v1.10, several attachments, an older server, a caption equal
   to the file name); `draftLinkPreviewOnlyWhereFetchingIsAllowed`;
-  `hidePreviewChangesNothingSent`; render of each row, and of every row at
+  `hidePreviewChangesNothingSent`; the drop checks (`ConversationDropTests`,
+  `DropCapabilityTests`: a file and an image reach tuwunel, a room refusing
+  messages refuses the drop); the Add Link checks (`ComposerAddLinkTests`,
+  the sheet in `PromptSheetTests`, `AddLinkCapabilityTests` reading the
+  formatted body at tuwunel); the chip ✕'s keyboard check
+  (`ComposerButtonStateTests`); render of each row, and of every row at
   once at the 40 percent cap.
 
 #### C57 Add menu, stickers, packs and location (owner W14.7; replaces C13's menu, sticker, pack, emote and location rules)
@@ -17145,7 +17212,10 @@ rows out.
     the tier-2 glyph when an agent-origin operation waits for the user (AA 4.7), "New abilities to review" (AA 4.2),
     "Not allowed" or "Approval damaged". Pending requests come first (signed before unsigned, then "Damaged request"
     rows, which show the generic icon and no name and offer Don't Allow and Remove only, AA 4.3). Unsigned apps show
-    the generic executable icon and "Unsigned program" as their name, never their bundle's. Each row ends with its
+    the generic executable icon and "Unsigned program" as their name, never their bundle's; so that two of them can be
+    told apart, their row adds a line under the name in `prefsHelp` `metaText`, read with the row: the name the program
+    calls itself in its request and where it lives ("Calls itself “mcp” · ~/tools/venv/bin/python3", the home folder
+    as `~`, cut in the middle at 48 characters). Check: `twoUnsignedProgramsAreToldApartByTheirOwnNameAndWhereTheyLive`. Each row ends with its
     remove button ("Remove…"): one [C68] alert, "Remove “Claude Code”? It will need your permission again to use
     Fabric.", Remove (destructive) and Cancel (default). There is no add button: apps add themselves by connecting.
     Empty: "No apps yet. Use Set Up to connect one." in the card. The chosen row takes the system's selected-content
