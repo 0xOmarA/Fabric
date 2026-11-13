@@ -50,6 +50,21 @@ LISTENERS: Dict[str, str] = {
 DRIVER_GATE = re.compile(r"static func start\([^)]*\)\s*throws\(Refusal\)\s*->\s*SuiteDriverListener\s*\{\s*"
                          r"guard bundle\.object\(forInfoDictionaryKey: suiteKey\) is String else \{\s*throw \.notATestCopy")
 
+# Debug-only code a release executable must not hold: the crash points' environment reader and process-wide arming,
+# which `#if DEBUG` keeps out of release builds (branch crash-points-debug-only; the symbols as `swift-demangle` prints
+# them, from .build/acceptance-scout/suite-settings-for-preview.txt). CrashPoint, CrashPointArming,
+# CrashPoints.withRules/withScope and LogoutCrashPoint stay in release builds and read no environment.
+DEBUG_ONLY_STRINGS = ["FABRIC_CRASH_POINTS"]
+DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
+    ("CrashPoints.environmentVariable", re.compile(r"\bFabricCore\.CrashPoints\.environmentVariable\b")),
+    ("CrashPoints.arm(", re.compile(r"\bFabricCore\.CrashPoints\.arm\(")),
+    ("CrashPoints.disarm(", re.compile(r"\bFabricCore\.CrashPoints\.disarm\(")),
+    ("CrashPoints.decision(", re.compile(r"\bFabricCore\.CrashPoints\.decision\(")),
+    ("CrashPoints.(environmentArming in _)", re.compile(r"\bCrashPoints\.\(environmentArming in _")),
+    ("CrashPoints.(arming in _)", re.compile(r"\bCrashPoints\.\(arming in _")),
+    ("CrashPoint.(debugReach in _)", re.compile(r"\bCrashPoint\.\(debugReach in _")),
+]
+
 failures: List[str] = []
 
 
@@ -61,6 +76,66 @@ def report(ok: bool, what: str, evidence: str) -> None:
 
 def run(command: List[str]) -> subprocess.CompletedProcess:
     return subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
+
+
+class BinaryUnreadable(Exception):
+    """A tool could not read the executable: every check that needs it fails, none passes on an empty reading."""
+
+
+_binary: Dict[Tuple[str, str], str] = {}
+
+
+def binary_strings(app: Path) -> str:
+    """`strings -a` of the bundle's executable; BinaryUnreadable when it cannot be read or reads as nothing."""
+    executable = app / "Contents" / "MacOS" / "Fabric"
+    key = (str(executable), "strings")
+    if key not in _binary:
+        result = run(["/usr/bin/strings", "-a", str(executable)])
+        if result.returncode != 0 or not result.stdout.strip():
+            raise BinaryUnreadable(f"strings -a could not read {executable}: {result.stderr.strip()[-300:]}")
+        _binary[key] = result.stdout
+    return _binary[key]
+
+
+def binary_symbols(app: Path) -> str:
+    """Every symbol of the bundle's executable (`nm`, private ones included), demangled (`swift-demangle`);
+    BinaryUnreadable when either tool fails or reads nothing."""
+    executable = app / "Contents" / "MacOS" / "Fabric"
+    key = (str(executable), "symbols")
+    if key not in _binary:
+        listed = run(["/usr/bin/nm", str(executable)])
+        if listed.returncode != 0 or not listed.stdout.strip():
+            raise BinaryUnreadable(f"nm could not read {executable}: {listed.stderr.strip()[-300:]}")
+        demangled = subprocess.run(["/usr/bin/xcrun", "swift-demangle"], input=listed.stdout, capture_output=True,
+                                   text=True, timeout=600)
+        if demangled.returncode != 0 or not demangled.stdout.strip():
+            raise BinaryUnreadable(f"swift-demangle could not read the symbols of {executable}: "
+                                   f"{demangled.stderr.strip()[-300:]}")
+        _binary[key] = demangled.stdout
+    return _binary[key]
+
+
+def debug_only_findings(strings: str, symbols: str) -> List[str]:
+    """What of the debug-only code an executable's strings and demangled symbols hold, each with its count."""
+    found = [f'the string "{text}" ({strings.count(text)} times)' for text in DEBUG_ONLY_STRINGS if text in strings]
+    lines = symbols.splitlines()
+    for label, pattern in DEBUG_ONLY_SYMBOLS:
+        count = sum(1 for line in lines if pattern.search(line))
+        if count:
+            found.append(f"{label} ({count} symbol lines)")
+    return found
+
+
+def check_debug_only(app: Path) -> None:
+    try:
+        found = debug_only_findings(binary_strings(app), binary_symbols(app))
+    except BinaryUnreadable as error:
+        report(False, "no debug-only code in the executable", f"the executable could not be read, so nothing is shown: {error}")
+        return
+    report(not found, "no debug-only code in the executable",
+           f"the string {DEBUG_ONLY_STRINGS[0]} and the crash points' environment reader and arming "
+           f"({', '.join(label for label, _ in DEBUG_ONLY_SYMBOLS)}) are absent from strings -a and the demangled "
+           "symbols" if not found else "the release executable holds debug-only code: " + "; ".join(found))
 
 
 def plist(path: Path) -> dict:
@@ -187,7 +262,11 @@ def check_settings(app: Path, source: Path) -> None:
                 f"the listener is made outside start: {outside or 'no initialiser found'}"))
     else:
         report(True, "the test driver's socket is behind the suite gate", "this commit has no test driver listener")
-    strings = run(["/usr/bin/strings", "-a", str(app / "Contents" / "MacOS" / "Fabric")]).stdout
+    try:
+        strings = binary_strings(app)
+    except BinaryUnreadable as error:
+        report(False, "the executable names no other setting", f"the executable could not be read: {error}")
+        return
     # A socket path, not a name: the driver's own usage text ("usage: axdrive --in-app <socket> ...") ships with its
     # gated command handler.
     paths = sorted(set(re.findall(r"\S*(?:fabric-acceptance\S*|\S\.sock\b|/axdrive\b)", strings)))
@@ -251,7 +330,8 @@ def main(argv: List[str]) -> int:
         return 64
     steps: List[Callable[[], object]] = [
         lambda: check_signature(app, source), lambda: check_entitlements(app, source), lambda: check_info(app),
-        lambda: check_agent(app), lambda: check_settings(app, source), lambda: check_k1(app, source),
+        lambda: check_agent(app), lambda: check_settings(app, source), lambda: check_debug_only(app),
+        lambda: check_k1(app, source),
         lambda: check_subsystem(source),
     ]
     for step in steps:

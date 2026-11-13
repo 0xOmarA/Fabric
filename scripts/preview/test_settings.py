@@ -6,12 +6,15 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/preview -p test_sett
 
 from __future__ import annotations
 
+import contextlib
+import io
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Dict
 
+import check
 import settings
 
 REPO = Path(__file__).resolve().parents[2]
@@ -264,6 +267,70 @@ struct Agent {
         self.assertEqual(scan.gate_problems, [])
         self.assertEqual(scan.unclassified(), [])
         self.assertIn("FABRIC_DATA_ROOT", scan.settings)
+        # The crash points' reader is compiled into debug builds only, so a release build reads no such setting.
+        self.assertNotIn("FABRIC_CRASH_POINTS", scan.settings)
+
+    def test_a_condition_is_read_as_a_release_build_reads_it(self) -> None:
+        cases = {"DEBUG": False, "!DEBUG": True, "os(macOS)": None, "DEBUG && os(macOS)": False,
+                 "DEBUG || os(macOS)": None, "!DEBUG || X": True, "!(DEBUG)": True, "(DEBUG": None}
+        self.assertEqual({c: settings.release_value(c) for c in cases}, cases)
+
+    def test_code_a_release_build_leaves_out_is_not_scanned_and_its_other_branch_is(self) -> None:
+        reader = '''
+struct Tuning {
+    static func values(_ environment: [String: String]) -> [String?] {
+        #if DEBUG
+        let debugOnly = environment["FABRIC_DEBUG_ONLY"]
+        #if os(macOS)
+        let nested = environment["FABRIC_DEBUG_NESTED"]
+        #endif
+        #else
+        let releaseElse = environment["FABRIC_RELEASE_ELSE"]
+        #endif
+        #if !DEBUG
+        let releaseOnly = environment["FABRIC_RELEASE_ONLY"]
+        #elseif os(macOS)
+        let debugElseIf = environment["FABRIC_DEBUG_ELSEIF"]
+        #endif
+        #if os(macOS)
+        let either = environment["FABRIC_EITHER"]
+        #endif
+        return [releaseElse, releaseOnly, either]
+    }
+}
+'''
+        scan = self.tree(self.app(**{"FabricUI/Tuning.swift": reader}))
+        for dropped in ("FABRIC_DEBUG_ONLY", "FABRIC_DEBUG_NESTED", "FABRIC_DEBUG_ELSEIF"):
+            self.assertNotIn(dropped, scan.settings)
+        unclassified = " ".join(scan.unclassified())
+        for kept, line in (("FABRIC_RELEASE_ELSE", 10), ("FABRIC_RELEASE_ONLY", 13), ("FABRIC_EITHER", 18)):
+            self.assertIn(f"{kept} (read off the suite path at Sources/FabricUI/Tuning.swift:{line})", unclassified)
+
+    def test_the_debug_only_code_is_named_in_an_executable_and_what_stays_is_not(self) -> None:
+        strings = "Fabric\nFABRIC_CRASH_POINTS\nFABRIC_WINDOW_SCREEN\n"
+        symbols = "\n".join([
+            "0000000100001000 T FabricCore.CrashPoints.environmentVariable.unsafeMutableAddressor : Swift.String",
+            "0000000100001010 t static FabricCore.CrashPoints.(environmentArming in _0A1B2C)() -> FabricCore.CrashPointArming",
+            "0000000100001020 t FabricCore.CrashPoint.(debugReach in _0A1B2C)() -> FabricCore.CrashPointOutcome",
+            "0000000100001030 T static FabricCore.CrashPoints.withRules<A, B>(_: [FabricCore.CrashPointRule]) -> A",
+            "0000000100001040 T FabricCore.CrashPoint.reach() -> FabricCore.CrashPointOutcome",
+            "0000000100001050 T FabricCore.CrashPointArming.init(environment: Swift.String?) -> FabricCore.CrashPointArming",
+        ])
+        found = check.debug_only_findings(strings, symbols)
+        self.assertEqual(found, ['the string "FABRIC_CRASH_POINTS" (1 times)', "CrashPoints.environmentVariable (1 symbol lines)",
+                                 "CrashPoints.(environmentArming in _) (1 symbol lines)",
+                                 "CrashPoint.(debugReach in _) (1 symbol lines)"])
+        stays = "\n".join(symbols.splitlines()[3:])
+        self.assertEqual(check.debug_only_findings("Fabric\nFABRIC_WINDOW_SCREEN\n", stays), [])
+
+    def test_an_executable_that_cannot_be_read_fails_the_check(self) -> None:
+        before = len(check.failures)
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            check.check_debug_only(self.root / "Missing.app")
+        self.assertEqual(check.failures[before:], ["no debug-only code in the executable"])
+        self.assertIn("FAIL no debug-only code in the executable: the executable could not be read", printed.getvalue())
+        del check.failures[before:]
 
 
 if __name__ == "__main__":
