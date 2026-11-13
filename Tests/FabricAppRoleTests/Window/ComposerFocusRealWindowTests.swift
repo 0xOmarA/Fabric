@@ -11,7 +11,8 @@ import Testing
 /// The owner's report (2026-11-13): "You click on the Composer, it doesn't activate. You try typing, nothing works", and
 /// the typing then jumped to another conversation. In the app's real main window (its content view is flipped, which a
 /// test window's never is), a click anywhere in the message box gives the box's text view the keyboard: on the
-/// placeholder, on the text, in the padding round it, in the empty part of the tool row; in a fresh room, with a draft,
+/// placeholder, on the text, in the padding round it, in the empty part of the tool row, with nothing holding the
+/// keyboard before; in a fresh room, with a draft,
 /// after switching rooms, after the window lost and regained key, with a reply banner, in a thread's box. Every click is
 /// also a first click: the test window is never key, so each goes on only because the view it lands on takes the first
 /// mouse, as the click from another app does. And letters typed while the list or the timeline has the keyboard go into
@@ -111,16 +112,25 @@ struct ComposerFocusRealWindowTests {
     /// went and whether the box's text view had the keyboard afterwards.
     static func clickEverywhere(in surface: ComposerSurfaceView, of composer: ComposerController, open: Open) throws -> [String] {
         try places(in: surface).map { name, point in
-            open.window.makeFirstResponder(open.controller.timeline.table)
+            let before = Self.unfocus(open.window, from: composer)
             let hit = try click(open.window, at: point)
             let focused = open.window.firstResponder === composer.textView
-            return "\(name): \(hit) \(focused ? "focused" : "NOT focused")"
+            return "\(name): \(hit) \(before ? "" : "(the box had the keyboard before) ")\(focused ? "focused" : "NOT focused")"
         }
     }
 
-    /// Whether every result says the box's text view had the keyboard.
+    /// Takes the keyboard from everything (the window itself becomes the first responder, as when nothing has it);
+    /// returns whether the box no longer had it.
+    @discardableResult
+    static func unfocus(_ window: NSWindow, from composer: ComposerController) -> Bool {
+        window.makeFirstResponder(nil)
+        return window.firstResponder !== composer.textView
+    }
+
+    /// Whether every result says the box's text view did not have the keyboard before the click and had it after.
     static func allFocused(_ results: [String]) -> Bool {
-        !results.isEmpty && results.allSatisfy { $0.hasSuffix(" focused") }
+        print("composer clicks: \(results)")
+        return !results.isEmpty && results.allSatisfy { $0.hasSuffix(" focused") && !$0.contains("had the keyboard before") && !$0.contains("NOT") }
     }
 
     /// A fresh room: the placeholder, the padding and the tool row's empty part each give the box the keyboard.
@@ -154,13 +164,14 @@ struct ComposerFocusRealWindowTests {
         let onText = composer.textView.convert(CGPoint(x: caret.midX, y: caret.midY), to: nil)
 
         // Act
-        open.window.makeFirstResponder(open.controller.timeline.table)
+        let unfocused = Self.unfocus(open.window, from: composer)
         let hit = try Self.click(open.window, at: onText)
         let textFocused = open.window.firstResponder === composer.textView
         let results = try Self.clickEverywhere(in: surface, of: composer, open: open)
         await open.close()
 
         // Assert
+        #expect(unfocused)
         #expect(hit == "ComposerTextView")
         #expect(textFocused)
         #expect(Self.allFocused(results), "\(results)")
@@ -245,7 +256,7 @@ struct ComposerFocusRealWindowTests {
             context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 4))
     }
 
-    /// Typing with the timeline or the room list holding the keyboard goes into the box, which takes the keyboard; the
+    /// Typing with nothing or the room list holding the keyboard goes into the box, which takes the keyboard; the
     /// list's selection stays on the conversation shown (no conversation is chosen by its name's letters). A key
     /// equivalent is not typing, and a box that already has the keyboard is left to type for itself.
     @Test func typingOutsideTheBoxGoesIntoTheBoxAndNeverChoosesAConversation() async throws {
@@ -257,9 +268,9 @@ struct ComposerFocusRealWindowTests {
         let selected = list.selectedRow
 
         // Act
-        open.window.makeFirstResponder(open.controller.timeline.table)
+        let unfocused = Self.unfocus(shell, from: composer)
         shell.sendEvent(try Self.key("h", shell))
-        let fromTimeline = (text: composer.textView.string, focused: shell.firstResponder === composer.textView)
+        let fromNothing = (text: composer.textView.string, focused: shell.firstResponder === composer.textView)
         shell.makeFirstResponder(list)
         shell.sendEvent(try Self.key("o", shell))
         let fromList = (text: composer.textView.string, focused: shell.firstResponder === composer.textView, selected: list.selectedRow)
@@ -271,7 +282,8 @@ struct ComposerFocusRealWindowTests {
         await open.close()
 
         // Assert
-        #expect(fromTimeline.text == "h" && fromTimeline.focused)
+        #expect(unfocused)
+        #expect(fromNothing.text == "h" && fromNothing.focused)
         #expect(fromList.text == "ho" && fromList.focused)
         #expect(fromList.selected == selected)
         #expect(shown == open.rooms[0])

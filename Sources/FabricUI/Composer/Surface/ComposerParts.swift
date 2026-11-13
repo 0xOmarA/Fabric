@@ -423,11 +423,12 @@ package final class ComposerBoxContentView: ComposerFlippedView {
     /// Hears a click the box's parts left to it.
     package var clicked: @MainActor () -> Void = {}
 
-    /// A click on a bare fill of the box (its body, a rule) is the box's own, so the box's rules for clicks apply to it;
-    /// a click on anything else goes to that part.
+    /// A click on a bare band or fill of the box (its body, a rule, the formatting bar's band, the reply or notice row's
+    /// background) is the box's own, so the box's rules for clicks apply to it; a click on a control, a chip or the text
+    /// goes to that part.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        guard let hit, type(of: hit) == ComposerFillView.self else {
+        guard let hit, hit is ComposerFillView, !(hit is ComposerChipView) else {
             return hit
         }
         return self
