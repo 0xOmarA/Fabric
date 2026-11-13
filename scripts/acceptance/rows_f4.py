@@ -521,6 +521,7 @@ def f4(t: Row) -> None:
     app = t.launch()
     device = steps.sign_in(t, app, ProxiedServer(link.url), alice)
     t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    t.note(f"the app's agent registration settled: {mcp_client.agent_settled(t, app)}")
 
     nio = NioHost(t)
     peer = nio.open(bob, "bob's nio")
