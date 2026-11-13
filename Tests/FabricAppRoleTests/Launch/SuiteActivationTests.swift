@@ -13,14 +13,19 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct SuiteActivationTests {
+    /// `environment` with a data root and keychain run of the test's own, without which a suite bundle is refused.
+    static func isolated(_ environment: [String: String]) -> [String: String] {
+        environment.merging(["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite"]) { own, _ in own }
+    }
+
     /// A bundle without the suite mark activates for a destination even when its environment asks for the built-in
     /// display.
-    @Test func productionBundleActivatesWhateverTheRunAsks() {
+    @Test func productionBundleActivatesWhateverTheRunAsks() throws {
         // Arrange
         let environment = [WindowScreenRequest.variable: WindowScreenRequest.builtin]
 
         // Act
-        let options = AppLaunchOptions.read(bundle: Bundle(for: ActivationBundleMarker.self), arguments: ["Fabric"], environment: environment)
+        let options = try AppLaunchOptions.read(bundle: Bundle(for: ActivationBundleMarker.self), arguments: ["Fabric"], environment: environment)
 
         // Assert
         #expect(options.activation == .activates)
@@ -31,9 +36,9 @@ struct SuiteActivationTests {
     /// attention, through the activator the app's parts are built with; without the request it activates as shipped.
     @Test func aCopyThatAsksForTheBuiltInDisplayNeverActivatesForADestination() throws {
         // Arrange
-        let options = AppLaunchOptions.suite(
-            arguments: ["Fabric"], environment: [WindowScreenRequest.variable: WindowScreenRequest.builtin], benchmarks: .excluded)
-        let unasked = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(
+            arguments: ["Fabric"], environment: Self.isolated([WindowScreenRequest.variable: WindowScreenRequest.builtin]), benchmarks: .excluded)
+        let unasked = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([:]), benchmarks: .excluded)
         let time = ManualTimeSource().timeSource
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "activation"))
         let parts = InterfaceParts.production(
