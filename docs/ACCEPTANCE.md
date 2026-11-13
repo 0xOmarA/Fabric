@@ -43,8 +43,8 @@ runs the rows that are not marked as one batch.
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
 | B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
 | B13 | Leave and forget; follow a room upgrade. | not automated yet |
-| B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
-| B15 | Public room directory and a preview before joining. | not automated yet |
+| B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | `scripts/acceptance.sh --only B14`; needs an unlocked screen (the window is driven through Accessibility); checks the rail and the scoped list, then stops: browse, join and add are only in the space's pop-up menu, whose items the driver cannot reach; removal is not on develop |
+| B15 | Public room directory and a preview before joining. | `scripts/acceptance.sh --only B15`; needs an unlocked screen (the window is driven through Accessibility); stops at opening the directory: File › Browse Public Rooms… is disabled while the suite app is in the background and the rail's Create menu is a pop-up menu the driver cannot reach; the preview is not on develop |
 | B16 | Favourites, low priority, server notices. | not automated yet |
 | B17 | Stickers, image packs, recent emoji. | not automated yet |
 | B18 | Location messages. | not automated yet |
