@@ -104,7 +104,11 @@ class Recorder:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
+        class Quiet(http.server.ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                return  # the app dropping a connection (a cancelled long poll) is not the row's evidence
+
+        self.server = Quiet(("127.0.0.1", self.port), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         t.watches.append(self)  # the row's clean-up stops it like its log watches
@@ -162,11 +166,30 @@ def send_command(t: Row, app: App, text: str) -> None:
     app.press("role=AXButton;exact=Send")
 
 
-def show_details(t: Row, app: App, ready: Callable[[], Any], what: str) -> Any:
-    """View › Show Details, unless the details already show (`ready`)."""
+def show_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: str) -> Any:
+    """Opens the details of the open conversation `name` by pressing its name in the conversation header, unless they
+    already show (`ready`). (View › Show Details does nothing in the suite bundle, which is never the active app, so the
+    menu's action finds no key window.)"""
     if not ready():
-        app.menu("View/Show Details")
+        header = app.wait_for("the conversation header", 20, role="AXGroup", exact="Conversation header")
+        button = next((n for n in app.tree() if n["path"].startswith(header["path"] + "/") and n["role"] == "AXButton"
+                       and name in (n.get("title"), n.get("description"))), None)
+        if button is None:
+            raise Fail(f"the conversation header has no button named “{name}”")
+        app.press(f"path={button['path']}")
     return t.wait(what, ready, 30)
+
+
+def profile_more(app: App) -> Optional[Dict[str, Any]]:
+    """The More button of the person's profile panel (the AXGroup "Profile"); the conversation header and the composer
+    have More buttons of their own."""
+    tree = app.tree()
+    profile = next((n for n in tree if n["role"] == "AXGroup" and "Profile" in (n.get("title"), n.get("description"))),
+                   None)
+    if profile is None:
+        return None
+    return next((n for n in tree if n["path"].startswith(profile["path"] + "/") and n["role"] == "AXButton"
+                 and "More" in (n.get("title"), n.get("description"))), None)
 
 
 def menu_item(app: App, starts: str) -> Optional[Dict[str, Any]]:
@@ -190,8 +213,8 @@ def person_menu(t: Row, app: App, dm_name: str, item: str) -> Dict[str, Any]:
     """The ⋮ More menu of the person in the one-to-one conversation `dm_name` (View › Show Details opens their profile),
     open, with its item starting with `item` found."""
     open_conversation(t, app, dm_name)
-    show_details(t, app, lambda: app.find(role="AXButton", exact="More"), "the person's profile with its More button")
-    return open_menu(t, app, "role=AXButton;exact=More", item)
+    more = show_details(t, app, dm_name, lambda: profile_more(app), "the person's profile with its More button")
+    return open_menu(t, app, f"path={more['path']}", item)
 
 
 def absent_for(t: Row, app: App, texts: List[str], what: str) -> None:
@@ -250,20 +273,36 @@ class Scene:
         self.carol.send_text(self.room, self.carol_old)
 
 
+def privacy_settings(t: Row, app: App) -> None:
+    """Fabric › Settings… › Privacy & Security, its Blocked people card shown. The pane list's rows carry no label
+    through Accessibility (a defect of its own, see the defect file), so the pane is chosen by its place in the list's
+    fixed order (the account, Add Account…, the hairline, then Notifications … Privacy & Security, the fifth pane) and
+    known by the card it shows."""
+    if steps.shows(app, "Blocked people"):
+        return
+    app.menu("Fabric/Settings…")
+    panes = app.wait_for("the Settings window's pane list", 30, role="AXList", label="Settings sections")
+    app.select(f"path={panes['path']}/7/0")
+    steps.wait_shows(t, app, "Blocked people", timeout=20)
+
+
 def part_ignore(t: Row, s: Scene, app: App) -> App:
-    """Block bob from his profile: his messages leave the window, stay away after a relaunch, the ignore list is on the
-    server; Unblock brings them back."""
+    """Block bob in Settings › Privacy & Security: his messages leave the window and stay away after a relaunch, the
+    ignore list is on the server; Unblock brings them back."""
     open_conversation(t, app, s.room_name)
     steps.wait_shows(t, app, s.bob_old, timeout=30)
     steps.wait_shows(t, app, s.carol_old, timeout=30)
-    item = person_menu(t, app, s.dm_name, "Block ")
-    app.press(f"path={item['path']}")
-    app.wait_for("the Block confirmation", 15, role="AXButton", exact="Block")
-    app.press("role=AXButton;exact=Block")
-    took = t.wait("bob in alice's m.ignored_user_list on the server", lambda: s.bob.user_id in ignored(s.alice), 30)
-    t.check(bool(took), f"Block “{item['title']}” → the server holds m.ignored_user_list {ignored(s.alice)}")
+    privacy_settings(t, app)
+    app.press("role=AXButton;label=Block Someone")
+    app.wait_for("the Block someone sheet", 15, role="AXTextField", label="@name:example.org")
+    app.set("role=AXTextField;label=@name:example.org", s.bob.user_id)
+    sheet = app.wait_for("the sheet", 5, role="AXSheet")
+    app.press(f"role=AXButton;exact=Block;path={block_button(app, sheet)}")
+    t.wait("bob in alice's m.ignored_user_list on the server", lambda: s.bob.user_id in ignored(s.alice), 30)
+    t.note(f"Block Someone… {s.bob.user_id} → the server holds m.ignored_user_list {ignored(s.alice)}")
+    unblock = app.wait_for("bob listed under Blocked people with Unblock", 30, role="AXButton", label="Unblock")
+    t.note(f"Blocked people lists bob with “{unblock.get('description') or unblock.get('title')}”")
 
-    open_conversation(t, app, s.room_name)
     wait_absent(t, app, [s.bob_old], "bob's earlier message to leave the window after the block")
     t.check(steps.shows(app, s.carol_old), "after the block bob's earlier message left the window; carol's stayed")
     bob_new = f"bob while blocked {secrets.token_hex(3)}"
@@ -281,15 +320,24 @@ def part_ignore(t: Row, s: Scene, app: App) -> App:
     t.check(s.bob.user_id in ignored(s.alice), "after a relaunch bob's messages stay away; carol's show; the server "
                                                 "still lists bob as ignored")
 
-    item = person_menu(t, app, s.dm_name, "Unblock ")
-    app.press(f"path={item['path']}")
+    privacy_settings(t, app)
+    unblock = app.wait_for("Unblock for bob under Blocked people", 30, role="AXButton", label="Unblock")
+    app.press(f"path={unblock['path']}")
     t.wait("bob to leave alice's m.ignored_user_list on the server", lambda: s.bob.user_id not in ignored(s.alice), 30)
-    t.note(f"“{item['title']}” → the server's m.ignored_user_list is {ignored(s.alice)}")
-    open_conversation(t, app, s.room_name)
+    t.note(f"“{unblock.get('description') or unblock.get('title')}” → the server's m.ignored_user_list is "
+           f"{ignored(s.alice)}")
     steps.wait_shows(t, app, s.bob_old, timeout=60)
     steps.wait_shows(t, app, bob_new, timeout=30)
     t.note("after Unblock bob's messages, from before and during the block, show again")
     return app
+
+
+def block_button(app: App, sheet: Dict[str, Any]) -> str:
+    for node in app.tree():
+        if node["path"].startswith(sheet["path"] + "/") and node["role"] == "AXButton" and \
+                "Block" in (node.get("title"), node.get("description")):
+            return node["path"]
+    raise Fail("the Block someone sheet has no Block button")
 
 
 def expect_member(t: Row, s: Scene, room: str, user: matrix.User, membership: str, reason: Optional[str],
@@ -337,10 +385,27 @@ def part_power(t: Row, s: Scene, app: App) -> App:
 
 def report_form(t: Row, app: App, reason: str) -> None:
     app.wait_for("the report form", 20, role="AXButton", exact="Send Report")
-    app.set("role=AXTextArea;label=Reason", reason)
+    app.set("role=AXTextField;label=Reason", reason)
     app.press("role=AXButton;exact=Send Report")
     steps.wait_shows(t, app, "Your report was sent to the server's administrators.", timeout=30)
     app.press("role=AXButton;exact=Done")
+    close_sheets(t, app)
+
+
+def close_sheets(t: Row, app: App) -> None:
+    """Closes the sheets over the main window (the details sheet) with their own Close buttons, innermost first."""
+    for _ in range(3):
+        sheets = [n for n in app.tree() if n["role"] == "AXSheet"]
+        if not sheets:
+            return
+        inner = max(sheets, key=lambda n: n["path"].count("/"))
+        close = next((n for n in app.tree() if n["path"].startswith(inner["path"] + "/") and n["role"] == "AXButton"
+                      and "Close" in (n.get("title"), n.get("description"))), None)
+        if close is None:
+            raise Fail(f"the sheet {inner['path']} has no Close button")
+        app.press(f"path={close['path']}")
+        t.wait("the sheet to close", lambda: not any(n["path"] == inner["path"] and n["role"] == "AXSheet"
+                                                     for n in app.tree()), 15)
 
 
 def expect_report(t: Row, s: Scene, path: str, reason: str, what: str) -> None:
@@ -353,7 +418,8 @@ def expect_report(t: Row, s: Scene, path: str, reason: str, what: str) -> None:
 def part_report(t: Row, s: Scene, app: App) -> App:
     """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server."""
     open_conversation(t, app, s.room_name)
-    report = show_details(t, app, lambda: app.find(label="Report conversation"), "Report conversation… in the details")
+    report = show_details(t, app, s.room_name, lambda: app.find(role="AXButton", label="Report conversation"),
+                          "Report conversation… in the details")
     room_reason = f"room report {secrets.token_hex(3)}"
     app.press(f"path={report['path']}")
     report_form(t, app, room_reason)
@@ -388,8 +454,16 @@ def part_knock(t: Row, s: Scene, app: App) -> App:
     open_conversation(t, app, s.room_name)
     took = steps.wait_shows(t, app, "asked to join", timeout=30)
     t.note(f"the window shows dave's request (“asked to join”) {took:.1f} s after the knock")
+    tab = show_details(t, app, s.room_name, lambda: app.find(role="AXRadioButton", label="Members"),
+                       "the details' Members tab")
+    app.press(f"path={tab['path']}")
+    t.wait("dave among the members in the details", lambda: steps.shows(app, "dave"), 20)
     control = approve_control(app, "dave")
     if control is None:
+        near = [n.get("title") or n.get("description") for n in app.tree()
+                if n["role"] in ("AXButton", "AXCell", "AXRow", "AXStaticText") and "dave" in
+                ((n.get("title") or "") + (n.get("description") or "")).lower()]
+        t.note(f"the Members tab shows dave as {near[:4]}")
         raise Missing("no control approves a request to join: the window offers no Approve/Let In/Accept for dave "
                       "(only typing /invite by hand)")
     app.press(f"path={control['path']}")
@@ -407,7 +481,7 @@ def b12(t: Row) -> None:
              "knock": part_knock}
     failed: List[str] = []
     left_out: List[str] = []
-    for name in chosen:
+    for index, name in enumerate(chosen):
         t.note(f"— part {name}")
         try:
             app = parts[name](t, s, app)
@@ -417,7 +491,8 @@ def b12(t: Row) -> None:
         except Fail as failure:
             failed.append(f"{name}: {failure}")
             t.note(f"FAILED part {name}: {failure}")
-            app = relaunch(t, app)
+            if index + 1 < len(chosen):  # the next part starts from a fresh launch, whatever this one left open
+                app = relaunch(t, app)
     secrets_in_log(t, s)
     if failed:
         raise Fail("; ".join(failed))
