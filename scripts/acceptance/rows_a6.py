@@ -39,14 +39,14 @@ def names(item: Dict) -> List[str]:
     return [item["title"]] + item["title"].split(", ")
 
 
-def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: Optional[str] = None) -> List[str]:
-    """Pops up the account menu from `shown`'s rail tile and, given `pick` (an item's title, or an account's Matrix ID),
-    presses that item; returns the titles of every item the menu offered.
+def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: str) -> List[str]:
+    """Pops up the account menu from `shown`'s rail tile and presses the item `pick` (an item's title, or an account's
+    Matrix ID); returns the titles of every item the menu offered.
 
     The tile's press runs the menu's nested event loop, so it does not return while the menu is open, and a menu of an
-    app the driver never activates closes by itself about a second after it opened. So the tile is pressed from a
-    process of its own and the item is pressed while that press is still open; a menu that closed first is popped up
-    again, up to three times."""
+    app the driver never activates often closes by itself about a second after it opened (and sometimes stays open).
+    So the tile is pressed from a process of its own and the item is pressed while that press is still open, which
+    always closes the menu; a menu that closed first is popped up again, up to three times."""
     tile = app.wait_for(f"the rail account tile labelled {shown.user_id}", 20, role="AXButton", exact=shown.user_id)
     last = "the menu never listed an item"
     for _ in range(3):
@@ -56,8 +56,6 @@ def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: Optional[str] =
             items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if n.get("title")], 15,
                            interval=0.05)
             titles = [n["title"] for n in items]
-            if pick is None:
-                return titles
             target = next((n for n in items if pick in names(n)), None)
             if target is None:
                 raise Fail(f"the account menu has no item “{pick}”; it offered {titles}")
@@ -184,7 +182,8 @@ def a6(t: Row) -> None:
     act(t, second, "select", f"role=AXCell;label={alice_name}")
     steps.wait_shows(t, second, last, timeout=30)
     t.note(f"alice's conversation still receives: “{last}” arrived after bob was removed")
-    titles = account_menu(t, second, alice)
+    # Choosing the account the window already shows closes the menu and changes nothing.
+    titles = account_menu(t, second, alice, alice.user_id)
     t.check(lists(titles, alice) and not lists(titles, bob),
             f"the account menu now lists alice and not bob: {titles}")
 

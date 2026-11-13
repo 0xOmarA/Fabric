@@ -9,7 +9,8 @@ for every window (measured 2026-11-13: the app's window list comes back empty). 
 window today. A row's window gets its frames from a timer of the suite bundle, so it updates hidden or covered by other
 windows, unless its check says "display frames": those rows run on the window's real display link, and the runner
 places and raises their window on the built-in display before each read. `--when-locked` waits for a locked screen and
-runs the rows that are not marked as one batch.
+runs the rows that are not marked as one batch; a row that launches the app while the screen is locked ends as skipped,
+never as failed, whatever its marks say.
 
 ## A. Launch and accounts
 
@@ -25,6 +26,7 @@ runs the rows that are not marked as one batch.
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | `scripts/acceptance.sh --only A10`; needs an unlocked screen (Accessibility). tuwunel issues 40 s access tokens; the app signs in through a recording proxy that sees each request's token: refreshes by the app and by the agent alone, sync and send on the new tokens, old tokens refused, none reused, refresh before expiry, no token, password or message text in the app's or agent's unified log |
+| A11 | The window's frames come from its display link, and they arrive (the shipping app's path; every other row runs on a timer). | `scripts/acceptance.sh --only A11`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 
 ## B. Rooms and messages
 
@@ -45,10 +47,10 @@ runs the rows that are not marked as one batch.
 | B13 | Leave and forget; follow a room upgrade. | `scripts/acceptance.sh --only B13`; needs an unlocked screen (the window is driven through Accessibility); leave and forget through the details, a removed room for forget (the app offers none after the user's own leave); upgrade over the API by another user, since the app offers none |
 | B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | `scripts/acceptance.sh --only B14`; needs an unlocked screen (the window is driven through Accessibility); checks the rail and the scoped list, then stops: browse, join and add are only in the space's pop-up menu, whose items the driver cannot reach; removal is not on develop |
 | B15 | Public room directory and a preview before joining. | `scripts/acceptance.sh --only B15`; needs an unlocked screen (the window is driven through Accessibility); stops at opening the directory: File › Browse Public Rooms… is disabled while the suite app is in the background and the rail's Create menu is a pop-up menu the driver cannot reach; the preview is not on develop |
-| B16 | Favourites, low priority, server notices. | `scripts/acceptance.sh --only B16`; needs an unlocked screen (the window is driven through Accessibility); Move to Low Priority from the app is not driven (its menu items do not act in a test copy), only as set by another session |
-| B17 | Stickers, image packs, recent emoji. | `scripts/acceptance.sh --only B17`; needs an unlocked screen (the window is driven through Accessibility); sending a sticker and image packs not automated yet (the app offers no control for them) |
+| B16 | Favourites, low priority, server notices. | `scripts/acceptance.sh --only B16`; runs with the screen locked (timer frames); Move to Low Priority from the app is not driven (its menu items do not act in a test copy), only as set by another session |
+| B17 | Stickers, image packs, recent emoji. | `scripts/acceptance.sh --only B17`; runs with the screen locked (timer frames); sending a sticker and image packs not automated yet (the app offers no control for them) |
 | B18 | Location messages. | `scripts/acceptance.sh --only B18`; needs an unlocked screen: bob sends an `m.location` (body and `geo_uri`) over the API, the server's `/event` confirms it, and the timeline cell above a later marker must read as a location, carry the body in its label, and show the coordinates or offer an action that opens the place; the window must also hold a control that sends a location (none exists; a suite bundle would also need a fixed position instead of Core Location) |
-| B19 | Presence shown, set, switched off. | not automated yet |
+| B19 | Presence shown, set, switched off. | `scripts/acceptance.sh --only B19`; needs an unlocked screen (the window is driven through Accessibility); a second user sets online with a status over the API and the members list must show both, then offline; the server must show the app's user online, then the status set in Settings, then offline once Show when I'm online is off, and a third user's /sync must see no presence but offline across more syncs and a relaunch; on a second server with presence disabled, Settings must not offer Show when I'm online |
 | B20 | Profile: name, picture, time zone. | `scripts/acceptance.sh --only B20`; needs an unlocked screen (Accessibility). Name and time zone set in Settings and read on the server, and set by another session and read in Settings; a picture set by another session is checked by the app fetching it (recording proxy). Partly not automated: choosing or removing a picture in the app (open panel with no suite stand-in; the photo's actions are not exposed) |
 | B21 | Third-party identifiers and invitations. | not automated yet |
 | B22 | Maths in messages. | `scripts/acceptance.sh --only B22`; needs an unlocked screen: bob sends `data-mx-maths` block, inline and unsettable formulas over the API with plain-text controls; a formula's label reads its TeX either way, so each row's Accessibility height (`axdrive frames`) is compared with its control: the typeset block and inline matrix are more than half a line taller, the unsettable formula is as tall as its three-paragraph fallback, and that row's label must read the fallback it draws; height shows the layout, not the pixels |
@@ -69,12 +71,12 @@ runs the rows that are not marked as one batch.
 |----|----------------------|-------------------|
 | D1 | Encrypted direct chat both ways. | `scripts/acceptance.sh --only D1`: a cross-signed matrix-nio peer (cross-signing published by the EI driver) invites the app to an encrypted direct chat; nio decrypts the app's message, the server holds it as `m.room.encrypted`, the window shows nio's reply, and the app's unified log holds no message text or password; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | `scripts/acceptance.sh --only D2`: the app signs in as a new device of a user whose nio phone is talking with a nio peer; the earlier message reads “Unable to decrypt this message”, a new message whose key the peer keeps from the app reads the same and shows its text once the peer sends the key over Olm, and the app's unified log holds no message text or password; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
-| D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
+| D3 | Verify a person by emoji and by QR. | `scripts/acceptance.sh --only D3`; needs an unlocked screen (the window is driven through Accessibility). Emoji: matrix-nio peers in the direct chat, SAS computed by vodozemac, the sheet's emoji against nio's table, the signatures on the server judged by vodozemac, a mismatch leaves none; the person's profile must say Verified. QR: only what Accessibility shows (the code's contents are not exposed; the suite bundle has no camera), not the scan itself |
 | D4 | Cross-signing: set up, verify an own second device, reset. | `scripts/acceptance.sh --only D4`; needs an unlocked screen (the window is driven through Accessibility); the server's `/keys/query` judged with vodozemac (every signature checked), a matrix-nio second device speaking the spec's SAS over vodozemac, a second user's `/sync` and `/keys/query` after the reset |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | `scripts/acceptance.sh --only D5`; needs an unlocked screen (the window is driven through Accessibility). Secret storage judged by the spec-text checker (Tests/Peers/EI) with the recovery key the window shows; backup sessions decrypted by vodozemac with the backup key from secret storage and checked against a nio peer's events; restore on a fresh data folder; log scanned for every key. Export and import not automated: the suite app chooses files only through the system panels (needs a suite-only file choice) |
 | D6 | Warnings for unverified devices and changed identities. | `scripts/acceptance.sh --only D6`; needs an unlocked screen (the window shows new messages only on display refreshes). Bob (matrix-nio with vodozemac, cross-signing from Tests/Peers/EI) has a signed and an unsigned device; the room list and message rows are read through Accessibility, the withheld key and the held send are checked on the server and at the peers |
 | D7 | History restored from backup after sign-in on a new device. | not automated yet |
-| D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
+| D8 | Nothing is ever sent in clear to an encrypted room. | `scripts/acceptance.sh --only D8`; needs an unlocked screen (the window is driven through Accessibility); the app reaches tuwunel through the row's proxy, which holds /sync, cuts the server off, leaves the encryption state out of an invitation and refuses one device's keys; every event alice sent is read from the server and classified, and bob's matrix-nio devices decrypt each; edit, reaction, attachment and the agent path cannot run yet (.build/acceptance-defects/d8.md) |
 
 ## E. Notifications
 
@@ -136,9 +138,9 @@ runs the rows that are not marked as one batch.
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | J1 | Everything is in the unified log under the app's subsystem with categories. | `scripts/acceptance.sh --only J1`; needs an unlocked screen (the window is driven through Accessibility) |
-| J2 | No secret or message text in an exported log. | not automated yet |
-| J3 | Export Logs writes a file. | not automated yet |
-| J4 | Signposts for the named intervals. | not automated yet |
+| J2 | No secret or message text in an exported log. | `scripts/acceptance.sh --only J2`; needs an unlocked screen (the window is driven through Accessibility). The app and its agent talk through a recording proxy (the app's access and refresh tokens) to a matrix-nio peer in a plain and an encrypted room, both ways, with the app open and then the agent alone; the Export Logs file and the unified log, read with private values shown for the row's own bundle copy only, are scanned for the password, tokens, room keys, six message bodies, the display name, room names and a file name in every encoding |
+| J3 | Export Logs writes a file. | `scripts/acceptance.sh --only J3`; needs an unlocked screen (the window is driven through Accessibility). The file's line count matches the sheet, every line has six fields, and it holds lines of the app's and of the agent's process ids |
+| J4 | Signposts for the named intervals. | `scripts/acceptance.sh --only J4`; needs an unlocked screen (the window is driven through Accessibility). Launched with `FABRIC_SIGNPOSTS=on` in its own environment; `/usr/bin/log show --signpost` must hold closed intervals of launch.firstFrame, sync.request/parse/prepare/commit, store.transaction, crypto.megolmBatch, timeline.layout and media.decode |
 
 ## K. Native feel and tests
 
@@ -149,14 +151,14 @@ runs the rows that are not marked as one batch.
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
 | K5 | No flaky test. | not automated yet |
-| K6 | VoiceOver reaches and operates every screen. | not automated yet |
-| K7 | Light, dark and right-to-left. | not automated yet; needs an unlocked screen (rendered appearance is compared) |
+| K6 | VoiceOver reaches and operates every screen. | `scripts/acceptance.sh --only K6`; needs an unlocked screen (macOS hides every app's windows from Accessibility while it is locked). Walks every surface's Accessibility tree from outside the app (role, name, action, reachable through AXChildren, AXParent, each message read with sender, text and time), then opens a room, sends, reacts and opens Settings through Accessibility only, checked on the server |
+| K7 | Light, dark and right-to-left. | `scripts/acceptance.sh --only K7`; needs an unlocked screen (the window is driven through Accessibility and its picture is read): three launches on one sign-in, each mode given to that process alone as launch arguments (`-NSRequiresAquaSystemAppearance YES` for light, since `-AppleInterfaceStyle Light` still draws dark on a dark Mac; `-AppleInterfaceStyle Dark`; light plus `-AppleLanguages (ar) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`), the Mac's own settings read before and after; from Accessibility frames: AppKit's window buttons at the right edge only right to left, the room list right of the timeline, the rail, room list, timeline, conversation header, composer and search field at the mirrored frames, no element outside its parent and no overlapping siblings; from the window's own picture (`screencapture -l`, only where capture is already allowed): the timeline light (luminance > 0.5) or dark (< 0.1) as asked, an Arabic message's text on the right and an English one's on the left in both layouts, the avatar on the leading side, every text 4.5:1 against its own background (80th percentile of its ink), the pictures kept in `.build/acceptance/k7/` for a person's eye |
 | K8 | The assembled window matches Slack apart from Liquid Glass. | not automated yet; needs an unlocked screen (the assembled window is compared) |
 
 ## L. Robustness
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| L1 | kill -9 during a send: the message is sent once after relaunch. | not automated yet |
-| L2 | Offline: sends queue and go out on reconnect. | not automated yet |
+| L1 | kill -9 during a send: the message is sent once after relaunch. | `scripts/acceptance.sh --only L1`; needs an unlocked screen (the window is driven through Accessibility) |
+| L2 | Offline: sends queue and go out on reconnect. | `scripts/acceptance.sh --only L2`; needs an unlocked screen (the window is driven through Accessibility) |
 | L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3`; needs an unlocked screen (the window is driven through Accessibility) |

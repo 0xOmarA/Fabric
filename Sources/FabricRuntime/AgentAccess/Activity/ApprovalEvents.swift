@@ -47,8 +47,8 @@ package struct ObservedApproval: Sendable, Hashable {
 /// running is not observed). A reading that is not verified (access off, the anchor not authenticating) changes no
 /// baseline and records nothing: it says nothing about what the user decided. An event of one account carries that
 /// account; an event of several accounts, or a denial, is account-less (11). Every event is dated: on its account's
-/// homeserver clock, else on the first of its accounts whose clock is known, else on any registered account's (Law
-/// 14: never a local instant). An event of an approved client names its access after it.
+/// homeserver clock, or for an account-less one on a registered account's clock already known (Law 14: never a local
+/// instant). An event of an approved client names its access after it.
 ///
 /// ```swift
 /// let events = await approvals.observe(await grants.current())
@@ -111,13 +111,13 @@ package actor ApprovalEventRecorder {
         return events
     }
 
-    /// The time of `event`: the first of its accounts (in key order) whose homeserver clock is known, else any
-    /// registered account's.
+    /// The time of `event`: its account's homeserver clock when it concerns exactly one, else a registered account's
+    /// clock already known (`anyTime`). An event of several accounts never asks each of their servers in turn: a
+    /// request for one whose clock is unknown would be the one in flight when that account's own call needs its clock,
+    /// and that call would wait on it.
     private func time(of event: ObservedApproval) async -> ServerInstant? {
-        for account in event.accounts.sorted(by: { $0.rawValue < $1.rawValue }) {
-            if let now = await serverTime(account) {
-                return now
-            }
+        if event.accounts.count == 1, let account = event.accounts.first, let now = await serverTime(account) {
+            return now
         }
         return await anyTime()
     }

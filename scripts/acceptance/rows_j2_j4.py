@@ -712,7 +712,7 @@ def j2(t: Row) -> None:
         raise Fail("; ".join(problems))
 
 
-@row("J3", "Export Logs writes a file that includes the background agent's entries")
+@row("J3", "Export Logs writes a file that includes the background agent's entries", unlocked=True)
 def j3(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")

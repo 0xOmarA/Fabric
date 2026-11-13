@@ -15,8 +15,10 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   while one on the timer frame source (every row not marked "display frames") still updates.
                   Accessibility still reaches a hidden window while the screen is unlocked; with the screen locked it
                   reaches no window at all, hidden or not
-  --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run; rows
-                  marked "needs an unlocked screen" are skipped while it is locked
+  --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run. While
+                  it is locked, rows marked "needs an unlocked screen" are skipped, and so is any row that launches
+                  the app, whatever its marks: macOS gives the outside driver no windows then. Only rows that drive
+                  no window run
   --record        write each row's result and date under .build/acceptance/records
   --list          list the automated rows and exit
 
