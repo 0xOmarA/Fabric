@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricAPI
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
@@ -179,7 +180,8 @@ extension MainWindowController {
     /// Opens the room or event `link` names in `account` through the one membership-aware path (ES 1.8.2, RoomLinks):
     /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently, a
     /// room whose request to join someone refused with the bar that says so and offers Ask Again,
-    /// and any other room only after the user agreed to join it through the link's `via`; an alias the server cannot
+    /// any other room as its preview (3.15.4), whose Join joins it through the link's `via`, or, for a link to one of its
+    /// events or an account that may not preview, only after the user agreed to join; an alias the server cannot
     /// resolve is said so.
     func openLink(_ link: RoomLink, of account: AccountKey) {
         tasks.spawn { [weak self] in
@@ -196,6 +198,8 @@ extension MainWindowController {
                 }
             case .invited(let room), .requestRefused(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .notJoined(let room, let via) where link.event == nil && self.mayPreview(in: session):
+                self.presentRoomPreview(.room(room), via: via, in: session)
             case .notJoined(let room, let via):
                 self.askToJoin(room, of: session, via: via, event: link.event)
             case .unresolved:

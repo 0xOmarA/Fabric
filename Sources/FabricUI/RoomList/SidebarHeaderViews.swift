@@ -355,7 +355,7 @@ package final class ListHeaderView: NSView {
         unreadSwitch.toolTip = L10n.menuUnreadFilter()
         switchLabel.stringValue = L10n.menuUnreadFilter()
         name.setVoiceOverElement(true)
-        name.setAccessibilityRole(.staticText)
+        name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)
         newMessage.symbol = .squareAndPencil
         newMessage.toolTip = L10n.menuNewMessage()

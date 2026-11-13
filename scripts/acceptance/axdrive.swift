@@ -20,6 +20,16 @@
 //   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"
+//   axdrive place <pid> <slot> <slots> [--raise]
+//                                           puts the process's standard windows at slot <slot> of <slots> on the
+//                                           built-in display (never another display): un-minimised, top-left corners
+//                                           on a diagonal of the display's visible area, a step of at least 12 by 8
+//                                           points apart (a window larger than that leaves room for is shrunk), so
+//                                           however test windows stack, each keeps its top-right and bottom-left
+//                                           corners uncovered by the others and stays visible; with --raise also
+//                                           raised (AXRaise orders it front without activating the app or taking the
+//                                           keyboard focus). Prints `visible <percent>%` and what lies above it
+//   axdrive area                            prints the built-in display's visible area as x y width height
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
@@ -339,6 +349,166 @@ case "menu":
         current = next
     }
     report(AXUIElementPerformAction(current, kAXPressAction as CFString), "menu")
+case "frames":
+    // Every element matching the query, with its size in points and the names of its custom actions: what a row needs
+    // to tell drawn content apart where labels read the same (a typeset formula and its source text).
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive frames <pid> <query>")
+    }
+    let query = Query(arguments[2])
+    walk(windows(of: pid).1, depth: 60) { node in
+        guard query.matches(node) else {
+            return true
+        }
+        var size = CGSize.zero
+        if let value = attribute(node.element, kAXSizeAttribute) {
+            AXValueGetValue(value as! AXValue, .cgSize, &size)
+        }
+        let custom = (attribute(node.element, "AXCustomActions") as? [AnyObject] ?? []).map { item -> String in
+            if let entry = item as? [String: Any] {
+                return (entry["AXCustomActionName"] ?? entry["name"]).map { "\($0)" } ?? "\(entry)"
+            }
+            return CFGetTypeID(item) == AXUIElementGetTypeID() ? text(item as! AXUIElement, kAXDescriptionAttribute) : "\(item)"
+        }
+        print(json([
+            "path": node.path, "role": text(node.element, kAXRoleAttribute), "description": text(node.element, kAXDescriptionAttribute),
+            "width": Double(size.width), "height": Double(size.height), "customActions": custom, "children": children(node.element).count,
+        ]))
+        return true
+    }
+case "place":
+    guard arguments.count >= 4, let pid = pid_t(arguments[1]), let slot = Int(arguments[2]), let slots = Int(arguments[3]),
+          slots > 0, (0..<slots).contains(slot) else {
+        fail(64, "usage: axdrive place <pid> <slot> <slots> [--raise]")
+    }
+    place(pid, slot: slot, of: slots, raise: arguments.dropFirst(4).contains("--raise"))
+case "area":
+    guard let area = builtinArea() else {
+        fail(4, "no built-in display")
+    }
+    print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
 default:
     fail(64, "unknown command \(command)")
+}
+
+/// The built-in display's visible area (without the menu bar and Dock) in the global top-left coordinates
+/// Accessibility and the window list use.
+func builtinArea() -> CGRect? {
+    guard let primary = NSScreen.screens.first else {
+        return nil
+    }
+    for screen in NSScreen.screens {
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              CGDisplayIsBuiltin(number.uint32Value) != 0 else {
+            continue
+        }
+        let visible = screen.visibleFrame
+        return CGRect(x: visible.minX, y: primary.frame.height - visible.maxY, width: visible.width, height: visible.height)
+    }
+    return nil
+}
+
+func point(_ element: AXUIElement, _ name: String) -> CGPoint {
+    var result = CGPoint.zero
+    if let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() {
+        _ = AXValueGetValue(value as! AXValue, .cgPoint, &result)
+    }
+    return result
+}
+
+func size(_ element: AXUIElement, _ name: String) -> CGSize {
+    var result = CGSize.zero
+    if let value = attribute(element, name), CFGetTypeID(value) == AXValueGetTypeID() {
+        _ = AXValueGetValue(value as! AXValue, .cgSize, &result)
+    }
+    return result
+}
+
+func setPoint(_ element: AXUIElement, _ name: String, _ value: CGPoint) {
+    var copy = value
+    if let boxed = AXValueCreate(.cgPoint, &copy) {
+        AXUIElementSetAttributeValue(element, name as CFString, boxed)
+    }
+}
+
+func setSize(_ element: AXUIElement, _ name: String, _ value: CGSize) {
+    var copy = value
+    if let boxed = AXValueCreate(.cgSize, &copy) {
+        AXUIElementSetAttributeValue(element, name as CFString, boxed)
+    }
+}
+
+/// The frame of slot `slot` of `slots` for a window of `extent` in `area`: top-left corners on the diagonal from the
+/// area's top-left to its bottom-right, `step` apart, the extent shrunk to leave room for every step. Window n is never
+/// covered by a window of a higher slot above and left of that one's corner, nor by one of a lower slot right of or
+/// below that one's far edges, so its top-right and bottom-left step-sized corners belong to it alone.
+func slotFrame(_ slot: Int, of slots: Int, extent: CGSize, in area: CGRect) -> CGRect {
+    let minimum = CGSize(width: 12, height: 8)
+    let gaps = CGFloat(max(slots - 1, 1))
+    let width = min(extent.width, area.width - gaps * minimum.width)
+    let height = min(extent.height, area.height - gaps * minimum.height)
+    let step = CGSize(width: (area.width - width) / gaps, height: (area.height - height) / gaps)
+    return CGRect(x: (area.minX + CGFloat(slot) * step.width).rounded(.down),
+                  y: (area.minY + CGFloat(slot) * step.height).rounded(.down), width: width, height: height)
+}
+
+func place(_ pid: pid_t, slot: Int, of slots: Int, raise: Bool) -> Never {
+    guard let area = builtinArea() else {
+        fail(4, "no built-in display")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 5)
+    let standard = ((attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? [])
+        .filter { text($0, kAXSubroleAttribute) == "AXStandardWindow" }
+    guard !standard.isEmpty else {
+        fail(2, "no standard windows")
+    }
+    var frames: [CGRect] = []
+    for window in standard {
+        if text(window, kAXMinimizedAttribute) == "1" {
+            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
+        let extent = size(window, kAXSizeAttribute)
+        let target = slotFrame(slot, of: slots, extent: extent, in: area)
+        if target.size != extent {
+            setSize(window, kAXSizeAttribute, target.size)
+        }
+        if point(window, kAXPositionAttribute) != target.origin {
+            setPoint(window, kAXPositionAttribute, target.origin)
+        }
+        if raise {
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        }
+        frames.append(CGRect(origin: point(window, kAXPositionAttribute), size: size(window, kAXSizeAttribute)))
+    }
+    // The window list runs front to back: what another process shows in front of ours, and how much of ours is left.
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    var above: [CGRect] = []
+    var covering: [String] = []
+    var shares: [Int] = []
+    for entry in list {
+        let owner = (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) ?? 0
+        let bounds = (entry[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+        if owner == pid {
+            if let mine = frames.first(where: { abs($0.minX - bounds.minX) < 2 && abs($0.minY - bounds.minY) < 2 }) {
+                var shown = 0
+                var total = 0
+                for x in stride(from: mine.minX + 2, to: mine.maxX, by: 4) {
+                    for y in stride(from: mine.minY + 2, to: mine.maxY, by: 4) {
+                        total += 1
+                        if !above.contains(where: { $0.contains(CGPoint(x: x, y: y)) }) { shown += 1 }
+                    }
+                }
+                shares.append(total == 0 ? 0 : (shown * 100 + total - 1) / total)
+            }
+            continue
+        }
+        if (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0, frames.contains(where: { $0.intersects(bounds) }) {
+            above.append(bounds)
+            covering.append("\(entry[kCGWindowOwnerName as String] as? String ?? "?") \(owner)")
+        }
+    }
+    let share = shares.min() ?? 0
+    print("visible \(share)%" + (covering.isEmpty ? "" : ", under " + covering.joined(separator: ", ")))
+    exit(0)
 }
