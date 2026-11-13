@@ -871,9 +871,10 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
     compiled = plist_value(shared, BUILD_CHANNEL_KEY)
     if compiled != TESTS_CHANNEL:
-        raise SetupError(f"{shared} was not compiled as the tests channel ({BUILD_CHANNEL_KEY} {compiled!r}, not "
-                         f"{TESTS_CHANNEL!r}): it was assembled by an older checkout and would log under the owner's "
-                         "subsystem app.fabric.mac.dev; run again without --no-build to assemble it from this checkout")
+        found = f"its Info.plist has no {BUILD_CHANNEL_KEY}" if compiled is None else f"{BUILD_CHANNEL_KEY} is {compiled!r}"
+        raise SetupError(f"{shared} was not compiled as the tests channel ({found}): it was assembled by an older "
+                         "checkout and would log under the owner's subsystem app.fabric.mac.dev; run again without "
+                         "--no-build to assemble it from this checkout")
     return shared
 
 
