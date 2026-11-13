@@ -264,9 +264,12 @@ struct DetailsCompositionTests {
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DetailsPersonPageTests {
-    /// Message on Alice's page in a room's sheet records a one-to-one conversation with Alice and closes the sheet;
+    /// Message on Alice's page in a room's sheet opens the New Message draft with Alice, records nothing and closes the
+    /// sheet;
     /// Verify Alice… on her page records a verification request to Alice. Both act on the page's person, not on a peer of
     /// the room, which a room does not have.
+    /// After the New Message draft closed, the window may still count the right card as open, so the details open on a
+    /// second toggle.
     @Test func personPageMessageAndVerifyActOnThePagesPerson() async throws {
         // Arrange
         let alice = DetailsCompositionTests.alice
@@ -278,7 +281,6 @@ struct DetailsPersonPageTests {
             window.perform(.toggleInspector)
             _ = await bench.scene.rest()
             if window.details.sheet == nil {
-                // After the draft closed, the window may still count the right card as open: the first toggle closes it.
                 window.perform(.toggleInspector)
             }
             await bench.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == alice } == true }
