@@ -270,6 +270,16 @@ package final class AccountUIScope {
         }
     }
 
+    /// Shows the restriction alert `alert` on `window` for the account and calls `answer` with the button pressed, while
+    /// the account is signed in.
+    package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) {
+        ask(.message) { [prompts] answered in
+            prompts.alert(alert, on: window) { button in
+                answered { answer(button) }
+            }
+        }
+    }
+
     /// Offers the reactions of `choices` on `window` for the account; as `confirm`.
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
         ask(.question) { [prompts] answered in
