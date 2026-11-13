@@ -93,9 +93,11 @@
 // match, from 1). Each element's attributes come in one call, only those a command uses, and whole-tree commands keep
 // several reads in flight (AXDRIVE_LANES); AXDRIVE_STATS prints the calls a command made. AppKit answers a press or a
 // selection whose control goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that
-// answer is printed and is not a failure, since every row checks the outcome from an independent side. Exit status: 0
-// done, 2 no windows, 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad
-// arguments.
+// answer is printed and is not a failure, since every row checks the outcome from an independent side. A press on an
+// element that is not enabled is refused before anything is sent: AppKit would answer it with the same kAXErrorFailure
+// and do nothing, and the row would read a press that never acted as done. Exit status: 0 done, 2 no windows, 3 no
+// match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 6 the element to press is not
+// enabled, 64 bad arguments.
 import AppKit
 import ApplicationServices
 import CoreAudio
@@ -726,6 +728,16 @@ func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     return hit.element
 }
 
+/// Ends with status 6 when `element`, the match of `query`, says it is not enabled: a press on it acts on nothing, and
+/// AppKit's answer to it reads like one that acted.
+func refuseUnlessEnabled(_ element: AXUIElement, _ query: String) {
+    guard text(element, kAXEnabledAttribute) == "0" else {
+        return
+    }
+    let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
+    fail(6, "press refused: the \(text(element, kAXRoleAttribute)) “\(name)” that \(query) matches is not enabled")
+}
+
 func report(_ result: AXError, _ what: String) -> Never {
     if result == .failure, ["press", "select"].contains(what) {
         print("\(what): answered kAXErrorFailure; the outcome is checked independently")
@@ -944,6 +956,7 @@ case "press", "action", "set", "focus", "insert", "select":
     let element = find(pid, arguments[2])
     switch command {
     case "press":
+        refuseUnlessEnabled(element, arguments[2])
         report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
     case "action":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
