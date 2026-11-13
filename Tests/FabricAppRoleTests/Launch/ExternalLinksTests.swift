@@ -12,7 +12,7 @@ import Testing
 struct ExternalLinksTests {
     /// The shipping app opens links in the default browser; every test copy records them in `opened-links.txt` of its
     /// own data root, whatever its environment asks.
-    @Test func testCopiesRecordLinksAndTheShippingAppOpensThem() throws {
+    @Test func everyTestCopyRecordsLinksAndTheShippingAppOpensThem() throws {
         // Arrange
         let environment = AppLaunchOptionsTests.isolated([:])
 
