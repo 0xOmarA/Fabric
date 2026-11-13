@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricPresentation
+package import FabricSync
 internal import FabricStrings
 package import FabricUI
 
@@ -89,6 +90,21 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
         case .readOnly:
             .bar(StandingBarContent(line: L10n.standingReadOnlyLine(), buttons: []))
+        }
+    }
+
+    /// What a replaced room's bar shows for `offer` (nil while it is read): Go to New Room where the new room is joined or
+    /// may be joined, the reason in the line where it may not, and no button while unknown.
+    package static func replacedContent(offering offer: SuccessorOffer?) -> PaneStanding {
+        switch offer {
+        case .open?, .join?:
+            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
+        case .caption(.needsInvitation)?, .askToJoin?:
+            .bar(StandingBarContent(line: L10n.standingReplacedInviteOnly(), buttons: []))
+        case .caption(.restricted)?, .caption(.guestsNotAllowed)?, .caption(.versionUnsupported)?:
+            .bar(StandingBarContent(line: L10n.standingReplacedClosed(), buttons: []))
+        case .none?, nil:
+            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: []))
         }
     }
 

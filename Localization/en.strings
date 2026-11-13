@@ -1421,6 +1421,12 @@
 /* Button beside that line that joins the new conversation where needed and opens it. */
 "standingGoToNewRoom" = "Go to New Room";
 
+/* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
+"standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
+
+/* Line in place of the message box in a replaced conversation whose new conversation the user cannot join. */
+"standingReplacedClosed" = "This conversation was replaced by a new one, which you can't join from here.";
+
 /* Line in place of the message box in a conversation where the user may not send messages. */
 "standingReadOnlyLine" = "You can't send messages in this conversation.";
 

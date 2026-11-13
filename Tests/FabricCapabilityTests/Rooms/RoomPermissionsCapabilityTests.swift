@@ -119,9 +119,9 @@ struct RoomPermissionsCapabilityTests {
             // Act
             try await app.open(room)
             let tab = try await app.openSettings()
-            try await app.settle("the Permissions, Roles and Addresses cards") { tab.appendix.count == 3 }
-            let permissionsButtons = tab.appendix[0].descendants(of: NSButton.self).map(\.title)
-            let rolesButtons = tab.appendix[1].descendants(of: NSButton.self).map(\.title)
+            try await app.settle("the Permissions, Roles and Addresses cards") { tab.appendix.count >= 3 }
+            let permissionsButtons = Self.card("Permissions", of: tab)?.descendants(of: NSButton.self).map(\.title)
+            let rolesButtons = Self.card("Roles", of: tab)?.descendants(of: NSButton.self).map(\.title)
             let labels = app.adminRowLabels(of: tab)
             try await app.open(other)
             let window = try app.window
@@ -129,12 +129,17 @@ struct RoomPermissionsCapabilityTests {
             try await app.settle("the other room's details") { window.details.sheet != nil && window.details.room == other }
 
             // Assert
-            #expect(permissionsButtons.isEmpty, "\(permissionsButtons)")
-            #expect(rolesButtons.isEmpty, "\(rolesButtons)")
+            #expect(permissionsButtons == [], "\(String(describing: permissionsButtons))")
+            #expect(rolesButtons == [], "\(String(describing: rolesButtons))")
             #expect(labels.contains { $0.hasPrefix("Invite people") })
             #expect(labels.contains { $0.contains(bob.user.rawValue) && $0.contains("Admin") })
             #expect(window.details.sheet?.settings == nil)
         }
+    }
+
+    /// The admin card titled `title` under `tab`.
+    static func card(_ title: String, of tab: RoomSettingsTabController) -> NSView? {
+        tab.appendix.first { card in card.descendants(of: SettingsCardView.self).first?.accessibilityLabel() == title }
     }
 
     /// The room's power levels as Bob's nio client reads them.

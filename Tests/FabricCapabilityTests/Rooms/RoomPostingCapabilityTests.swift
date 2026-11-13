@@ -56,7 +56,9 @@ struct RoomPostingCapabilityTests {
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            // A public room, which anyone may join after the upgrade too; an invite-only one would need a new invite.
+            let room = try await bob.createPublicRoom(named: "Plans")
+            try await scenario.server.join(alice, to: room)
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
             try await app.open(room)
@@ -76,8 +78,36 @@ struct RoomPostingCapabilityTests {
 
             // Assert
             #expect(line == "This conversation was replaced by a new one. The conversation continues there.")
+            #expect(app.prompts.informations.isEmpty, "\(app.prompts.informations)")
             let joined = try await scenario.server.joinedRooms(of: alice).map(\.rawValue)
             #expect(joined.contains(successor))
+        }
+    }
+
+    /// Bob upgrades his invite-only room. tuwunel does not show a non-member the new room's summary, so the window cannot
+    /// tell that the new room needs an invitation and leaves the answer to the server: Go to New Room asks to join, and
+    /// the server's refusal is said in a message while the window stays on the old room.
+    @Test func replacedInviteOnlyRoomSaysTheServersRefusal() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            try await app.open(room)
+            let window = try app.window
+
+            // Act
+            let successor = try await Self.upgrade(room, by: bob)
+            try await app.settle("Go to New Room offered") { window.pane.standingBar.map { !$0.goToNewRoomButton.isHidden } == true }
+            let bar = try #require(window.pane.standingBar)
+            await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
+            try await app.settle("the refusal told") { !app.prompts.informations.isEmpty }
+
+            // Assert
+            #expect(session.shownRoom == room)
+            #expect(try await !scenario.server.joinedRooms(of: alice).map(\.rawValue).contains(successor))
         }
     }
 

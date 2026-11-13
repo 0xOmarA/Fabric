@@ -1346,6 +1346,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button beside that line that joins the new conversation where needed and opens it.
     case standingGoToNewRoom
 
+    /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
+    case standingReplacedInviteOnly
+
+    /// Line in place of the message box in a replaced conversation whose new conversation the user cannot join.
+    case standingReplacedClosed
+
     /// Line in place of the message box in a conversation where the user may not send messages.
     case standingReadOnlyLine
 
@@ -5530,6 +5536,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .standingGoToNewRoom:
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
+            ])
+        case .standingReplacedInviteOnly:
+            L10nTemplate(segments: [
+                .literal("This conversation was replaced by a new one, which you need an invitation to join."),
+            ])
+        case .standingReplacedClosed:
+            L10nTemplate(segments: [
+                .literal("This conversation was replaced by a new one, which you can't join from here."),
             ])
         case .standingReadOnlyLine:
             L10nTemplate(segments: [
@@ -12601,6 +12615,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingReplacedInviteOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingReplacedInviteOnly, arguments: [])
+    }
+
+    /// Line in place of the message box in a replaced conversation whose new conversation the user cannot join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingReplacedClosed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingReplacedClosed, arguments: [])
     }
 
     /// Line in place of the message box in a conversation where the user may not send messages.
