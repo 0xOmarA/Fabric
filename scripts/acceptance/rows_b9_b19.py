@@ -2,14 +2,15 @@
 
 The independent side is a second user, bob, on the row's own tuwunel: he types and sets his presence over the
 client-server API, and he long-polls `/sync` on a thread of the runner (`Feed`), which records every `m.typing` of the
-room and every `m.presence` of the app's user with the moment it arrived. tuwunel holds a typing notice for at least
-`typing_client_timeout_min_s` (15 s by default) whatever timeout the client asks for, so a stop that reaches bob sooner
-than that after the app was typed in can only be the app's own stop request.
+room and every `m.presence` of the app's user with the moment it arrived. tuwunel holds a typing notice for about 30 s
+whatever shorter timeout the client asks for (measured), so a stop that reaches bob well before that after the app was
+typed in can only be the app's own stop request.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import subprocess
 import threading
@@ -21,8 +22,9 @@ import matrix
 import steps
 from kit import Row, row
 
-# tuwunel's least typing timeout: a notice set by a client stays this long unless the client stops it.
-SERVER_TYPING_FLOOR = 15.0
+# When tuwunel expires a typing notice by itself: measured 30 s after a start that asked for the app's 10 s (it raises
+# a client's timeout to its `typing_client_timeout_min_s`), while an explicit stop reaches another user's sync at once.
+SERVER_TYPING_FLOOR = 30.0
 
 
 class Feed:
@@ -85,6 +87,21 @@ class Feed:
     def stop(self) -> None:
         self.running = False
 
+    def history(self, room: str, start: float) -> str:
+        with self.lock:
+            seen = [(round(when - start, 1), users) for when, room_id, users in self.typing if room_id == room]
+        return f"typing seen {seen}, {len(self.errors)} sync errors {self.errors[-2:]}"
+
+
+def typing_fresh(user: matrix.User, room: str) -> Optional[List[str]]:
+    """Who the room's typing list holds now, from a fresh initial `/sync` of `user` (no since token)."""
+    sync_filter = json.dumps({"room": {"rooms": [room], "timeline": {"limit": 1}, "state": {"types": []}}})
+    answer = user.call("GET", f"/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter={matrix.quote(sync_filter)}")
+    for event in answer.get("rooms", {}).get("join", {}).get(room, {}).get("ephemeral", {}).get("events", []):
+        if event.get("type") == "m.typing":
+            return list(event.get("content", {}).get("user_ids", []))
+    return None
+
 
 def presence(viewer: matrix.User, user_id: str) -> Dict[str, Any]:
     """`user_id`'s presence as the server tells `viewer` (`GET /presence/{userId}/status`)."""
@@ -106,7 +123,8 @@ def set_typing(user: matrix.User, room: str, typing: bool, timeout_ms: int = 300
 
 
 def typing_texts(app: kit.App) -> List[str]:
-    return [text for text in app.texts() if "typing" in text.lower()]
+    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing")."""
+    return [text for text in app.texts() if " is typing" in text or " are typing" in text]
 
 
 def dump(t: Row, app: kit.App, name: str) -> None:
@@ -123,7 +141,7 @@ def b9(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = steps.open_room(t, app, alice, bob, f"Typing room {secrets.token_hex(2)}")
+    room = steps.open_room(t, app, alice, bob, f"Notice room {secrets.token_hex(2)}")
     feed = Feed(bob, [room])
     try:
         t.wait("bob's first sync", feed.ready, 30)
@@ -150,28 +168,57 @@ def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
 
 
 def b9_outgoing(t: Row, app: kit.App, alice: matrix.User, room: str, feed: Feed) -> None:
-    """Text set in the composer reaches bob's sync as alice typing; the app's stop reaches him well before tuwunel's
-    least timeout would have cleared it, both when alice pauses with text left (the 5 s idle stop) and when she clears
-    the composer (the stop at once)."""
+    """Text set in the composer reaches bob's sync as alice typing, and the app's stop reaches him well before tuwunel
+    would have expired the notice itself (~30 s): when alice clears the composer, the stop must arrive before the 5 s
+    idle stop of her last keystroke could have fired; when she pauses with text left, the idle stop must arrive. Both
+    cases run; the row fails after both with what each showed."""
     composer = "role=AXTextArea;label=Message"
-    for case in ("pause", "clear"):
+    log = t.watch_log(f'processIdentifier == {app.pid} AND eventMessage CONTAINS[c] "typing"')
+
+    def typing() -> bool:
+        return alice.user_id in (feed.typing_now(room) or [])
+
+    failures = []
+    for case in ("clear", "pause"):
         typed = time.monotonic()
-        app.set(composer, f"typing check {case} {secrets.token_hex(2)}")
-        t.wait(f"bob's sync to show alice typing ({case})",
-               lambda: alice.user_id in (feed.typing_now(room) or []), 20)
+        app.set(composer, f"draft {case} {secrets.token_hex(2)}")
+        t.wait(f"bob's sync to show alice typing ({case})", typing, 20)
         start_seen = time.monotonic() - typed
+        cleared = 0.0
         if case == "clear":
+            last_key = time.monotonic()
+            app.set(composer, f"draft {case} more {secrets.token_hex(2)}")
+            cleared = time.monotonic()
             app.set(composer, "")
-        t.wait(f"bob's sync to show alice no longer typing ({case})",
-               lambda: alice.user_id not in (feed.typing_now(room) or [alice.user_id]), 30)
-        stop_seen = time.monotonic() - typed
-        t.check(stop_seen < SERVER_TYPING_FLOOR - 1,
-                f"{case}: bob's sync showed alice typing {start_seen:.1f} s after text was set in the composer and "
-                f"not typing {stop_seen:.1f} s after it, before tuwunel's least {SERVER_TYPING_FLOOR:g} s timeout "
-                f"could have cleared it, so the app sent the stop")
-        # The next start must not fall in TypingPolicy's 4 s spacing after this stop.
-        time.sleep(4.5)
+            # The idle stop of the last keystroke cannot fire before last_key + TypingPolicy.idleLimit (5 s).
+            latest = last_key + 5.0 - 0.5
+        else:
+            latest = typed + SERVER_TYPING_FLOOR - 5
+        deadline = typed + SERVER_TYPING_FLOOR + 15
+        while time.monotonic() < deadline and typing():
+            time.sleep(0.2)
+        stopped_at = time.monotonic()
+        stopped = not typing()
+        words = (f"{case}: bob's sync showed alice typing {start_seen:.1f} s after text was set in the composer, and "
+                 + (f"not typing {stopped_at - typed:.1f} s after it" if stopped else
+                    f"still typing {deadline - typed:g} s after it")
+                 + (f" ({stopped_at - cleared:.1f} s after the composer was cleared)" if cleared and stopped else ""))
+        if stopped and stopped_at <= latest:
+            reason = ("before the idle stop of the last keystroke could fire, so it is the stop on clearing"
+                      if case == "clear" else
+                      f"well before tuwunel's own expiry (~{SERVER_TYPING_FLOOR:g} s), so it is the app's idle stop")
+            t.note(f"{words}, {reason}")
+        else:
+            failures.append(f"{words}, later than {latest - typed:.1f} s ({feed.history(room, typed)}; a fresh sync "
+                            f"of bob lists {typing_fresh(feed.user, room)})")
+        time.sleep(4.5)  # the next start must not fall in TypingPolicy's 4 s spacing after this stop
     app.set(composer, "")
+    lines = [e.get("eventMessage", "") for e in log.matching(lambda e: True)]
+    bodies = [re.search(r"(\d+) bytes out", line) for line in lines if "setTyping" in line]
+    t.note("the app's log shows setTyping requests with bodies of "
+           + (", ".join(f"{m.group(1)} bytes" for m in bodies if m) or "none")
+           + " ({\"typing\":true,\"timeout\":10000} is 31 bytes, {\"typing\":false} is 16)")
+    t.check(not failures, "; ".join(failures) or "both stops reached bob's sync from the app")
 
 
 # MARK: B19
@@ -190,13 +237,15 @@ def b19(t: Row) -> None:
     bob.invite(room, carol.user_id)
     carol.join(room)
     feed = Feed(carol, [room])
+    problems: List[str] = []
     try:
         t.wait("carol's first sync", feed.ready, 30)
-        b19_others(t, app, bob, room)
+        b19_others(t, app, bob, room, problems)
         b19_own(t, app, alice, bob, room, name, feed)
     finally:
         feed.stop()
     b19_presence_disabled(t)
+    t.check(not problems, "; ".join(problems) or "no problem left over")
 
 
 def member_line(app: kit.App, name: str) -> Optional[str]:
@@ -204,20 +253,33 @@ def member_line(app: kit.App, name: str) -> Optional[str]:
     for node in app.tree():
         if node["role"] == "AXRow":
             words = node.get("description") or node.get("title") or ""
-            if words.lower().startswith(name.lower() + ","):
-                return words
+            plain = words.replace("\u2068", "").replace("\u2069", "")
+            if plain.lower().startswith(name.lower()) and "," in plain:
+                return plain
     return None
 
 
-def b19_others(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
+def b19_others(t: Row, app: kit.App, bob: matrix.User, room: str, problems: List[str]) -> None:
     """bob sets himself online with a status over the API: the room's members list shows it; offline: it goes."""
     status = f"In a meeting {secrets.token_hex(2)}"
     set_presence(bob, "online", status)
     t.note(f"the server shows bob as {presence(bob, bob.user_id)}")
-    app.menu("View/Show Details")
-    line = t.wait("the members list to show bob online", lambda: (lambda w: w if w and "Online" in w else None)(
-        member_line(app, "bob")), 30)
-    t.check(status in line, f"the window's members list reads “{line}”: bob's presence and his status")
+    app.press("role=AXButton;label=members")
+    try:
+        line = t.wait("the members list to show bob online", lambda: (lambda w: w if w and "Online" in w else None)(
+            member_line(app, "bob")), 30)
+    finally:
+        dump(t, app, "details")
+    t.note(f"the members list shows bob online: “{line}”")
+    try:
+        line = t.wait("bob's status in his members row",
+                      lambda: (lambda w: w if w and status in w else None)(member_line(app, "bob")), 20)
+        t.note(f"the members list reads “{line}”: bob's presence and his status")
+    except kit.Fail:
+        problem = (f"bob's status “{status}”, which the server holds, never reached his members row, which still reads "
+                   f"“{member_line(app, 'bob')}” 20 s after it showed him online")
+        t.note("PROBLEM: " + problem)
+        problems.append(problem)
     set_presence(bob, "offline")
     gone = t.wait("the members list to show bob no longer online", lambda: (
         lambda w: w if w and "Online" not in w else None)(member_line(app, "bob")), 30)
@@ -227,9 +289,17 @@ def b19_others(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
 def open_account_settings(t: Row, app: kit.App) -> None:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
-    app.wait_for("the Settings window", 20, label="Account information")
-    app.press("label=Account information")
-    app.wait_for("the online status checkbox", 20, role="AXCheckBox", label="Show when I'm online")
+    try:
+        sections = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
+        # The list's rows expose no label (see the defect file), so the account, its first row, is chosen by place.
+        app.select(f"path={sections['path']}/0")
+        tab = app.wait_for("the account's Account information tab", 20, label="Account information")
+        if tab["role"] in ("AXRadioButton", "AXButton", "AXTab"):
+            app.press(f"path={tab['path']}")
+        t.wait("the account's form", lambda: app.find(label="Profile photo") or app.find(label="Online status")
+               or app.find(label="Change Password"), 20)
+    finally:
+        dump(t, app, "settings")
 
 
 def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: str, name: str, feed: Feed) -> None:
@@ -240,9 +310,17 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
                   and presence(bob, alice.user_id), 30)
     t.note(f"while the app runs the server shows alice as {seen}")
     open_account_settings(t, app)
+    app.wait_for("the online status checkbox", 20, role="AXCheckBox", label="Show when I'm online")
     status = f"Writing tests {secrets.token_hex(2)}"
-    app.set("role=AXTextField;label=Status", status)
-    app.ax("action", "role=AXTextField;label=Status", "AXConfirm", check=False)
+    field = "role=AXTextField;label=Status"
+    app.ax("focus", field, check=False)
+    app.set(field, status)
+    confirmed = app.ax("action", field, "AXConfirm", check=False)
+    # The field also saves when it loses the focus: hand it to the Name field.
+    moved = app.ax("focus", "role=AXTextField;label=Name", check=False)
+    shown_field = (app.find(role="AXTextField", label=status) or {}).get("value")
+    t.note(f"the Status field reads “{shown_field}” after it was set, confirmed (exit {confirmed.returncode}) and left "
+           f"(exit {moved.returncode})")
     shown = t.wait("the server to show alice's status", lambda: (
         lambda p: p if p.get("status_msg") == status else None)(presence(bob, alice.user_id)), 30)
     t.check(shown.get("presence") == "online", f"after the Status field was set the server shows alice as {shown}")
@@ -305,12 +383,7 @@ def b19_presence_disabled(t: Row) -> None:
     t.new_root()
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, dave)
-    name = kit.plist_value(app.row.bundle, "CFBundleName")
-    app.menu(f"{name}/Settings…")
-    app.wait_for("the Settings window", 20, label="Account information")
-    app.press("label=Account information")
-    t.wait("the account form to load", lambda: app.find(role="AXTextField", label="Name") or
-           app.find(label="Matrix ID"), 20)
+    open_account_settings(t, app)
     shown = [n for n in app.tree() if "Show when I'm online" in (n.get("title", "") + n.get("description", ""))]
     dump(t, app, "presence-disabled-settings")
     what = "the checkbox “Show when I'm online”" if shown else "no online status control"

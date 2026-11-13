@@ -38,7 +38,7 @@ runs the rows that are not marked as one batch.
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
 | B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
-| B9 | Typing notices both ways. | not automated yet |
+| B9 | Typing notices both ways. | `scripts/acceptance.sh --only B9`; needs an unlocked screen (the window is driven through Accessibility); a second user types over the API and the window shows and clears it; text set in the composer reaches his /sync as typing, and the stops on clearing and after the 5 s pause arrive before tuwunel's own 30 s expiry |
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
 | B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
