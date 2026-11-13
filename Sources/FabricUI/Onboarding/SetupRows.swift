@@ -410,8 +410,11 @@ struct SetupRowBuilder {
         case .code:
             font = FabricFont.font(.recoveryKey)
             alignment = .center
-        case .text, .secure:
+        case .text:
             font = SetupText.fieldFont
+            alignment = .natural
+        case .secure:
+            font = SetupText.secureFieldFont
             alignment = .natural
         }
         if view.placeholderAttributedString?.string != field.placeholder {

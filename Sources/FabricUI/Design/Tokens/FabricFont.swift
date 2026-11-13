@@ -226,6 +226,13 @@ nonisolated package enum FabricFont {
         Typeface.emoji(size: size) as NSFont
     }
 
+    /// A secure field's bullets on the sign-in and first-run pages: the system font, whose bullets AppKit's secure cell
+    /// and secure field editor draw on the line's centre (Lato's sit off it; measured at 2x, `SetupFieldCentringTests`),
+    /// at 16 pt, the size of Lato's 18 pt bullets.
+    package static var setupSecret: NSFont { NSFont.systemFont(ofSize: 16) }
+    /// A secure field's bullets in Settings: the system font at 13 pt, the size of Lato's 15 pt bullets.
+    package static var prefsSecret: NSFont { NSFont.systemFont(ofSize: 13) }
+
     /// Lato (or Monaco for `.monospaced`) of a size, weight, design and slant. Monaco has one weight and no italic.
     package static func font(size: CGFloat, weight: FontWeight, design: FontDesign, slant: FontSlant = .upright) -> NSFont {
         let font: CTFont =
