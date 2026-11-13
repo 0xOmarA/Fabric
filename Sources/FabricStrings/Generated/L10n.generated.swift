@@ -5639,11 +5639,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .threadNewReplies:
             L10nTemplate(segments: [
-                .literal("New replies"),
+                .literal("Unread replies"),
             ])
         case .threadMentionsYou:
             L10nTemplate(segments: [
-                .literal("Mentions you"),
+                .literal("Unread replies that mention you"),
             ])
         case .detailsRemovePerson:
             L10nTemplate(segments: [

@@ -398,7 +398,7 @@ nonisolated package enum RepliesBarStyle: Sendable, Hashable {
 
 /// The words of a thread's unread mark, for VoiceOver and the thread list: none for a read thread.
 package enum ThreadUnreadWords {
-    /// "New replies", "Mentions you", or nothing.
+    /// "Unread replies", "Unread replies that mention you", or nothing.
     package static func of(_ mark: ThreadUnreadMark) -> String {
         switch mark {
         case .read: ""

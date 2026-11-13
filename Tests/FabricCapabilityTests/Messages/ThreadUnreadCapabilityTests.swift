@@ -59,9 +59,9 @@ struct ThreadUnreadCapabilityTests {
             // Assert
             let receipts = try await scenario.server.served(room, as: bob.account).receipts.filter { $0.user == alice.userID && $0.thread == root.rawValue }
             #expect(receipts == [CapabilityReceipt(user: alice.userID, event: reply, thread: root.rawValue)])
-            #expect(barWords.contains("New replies"), "\(barWords)")
-            #expect(listedUnread.hasSuffix("· New replies"), "\(listedUnread)")
-            #expect(listedRead?.contains("New replies") == false)
+            #expect(barWords.contains("Unread replies"), "\(barWords)")
+            #expect(listedUnread.hasSuffix("· Unread replies"), "\(listedUnread)")
+            #expect(listedRead?.contains("Unread replies") == false)
             #expect(barUnread == .unread)
             #expect(try Self.repliesBar(of: root, in: app)?.unread == .read)
         }

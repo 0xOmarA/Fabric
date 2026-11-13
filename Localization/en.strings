@@ -1226,10 +1226,10 @@
 "jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
 
 /* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
-"threadNewReplies" = "New replies";
+"threadNewReplies" = "Unread replies";
 
 /* Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar. */
-"threadMentionsYou" = "Mentions you";
+"threadMentionsYou" = "Unread replies that mention you";
 
 /* Person menu item that removes the person from the conversation, offered where the user's power level allows it. */
 "detailsRemovePerson" = "Remove from Conversation…";
