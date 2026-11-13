@@ -996,6 +996,24 @@ def a12(t: Row) -> None:
         recorder.close()
 
 
+def settle_synapse_counts(t: Row, a: Account, judge: "Judge") -> None:
+    """On Synapse (`run.py --server synapse`), waits until the account's snapshot has held for one rotation of
+    Synapse's unread counts and takes it as the baseline. Synapse applies receipts and new push actions to its unread
+    summaries in a background job every 30 s, so counts read right after the build may still change with nothing acting;
+    tuwunel computes them when asked. The row's meaning is unchanged: every stage is still judged against a snapshot."""
+    held = {"view": judge.last, "since": time.monotonic()}
+
+    def settled() -> bool:
+        now = snapshot(a)
+        if diff(held["view"], now):
+            held.update(view=now, since=time.monotonic())
+            return False
+        return time.monotonic() - held["since"] >= 31
+    t.wait("the account's snapshot to hold through one rotation of Synapse's unread counts (30 s)", settled, 240, 5)
+    judge.last = held["view"]
+    t.note("Synapse: the snapshot held for 31 s before the stages began (its unread counts rotate every 30 s)")
+
+
 def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> None:
     a = build(t, server, recorder)
     c = Context(a)
@@ -1004,6 +1022,8 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     t.note(f"outside the app: alice has {len(a.rooms)} rooms, {len(judge.last['devices'])} devices, backup "
            f"{judge.last['backup']['current']['version']} with {judge.last['backup']['current'].get('count')} sessions, "
            f"{len(judge.last['account_data'])} global account-data types; report in {judge.folder}")
+    if isinstance(server, kit.SynapseServer):
+        settle_synapse_counts(t, a, judge)
     # The snapshot must be stable: two in a row with nothing acting must not differ.
     control = diff(judge.last, snapshot(a))
     t.check(not control, f"control: two snapshots with nothing acting show {len(control)} differences"

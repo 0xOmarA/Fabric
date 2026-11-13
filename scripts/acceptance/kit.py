@@ -40,6 +40,13 @@ REPO = Path(__file__).resolve().parents[2]
 SCRATCH = Path("/private/tmp/fabric-acceptance")
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
+# Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
+# the nio peers run on too, so the clean-up accepts it only as a Synapse homeserver whose configuration lies inside the
+# instance's folder (`instance_synapse`).
+SYNAPSE_PYTHON = TOOLS / "synapse" / "venv" / "bin" / "python"
+SYNAPSE_MODULE = "synapse.app.homeserver"
+# The homeservers a run may use (`run.py --server`); a row asks for `t.server()` and gets the run's.
+HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
@@ -133,6 +140,8 @@ class Instance:
         self.folder = SCRATCH / str(number)
         self.label = f"app.fabric.acceptance.{number}.agent"
         self.port_base = 18600 + 10 * number
+        # The homeserver `Row.server()` starts for every row of the run (`run.py --server`, one of HOMESERVERS).
+        self.homeserver = "tuwunel"
         self._lock: Optional[int] = None
 
     def acquire(self) -> None:
@@ -278,9 +287,25 @@ def processes_under(folder: Path) -> List[int]:
         if not pid.isdigit() or not valid_pid(int(pid)):
             continue
         path = executable(int(pid))
-        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}") or instance_synapse(int(pid), prefix):
             pids.append(int(pid))
     return pids
+
+
+def command_of(pid: int) -> str:
+    """The command line of `pid` as ps shows it, or "" when it is gone or `valid_pid` refuses it."""
+    if not valid_pid(pid):
+        return ""
+    return run(["/bin/ps", "-o", "command=", "-p", str(pid)], check=False).stdout.strip()
+
+
+def instance_synapse(pid: int, prefix: str) -> bool:
+    """Whether `pid` is a Synapse the runner started for the folder `prefix` names: it runs Synapse's interpreter (the
+    tools' uv Python, resolved) as `-m synapse.app.homeserver -c <a file inside the folder>`. The same interpreter
+    running anything else (a nio peer, another instance's Synapse) is not."""
+    if not valid_pid(pid) or executable(pid) != os.path.realpath(SYNAPSE_PYTHON):
+        return False
+    return f" -m {SYNAPSE_MODULE} -c {prefix}" in f" {command_of(pid)}"
 
 
 class SignalRefused(SetupError):
@@ -389,7 +414,8 @@ def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
     own += [p for p in children_of(own) if p not in own]
     strays = [p for p in processes_under(Path(resolved)) if p not in own]
     targets = own + strays
-    outside = [(p, executable(p)) for p in targets if not (executable(p).startswith(prefix) or executable(p) == server)]
+    outside = [(p, executable(p)) for p in targets
+               if not (executable(p).startswith(prefix) or executable(p) == server or instance_synapse(p, prefix))]
     gone = [p for p, path in outside if not alive(p)]
     outside = [(p, path) for p, path in outside if p not in gone]
     targets = [p for p in targets if p not in gone]
@@ -406,7 +432,7 @@ def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
     while time.monotonic() < deadline and any(running(p) for p in targets):
         time.sleep(0.1)
     for pid in own:
-        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server):
+        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server or instance_synapse(pid, prefix)):
             try:
                 _send(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -624,6 +650,135 @@ class Server:
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(5)
+
+
+class SynapseServer(Server):
+    """A Synapse of the row's own (`run.py --server synapse`), on the instance's port, with a fresh database cloned from
+    the machine's template (`synapse_template`). Like the tuwunel server: server name `localhost`, the runner's
+    registration token accepted (`/register` asks for it, then for `m.login.dummy`, which `matrix.register` answers),
+    federation off. Unlike it: the runner's own users come through the shared secret, rate limits are raised so rows
+    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it)."""
+
+    def start(self) -> "SynapseServer":
+        if not os.access(SYNAPSE_PYTHON, os.X_OK):
+            raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
+        self.folder.mkdir(parents=True, exist_ok=True)
+        template = synapse_template()
+        shutil.copytree(template / "db", self.folder / "db")
+        self.secret = secrets.token_hex(16)
+        config = write_synapse_config(self.folder, self.port, self.secret)
+        log = open(self.folder / "synapse.log", "w")
+        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 60)
+            admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8), self.secret,
+                                                  admin=True)
+            matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
+                           {"token": REGISTRATION_TOKEN})
+        except (TimeoutError, matrix.MatrixError) as error:
+            self.stop()
+            raise SetupError(f"Synapse did not start on port {self.port} ({error}); see {self.folder / 'synapse.log'}") from None
+        return self
+
+    def register(self, localpart: str) -> matrix.User:
+        user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret)
+        self.users[localpart] = user
+        return user
+
+
+def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
+    """Writes Synapse's configuration and logging files into `folder` (whose `db/` holds the database and signing key)
+    and returns the configuration file. JSON is YAML, so nothing needs quoting."""
+    raised = {"per_second": 100000, "burst_count": 100000}
+    limits = {name: raised for name in ("rc_message", "rc_registration", "rc_registration_token_validity", "rc_admin_redaction",
+                                        "rc_joins_per_room", "rc_3pid_validation", "rc_third_party_invite", "rc_media_create",
+                                        "rc_delayed_event_mgmt", "rc_reports", "rc_room_creation", "rc_send_knock")}
+    limits.update({"rc_login": {"address": raised, "account": raised, "failed_attempts": raised},
+                   "rc_joins": {"local": raised, "remote": raised},
+                   "rc_invites": {"per_room": raised, "per_user": raised, "per_issuer": raised},
+                   "rc_presence": {"per_user": raised}})
+    logging_config = {"version": 1, "formatters": {"p": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"}},
+                      "handlers": {"c": {"class": "logging.StreamHandler", "formatter": "p", "stream": "ext://sys.stderr"}},
+                      "loggers": {"synapse.storage.SQL": {"level": "WARNING"}, "twisted": {"level": "WARNING"}},
+                      "root": {"level": "INFO", "handlers": ["c"]}, "disable_existing_loggers": False}
+    (folder / "log.json").write_text(json.dumps(logging_config))
+    (folder / "media").mkdir(exist_ok=True)
+    settings = {
+        "server_name": "localhost", "public_baseurl": f"http://127.0.0.1:{port}/", "pid_file": str(folder / "homeserver.pid"),
+        "listeners": [{"port": port, "bind_addresses": ["127.0.0.1"], "type": "http", "tls": False, "x_forwarded": False,
+                       "resources": [{"names": ["client"], "compress": False}]}],
+        "database": {"name": "sqlite3", "args": {"database": str(folder / "db" / "homeserver.db")}},
+        "log_config": str(folder / "log.json"), "media_store_path": str(folder / "media"),
+        "signing_key_path": str(folder / "db" / "signing.key"), "registration_shared_secret": secret,
+        "macaroon_secret_key": secrets.token_hex(16), "form_secret": secrets.token_hex(16), "report_stats": False,
+        "enable_metrics": False, "trusted_key_servers": [], "suppress_key_server_warning": True,
+        "federation_domain_whitelist": [], "url_preview_enabled": False, "enable_registration": True,
+        "registration_requires_token": True, "enable_registration_without_verification": True,
+        "allow_guest_access": True, "room_list_publication_rules": [{"action": "allow"}], **limits,
+        # Synapse answers a /sync the same way for two minutes when the request is the same (user, device, since,
+        # filter, timeout) and the answer moved the token; rows that read the account from outside ask the same
+        # initial /sync more than once and must see what changed in between. The app never repeats a request.
+        "caches": {"sync_response_cache_duration": "0"},
+    }
+    config = folder / "homeserver.json"
+    config.write_text(json.dumps(settings, indent=1))
+    return config
+
+
+def synapse_template() -> Path:
+    """The machine's Synapse template for server name `localhost`: a database with Synapse's schema and a signing key,
+    in `.tools/cache/synapse-templates/acceptance-localhost-<digest of the Synapse build>/`. Built once (under a lock,
+    by starting Synapse on an empty database, which creates the schema in about three seconds, and stopping it through
+    its own Popen) and copied by every start."""
+    packages = sorted((SYNAPSE_PYTHON.parent.parent / "lib").glob("python3*/site-packages/synapse/__init__.py"))
+    identity = "|".join(f"{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}" for p in packages) + "|recipe-1"
+    digest = __import__("hashlib").sha256(identity.encode()).hexdigest()[:16]
+    cache = TOOLS / "cache" / "synapse-templates"
+    folder = cache / f"acceptance-localhost-{digest}"
+    cache.mkdir(parents=True, exist_ok=True)
+    with open(cache / f"{folder.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (folder / "ready").exists():
+            return folder
+        partial = cache / f".{folder.name}-{os.getpid()}"
+        shutil.rmtree(partial, ignore_errors=True)
+        (partial / "db").mkdir(parents=True)
+        seed = __import__("base64").b64encode(os.urandom(32)).decode().rstrip("=")
+        (partial / "db" / "signing.key").write_text(f"ed25519 a_tmpl {seed}\n")
+        with socket_port() as port:
+            pass
+        config = write_synapse_config(partial, port, secrets.token_hex(16))
+        log = open(partial / "synapse.log", "w")
+        process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(f"http://127.0.0.1:{port}", 120)
+        finally:
+            process.terminate()
+            try:
+                process.wait(30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(10)
+        shutil.rmtree(folder, ignore_errors=True)
+        partial.rename(folder)
+        (folder / "ready").write_text(identity + "\n")
+        return folder
+
+
+class socket_port:
+    """A free loopback port for the template build: bound, read and released on exit (the template's Synapse binds it
+    right after)."""
+
+    def __enter__(self) -> int:
+        import socket
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        return self.socket.getsockname()[1]
+
+    def __exit__(self, *_: Any) -> None:
+        self.socket.close()
 
 
 # MARK: The app
@@ -873,7 +1028,9 @@ class Row:
     # Parts
 
     def server(self) -> Server:
-        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+        """A new homeserver of the run's kind (`Instance.homeserver`) on the instance's next port."""
+        kind = SynapseServer if self.instance.homeserver == "synapse" else Server
+        server = kind(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
         self.servers.append(server.start())
         return server
 
