@@ -203,7 +203,8 @@ class HoldingProxy:
                 self._cut(handler)
                 return
         try:
-            handler.send_response(status)
+            # The server's own headers only: send_response would add a second Date and a Server of the proxy's.
+            handler.send_response_only(status)
             for key, value in headers:
                 if key.lower() not in HOP_BY_HOP:
                     handler.send_header(key, value)
@@ -393,11 +394,15 @@ class NioHost:
         return answer.get("result") or {}
 
     def open(self, user: matrix.User) -> str:
-        """Signs `user` in as a new nio device with its keys uploaded; returns the peer's name."""
-        self.call("p1", "open_peer", extensions=[])
+        """Signs `user` in as a new nio device with its keys uploaded and cross-signed by a new identity of `user`
+        (the EI driver), since the app shares room keys only with cross-signed devices by default; returns the peer's
+        name."""
+        self.call("p1", "open_peer", extensions=[str(PEERS / "EI"), str(PEERS / "sync")])
         self.call("p1", "login", homeserver=user.base, user_id=user.user_id, password=user.password,
                   device_name="nio peer")
         self.call("p1", "sync_once", timeout_ms=0)
+        self.call("p1", "ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
+        self.call("p1", "ext_ei_verify_identity", password=user.password)
         return "p1"
 
     def bodies(self, room: str) -> List[Dict[str, Any]]:
@@ -446,7 +451,9 @@ def message_rows(app: kit.App, text: str) -> List[Dict[str, Any]]:
 
 
 def label(node: Dict[str, Any]) -> str:
-    return node.get("description", "") or node.get("title", "")
+    """An element's label without the invisible direction marks the app wraps names and numbers in."""
+    words = node.get("description", "") or node.get("title", "")
+    return words.replace("\u2068", "").replace("\u2069", "")
 
 
 def state_of(node: Dict[str, Any], text: str) -> str:
@@ -611,13 +618,20 @@ def l1_case(t: Row, app: kit.App, proxy: HoldingProxy, agents: AgentWatch, apps:
             bob: matrix.User, nio: NioHost, peer: str, point: str, kind: str, name: str, room: str, text: str) -> str:
     encrypted = kind == "encrypted"
     open_room(t, app, name)
+    # Killing the app tests its own send only while it owns the account; otherwise it hands the send to the owner.
+    waited = time.monotonic()
+    if not poll(lambda: set(t.store_writers()) == {app.pid}, 120):
+        raise Fail(f"the app (pid {app.pid}) never came to hold the account store within 120 s of opening the room; "
+                   f"it is held by {t.store_writers()} (agent pid {t.agent_pid()})")
+    t.note(f"{kind} room, {point}: the app (pid {app.pid}) holds the account store "
+           f"({time.monotonic() - waited:.1f} s after the room opened)")
     before = {e["event_id"] for e in events_from(bob, room, alice.user_id)}
     started = time.monotonic()
     hold = proxy.arm(room, "request" if point == "in flight" else "answer") if point != "before" else None
     try:
         send(app, text)
     except Fail:
-        if point != "before" or app.alive():
+        if point != "before" or not poll(lambda: not app.alive(), 30):
             raise
         # The crash point killed the app while the driver was still pressing Send (AXError -25204).
     killed = app.pid
