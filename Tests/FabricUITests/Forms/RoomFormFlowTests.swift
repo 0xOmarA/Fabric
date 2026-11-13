@@ -167,6 +167,57 @@ struct RoomFormFlowTests {
         #expect(words.contains(RoomCopy.problem(.addressTooLong(maximum: 242))))
     }
 
+    /// Step 3 with the People field holding the keyboard, as the sheet leaves it: a Matrix ID entered there and then
+    /// Create invites that person, whether it was typed (the field editor's text) or set through Accessibility (a value
+    /// VoiceOver, Voice Control or a password manager's fill sets on the field, which must reach the field editor too,
+    /// or the editor writes its old empty text back when editing ends and Create finds no one to invite).
+    @Test(arguments: [PeopleEntry.typed, .setThroughAccessibility])
+    func aMatrixIDEnteredInThePeopleFieldIsInvited(_ entry: PeopleEntry) async throws {
+        // Arrange
+        let specs = Recorded<CreateRoomSpec>()
+        var script = ScriptedRoomGateways.Script()
+        script.create = { spec in
+            specs.append(spec)
+            return .created(Self.room)
+        }
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(script), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = sheet
+        sheet.next()
+        sheet.next()
+        let input = try #require(sheet.picker?.field.input)
+        window.makeFirstResponder(input)
+        let editing = input.currentEditor() != nil
+
+        // Act
+        switch entry {
+        case .typed:
+            input.currentEditor()?.insertText(Self.bob.rawValue)
+        case .setThroughAccessibility:
+            input.setAccessibilityValue(Self.bob.rawValue)
+        }
+        window.makeFirstResponder(nil)
+        let shown = input.stringValue
+        sheet.createPressed()
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(editing)
+        #expect(shown == Self.bob.rawValue)
+        #expect(specs.values.map(\.invitees) == [[Self.bob]])
+    }
+
+    /// How a Matrix ID reaches the People field.
+    enum PeopleEntry: Sendable, CaseIterable {
+        /// Typed on the keyboard, into the field editor.
+        case typed
+        /// Set as the field's value through Accessibility.
+        case setThroughAccessibility
+    }
+
     /// The name may stay empty (3.17.2): Next passes step 1 with no name, and Create sends the room unnamed instead of
     /// refusing it on step 3, where there is no name field.
     @Test func anEmptyNameReachesTheCreation() async throws {
