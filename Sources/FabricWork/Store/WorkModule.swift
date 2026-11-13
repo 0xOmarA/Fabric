@@ -11,8 +11,10 @@ package enum WorkModule: SchemaModule {
     package static let id = SchemaModuleID("work")
     /// Version 2: version 1 plus `withdrawn_command` and `agent_command` (agent access 6.3, 7.3, CR-W12-50, CR-W12-93).
     /// Version 3: plus `intent_transmission`, whether a request of an intent with frozen bytes may have left this Mac
-    /// (`IntentTransmission`). A build that does not know the table leaves it alone; an intent it froze has no row, which
-    /// reads as "may have left", so its cancel stays refused as before.
+    /// (`IntentTransmission`). The account store is owner-migrated: the role that owns the account runs the step once,
+    /// and a build that knows only version 2 opens the store read only, so no older writer resends an intent whose row
+    /// says nothing left. An intent frozen before the step has no row, which reads "may have left": its cancel stays
+    /// refused as before.
     package static let currentVersion = SchemaVersion.third
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild

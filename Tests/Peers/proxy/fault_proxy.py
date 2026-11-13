@@ -299,11 +299,19 @@ class Listener:
 
     async def refuse(self):
         """Stops listening and keeps the port taken, so a new connection is refused and no other listener can take the
-        port before ``accept``; requests already received go on."""
+        port before ``accept``; requests already received go on. Every connection the clients keep open is closed too,
+        an idle one at once and a busy one once its request is answered, so no later request reaches the server over a
+        kept-alive connection: a request made while the listener refuses is refused before any byte of it is written."""
         if self.site is not None:
             self.holder = _PortHolder(self.port)
             await self.site.stop()
             self.site = None
+        for connection in self.runner.server.connections:
+            # ``_connections`` holds the connections with a request open (one request per connection at a time).
+            if connection in self._connections:
+                connection.close()
+            else:
+                connection.force_close()
 
     async def accept(self):
         """Listens again on the port ``refuse`` kept, then lets the holder go."""

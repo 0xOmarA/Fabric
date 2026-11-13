@@ -179,6 +179,124 @@ extension CancelOperationToolTests {
     }
 }
 
+/// `cancel_operation` of a `send_message` the app is sending to tuwunel, against the three ways a send can stand when the
+/// cancel arrives: still in the queue, its only attempt refused before a byte of it was written, and its request written
+/// and its answer cut. A cancel never answers as if it worked when it did not: the first two are cancelled and never
+/// reach the server, the third is `too_late_to_cancel` and reaches the server once.
+extension CancelOperationToolTests {
+    /// The `PUT` of a message into a room.
+    static let sendPath = ProxyMatch(method: .put, path: "^/_matrix/client/v3/rooms/[^/]+/send/m\\.room\\.message/[^/]+$")
+
+    /// A second message queued behind one the proxy holds is cancelled: the report reads `cancelled`, and once the held
+    /// message reaches bob the cancelled one never does.
+    @Test func cancelOfASendStillQueuedCancelsItAndItNeverArrives() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = kit.world.plainRoom
+            let app = try #require(kit.runningApp)
+            _ = try await app.listener.addRule(Self.sendPath, .delay(.seconds(1), at: .request), times: 1)
+            let held = try await Self.send("Held at the proxy", to: room, through: client)
+            let queued = try await Self.send("Queued behind it", to: room, through: client)
+            try await kit.settle()
+
+            // Act
+            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(queued)]).member("structured")
+            try await kit.rig.advance(by: .seconds(1))
+            try await kit.settle()
+            let first = try await client.callTool("get_operation", arguments: ["operation": .string(held)]).member("structured")
+            let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try cancel.decode(String.self, at: "state") == "cancelled")
+            #expect(try first.decode(String.self, at: "state") == "succeeded")
+            #expect(bodies.contains("Held at the proxy"))
+            #expect(!bodies.contains("Queued behind it"))
+        }
+    }
+
+    /// A message whose only attempt met a refused connection (the proxy stopped listening, so no byte of its `PUT` was
+    /// written) is cancelled although its bytes are frozen; once the proxy listens again a later message reaches bob and
+    /// the cancelled one never does.
+    @Test func cancelOfASendWhoseOnlyAttemptWasRefusedCancelsItAndItNeverArrives() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = kit.world.plainRoom
+            let app = try #require(kit.runningApp)
+            try await kit.settle()
+            try await app.listener.refuse()
+            let refused = try await Self.send("Refused at the door", to: room, through: client)
+            try await kit.settle()
+            let before = try await client.callTool("get_operation", arguments: ["operation": .string(refused)]).member("structured")
+
+            // Act
+            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(refused)]).member("structured")
+            try await app.listener.accept()
+            let later = try await Self.send("Sent after the door opened", to: room, through: client)
+            try await kit.settle()
+            let laterReport = try await client.callTool("get_operation", arguments: ["operation": .string(later)]).member("structured")
+            let after = try await client.callTool("get_operation", arguments: ["operation": .string(refused)]).member("structured")
+            let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(try before.decode(String.self, at: "state") != "succeeded")
+            #expect(try cancel.decode(String.self, at: "state") == "cancelled")
+            #expect(try after.decode(String.self, at: "state") == "cancelled")
+            #expect(try laterReport.decode(String.self, at: "state") == "succeeded")
+            #expect(bodies.contains("Sent after the door opened"))
+            #expect(!bodies.contains("Refused at the door"))
+        }
+    }
+
+    /// A message whose `PUT` the proxy forwarded and whose answer it cut may have been delivered: the cancel answers
+    /// `too_late_to_cancel` in words and changes nothing, `get_operation` still reports it going on, and once the app
+    /// sends it again (the same transaction) bob reads it exactly once and the operation succeeds.
+    @Test func cancelOfASendWrittenThenCutIsTooLateAndItArrivesOnce() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+            let room = kit.world.plainRoom
+            let app = try #require(kit.runningApp)
+            _ = try await app.listener.addRule(Self.sendPath, .dropAfterForward, times: 1)
+            let cut = try await Self.send("Written then cut", to: room, through: client)
+            try await kit.settle()
+
+            // Act
+            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(cut)])
+            let during = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
+            try await kit.rig.advance(by: .seconds(60))
+            try await kit.settle()
+            let after = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
+            let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(ToolCallAnswer(cancel) == ToolCallAnswer(isError: true, leadingCode: "too_late_to_cancel"))
+            #expect(try Self.text(of: cancel).contains("may already have been delivered"))
+            #expect(try ["running", "waiting"].contains(during.decode(String.self, at: "state")))
+            #expect(try after.decode(String.self, at: "state") == "succeeded")
+            #expect(bodies.filter { $0 == "Written then cut" }.count == 1)
+        }
+    }
+
+    /// Starts `send_message` of `markdown` into `room` without waiting and returns its operation handle.
+    private static func send(_ markdown: String, to room: RoomId, through client: MCPClientPeer) async throws -> String {
+        try await client.callTool("send_message", arguments: ["conversation": .string(room.rawValue), "markdown": .string(markdown), "wait_seconds": 0])
+            .member("structured").decode(String.self, at: "operation")
+    }
+
+    /// The text of an answer's first content block.
+    private static func text(of answer: JSONView) throws -> String {
+        try answer.member("content").elements().first?.decode(String.self, at: "text") ?? ""
+    }
+}
+
 /// What the generic tests need to call `cancel_operation` (agent access 17.4): every argument is synthesised, and the
 /// default oracle (no state-changing request) holds for a withdrawal of nothing.
 extension CancelOperationToolTests: ToolCaseProvider {
