@@ -57,8 +57,11 @@ LABEL = re.compile(r"^Time: (?P<time>.*), App: (?P<app>.*), Action: (?P<action>.
 # What the resources the row reads mirror (Sources/FabricAgentAccess/Resources/Production).
 RESOURCE_TOOLS = {"profile": "get_my_profile", "conversations": "list_conversations", "conversation": "get_conversation",
                   "accounts": "list_accounts"}
-READ_TOOLS = {"list_accounts", "list_conversations", "get_conversation", "read_messages", "wait_for_events",
-              "search_people", "search_public_rooms", "get_my_profile", "get_operation"}
+# The tools whose calls the activity log counts by the hour rather than listing one by one: those whose declared effect
+# is not a command (AccessServer, step 16), read from each tool's own file, so a new tool needs no edit here.
+READ_TOOLS = {re.search(r'static let name: ToolName = "([^"]+)"', text).group(1)
+              for text in (p.read_text() for p in (kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift"))
+              if not re.search(r"static let effect\s*(?::[^=]*)?=\s*(?:ToolEffect)?\.command\b", text)}
 
 
 # MARK: Words

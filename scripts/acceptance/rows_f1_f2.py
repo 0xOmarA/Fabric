@@ -22,12 +22,10 @@ import mcp_client
 import steps
 from kit import Fail, Row, row
 
-# The 16 tools of agent access (the scout's map, Sources/FabricAgentAccess/Tools/).
-TOOLS = sorted([
-    "list_accounts", "list_conversations", "get_conversation", "read_messages", "wait_for_events", "send_message",
-    "search_people", "message_person", "search_public_rooms", "join_conversation", "respond_to_invite",
-    "get_my_profile", "set_display_name", "rename_conversation", "get_operation", "cancel_operation",
-])
+# The tools of agent access, one per file of Sources/FabricAgentAccess/Tools/ by its wire name, read from the checkout
+# the bundle was built from, so a new tool is expected with no edit here (agent access 19.1).
+TOOLS = sorted(re.search(r'static let name: ToolName = "([^"]+)"', path.read_text()).group(1)
+               for path in (kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift"))
 BREAK = os.environ.get("FABRIC_F_BREAK", "")
 
 
