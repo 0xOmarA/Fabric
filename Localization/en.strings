@@ -110,6 +110,42 @@
 /* @args requester:user */
 "verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
 
+/* The conversation's one line for the account's own in-room request to verify a person, while it is open (DESIGN.md 3.14.7, C46). */
+/* @args name:user */
+"verificationLineAsked" = "You asked %1$@ to verify";
+
+/* The conversation's line for an in-room verification that ended with the account verifying the person (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineVerified" = "You verified %1$@";
+
+/* The conversation's line for an in-room verification the other person cancelled (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByThem" = "%1$@ cancelled the verification";
+
+/* The conversation's line for an in-room verification the user cancelled or ignored on this Mac (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByYou" = "You cancelled the verification with %1$@";
+
+/* The conversation's line for another person's in-room request to verify that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheirsExpired" = "%1$@'s request to verify expired";
+
+/* The conversation's line for the account's own in-room request to verify a person that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineYoursExpired" = "Your request to verify %1$@ expired";
+
+/* The conversation's line for another person's in-room request to verify that another of the user's devices answered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineAnsweredElsewhere" = "You answered %1$@'s request on another device";
+
+/* The conversation's line for an in-room verification that ended without trust: the codes differed, a key did not match, or a signature could not be made (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineFailed" = "The verification with %1$@ failed";
+
+/* The conversation's line for another person's in-room request to verify that this Mac holds no flow for (sent before it joined, or answered elsewhere): the past tense, true whatever happened (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheyAsked" = "%1$@ asked to verify";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 
@@ -1105,7 +1141,6 @@
 
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
-
 /* View menu item that shows each message's time in the transcript. */
 "menuShowTimes" = "Show Times";
 
@@ -1991,17 +2026,32 @@
 /* Failure line under a message in a conversation the account is no longer in (DESIGN 3.12). */
 "timelineNotSentLeft" = "Not sent · You left this conversation";
 
+/* Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12). */
+"timelineNotSentNoServer" = "Not sent · The server is not answering";
+
+/* Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineNotSentIdentity" = "Not sent · Fabric could not confirm this Mac's identity";
+
 /* Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12). */
 "timelineWaitingJoin" = "Joining…";
 
 /* Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12). */
 "timelineWaitingKeys" = "Waiting for encryption keys";
 
+/* Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12). */
+"timelineWaitingServer" = "Waiting for the server";
+
+/* Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineWaitingIdentity" = "Checking this Mac's identity";
+
 /* Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2). */
 "timelineWaitingSuspended" = "Waiting · Account suspended";
 
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
+
+/* Delivery words of an own message the server is holding back for its rate limit: it is still on its way and goes by itself once the server's wait has passed (DESIGN 3.12.2). */
+"timelineSendingSlowed" = "Sending · The server asked Fabric to slow down";
 
 /* The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
 "timelineFixTryAgain" = "Try Again";
@@ -2093,6 +2143,12 @@
 /* The fix menu's first line for a message the server never answered (DESIGN 3.12.2). */
 "timelineReasonNoAnswer" = "Your server didn't respond, so this message wasn't sent.";
 
+/* The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2). */
+"timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
+
+/* The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2). */
+"timelineReasonIdentityUnconfirmed" = "Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac.";
+
 /* The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2). */
 "timelineReasonEncryption" = "This conversation uses encryption Fabric doesn't support, so this message can't be sent.";
 
@@ -2111,6 +2167,9 @@
 
 /* The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5). */
 "a11ySending" = "sending";
+
+/* The ending of a pending message's VoiceOver label after 2 s while the server holds it back for its rate limit (DESIGN 3.12.5). */
+"a11ySendingSlowed" = "sending, the server asked Fabric to slow down";
 
 /* The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */
@@ -2549,6 +2608,9 @@
 /* The thread part of a message's label: how many replies its thread has. */
 /* @args count:int */
 "a11yThreadReplies" = "%1$d replies in thread";
+
+/* The thread part of a message's label when its thread has one reply. */
+"a11yThreadRepliesOne" = "1 reply in thread";
 
 /* The reply context in a rich reply's name row: who the original is from (DESIGN.md C52). */
 /* @args name:user */
@@ -3957,6 +4019,38 @@
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
 
+/* Title row of the New Message pane over the conversation card. */
+"newMessagePaneTitle" = "New Message";
+
+/* Label before New Message's people field, as Slack's "To:". */
+"newMessageTo" = "To:";
+
+/* Accessibility label of New Message's people field. */
+"newMessageToLabel" = "To";
+
+/* Placeholder of New Message's people field while no one is chosen. */
+"newMessageToPlaceholder" = "Name or Matrix ID";
+
+/* New Message's button that starts the conversation with the chosen people. */
+"newMessageStartChat" = "Start Chat";
+
+/* Line under New Message's To row when Start Chat is pressed with no one chosen. */
+"newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
+
+/* Line under New Message's To row when Start Chat is pressed while a grey chip finds no one. */
+"newMessageUnknownChosen" = "A name in To: finds no one. Remove it, or type the person's full Matrix ID.";
+
+/* Accessibility label of a people suggestion: the person's name, then their Matrix ID. */
+/* @args name:user, userID:text */
+"peopleSuggestionSpoken" = "%1$@, %2$@";
+
+/* Line ending New Message's suggestions when no one matches what was typed; the server is the account's. */
+/* @args server:text */
+"peopleSearchNoMatch" = "No one found. Type their full Matrix ID, such as @name:%1$@.";
+
+/* Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's. */
+/* @args server:text */
+"peopleSearchDirectoryFailed" = "The people directory couldn't be searched. Type their full Matrix ID, such as @name:%1$@.";
 /* The room preview sheet: its title for VoiceOver and the window list. */
 "roomPreviewTitle" = "Conversation Preview";
 

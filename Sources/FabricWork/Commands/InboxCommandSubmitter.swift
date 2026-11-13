@@ -45,7 +45,7 @@ package struct InboxCommandSubmitter: CommandSubmitter {
             placement = try await inbox.append(command.inboxCommand(writtenBy: role))
         } catch {
             Log.intents.error(
-                "command \(command.id.description, privacy: .public) not recorded: \(String(describing: error), privacy: .public)")
+                "command \(command.id, privacy: .public) not recorded: \(cases: error)")
             throw CommandSubmitFailure(error)
         }
         signals.post(.commandsSubmitted(account))

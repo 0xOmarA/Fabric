@@ -105,14 +105,16 @@ struct TestChannelGuardTests {
         #expect(labels == [tests, tests, tests, tests, platform, real[0], real[1]].map { $0 + ".agent" })
     }
 
-    /// The acceptance runner names its shared bundle from the tests entry and reads the tests channel's subsystem; no
-    /// rows file names a real identity's subsystem; every system test that assembles a bundle passes `--suite`.
+    /// The acceptance runner names its shared bundle from the tests entry, reads the tests channel's subsystem and admits
+    /// a shared app or notification identity only when `bundle.sh` recorded it as compiled as the tests channel; no rows
+    /// file names a real identity's subsystem; every system test that assembles a bundle passes `--suite`.
     @Test func theRunnerAndTheRigsUseOnlyTheTestsChannel() throws {
         // Arrange
         let acceptance = Tooling.repositoryRoot.appending(path: "scripts/acceptance", directoryHint: .isDirectory)
         let files = try FileManager.default.contentsOfDirectory(at: acceptance, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "py" }
         let kit = try String(contentsOf: acceptance.appending(path: "kit.py"), encoding: .utf8)
+        let bundle = try String(contentsOf: Tooling.script("bundle.sh"), encoding: .utf8)
         let realSubsystem = try NSRegularExpression(pattern: #"(subsystem|SUBSYSTEM)[^\n]*"app\.fabric\.mac(\.dev)?""#)
         let rigs = try Self.swiftFiles(under: Tooling.repositoryRoot.appending(path: "Tests", directoryHint: .isDirectory))
             .filter { !$0.path(percentEncoded: false).contains("/Tests/Platform/") }
@@ -128,6 +130,9 @@ struct TestChannelGuardTests {
         // Assert
         #expect(kit.contains("values[\"Bundles\"][\"tests\"][\"BundleIdentifier\"] = SHARED"))
         #expect(kit.contains("SUBSYSTEM: str = _TESTS_ENTRY[\"BundleIdentifier\"]"))
+        #expect(kit.contains("BUILD_CHANNEL_KEY = \"FabricBuildChannel\""))
+        #expect(kit.contains("TESTS_CHANNEL = \"tests\""))
+        #expect(bundle.contains("plutil -replace FabricBuildChannel -string \"$BUILD_CHANNEL\""))
         #expect(naming == [])
         #expect(!rigs.isEmpty)
         #expect(unsuited == [])

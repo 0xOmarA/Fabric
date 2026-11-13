@@ -98,7 +98,7 @@ nonisolated package struct JoinWatch: Sendable {
                         of: FailedJoin(intent: intent, reason: reason), in: room, own: own, access: access, known: known, snapshot: snapshot))
             }.value
         } catch {
-            Log.ui.error("a join could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join could not be read: \(cases: error)")
             return .running
         }
     }

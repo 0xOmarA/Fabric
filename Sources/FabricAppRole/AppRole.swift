@@ -61,7 +61,7 @@ package enum AppRole {
         do {
             paths = try options.paths()
         } catch {
-            Log.launch.fault("the app role found no data root: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role found no data root: \(cases: error)")
             exit(EX_CONFIG)
         }
         let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
@@ -85,13 +85,13 @@ package enum AppRole {
         }
     }
 
-    /// Runs `selfTest` on the role's clocks `time` and exits with its status. The wait, bounded by `SelfTest.bound` as
+    /// Runs `selfTest` on the role's clocks `time` and exits with its status. The wait, bounded by `selfTest.bound` as
     /// `bound` measures it, runs on a thread of its own while the main thread serves the main queue, because the call
     /// engine the self-tests drive is main-actor isolated and blocking the main thread for it deadlocked; the exit
     /// itself runs on the main actor, where the process's frameworks expect their teardown.
     private static func runAndExit(_ selfTest: SelfTest, recording: any LaunchRecording, time: TimeSource, bound: any LaunchBound) -> Never {
         Thread.detachNewThread {
-            let status = BlockingWait.value(within: SelfTest.bound, on: bound, orElse: EXIT_FAILURE) {
+            let status = BlockingWait.value(within: selfTest.bound, on: bound, orElse: EXIT_FAILURE) {
                 await selfTest.run(recording: recording, time: time)
             }
             Task { @MainActor in exit(status) }
@@ -112,7 +112,7 @@ package enum AppRole {
         do {
             presenter = try UserNotificationPresenter(bundle: .main, time: time)
         } catch {
-            Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role runs outside an application bundle: \(cases: error)")
             exit(EX_CONFIG)
         }
         let scenario = scenarioRun(of: recording, attendance: options.attendance)
@@ -125,10 +125,11 @@ package enum AppRole {
             recording.record(.suiteBrowser("loopback"))
         }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
+        let attention = options.attention.reading()
         let composition = AppComposition(
             parts: .production(
                 recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
-                files: options.files),
+                files: options.files, attention: attention, activation: options.activation),
             interval: interval,
             signIn: options.signIn,
             call: options.call,
@@ -142,7 +143,7 @@ package enum AppRole {
         }
         let system: AppSystem
         do {
-            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time)
+            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time, attention: attention)
         } catch {
             composition.failBeforeComposing(error)
             Task { await composition.deferred.fail() }
@@ -154,7 +155,7 @@ package enum AppRole {
             await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}
         }
-        let driver = suiteDriver(options.driver)
+        let driver = suiteDriver(options.driver, attention: attention)
         application.run()
         withExtendedLifetime(interface) {}
         withExtendedLifetime(driver) {}
@@ -162,15 +163,16 @@ package enum AppRole {
     }
 
     /// The acceptance driver's in-app backend when the suite settings name its socket (`SuiteDriverChoice`), started on
-    /// the application of the bundle the process runs from, which the listener checks for the suite mark again.
-    private static func suiteDriver(_ choice: SuiteDriverChoice) -> SuiteDriverListener? {
+    /// the application of the bundle the process runs from, which the listener checks for the suite mark again; it
+    /// switches `attention` when that is a stand-in.
+    private static func suiteDriver(_ choice: SuiteDriverChoice, attention: AttentionReading) -> SuiteDriverListener? {
         guard case .socket(let socket, let root) = choice else {
             return nil
         }
         do {
-            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
+            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main, attention: attention)
         } catch {
-            Log.launch.error("the suite driver did not start: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the suite driver did not start: \(cases: error)")
             return nil
         }
     }
@@ -216,7 +218,7 @@ package enum AppRole {
             case .lastState: break
             }
         } catch {
-            Log.launch.fault("the activation argument was refused: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the activation argument was refused: \(cases: error)")
         }
     }
 }

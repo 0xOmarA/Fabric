@@ -166,7 +166,8 @@ package struct ConfirmIdentityKind: IntentKind {
     private func merge(_ latest: MarkerCopy, _ payload: ConfirmIdentityPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<ConfirmIdentityStep, ConfirmIdentityPayload>
     {
-        guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn) else {
+        guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn), case .bound(let device) = try IdentityBindingStore.device(in: txn)
+        else {
             Log.identity.fault("identity confirmation on a store without a binding")
             return .failed(.localFault)
         }
@@ -177,7 +178,7 @@ package struct ConfirmIdentityKind: IntentKind {
         case .alreadyApplied:
             return try confirm(advance, in: &txn)
         case .preconditionFailed:
-            let reason = MarkerRetirement(latest: latest, store: advance.store)
+            let reason = MarkerRetirement(latest: latest, of: device, store: advance.store)
             Log.identity.notice("rollback marker precondition failed: \(reason.name, privacy: .public); retiring the store")
             return .next(.retire, ConfirmIdentityPayload(stage: .retiring(reason), rounds: payload.rounds))
         }

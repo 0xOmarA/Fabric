@@ -49,7 +49,7 @@ extension MainWindowController {
                 do {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
-                    Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
                 }
             }
         case .addReaction:
@@ -172,7 +172,7 @@ extension MainWindowController {
                 }
             }.value
         } catch {
-            Log.ui.error("an event's thread could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an event's thread could not be read: \(cases: error)")
             return .main
         }
     }

@@ -174,6 +174,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
+    /// The New Message pane over the conversation card, while it shows (3.17.1).
+    package internal(set) var newMessage: NewMessagePresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
@@ -303,7 +305,7 @@ package final class MainWindowController: NSWindowController {
         window.contentView = content
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
-        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
+        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
@@ -448,6 +450,7 @@ package final class MainWindowController: NSWindowController {
             self?.openThread(root, in: timeline)
         }
         configureThreadCard()
+        configureTabs()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }

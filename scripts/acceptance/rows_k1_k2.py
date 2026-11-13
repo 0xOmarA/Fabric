@@ -65,16 +65,48 @@ def machos(bundle: Path) -> List[Path]:
     return found
 
 
-def allowed_dependencies(text: Optional[str] = None) -> List[str]:
-    """The names in the "In use" table of docs/DEPENDENCIES.md (or of `text`), first word of each row: what ships."""
+# The header of the table of what the app ships, under "In use" in docs/DEPENDENCIES.md.
+DEPENDENCY_HEADER = ["Dependency", "Version", "From", "Licence", "Replaces or provides", "Wrapped by", "Added"]
+
+
+def in_use_tables(text: Optional[str] = None) -> List[tuple]:
+    """The tables of the "In use" section of docs/DEPENDENCIES.md (or of `text`) as (header cells, rows of cells): a
+    table is a run of `|` lines whose second line is the `|---|` separator."""
     text = text if text is not None else (kit.REPO / "docs" / "DEPENDENCIES.md").read_text()
-    table = text.split("## In use", 1)[1].split("\n## ", 1)[0]
+    section = text.split("\n## In use", 1)[1].split("\n## ", 1)[0] if "\n## In use" in text else ""
+    tables, block = [], []
+    for line in section.splitlines() + [""]:
+        if line.strip().startswith("|"):
+            block.append([c.strip() for c in line.strip().strip("|").split("|")])
+            continue
+        if len(block) >= 2 and all(set(c) <= set("-: ") and c for c in block[1]):
+            tables.append((block[0], block[2:]))
+        block = []
+    return tables
+
+
+def allowed_dependencies(text: Optional[str] = None) -> List[str]:
+    """What ships: the name at the start of each row of the dependency table under "In use" in docs/DEPENDENCIES.md
+    (or `text`), letters, digits, `.`, `_`, `+` and `-` only (`WebRTC (binary framework)` is `WebRTC`). Any other
+    table in the section is not read; `in_use_problems` reports it."""
     names = []
-    for line in table.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) > 1 and cells[0] and cells[0] != "Dependency" and not set(cells[0]) <= set("-: "):
-            names.append(cells[0].split()[0])
+    for header, rows in in_use_tables(text):
+        if header == DEPENDENCY_HEADER:
+            names += [m.group(0) for m in (re.match(r"[A-Za-z0-9][A-Za-z0-9._+-]*", row[0]) for row in rows) if m]
     return names
+
+
+def in_use_problems(text: Optional[str] = None) -> List[str]:
+    """What is wrong with the "In use" section: no dependency table, a table of another shape there (test tools and
+    test data belong under "Used only by tests and scripts"), or a row whose first cell names nothing."""
+    tables = in_use_tables(text)
+    problems = [f"the In use section of docs/DEPENDENCIES.md holds a table that is not the dependency table: {header}"
+                for header, _ in tables if header != DEPENDENCY_HEADER]
+    if not any(header == DEPENDENCY_HEADER for header, _ in tables):
+        problems.append(f"the In use section of docs/DEPENDENCIES.md has no table headed {DEPENDENCY_HEADER}")
+    problems += [f"a row of the dependency table names nothing: {row}" for header, rows in tables
+                 if header == DEPENDENCY_HEADER for row in rows if not re.match(r"[A-Za-z0-9]", row[0])]
+    return problems
 
 
 def inspect_bundle(bundle: Path, allowed: List[str]) -> tuple:
@@ -164,6 +196,9 @@ def package_dependencies() -> List[str]:
 @row("K1", "No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project")
 def k1(t: Row) -> None:
     allowed = allowed_dependencies()
+    shape = in_use_problems()
+    t.check(not shape, "the In use section of docs/DEPENDENCIES.md is the one dependency table"
+                       + (f": {'; '.join(shape)}" if shape else ""))
     t.check(bool(allowed), f"docs/DEPENDENCIES.md lists {allowed} as in use")
     declared = package_dependencies()
     unlisted = [d for d in declared if not any(name.lower() in d.lower() for name in allowed)]
@@ -206,6 +241,11 @@ def planted_cases(t: Row, allowed: List[str]) -> None:
                               "| Sparkle | 2.6.4 | Sparkle Project | MIT | Updates | `FabricUpdates` | 2026-11 |\n"
                               "| WebRTC (binary framework) |", 1)
     stale_allowed = allowed_dependencies(stale_text)
+    misplaced_text = text.replace("## In use\n", "## In use\n\n| Corpus | Pinned at |\n|---|---|\n| html5lib-tests, tokenizer | `c5495c5` |\n", 1)
+    misplaced = in_use_problems(misplaced_text)
+    t.check(any("not the dependency table" in p for p in misplaced) and allowed_dependencies(misplaced_text) == allowed,
+            "planted a test-data table under In use: it is reported, and not read as something the app ships: "
+            + ("; ".join(misplaced) or "nothing reported") + f"; read as in use {allowed_dependencies(misplaced_text)}")
     cases = [
         ("an extra framework, Contents/Frameworks/Sparkle.framework", planted_copy(t, "framework", extra_framework),
          allowed, "Sparkle.framework"),

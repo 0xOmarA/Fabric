@@ -50,7 +50,7 @@ extension IntentEngine {
             } catch .fenced {
                 return .ownershipLost
             } catch {
-                Log.intents.error("attempt reset not written: \(String(describing: error), privacy: .public)")
+                Log.intents.error("attempt reset not written: \(cases: error)")
                 return .proceed
             }
         }

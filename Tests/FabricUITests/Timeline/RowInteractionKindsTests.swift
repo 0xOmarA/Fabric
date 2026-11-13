@@ -103,6 +103,24 @@ struct RowInteractionKindsTests {
         #expect(plainRow.replyContext.isHidden && plainRow.pills.isHidden && plainRow.repliesBar.isHidden)
     }
 
+    /// VoiceOver reads a root's thread in the singular for one reply ("1 reply in thread", never "1 replies in
+    /// thread") and in the plural for more, as its replies bar shows "1 reply" and "3 replies".
+    @Test func rootLabelSaysOneReplyInTheSingular() throws {
+        // Arrange
+        let one = try Self.header(Self.subject, thread: .root(replies: .exact(1), participation: .no))
+        let three = try Self.header(Self.subject, thread: .root(replies: .exact(3), participation: .no))
+        let items = [one, three].map { header in
+            TimelineItem(id: .item(.event(Self.subject)), content: .location(LocationItem(header: header, body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: .none)))
+        }
+
+        // Act
+        let labels = items.map { TimelineRowDescription(item: $0, context: Self.context).label }
+
+        // Assert
+        #expect(labels[0].hasSuffix(", 1 reply in thread"), "\(labels[0])")
+        #expect(labels[1].hasSuffix(", 3 replies in thread"), "\(labels[1])")
+    }
+
     /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
     /// its sentence on the name row's line as Slack's tombstone keeps it, and its divider as the thread card's root.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {

@@ -30,6 +30,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
     package private(set) var controller: FirstRunController?
     /// The sheet window that holds the pages.
     private var sheet: NSWindow?
+    /// The window the sheet is on.
+    private weak var parent: NSWindow?
     /// The pages' registration with the account's scope, which closes them when the account leaves.
     private var presentation: AccountPresentation?
     /// The security action this first run started and waits for.
@@ -117,6 +119,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
         }
         controller = made
         sheet = holder
+        parent = window.window
         self.presentation = presentation
     }
 
@@ -218,6 +221,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
         let shown = presentation
         presentation = nil
         shown?.end()
+        // The scope only forgets a presentation that ends by itself; the sheet shown on the window ends here.
+        if let sheet, let parent, parent.attachedSheet === sheet || parent.sheets.contains(where: { $0 === sheet }) {
+            parent.endSheet(sheet, returnCode: .cancel)
+        }
         sheet = nil
     }
 

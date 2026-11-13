@@ -61,7 +61,7 @@ package struct CreationRecovery: Sendable {
         do throws(RegistryFailure) {
             rows = try await registry.accounts()
         } catch {
-            Log.identity.error("creation recovery could not read the registry: \(String(describing: error), privacy: .public)")
+            Log.identity.error("creation recovery could not read the registry: \(cases: error)")
             return []
         }
         var resolutions: [CreationResolution] = []

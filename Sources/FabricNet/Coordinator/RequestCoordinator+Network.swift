@@ -119,7 +119,7 @@ extension RequestCoordinator {
     private func advanceEpoch(_ cause: EpochCause) async {
         epoch = epoch.next
         let current = epoch
-        Log.network.notice("network epoch \(current.description, privacy: .public): \(cause.name, privacy: .public)")
+        Log.network.notice("network epoch \(current, privacy: .public): \(cause.name, privacy: .public)")
         await configuration.transport.flushConnections()
         let now = clock.now
         let cancelled = inFlight.all.filter { exchange in
@@ -131,7 +131,7 @@ extension RequestCoordinator {
             return stalled && exchange.cancel(.epoch)
         }.count
         if cancelled > 0 {
-            Log.network.info("network epoch \(current.description, privacy: .public) cancelled \(cancelled, privacy: .public) requests without bytes")
+            Log.network.info("network epoch \(current, privacy: .public) cancelled \(cancelled, privacy: .public) requests without bytes")
         }
         breakers.networkEpochAdvanced()
         negativeCache.networkEpochAdvanced()

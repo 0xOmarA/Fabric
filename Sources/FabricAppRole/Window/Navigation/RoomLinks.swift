@@ -45,7 +45,7 @@ nonisolated package struct RoomLinks: Sendable {
             let resolved = try await directory.resolve(alias)
             return .room(resolved.room, via: resolved.servers)
         } catch {
-            Log.ui.notice("a room address could not be resolved: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("a room address could not be resolved: \(cases: error)")
             return .unresolved
         }
     }
@@ -86,27 +86,30 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try facts.knockRefused(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's refused request could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's refused request could not be read: \(cases: error)")
             return false
         }
     }
 
-    /// The direct chat a `matrix:` URI's `action=chat` reuses (spec appendices: "Clients supporting a form of Canonical
-    /// DMs should reuse existing DMs"): the most recently active room shared with `user` alone in which the account is
-    /// joined or invited (DC 9.5's lookup), or none, when the window offers to start one.
+    /// The direct chat that starting one with `user` reuses (spec appendices: "Clients supporting a form of Canonical
+    /// DMs should reuse existing DMs"), by the one lookup every entry point shares (`DirectChatChoices`): a joined chat
+    /// `m.direct` files under `user` with `user` its only other member, the most recently active first; else a pending
+    /// direct invitation from `user`; else an invited one; else none, when a chat may be created. A store that cannot
+    /// be read answers `unreadable`, so nothing is created beside a chat the read could not see.
     package func directChat(with user: UserId) async -> DirectChatLookup {
         let account = self.user
         do {
-            let lookup = try await readers.read { snapshot throws(StoreFailure) in
-                try DirectRooms.existing(with: user, account: account, presence: .joinedOrInvited, in: snapshot)
+            let choice = try await readers.read { snapshot throws(StoreFailure) in
+                try DirectChatChoices.choice(with: user, account: account, rooms: .everyRoom, in: snapshot)
             }.value
-            switch lookup {
-            case .existing(let room): return .existing(room)
+            switch choice {
+            case .joined(let room), .invited(let room): return .existing(room)
             case .none: return .none
+            case .hidden: return .unreadable
             }
         } catch {
-            Log.ui.error("a direct chat could not be looked up: \(String(describing: error), privacy: .public)")
-            return .none
+            Log.ui.error("a direct chat could not be looked up: \(cases: error)")
+            return .unreadable
         }
     }
 
@@ -117,7 +120,7 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try PermalinkServers.read(of: room, facts: facts, in: snapshot) }.value
         } catch {
-            Log.ui.error("a link's servers could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a link's servers could not be read: \(cases: error)")
             return []
         }
     }
@@ -128,7 +131,7 @@ nonisolated package struct RoomLinks: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's membership could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's membership could not be read: \(cases: error)")
             return .unknown(.notYetLoaded)
         }
     }
@@ -149,7 +152,7 @@ nonisolated package struct RoomLinks: Sendable {
             }
             return .notJoined
         } catch {
-            Log.ui.error("a room's membership could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's membership could not be read: \(cases: error)")
             return .notJoined
         }
     }
@@ -164,7 +167,7 @@ nonisolated package struct RoomLinks: Sendable {
             receipt = try await commands.submit(
                 try RoomCommands.command(MembershipCommand(room: room, action: .join(via: via)), lane: .serial(.room(room))))
         } catch {
-            Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join could not be recorded: \(cases: error)")
             return .notRecorded
         }
         let watch = JoinWatch(readers: readers, feed: feed, own: user, access: access)
@@ -200,12 +203,14 @@ nonisolated package enum LinkedRoomState: Sendable, Equatable {
     case unresolved
 }
 
-/// The direct chat a `matrix:` URI's `action=chat` names.
+/// The direct chat with a person that starting one reuses (New Message, Message, a `chat` link).
 nonisolated package enum DirectChatLookup: Sendable, Equatable {
     /// The existing chat with the user.
     case existing(RoomId)
-    /// None exists: the window asks before starting one.
+    /// None exists: one may be created.
     case none
+    /// The store could not be read: nothing is created.
+    case unreadable
 }
 
 /// Whether the account is joined to a linked room.

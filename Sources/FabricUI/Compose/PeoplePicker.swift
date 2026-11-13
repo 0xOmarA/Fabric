@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAPI
 internal import FabricCore
+internal import FabricStrings
 internal import FabricSearch
 
 /// Joins a people token field to its suggestions (DESIGN.md 3.17.1): typing searches the people model, the panel under
@@ -12,6 +13,10 @@ internal import FabricSearch
 /// let picker = PeoplePicker(box: box, people: model.suggestions, server: "example.org")
 /// body.addArrangedSubview(picker.panel)    // under the field; it takes room only while it shows
 /// ```
+///
+/// In New Message's style (`PeoplePickerStyle.newMessage`) every row shows the user ID, a full Matrix ID that nobody
+/// found is offered as typed, and a search that found no one, or whose directory could not be read, says so with the
+/// way out: typing the person's full Matrix ID.
 @MainActor
 package final class PeoplePicker {
     /// The token field.
@@ -28,13 +33,19 @@ package final class PeoplePicker {
     package var onTokensChange: (([PersonToken]) -> Void)?
     /// Whether a typed email address becomes an email chip (the form invites by email), not a grey one.
     package var acceptsEmail: () -> Bool = { false }
+    /// How the suggestions read.
+    private let style: PeoplePickerStyle
 
     /// A picker over `field`, searching `people` (none: only typed Matrix IDs), naming `server` while its directory is
-    /// read; the search's state is applied in the field's constraint passes.
-    package init(field: PeopleTokenField, people: PeopleSuggestionsModel?, server: String) {
+    /// read, in `style`, its rows pictured from `photos`; the search's state is applied in the field's constraint passes.
+    package init(
+        field: PeopleTokenField, people: PeopleSuggestionsModel?, server: String, style: PeoplePickerStyle = .forms, photos: (any SuggestionPhotos)? = nil
+    ) {
         self.field = field
         self.people = people
         self.server = server
+        self.style = style
+        panel.photos = photos
         panel.isHidden = true
         panel.onChoose = { [weak self] suggestion in self?.choose(suggestion) }
         field.onTextChange = { [weak self] text in self?.typed(text) }
@@ -69,29 +80,66 @@ package final class PeoplePicker {
         panel.onShownChange = { [weak box] shown in box?.suggestionsShown = shown }
     }
 
-    /// Shows `suggestions` in the panel at once, highlighting `highlighted`, with the searching row when `searching`:
-    /// what a person sees while typing.
-    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false) {
-        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil)
-        panel.isHidden = suggestions.isEmpty && !searching
+    /// Shows `suggestions` in the panel at once, highlighting `highlighted`, with the searching row when `searching` and
+    /// `notice` at the end: what a person sees while typing.
+    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: Bool = false, notice: String? = nil) {
+        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil, notice: notice)
+        panel.isHidden = suggestions.isEmpty && !searching && notice == nil
+    }
+
+    /// Closes the suggestions and drops the search that runs (Escape with the panel open).
+    package func hideSuggestions() {
+        people?.clear()
+        panel.isHidden = true
     }
 
     /// Draws the people search's state.
     private func show(_ state: PeopleSuggestions) {
-        guard !field.text.isEmpty else {
+        let typed = field.text.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else {
             panel.isHidden = true
             return
         }
+        let chosen = Set(field.tokens.compactMap(\.user))
         switch state {
-        case .none, .unavailable, .timedOut:
+        case .none:
             panel.isHidden = true
+        case .unavailable, .timedOut:
+            guard style.explainsSearches else {
+                panel.isHidden = true
+                return
+            }
+            show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server))
         case .searching:
-            show([], searching: true)
-        case .found(let people, _):
-            let chosen = Set(field.tokens.compactMap(\.user))
-            let list = people.filter { !chosen.contains($0.user) }.map { ($0.user, $0.displayName?.revealForDisplay()) }
-            show(PersonSuggestion.list(list))
+            show(asTyped(typed, besides: [], chosen: chosen), searching: true)
+        case .found(let people, let failure):
+            let found = people.filter { !chosen.contains($0.user) }
+            var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
+            guard style.explainsSearches else {
+                show(list)
+                return
+            }
+            list += asTyped(typed, besides: found.map(\.user), chosen: chosen)
+            let failed = if case .failed? = failure { true } else { false }
+            let notice: String? =
+                if failed {
+                    L10n.peopleSearchDirectoryFailed(server: server)
+                } else if list.isEmpty {
+                    L10n.peopleSearchNoMatch(server: server)
+                } else {
+                    nil
+                }
+            show(list, notice: notice)
         }
+    }
+
+    /// The typed text as its own suggestion when it is a full Matrix ID that `found` does not hold and nobody chose
+    /// yet: someone the account shares no room with and the directory does not list can still be messaged.
+    private func asTyped(_ typed: String, besides found: [UserId], chosen: Set<UserId>) -> [PersonSuggestion] {
+        guard style.explainsSearches, let user = try? UserId(typed), !found.contains(user), !chosen.contains(user) else {
+            return []
+        }
+        return [PersonSuggestion(user: user, name: nil, showsUserID: true)]
     }
 
     /// The typed text changed: search for it.
@@ -109,8 +157,8 @@ package final class PeoplePicker {
         people?.search(trimmed)
     }
 
-    /// Adds `suggestion`'s chip.
-    private func choose(_ suggestion: PersonSuggestion) {
+    /// Adds `suggestion`'s chip, as a click, an Accessibility press, Return or Tab on its row does.
+    package func choose(_ suggestion: PersonSuggestion) {
         field.add(PersonToken(user: suggestion.user, name: suggestion.name))
         people?.clear()
         panel.isHidden = true
@@ -139,4 +187,18 @@ package final class PeoplePicker {
         panel.isHidden = true
         return true
     }
+}
+
+/// How a people picker's suggestions read.
+nonisolated package struct PeoplePickerStyle: Sendable, Equatable {
+    /// Whether every row shows the user ID, not only one whose name another row shares.
+    package let showsEveryID: Bool
+    /// Whether a typed full Matrix ID nobody found is offered as a row, and an empty or failed search says so.
+    package let explainsSearches: Bool
+
+    /// The forms' style (3.17.2 step 3, Add People): user IDs only where names collide, nothing said about empty
+    /// searches.
+    package static let forms = PeoplePickerStyle(showsEveryID: false, explainsSearches: false)
+    /// New Message's: every user ID, the typed ID offered, empty and failed searches explained.
+    package static let newMessage = PeoplePickerStyle(showsEveryID: true, explainsSearches: true)
 }

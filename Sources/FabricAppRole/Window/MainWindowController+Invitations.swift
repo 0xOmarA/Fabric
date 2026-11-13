@@ -26,7 +26,7 @@ extension MainWindowController {
                     return
                 }
             } catch {
-                Log.ui.error("an invitation by email could not be revoked: \(String(describing: error), privacy: .public)")
+                Log.ui.error("an invitation by email could not be revoked: \(cases: error)")
             }
             ui.inform(L10n.detailsRevokeInviteFailed(), on: self?.window)
         }

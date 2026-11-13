@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 
 /// `m.secret_storage.key.<id>`: `describeKey` is create-only, `clearKey` writes `{}` only over what this
 /// operation wrote (DC 13.3, EI 1.25).
@@ -109,8 +110,56 @@ private enum NamedDefault {
     case undecodable
 }
 
-/// `app.fabric.rollback_marker.<device_id>`: the precondition lives in the patch (EI 1.7, DC 13.3).
-extension RollbackMarkerPatch: DocumentRule {
+/// One device's entry in `app.fabric.rollback_markers` (`RollbackMarkerDocument`): `patch` applies to that entry
+/// alone, every other device's entry and every other member is kept, and a map that is not an object fails the
+/// precondition, since writing over it would drop entries this build cannot read.
+struct MarkerEntryRule: DocumentRule {
+    /// The device whose entry this is.
+    let device: DeviceId
+    /// The edit of that entry.
+    let patch: RollbackMarkerPatch
+
+    /// The entry names this store at exactly this watermark, in version 1.
+    func isApplied(in document: LatestDocument) -> Bool {
+        guard case .present(let marker) = RollbackMarkerDocument.entry(of: device.rawValue, in: document.object) else {
+            return false
+        }
+        return patch.isApplied(in: .present(marker))
+    }
+
+    /// Writes the entry over an absent one or this store's lower one.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let entry: LatestDocument
+        switch RollbackMarkerDocument.entry(of: device.rawValue, in: document.object) {
+        case .absent: entry = .absent
+        case .present(let marker): entry = .present(marker)
+        case .undecodable: return .preconditionFailed
+        }
+        switch patch.apply(to: entry, policy: policy) {
+        case .changed(let marker):
+            return RollbackMarkerDocument.setting(marker, for: device.rawValue, in: document.object).map(ContentChange.changed) ?? .preconditionFailed
+        case .unchanged, .entryUndecodable, .preconditionFailed:
+            return .preconditionFailed
+        }
+    }
+}
+
+/// An older build's `app.fabric.rollback_marker.<device_id>`: emptied to `{}`, the nearest the spec has to deleting
+/// account data. An absent or empty document is already retired.
+struct RetiredMarkerRule: DocumentRule {
+    /// Absent or `{}`.
+    func isApplied(in document: LatestDocument) -> Bool {
+        document.isAbsentOrEmpty
+    }
+
+    /// `{}`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        .changed(JSONObject())
+    }
+}
+
+/// One marker, `{store_id, watermark, v: 1}`: the precondition lives in the patch (EI 1.7, DC 13.3).
+extension RollbackMarkerPatch {
     /// The marker names this store at exactly this watermark, in version 1.
     func isApplied(in document: LatestDocument) -> Bool {
         guard case .marker(let store, let watermark, let version) = Self.marker(in: document) else {

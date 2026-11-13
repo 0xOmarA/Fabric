@@ -64,7 +64,7 @@ nonisolated package struct ImagePackPreferences: Sendable {
             _ = try await commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
             return .recorded
         } catch {
-            Log.ui.error("an image pack preference could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an image pack preference could not be recorded: \(cases: error)")
             return .failed
         }
     }

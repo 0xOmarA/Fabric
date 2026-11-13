@@ -23,7 +23,7 @@ internal import FabricSync
 /// | `storage` | `{"budgetBytes", "keepAllEncryptedHistory"}`: the storage settings of the compaction record (DC 16) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
-/// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
+/// | `events` | `{"events": [{"event", "placements", "body", "undecryptable"}]}`: for each listed event, how many main-sequence items hold it, EI's decrypted body (`null` when none) and the reason EI recorded it undecryptable (`null` when none), without reading the rest of its room |
 /// | `agentOperations` | `{"operations": [{"command", "kind", "tool", "status"}]}`: every live intent of agent-access origin, oldest first, `status` by `KindStatus` case name (`queued`, `running`, `waiting`, `needsUser`, `succeeded`, `failed`, `cancelled`) as the host's kind table reads it (`HostController.accessKinds()`: the one its agent-access server composed, else the one it composes), with which the controller answers it |
 /// | `agentCommands` | `{"commands": [{"command", "kind", "status", "result", "resultKind", "failure", "wait", "intent", "end", "payload"}]}`: each named command as any process reads it from committed data, in the order named: its command kind (`null` when neither a live intent nor a kept payload names it), `status` by `KindStatus` case name through the host's kind table, as `agentOperations` reads it (`null` when it reads unknown), the success value and its kind when succeeded, the failure as `["terminal", reason]` or `["registered", code]` when failed, the wait reason's name when waiting or needing the user, the live intent row as `{"state", "reason"}` (its state by `IntentState` case name, its park or terminal reason, `null` without a row) and the end kept beside its payload as `{"state", "reason"}` (`none`, `succeeded`, `cancelled` or `failed` with its terminal reason; `null` when no payload is kept) and the command's payload as kept at import (`null` when none is kept) |
 /// | `arrivalJournal` | `{"epoch", "oldest", "watermark", "rows": [{"seq", "source", "type", "room", "event", "sender", "stateKey", "settles", "flags"}]}`: the arrival journal (`epoch` hex, `null` while it is not written), its settled watermark and every row, `source` by name and `flags` the names of the flags set |
@@ -245,15 +245,23 @@ enum HostProbes {
         for event in events {
             var placements: Int64 = 0
             var body = JSONValue.null
+            var undecryptable = JSONValue.null
             if case .interned(let reference) = try snapshot.lookup(event) {
                 placements = try snapshot.query(PlacementProbe.count, reference.nid.value).first ?? 0
-                if case .decrypted(let decrypted) = try reader.read(reference.nid, in: snapshot), let contents = try? decrypted.payload.contents(),
-                    let text = try? contents.content.document().root.decode(String.self, at: "body")
-                {
-                    body = .string(text)
+                switch try reader.read(reference.nid, in: snapshot) {
+                case .decrypted(let decrypted):
+                    if let contents = try? decrypted.payload.contents(), let text = try? contents.content.document().root.decode(String.self, at: "body") {
+                        body = .string(text)
+                    }
+                case .undecryptable(let reason):
+                    undecryptable = .string(String(describing: reason))
+                case .noRecord:
+                    break
                 }
             }
-            answers.append(["event": .string(event.rawValue), "placements": .number(JSONNumber(placements)), "body": body])
+            answers.append([
+                "event": .string(event.rawValue), "placements": .number(JSONNumber(placements)), "body": body, "undecryptable": undecryptable,
+            ])
         }
         return ["events": .array(answers)]
     }

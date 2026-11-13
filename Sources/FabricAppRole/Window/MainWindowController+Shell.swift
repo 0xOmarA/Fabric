@@ -207,6 +207,7 @@ extension MainWindowController: MenuBarFacts {
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
+        showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
@@ -261,6 +262,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
     func refreshShell() {
+        closeNewMessageIfMovedOn()
         guard let window else {
             return
         }
@@ -776,7 +778,7 @@ extension MainWindowController: MenuBarFacts {
         let show = item.state != .on
         tasks.spawn {
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
-                Log.ui.error("the presence choice could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("the presence choice could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -1119,7 +1121,7 @@ extension MainWindowController: MenuBarFacts {
                 }
                 recorded()
             } catch {
-                Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a pin could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
@@ -1140,7 +1142,7 @@ extension MainWindowController: MenuBarFacts {
                     try await actions.moveToLowPriority(room)
                 }
             } catch {
-                Log.ui.error("a low priority change could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a low priority change could not be recorded: \(cases: error)")
             }
         }
     }
@@ -1158,7 +1160,7 @@ extension MainWindowController: MenuBarFacts {
             }
         tasks.spawn {
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
-                Log.ui.error("an alerts change could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -1255,7 +1257,7 @@ final class ConversationWatch {
                 return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), read: read)
             }.value
         } catch {
-            Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the shown conversation's facts could not be read: \(cases: error)")
             return ShownConversationFacts(room: room, menu: .none, header: nil, name: nil, directness: nil)
         }
     }

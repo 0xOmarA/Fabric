@@ -29,7 +29,7 @@ package struct StoredServerVersions: SupportedVersionsReading {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.versions
         } catch {
-            Log.network.error("stored server versions unreadable: \(String(describing: error), privacy: .public)")
+            Log.network.error("stored server versions unreadable: \(cases: error)")
             return .unknown(.notYetLoaded)
         }
     }

@@ -61,6 +61,10 @@ nonisolated package struct SendingFixes: Equatable {
                 reasons: [L10n.timelineReasonResourceLimit(server: server)] + named, fixes: administrator + [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.noAnswer):
             self.init(reasons: [L10n.timelineReasonNoAnswer()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.serverNotAnswering):
+            self.init(reasons: [L10n.timelineReasonServerNotAnswering()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.identityUnconfirmed):
+            self.init(reasons: [L10n.timelineReasonIdentityUnconfirmed()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.encryptionUnsupported):
             self.init(reasons: [L10n.timelineReasonEncryption()], fixes: [], then: [.deleteUnsent] + copy)
         case .failed(.notJoined), .failed(.targetGone):

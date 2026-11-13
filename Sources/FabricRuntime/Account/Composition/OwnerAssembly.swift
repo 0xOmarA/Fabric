@@ -129,6 +129,7 @@ package struct OwnerAssembly: Sendable {
             let exchange = PageExchange(
                 sender: sender, account: context.key, writer: lease.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
+            try kinds.register(UnignoreRefetchKind(sender: sender, account: context.key, writer: lease.writer, settlement: settlement, time: lease.time))
             try HistoryFills(controller: historyController(context: context, lease: lease, exchange: exchange, settlement: settlement), readers: lease.readers)
                 .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))

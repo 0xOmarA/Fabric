@@ -441,6 +441,9 @@ BUILD_ID="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 plutil -replace FabricBuildID -string "$BUILD_ID" "$APP/Contents/Info.plist" || fail "cannot write FabricBuildID"
 if [[ -n "$SUITE" ]]; then
     plutil -replace FabricTestSuite -string "$SUITE" "$APP/Contents/Info.plist" || fail "cannot write FabricTestSuite"
+    # The channel the suite bundle was compiled as (always tests, `build_channel`), so a runner can refuse a copy an
+    # older checkout assembled as a real channel; a real bundle carries no such key.
+    plutil -replace FabricBuildChannel -string "$BUILD_CHANNEL" "$APP/Contents/Info.plist" || fail "cannot write FabricBuildChannel"
 fi
 app_icon "$APP" || fail "the icon step failed"
 app_localisation "$APP" || fail "the localisation step failed"

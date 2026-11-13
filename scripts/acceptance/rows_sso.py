@@ -367,6 +367,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     pages = server.callback_pages()
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
+    steps.skip_first_run(t, app)
     user_id = f"@ada-{tag}:localhost"
     t.check(server.callback_pages() == pages + 1,
             "Synapse answered its callback from the provider with its “Continue to your account” page, and the "
@@ -399,6 +400,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     t.note(f"the methods page draws the buttons {[n['title'] for n in methods]}")
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
+    steps.skip_first_run(t, app)
     user_id = f"@ada-{tag}:localhost"
     t.check(line.get("account") is not None, f"the app reported signing in, device {line.get('deviceId')}")
     own = server.login_as(ada)
@@ -428,6 +430,7 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     t.note(f"the methods page offers “{oauth_button.get('title')}” (OAuth) beside “Google” (single sign-on)")
     app.press(f"role=AXButton;exact={oauth_button['title']}")
     line = signed_in(t, report)
+    steps.skip_first_run(t, app)
     user_id = f"@grace-{tag}:localhost"
     own = server.login_as(grace)
     t.check(own.user_id == user_id, f"the row's own sign-in as Grace reaches the same user {own.user_id}")

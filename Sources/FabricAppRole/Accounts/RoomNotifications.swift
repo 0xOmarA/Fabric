@@ -75,7 +75,7 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
         do {
             edits = try await readers.read { snapshot throws(StoreFailure) in try NotificationRulesReading.edits(for: choice, of: user, in: snapshot) }.value
         } catch {
-            Log.ui.error("the push rules could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the push rules could not be read: \(cases: error)")
             return .failed(.storage)
         }
         for edit in edits {
@@ -83,7 +83,7 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
                 let keyed = try KeyedDocumentEdit(edit)
                 _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
             } catch {
-                Log.ui.error("a push-rule edit could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a push-rule edit could not be recorded: \(cases: error)")
                 return .failed(.storage)
             }
         }

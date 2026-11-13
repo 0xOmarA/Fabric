@@ -461,7 +461,7 @@ package final class SettingsPanes {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
             } catch {
-                Log.ui.error("the encrypted history choice could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the encrypted history choice could not be recorded: \(cases: error)")
                 figure.value = facts
             }
         }
@@ -494,7 +494,7 @@ package final class SettingsPanes {
                     usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
                     keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
             } catch {
-                Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the storage report could not be read: \(cases: error)")
             }
         }
     }

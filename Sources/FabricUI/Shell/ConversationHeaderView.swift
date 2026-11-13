@@ -282,6 +282,20 @@ package final class ConversationHeaderView: NSView {
     package var trailingReserve: CGFloat = 0 {
         didSet { needsLayout = true }
     }
+    /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
+    /// no tab only changes its highlight (the window gives the set; every tab by default).
+    package var servedTabs = Set(HeaderTab.allCases) {
+        didSet {
+            guard servedTabs != oldValue else {
+                return
+            }
+            if !shows(selectedTab) {
+                selectedTab = .messages
+                onTab(.messages)
+            }
+            needsLayout = true
+        }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
         didSet {
@@ -364,7 +378,8 @@ package final class ConversationHeaderView: NSView {
     package var onMembers: () -> Void = {}
     /// The call segment's press: places a voice call, answers, or shows the call window, by the button's state.
     package var onCall: () -> Void = {}
-    /// A tab was chosen.
+    /// A tab was chosen, or the selection went back to Messages because another conversation is shown: the window shows
+    /// the tab's content in place of the message list (3.7.3).
     package var onTab: (HeaderTab) -> Void = { _ in }
 
     /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
@@ -593,8 +608,9 @@ package final class ConversationHeaderView: NSView {
     package func show(_ content: ConversationHeaderContent) {
         let previous = self.content
         self.content = content
-        if previous?.conversation != content.conversation || content.tabs == .messagesOnly {
+        if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
+            onTab(.messages)
         }
         name.stringValue = content.name
         topic.stringValue = content.topic.map(Self.oneLine) ?? ""
@@ -998,7 +1014,7 @@ package final class ConversationHeaderView: NSView {
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
         var underlined = false
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
-            let shown = tab == .messages || content.tabs == .all
+            let shown = shows(tab)
             button.isHidden = !shown
             guard shown else {
                 continue
@@ -1138,7 +1154,7 @@ package final class ConversationHeaderView: NSView {
         onMembers()
     }
 
-    /// A tab was clicked: it becomes the selected tab (its content is W14.6's and W14.8's).
+    /// A tab was clicked: it becomes the selected tab, and the window shows its content (`onTab`).
     @objc private func tabClicked(_ sender: NSButton) {
         guard let index = tabs.firstIndex(of: sender) else {
             return
@@ -1146,9 +1162,15 @@ package final class ConversationHeaderView: NSView {
         select(HeaderTab.allCases[index])
     }
 
+    /// Whether the header shows `tab`: Messages always; the others in a joined or held conversation, where the window
+    /// serves them.
+    package func shows(_ tab: HeaderTab) -> Bool {
+        tab == .messages || (content?.tabs == .all && servedTabs.contains(tab))
+    }
+
     /// Selects `tab` where the header shows it.
     package func select(_ tab: HeaderTab) {
-        guard tab == .messages || content?.tabs == .all else {
+        guard shows(tab) else {
             return
         }
         selectedTab = tab

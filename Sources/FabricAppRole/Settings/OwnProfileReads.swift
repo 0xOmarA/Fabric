@@ -67,7 +67,7 @@ package final class OwnProfileReads {
             let value = received.value
             return .loaded(OwnProfile(displayName: value.displayname, avatar: value.avatarUrl, timeZone: SharedTimeZone(profileValue: value.mTz)))
         } catch {
-            Log.ui.notice("the own profile could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("the own profile could not be read: \(cases: error)")
             return .failed(ConnectionNotice(error))
         }
     }

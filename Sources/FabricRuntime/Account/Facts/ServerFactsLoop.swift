@@ -123,7 +123,7 @@ package struct ServerFactsLoop: SupervisedLoop {
         do {
             return try await parts.readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
         } catch .corruptRow(let location) {
-            Log.network.error("stored server facts unreadable (\(String(describing: location), privacy: .public)); refreshing from nothing")
+            Log.network.error("stored server facts unreadable (\(cases: location)); refreshing from nothing")
             return .neverRecorded
         }
     }

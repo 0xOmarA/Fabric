@@ -81,7 +81,7 @@ nonisolated package struct AgentActivityReader: Sendable {
         do throws(StoreFailure) {
             rows = try await agentStore.activity(before: request.before, client: client, limit: Self.pageSize + 1)
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             return nil
         }
         let names = await appNames(accounts: accounts)

@@ -100,7 +100,7 @@ final class SyntheticCapture {
         do {
             buffer = try SyntheticFrameSource.pixelBuffer(counter: counter, size: .synthetic)
         } catch {
-            Log.voip.error("synthetic frame not drawn: \(String(describing: error), privacy: .public)")
+            Log.voip.error("synthetic frame not drawn: \(cases: error)")
             return
         }
         let timestamp = Int64(clamping: due.sinceOrigin.attoseconds / 1_000_000_000)

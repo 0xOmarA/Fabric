@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricJSON
 package import FabricStore
 
@@ -6,7 +7,7 @@ package import FabricStore
 /// The raw value is `<owner>.<name>`, such as `sync.sendRoomEvent`; the registry refuses two kinds with one
 /// identifier, and an intent row whose identifier this build has not registered is never run or written
 /// (attack R3-INTEGRITY-10).
-package struct IntentKindID: Sendable, Hashable, CustomStringConvertible {
+package struct IntentKindID: Sendable, Hashable, PublicLogValue {
     /// Raw value, `<owner>.<name>`.
     package let rawValue: String
 
