@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import subprocess
 from typing import Dict, List, Optional
 
 import kit
@@ -21,35 +22,48 @@ def menu_items(app: kit.App) -> List[Dict]:
     return [n for n in app.tree() if n["role"] == "AXMenuItem"]
 
 
-def open_account_menu(t: Row, app: kit.App, shown: matrix.User) -> List[Dict]:
-    """Presses the account tile of `shown` and returns the items of the menu it pops up. The pop-up runs a nested event
-    loop, so the press itself does not return before Accessibility's timeout; its answer is not the evidence, the
-    menu's items are."""
+def names(item: Dict) -> List[str]:
+    """What an account menu item reads as: Accessibility joins its title and subtitle ("alice, @alice:localhost")."""
+    return [item["title"]] + item["title"].split(", ")
+
+
+def account_menu(t: Row, app: kit.App, shown: matrix.User, pick: Optional[str] = None) -> List[str]:
+    """Pops up the account menu from `shown`'s rail tile and, given `pick` (an item's title, or an account's Matrix ID),
+    presses that item; returns the titles of every item the menu offered.
+
+    The tile's press runs the menu's nested event loop, so it does not return while the menu is open, and a menu of an
+    app the driver never activates closes by itself about a second after it opened. So the tile is pressed from a
+    process of its own and the item is pressed while that press is still open; a menu that closed first is popped up
+    again, up to three times."""
     tile = app.wait_for(f"the rail account tile labelled {shown.user_id}", 20, role="AXButton", exact=shown.user_id)
-    app.ax("press", f"path={tile['path']}", check=False)
-    return t.wait("the account menu to open", lambda: [n for n in menu_items(app) if n.get("title")], 15)
+    last = "the menu never listed an item"
+    for _ in range(3):
+        press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), f"path={tile['path']}"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            items = t.wait("the account menu to open", lambda: [n for n in menu_items(app) if n.get("title")], 15,
+                           interval=0.05)
+            titles = [n["title"] for n in items]
+            if pick is None:
+                return titles
+            target = next((n for n in items if pick in names(n)), None)
+            if target is None:
+                raise Fail(f"the account menu has no item “{pick}”; it offered {titles}")
+            if app.ax("press", f"path={target['path']}", check=False).returncode == 0:
+                return titles
+            last = f"the menu closed before its item “{pick}” could be pressed"
+        finally:
+            try:
+                press.wait(15)
+            except subprocess.TimeoutExpired:
+                press.kill()
+            t.wait("the account menu to close", lambda: not menu_items(app), 15)
+    raise Fail(f"choosing “{pick}” in the account menu: {last}, three times")
 
 
-def choose_in_account_menu(t: Row, app: kit.App, shown: matrix.User, title: str) -> List[str]:
-    """Opens the account menu from `shown`'s tile and presses the item titled `title`; returns every item title the
-    menu offered."""
-    items = open_account_menu(t, app, shown)
-    titles = [n["title"] for n in items]
-    target = next((n for n in items if n["title"] == title), None)
-    if target is None:
-        raise Fail(f"the account menu has no item “{title}”; it offered {titles}")
-    app.ax("press", f"path={target['path']}", check=False)
-    t.wait("the account menu to close", lambda: not menu_items(app), 10)
-    return titles
-
-
-def menu_title(user: matrix.User) -> str:
-    """The account menu's title of `user`: its display name on the server, else its Matrix ID."""
-    try:
-        name = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname").get("displayname")
-    except matrix.MatrixError:
-        name = None
-    return name or user.user_id
+def lists(titles: List[str], user: matrix.User) -> bool:
+    """Whether the account menu's item titles name `user`'s Matrix ID."""
+    return any(user.user_id in title for title in titles)
 
 
 def fabric_devices(user: matrix.User) -> List[str]:
@@ -95,7 +109,7 @@ def a6(t: Row) -> None:
     # Two accounts in the one app.
     alice_device = steps.sign_in(t, app, server, alice)
     app.wait_for("alice's main window", 30, role="AXRadioButton", label="Home")
-    titles = choose_in_account_menu(t, app, alice, "Add Account…")
+    titles = account_menu(t, app, alice, "Add Account…")
     t.note(f"alice's account menu offered {titles}; chose Add Account…")
     bob_device = steps.sign_in(t, app, server, bob)
     t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 30)
@@ -116,8 +130,8 @@ def a6(t: Row) -> None:
     # bob is in view after his sign-in; then alice; each sends.
     shows_account(t, app, bob, bob_name, alice_name, to_bob, to_alice)
     send_from(t, app, bob, carol, bob_room, alice_room, carol)
-    titles = choose_in_account_menu(t, app, bob, menu_title(alice))
-    t.check(menu_title(alice) in titles and menu_title(bob) in titles,
+    titles = account_menu(t, app, bob, alice.user_id)
+    t.check(lists(titles, alice) and lists(titles, bob),
             f"the account menu lists both accounts: {titles}")
     shows_account(t, app, alice, alice_name, bob_name, to_alice, to_bob)
     send_from(t, app, alice, carol, alice_room, bob_room, carol)
@@ -129,16 +143,17 @@ def a6(t: Row) -> None:
     t.check(not second.find(label="Sign in to Matrix"), "the relaunch shows the main window, not the sign-in")
     later = f"after relaunch {secrets.token_hex(3)}"
     carol.send_text(bob_room, later)
-    shown = alice if account_tile(second, alice) else bob
+    shown = t.wait("the relaunched window's rail to name an account",
+                   lambda: next((u for u in (alice, bob) if account_tile(second, u)), None), 30)
     other = bob if shown is alice else alice
-    titles = choose_in_account_menu(t, second, shown, menu_title(other))
-    t.check(menu_title(alice) in titles and menu_title(bob) in titles,
+    titles = account_menu(t, second, shown, other.user_id)
+    t.check(lists(titles, alice) and lists(titles, bob),
             f"after the relaunch (it opened on {shown.user_id}) the account menu still lists both: {titles}")
     if other is bob:
         shows_account(t, second, bob, bob_name, alice_name, later, to_alice)
     else:
         shows_account(t, second, alice, alice_name, bob_name, to_alice, later)
-        choose_in_account_menu(t, second, alice, menu_title(bob))
+        account_menu(t, second, alice, bob.user_id)
         shows_account(t, second, bob, bob_name, alice_name, later, to_alice)
     t.check(fabric_devices(alice) == [alice_device] and fabric_devices(bob) == [bob_device],
             f"after the relaunch the server still lists only the same device for each account (alice "
@@ -157,26 +172,45 @@ def a6(t: Row) -> None:
     second.select(f"role=AXCell;label={alice_name}")
     steps.wait_shows(t, second, last, timeout=30)
     t.note(f"alice's conversation still receives: “{last}” arrived after bob was removed")
-    titles = [n["title"] for n in open_account_menu(t, second, alice)]
-    second.ax("press", "role=AXMenuItem;exact=" + menu_title(alice), check=False)
-    t.check(menu_title(bob) not in titles and menu_title(alice) in titles,
+    titles = account_menu(t, second, alice)
+    t.check(lists(titles, alice) and not lists(titles, bob),
             f"the account menu now lists alice and not bob: {titles}")
 
 
+def pressable(app: kit.App, text: str) -> Optional[Dict]:
+    """The first enabled control named exactly `text` that answers AXPress."""
+    return next((n for n in app.tree() if text in (n.get("title"), n.get("description")) and "AXPress" in n["actions"]
+                 and n.get("enabled", True)), None)
+
+
 def remove_account(t: Row, app: kit.App, user: matrix.User) -> None:
-    """Signs `user` out through Settings: its account row, Account Information, Sign Out…, then the question's Sign
-    Out."""
-    app.menu("Fabric/Settings…")
-    names = {user.user_id, menu_title(user)}
+    """Signs `user` out through Settings: Fabric > Settings…, `user`'s pane, Sign Out…, then the question's Sign Out.
 
-    def account_row() -> Optional[Dict]:
-        return next((n for n in app.tree() if n["role"] == "AXRow" and any(
-            name in (n.get("title", "") + " " + n.get("description", "")) for name in names)), None)
+    The Settings sidebar's rows carry no accessible name (accounts-rooms.md, defect 1), so they are selected in order
+    until the pane's heading shows `user`'s Matrix ID; on another account's pane its Account information tab is pressed."""
+    app.menu(f"{kit.plist_value(t.bundle, 'CFBundleName')}/Settings…")
+    tried: List[str] = []
 
-    found = t.wait(f"Settings to list {user.user_id}", account_row, 20)
-    app.select(f"path={found['path']}")
-    button = app.wait_for("Sign Out… in Settings", 20, role="AXButton", exact="Sign Out…")
-    app.press(f"path={button['path']}")
-    confirm = app.wait_for("the sign-out question's Sign Out", 20, role="AXButton", exact="Sign Out")
+    def ready() -> bool:
+        tree = app.tree()
+        heading = any(n["role"] == "AXStaticText" and n.get("value") == user.user_id for n in tree)
+        if heading and pressable(app, "Sign Out…"):
+            return True
+        tab = next((n for n in tree if n.get("description") == "Account information" and "AXPress" in n["actions"]), None)
+        if heading and tab:
+            app.ax("press", f"path={tab['path']}", check=False)
+            return False
+        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
+        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
+        untried = [p for p in rows if p not in tried]
+        if untried:
+            tried.append(untried[0])
+            app.ax("select", f"path={untried[0]}", check=False)
+        return False
+
+    t.wait(f"Settings to show {user.user_id}'s pane with Sign Out…", ready, 60, interval=1.0)
+    app.press(f"path={pressable(app, 'Sign Out…')['path']}")
+    confirm = t.wait("the sign-out question's Sign Out", lambda: pressable(app, "Sign Out"), 20)
     app.press(f"path={confirm['path']}")
-    t.note(f"signed {user.user_id} out from Settings > its account row > Sign Out… > Sign Out")
+    t.note(f"signed {user.user_id} out from Settings (sidebar row {tried[-1] if tried else 'shown'}) > Sign Out… > "
+           f"Sign Out")
