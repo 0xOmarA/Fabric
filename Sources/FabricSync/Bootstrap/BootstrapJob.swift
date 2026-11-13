@@ -15,7 +15,7 @@ internal import os
 ///   the maintenance backoff, the same rooms, filter and `set_presence`, so a server that finished the first computation
 ///   late answers the repeat from its cache instead of starting again; only the client's first-byte deadline grows
 ///   (`TimeoutProfile.computed(attempt:)`). After `slowServerLimit` such tries in a row without an answer the job
-///   reports `BootstrapStanding.serverSlow` and stops for this run, its rooms pending: the list works from the
+///   reports `SnapshotStanding.serverSlow` and stops for this run, its rooms pending: the list works from the
 ///   skeleton, an opened room reads its own `/messages`, and the next lease or skeleton tries again.
 ///
 /// - Only `since` acknowledges: chunk requests carry none, their `next_batch` is discarded and their to-device,
@@ -364,7 +364,7 @@ package struct BootstrapReport: Sendable, Equatable {
     /// Chunks that failed and wait out a backoff.
     package var failedChunks = 0
     /// Whether the job stopped because the server left the chunk unanswered `BootstrapJob.slowServerLimit` times in a
-    /// row (`BootstrapStanding.serverSlow`).
+    /// row (`SnapshotStanding.serverSlow`).
     package var stoppedForSlowServer = false
 
     /// An empty report.

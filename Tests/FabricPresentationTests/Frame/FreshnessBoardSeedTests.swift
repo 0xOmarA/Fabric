@@ -45,7 +45,7 @@ struct FreshnessBoardSeedTests {
     /// The bootstrap's standing a runtime reports through the board's `FreshnessReporting` is held per account beside
     /// the stream's: `fetching` until a report, `serverSlow` once the job reported it (the stream's standing untouched),
     /// `fetching` again once a snapshot was applied; another account keeps its own.
-    @Test func boardHoldsTheBootstrapStandingBesideTheStreams() throws {
+    @Test func boardHoldsTheSnapshotStandingBesideTheStreams() throws {
         // Arrange
         let board = FreshnessBoard()
         let reporting: any FreshnessReporting = board
@@ -55,11 +55,11 @@ struct FreshnessBoardSeedTests {
 
         // Act
         let before = board.bootstrap(of: account)
-        reporting.report(BootstrapStanding.serverSlow, for: account)
+        reporting.report(SnapshotStanding.serverSlow, for: account)
         let slow = board.bootstrap(of: account)
         let stream = board.standing(of: account)
         let elsewhere = board.bootstrap(of: other)
-        reporting.report(BootstrapStanding.fetching, for: account)
+        reporting.report(SnapshotStanding.fetching, for: account)
         let after = board.bootstrap(of: account)
 
         // Assert

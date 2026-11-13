@@ -56,12 +56,12 @@ nonisolated package final class FreshnessBoard: FreshnessReporting {
     }
 
     /// The standing of `account`'s room snapshots; `fetching` until the bootstrap job reports otherwise.
-    package func bootstrap(of account: AccountKey) -> BootstrapStanding {
+    package func bootstrap(of account: AccountKey) -> SnapshotStanding {
         state.withLock { $0.bootstrap[account] ?? .fetching }
     }
 
     /// Records `bootstrap` for `account` and wakes its watchers.
-    package func report(_ bootstrap: BootstrapStanding, for account: AccountKey) {
+    package func report(_ bootstrap: SnapshotStanding, for account: AccountKey) {
         let watchers = state.withLock { state -> [TrackedStream<Void>.Continuation] in
             guard state.bootstrap[account, default: .fetching] != bootstrap else {
                 return []
@@ -118,7 +118,7 @@ nonisolated private struct BoardState: Sendable {
     /// The reported standing per account.
     var reported: [AccountKey: StreamStanding] = [:]
     /// The reported standing of the room snapshots per account.
-    var bootstrap: [AccountKey: BootstrapStanding] = [:]
+    var bootstrap: [AccountKey: SnapshotStanding] = [:]
     /// Watchers per account by number.
     var watchers: [AccountKey: [UInt64: TrackedStream<Void>.Continuation]] = [:]
     /// The number of the last watcher.

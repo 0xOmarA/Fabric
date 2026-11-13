@@ -40,7 +40,7 @@ package final class RoomListModel: Observable {
     /// The standing the freshness comes from.
     private var storedStanding: StreamStanding
     /// The standing of the room snapshots.
-    private var storedBootstrap: BootstrapStanding
+    private var storedBootstrap: SnapshotStanding
 
     /// The list of `own`'s account, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
     package init(
@@ -91,7 +91,7 @@ package final class RoomListModel: Observable {
 
     /// The standing of the account's room snapshots (DC 6.5), which the footer words when the server is too slow to send
     /// them.
-    package var bootstrap: BootstrapStanding {
+    package var bootstrap: SnapshotStanding {
         registrar.access(self, keyPath: \.bootstrap)
         return storedBootstrap
     }

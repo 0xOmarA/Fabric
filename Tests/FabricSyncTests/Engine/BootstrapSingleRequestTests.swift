@@ -230,10 +230,10 @@ private struct DrainedJob: Sendable {
 /// Records the bootstrap standings the job reports.
 private final class StandingRecorder: SyncObserver {
     /// The standings, in order.
-    private let reported = Mutex<[BootstrapStanding]>([])
+    private let reported = Mutex<[SnapshotStanding]>([])
 
     /// The standings reported so far.
-    var standings: [BootstrapStanding] {
+    var standings: [SnapshotStanding] {
         reported.withLock { $0 }
     }
 
@@ -247,7 +247,7 @@ private final class StandingRecorder: SyncObserver {
     func freshness(_ freshness: StreamFreshness) {}
 
     /// Records `standing`.
-    func bootstrap(_ standing: BootstrapStanding) {
+    func bootstrap(_ standing: SnapshotStanding) {
         reported.withLock { $0.append(standing) }
     }
 }

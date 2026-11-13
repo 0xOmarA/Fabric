@@ -153,7 +153,7 @@ package final class WindowHealth {
     /// is a tier-1 line after them, unless the account is restricted.
     package static func drawn(
         tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
-        wording: HealthWording, standing: StreamStanding = .answering(.live), bootstrap: BootstrapStanding = .fetching, pathOffline: Bool = false
+        wording: HealthWording, standing: StreamStanding = .answering(.live), bootstrap: SnapshotStanding = .fetching, pathOffline: Bool = false
     ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
         let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
             guard case .delivery(let problem) = fact, let content = NotificationsBannerContent.of(problem) else {

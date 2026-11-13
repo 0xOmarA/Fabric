@@ -226,7 +226,7 @@ package struct SyncWatch: SyncObserver {
     }
 
     /// The bootstrap job's standing goes to the lease's reporter, for the footer.
-    package func bootstrap(_ standing: BootstrapStanding) {
+    package func bootstrap(_ standing: SnapshotStanding) {
         stream.bootstrapReported(standing)
     }
 }

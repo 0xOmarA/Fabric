@@ -13,13 +13,13 @@ package protocol FreshnessReporting: Sendable {
     func report(_ standing: StreamStanding, for account: AccountKey)
     /// `account`'s room snapshots now stand as `bootstrap` (DC 6.5): the footer says when the server is too slow to send
     /// them.
-    func report(_ bootstrap: BootstrapStanding, for account: AccountKey)
+    func report(_ bootstrap: SnapshotStanding, for account: AccountKey)
 }
 
 /// Reporters that draw no footer ignore the snapshots' standing.
 extension FreshnessReporting {
     /// Discards the report.
-    package func report(_ bootstrap: BootstrapStanding, for account: AccountKey) {}
+    package func report(_ bootstrap: SnapshotStanding, for account: AccountKey) {}
 }
 
 /// Nobody hears freshness: the roots that draw no list or timeline (the agent, the test host) and runtime tests of
@@ -124,7 +124,7 @@ package final class AccountFreshness: Sendable {
     }
 
     /// The bootstrap job reported `standing`: passed on as it comes, since only the job reports it.
-    package func bootstrapReported(_ standing: BootstrapStanding) {
+    package func bootstrapReported(_ standing: SnapshotStanding) {
         reporting.report(standing, for: account)
     }
 

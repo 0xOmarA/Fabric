@@ -129,11 +129,11 @@ package protocol SyncObserver: Sendable {
     func malformedTimeline(_ items: MalformedTimelineItems, trace: TraceID)
     /// The bootstrap job's standing changed (DC 6.5): the server left its snapshot request unanswered too long, or a
     /// snapshot was applied after that.
-    func bootstrap(_ standing: BootstrapStanding)
+    func bootstrap(_ standing: SnapshotStanding)
 }
 
 /// How the bootstrap's room snapshots stand, as the room list tells the person (DC 6.5).
-package enum BootstrapStanding: Sendable, Equatable {
+package enum SnapshotStanding: Sendable, Equatable {
     /// The snapshots are fetched as usual.
     case fetching
     /// The server left the snapshot request unanswered `BootstrapJob.slowServerLimit` times in a row: the job stopped
@@ -151,7 +151,7 @@ extension SyncObserver {
 /// Observers that do not show the bootstrap's standing: only the app's room list does.
 extension SyncObserver {
     /// Ignored.
-    package func bootstrap(_ standing: BootstrapStanding) {}
+    package func bootstrap(_ standing: SnapshotStanding) {}
 }
 
 /// An observer that discards everything.
