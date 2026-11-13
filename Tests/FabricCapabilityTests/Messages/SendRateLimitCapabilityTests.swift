@@ -1,6 +1,8 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
@@ -60,6 +62,49 @@ struct SendRateLimitCapabilityTests {
             #expect(sends.filter { $0.status == 200 }.count == typed.count)
         }
     }
+
+    /// A long wait: the listener lets one message through, then refuses the next with thirty seconds to wait. Three
+    /// seconds into the wait (past the quiet first two) the waiting message's delivery words and the end of its
+    /// VoiceOver label say the server asked Fabric to slow down, and no failure line or Try Again shows; when the thirty
+    /// seconds have passed it goes by itself, once, and is placed after the first.
+    @Test func longWaitSaysTheServerAskedToSlowDownAndSendsByItself() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Slow", members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            _ = try await app.listener.addRule(ProxyMatch(method: .put, path: Self.sendPath), .rateLimit(interval: .seconds(30), burst: 1))
+            let mark = try await app.listener.logMark()
+            try await app.send("first")
+            try await app.send("second")
+            try await app.settle("the second refused once") {
+                (try? app.shownMessages().contains { $0.text == "first" }) == true && (try? app.slowedEcho()) != nil
+            }
+
+            // Act
+            try await app.server.timeline.advance(by: .seconds(3))
+            try await app.server.timeline.settle()
+            let words = try app.slowedEcho().map { SendingState.asked($0) }
+            let label = try app.echoRowLabel(of: "second")
+            let failureLines = try app.window.timeline.displayed.compactMap(TimelineRowDescription.failureLineLabel(of:))
+            let placed = try await app.advanceDeadlineByDeadline("the second placed by itself", limit: .seconds(60)) {
+                (try? app.shownMessages().filter { $0.sender == alice.userID }.map(\.text)) == ["first", "second"]
+            }
+
+            // Assert
+            let sends = try await app.listener.finishedLog(since: mark) { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
+            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            #expect(words == .status("Sending · The server asked Fabric to slow down"))
+            #expect(label?.hasSuffix("sending, the server asked Fabric to slow down") == true)
+            #expect(failureLines.isEmpty)
+            #expect(placed.isEmpty)
+            #expect(sends.map(\.status) == [200, 429, 200])
+            #expect(atTuwunel.map(\.body) == ["first", "second"])
+        }
+    }
 }
 
 extension CapabilityApp {
@@ -88,5 +133,24 @@ extension CapabilityApp {
             try await server.timeline.advance(by: step)
             passed += step
         }
+    }
+
+    /// The echo the server is holding back for its rate limit, if one shows.
+    func slowedEcho() throws -> OutgoingEchoItem? {
+        try window.timeline.displayed.lazy.compactMap { item -> OutgoingEchoItem? in
+            if case .outgoing(let echo) = item.content, echo.queue == .slowedByServer { echo } else { nil }
+        }.first
+    }
+
+    /// The VoiceOver label of the row of the own message on its way whose body is `body`.
+    func echoRowLabel(of body: String) throws -> String? {
+        let timeline = try window.timeline
+        guard let row = timeline.displayed.firstIndex(where: { item in
+            if case .outgoing(let echo) = item.content { echo.body.map { $0.revealForDisplay() } == body } else { false }
+        }), let view = timeline.table.rowView(atRow: row, makeIfNecessary: true) as? TimelineRowView
+        else {
+            throw CapabilityFailure.notShown("the row of \(body)")
+        }
+        return view.accessibilityLabel()
     }
 }
