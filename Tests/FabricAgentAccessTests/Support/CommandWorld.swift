@@ -47,6 +47,9 @@ final class MemoryOperations: AccountOperations {
     private struct State {
         /// The records by command.
         var records: [CommandID: OperationRecord] = [:]
+        /// The status a submitted command of each kind takes at once, as the account's owner importing it answers;
+        /// a kind not named stays `queued`.
+        var imports: [CommandKindID: KindStatus] = [:]
         /// The commands submitted, in order.
         var submitted: [Command] = []
         /// The senders of events.
@@ -112,7 +115,8 @@ final class MemoryOperations: AccountOperations {
             state.submitted.append(command)
             Self.release(&state)
             state.records[command.id] = OperationRecord(
-                command: command.id, kind: command.kind, origin: command.origin, payload: command.payload, status: .queued)
+                command: command.id, kind: command.kind, origin: command.origin, payload: command.payload,
+                status: state.imports[command.kind] ?? .queued)
             return .success(CommandReceipt(id: command.id, placement: .appended(InboxSequence(value: Int64(state.submitted.count)))))
         }
         notify()
@@ -224,6 +228,12 @@ final class MemoryOperations: AccountOperations {
     /// Puts a record in place, as another client's command would be.
     func insert(_ record: OperationRecord) {
         state.withLock { $0.records[record.command] = record }
+    }
+
+    /// Makes every command of `kind` submitted from now on read `status` at once, as the owner's import of it would
+    /// answer (a cancel the owner imported, or one its import declined).
+    func importSubmissions(of kind: CommandKindID, as status: KindStatus) {
+        state.withLock { $0.imports[kind] = status }
     }
 
     /// Makes the store know `sender` sent `event`.

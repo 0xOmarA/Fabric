@@ -197,12 +197,15 @@ struct OperationToolTests {
         #expect(withdrawal.payload == WithdrawCommand(target: id).jsonValue())
     }
 
-    /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload; an imported kind
-    /// with no cancel rule is `not_cancellable`; a finished operation returns its final report and nothing is
-    /// submitted for it.
+    /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload, which the owner
+    /// imports; an imported kind with no cancel rule is `not_cancellable`; a finished operation returns its final report
+    /// and nothing is submitted for it.
     @Test func cancelOfAnImportedCommandFollowsItsKindsCancelRule() async throws {
         // Arrange
         let world = CommandWorld()
+        world.alice.importSubmissions(
+            of: CancelOutgoingCommand.kind,
+            as: .succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: AccessWorld.room))))
         let server = try Self.server(world)
         let origin = AgentAccessOrigin(
             client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
@@ -228,6 +231,31 @@ struct OperationToolTests {
         #expect(world.alice.submitted.first?.payload == CancelOutgoingCommand(room: AccessWorld.room, item: try TransactionId("fixed")).jsonValue())
         #expect(probeCancel.errorCode == "not_cancellable")
         #expect(doneCancel.state == "cancelled")
+    }
+
+    /// A cancel whose import the owner declined (the send may already have been delivered) is `too_late_to_cancel` with
+    /// its sentence, never the send's report as if the cancel had worked; the send is left as it was.
+    @Test func cancelTheOwnerDeclinedIsTooLateToCancel() async throws {
+        // Arrange
+        let world = CommandWorld()
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: .failed(.registered(CancelOutgoingCommand.tooLate)))
+        let server = try Self.server(world)
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        world.alice.insert(
+            OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .running(.unmeasured)))
+
+        // Act
+        let cancel = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+        let report = await server.callTool(try AccessWorld.call("get_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(cancel.errorCode == "too_late_to_cancel")
+        #expect(world.alice.submitted.map(\.kind) == [CancelOutgoingCommand.kind])
+        #expect(report.state == "running")
     }
 
     /// `get_operation`'s outcome is listed as the union of the catalog's command tools' outcomes, generated when the
