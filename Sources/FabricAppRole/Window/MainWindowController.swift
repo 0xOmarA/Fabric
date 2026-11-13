@@ -191,6 +191,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The window or sheet the verification sheet is on, while one shows.
     var verificationParent: NSWindow?
+    /// What the verification sheet's own close does (its Cancel and close ×), while one shows: it ends the sheet and
+    /// cancels its flow at the other device while the flow is open. A quit closes the sheet through it.
+    var verificationClose: (@MainActor () -> Void)?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
