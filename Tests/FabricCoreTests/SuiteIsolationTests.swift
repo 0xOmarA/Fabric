@@ -268,8 +268,13 @@ struct SuiteIsolationTests {
 
     /// The mark is a suite for any `FabricTestSuite` string and production without one.
     @Test func markFollowsTheInfoPlistValue() {
-        #expect(SuiteMark(value: "gui") == .suite("gui"))
-        #expect(SuiteMark(value: "") == .suite(""))
-        #expect(SuiteMark(value: nil) == .production)
+        // Arrange
+        let values: [String?] = ["gui", "", nil]
+
+        // Act
+        let marks = values.map(SuiteMark.init(value:))
+
+        // Assert
+        #expect(marks == [.suite("gui"), .suite(""), .production])
     }
 }
