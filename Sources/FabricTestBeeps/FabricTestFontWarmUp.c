@@ -97,6 +97,7 @@ static void awaitWarmUp(void *unused) {
     if (fabric_test_stall_dump(atomic_load(&requester), STDERR_FILENO, FabricFontStackMilliseconds) == 1) {
         fabric_test_stall_write_images(STDERR_FILENO);
     }
+    (void)fabric_test_stall_dump_threads(STDERR_FILENO);
     _exit(70);
 }
 

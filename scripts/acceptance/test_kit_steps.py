@@ -1,7 +1,7 @@
 """Two steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
 window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), and a derived copy of the app that bundle.sh refused to sign,
 which a later run took for a copy of the same build (`derive_identity`). The driver and bundle.sh are stand-ins here:
-`kit.run` answers with the statuses a check gives it.
+`kit.drive` (the outside driver) and `kit.run` (bundle.sh) answer with the statuses a check gives them.
 
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_kit_steps.py
 """
@@ -33,13 +33,14 @@ class ActionWaits(unittest.TestCase):
         self.locked = False
         row = types.SimpleNamespace(driver=backends.OUTSIDE, id="R1", measures=False, driver_check=None, comparison=None)
         self.app = kit.App(row, 4242)
-        for patch in (mock.patch.object(kit, "run", self.driver), mock.patch.object(kit, "windows_unreachable", lambda: self.locked),
+        for patch in (mock.patch.object(kit, "drive", self.driver), mock.patch.object(kit, "windows_unreachable", lambda: self.locked),
                       mock.patch.object(kit, "alive", lambda pid: True), mock.patch.object(kit.time, "sleep", lambda s: None)):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def driver(self, command: list, **_: object) -> subprocess.CompletedProcess:
-        self.calls.append(command[1])
+    def driver(self, argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
+        command = argv
+        self.calls.append(argv[0])
         status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return subprocess.CompletedProcess(command, status, "", "no windows" if status == 2 else "")
 

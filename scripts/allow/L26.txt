@@ -5,3 +5,6 @@
 Tests/FabricDesignTests/Support/RenderChecks.swift:look  # witness: the screen watch proves a composed scene put no window of this process on screen
 Tests/FabricDesignTests/Support/FixtureWindows.swift:make  # opt-in: the design suite's fixture windows, rendered for the design critic
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:count  # witness: a headless role refused at launch owned no window
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # opt-in: the gui suite's quit path, AppKit's real terminate: on the shared application, in a child process that never activates
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:offscreenWindow  # opt-in: the gui suite's quit path; the window lies off every display
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:attachSheet  # opt-in: the gui suite's quit path; AppKit attaches the sheets whose refusal is the subject

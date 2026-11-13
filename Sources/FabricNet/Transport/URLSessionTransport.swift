@@ -146,6 +146,11 @@ private struct URLTaskHandle: TransportHandle {
     func cancel() {
         task.cancel()
     }
+
+    /// The body bytes the task has written, as URL loading counts them (`countOfBytesSent`).
+    var bodyBytesWritten: Int64? {
+        task.countOfBytesSent
+    }
 }
 
 /// Routes a session's callbacks to the collector of each task.

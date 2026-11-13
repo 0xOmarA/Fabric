@@ -2359,11 +2359,49 @@ package enum PreparedThumbnail: Sendable, Equatable {
 
 Preparation (`@concurrent`, off-main, before the command is submitted): sniff
 the type and compute post-orientation dimensions from the user's source file;
-strip GPS metadata from still images with a lossless metadata rewrite
-(`CGImageDestinationCopyImageSource`, `kCGImageMetadataShouldExcludeGPS`) into
-memory (up to 64 MiB) or a 0600 file under `TMPDIR/Fabric-<pid>/` deleted when
-the next stage finishes; keep original bytes for animated formats (MEDIA-11);
-generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
+remove the location from every picture, video and recording, and send nothing
+that keeps one (ES 1.5.7, as built in `picture-location` and `media-tracks`):
+- A location is coordinates (GPS in EXIF, any XMP name that starts with "gps" or
+  holds "latitude" or "longitude", QuickTime `©xyz` and location keys, 3GPP
+  `loci`) or a place's name (IPTC and XMP city, region, country, sublocation,
+  location, the creator's address); FabricAPI's `LocationNames` is the one list.
+- A still picture is written in turn by ImageIO's lossless copy with every
+  location property removed from its metadata, by a hand rewrite of its
+  container that keeps only image chunks (`ContainerStrip`: PNG, GIF, WebP;
+  the image data byte for byte, the orientation in a one-field EXIF block), by
+  a re-encode keeping its other metadata, and by a re-encode with only its
+  orientation. A picture of several frames (an animation, a multi-page TIFF) is
+  sent as it is when it carries no location (MEDIA-11), else rewritten by
+  `ContainerStrip`, else every frame re-encoded with its delay and the loop
+  count, so it stays an animation.
+- A video or recording is staged as it is when it carries no location, else
+  exported by AVFoundation with its sharing filter
+  (`AVMetadataItemFilter.forSharing()`), passthrough into its own container,
+  then for a video into a QuickTime movie, and for a recording re-encoded as an
+  AAC `.m4a`.
+- Every result is staged and then checked by `LocationGate`, which alone turns
+  `StagedCiphertext` into the `CheckedCiphertext` a `StagedUpload` is built
+  from, so no staged file reaches a send unchecked. The gate decrypts the
+  file's first 32 bytes alone to read its signature; a picture or media is
+  then read back whole through its key, its hash checked first, while a plain
+  file is read no further. It picks its check by the file's bytes, not by what
+  the caller calls it: `LocationCheck` for a picture's signature (every TIFF
+  structure, XML name, IPTC record, PNG text chunk inflated, JPEG extended XMP,
+  HEIF metadata item, and the bytes a TIFF file does not reference),
+  `MediaLocationCheck` for a movie's or sound's (the box tree with every track's
+  kind read from the file's own track table: picture, sound, timecode and
+  Apple's metadata pass, subtitles, captions, text and chapter tracks do not;
+  WAVE, AIFF and MPEG audio pass only without metadata chunks or tags; Matroska,
+  WebM, Ogg, FLAC, AVI, Core Audio and AMR are not read). Metadata the check
+  cannot read counts as a location. A result that keeps one is deleted and the
+  next way tried; when none is clean nothing is uploaded and the composer
+  says why ("Fabric couldn't remove where this picture was taken, so it wasn't
+  sent.", or "Fabric can't check this kind of picture for location details yet,
+  so it wasn't sent.", with video, recording or file in place of picture).
+- A plain file whose bytes match no picture or media signature is sent as it
+  is.
+
+Generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
 (video) at most 800 × 600, JPEG quality 0.8, in memory, skipped when not
 smaller than the original; then stream each result through EI's
 `AttachmentCipher` (fresh key and IV per file) into `staging/` under a
@@ -4281,7 +4319,10 @@ PN owns the startup state machine; ES guarantees the UI side:
    (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05). ES names neither the
    argument's spelling nor the parser's type; both are the backbone's. The
    agent role creates no `NSApplication` (PN 1.2.4) and nothing below runs. In the UI role,
-   `AppRole.run()`: `NSApplication.shared` with activation policy `.accessory`
+   `AppRole.run()`: `FabricApplication.shared`, Fabric's `NSApplication`
+   subclass, named before anything else touches the shared application so that
+   AppKit's `terminate:` and the quit Apple event are its own and Quit is
+   answered while a sheet is open (backbone 3.3, App quits), with activation policy `.accessory`
    (no Dock tile, menu bar or switcher entry, but able to be active and to
    yield activation), installs PN's `NotificationResponseRouter` as the
    `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
@@ -4630,7 +4671,7 @@ App `Info.plist` keys:
 |-----|-------|-----|
 | `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
-| `NSPrincipalClass` | `NSApplication` | |
+| `NSPrincipalClass` | `NSApplication` | AppKit reads it only when it starts the app itself; Fabric's `main` names `FabricApplication.shared` first, so the shared application is Fabric's subclass (`AppRole.run()` above) |
 | `LSUIElement` | absent | the UI role is a regular application; the agent role selects its role before anything else and never creates `NSApplication`, so LaunchServices does not know it and it never shows a Dock tile, menu bar or switcher entry (PN 1.2.4, row A14) |
 | `FabricBuildID` | 32 hex digits per assembly (PN 1.2.2) | the registration stamp; one value, because there is one bundle |
 | `NSHighResolutionCapable` | true | |
@@ -6247,7 +6288,7 @@ fails no test (CR-W13-26).
 | MEDIA-08 URL previews | `PreviewPolicy` | I `encryptedRoomMakesNoPreviewRequests`; I `previewFailureLeavesMessageRendered` |
 | MEDIA-09 galleries inconsistent | DC query plus durable redaction eviction marks | I `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` |
 | MEDIA-10 local echo re-downloaded | Staged-file import into the cache | I `sentImageIsNotDownloadedAgainAfterRoomSwitch` |
-| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
+| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send when they carry no location (else the container rewritten without its metadata, frames and timing kept) | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
 | MEDIA-12 avatars | Avatar pool offline; DC's avatar derivation | S `offlineLaunchRendersAllRoomListAvatarsFromCache` |
 | RENDER-03 Markdown surprises | Receiver never interprets `body`; visible shortcuts; no `formatted_body` for plain messages | U golden composer corpus |
 | RENDER-04 edits lose formatting | Lossless round trip of the subset | U round-trip property test |
