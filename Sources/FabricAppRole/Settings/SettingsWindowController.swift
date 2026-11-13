@@ -133,10 +133,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         panes.showAccounts()
     }
 
-    /// Settings opened on `pane`: the app-wide rows read the window's values again, the agent requests are read again
-    /// for Agents and its count, and an agent request's notice selects its request.
+    /// Settings opened on `pane`: the app-wide rows read the window's values again, each open account's own profile is
+    /// read again (what another device changed that no member event carries, `m.tz`, shows), the agent requests are read
+    /// again for Agents and its count, and an agent request's notice selects its request.
     package func opened(_ pane: SettingsPane) {
         panes.preferencesChanged()
+        panes.rereadOwnProfiles()
         if case .agents(let request) = pane {
             panes.selectRequest(request?.text)
         } else {
@@ -341,6 +343,13 @@ package final class SettingsPanes {
             }
         }
         _ = names
+    }
+
+    /// Reads every open account's own profile again, as Settings opens.
+    package func rereadOwnProfiles() {
+        for session in openSessions() {
+            session.settings.reread(.settingsOpened)
+        }
     }
 
     /// The open sessions: the window's, and those opened for a pane.

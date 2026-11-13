@@ -234,11 +234,13 @@ package final class AppComposition {
     /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
     /// usually the only one, would never ask for a permission that is still `notDetermined`. While the window says the
     /// list of accounts cannot be read, or the last read of the registry after a change failed (a departure it would
-    /// have seen is still to be followed), the registry is read again, as at its next change.
+    /// have seen is still to be followed), the registry is read again, as at its next change. Each open account reads its
+    /// own profile again, at most once per `OwnProfileReads.activationSpacing` (`AccountSession.activated()`).
     package func activated() async {
         switch phase {
         case .running:
             await process?.runtime.activated()
+            sessions.values.forEach { $0.activated() }
             if awaitingAccounts != nil || accountReads.needsReading, let process {
                 await accountsChanged(process)
             }
