@@ -10,9 +10,17 @@ internal import Foundation
 /// scope, so no caller ever holds one.
 ///
 /// Safety: every buffer Core Text fills is a local array sized from the run's glyph count or a local value, read only
-/// inside its call; the colour is narrowed to `CGColor` only after its type identifier says it is one; and a run
+/// inside its call; the colour is narrowed to `CGColor` only after its type identifier says it is one; a run
 /// delegate's reference is retained once and released once, by the delegate's own deallocation callback or at once when
-/// Core Text refuses the delegate.
+/// Core Text refuses the delegate; and a font `FontTable` keeps (`KeptFont`) is retained once and never released, so the
+/// pointer a `KeptFont` holds names a live font for the life of the process, and only `keep(_:)` makes one.
+///
+/// `KeptFont` is how one font is used by several threads. Apple documents Core Text's font objects (`CTFont`,
+/// `CTFontDescriptor`) as safe to use from several threads at once, and its layout objects (typesetter, framesetter,
+/// line, run, frame) as not; Swift's checker knows neither and marks none `Sendable`. So only fonts ever go through
+/// `KeptFont` (`keep(_:)` takes a `CTFont` and nothing else), never a layout object, which stays on the thread that made
+/// it. `FontTableTests.aFaceAndSizeIsMadeOnceAndSharedByEveryThread` is the proof: eight threads asking at once get one
+/// font object, made once.
 enum CoreTextBridge {
     /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
     /// through out-pointers.
@@ -110,6 +118,19 @@ enum CoreTextBridge {
         return delegate
     }
 
+    /// `font` retained for the life of the process, as a value any thread may hold (`FontTable`): Apple documents Core
+    /// Text's fonts as safe to use from several threads at once, but Swift does not mark `CTFont` `Sendable`, so a lock
+    /// cannot hand one to another thread. Fonts only: never a layout object.
+    static func keep(_ font: CTFont) -> KeptFont {
+        KeptFont(bits: unsafe unsafeBitCast(Unmanaged.passRetained(font), to: UInt.self))
+    }
+
+    /// The font `kept` holds, unretained: `keep(_:)`'s retain keeps it alive for the life of the process. An
+    /// `Unmanaged` reference is one pointer wide, so its bits come back as the reference `keep(_:)` made.
+    fileprivate static func font(of kept: KeptFont) -> CTFont {
+        unsafe unsafeBitCast(kept.bits, to: Unmanaged<CTFont>.self).takeUnretainedValue()
+    }
+
     /// Registers the font file at `url` for this process (`CTFontManagerRegisterFontsForURL`, which reports a failure
     /// through an out-pointer); whether the face is registered now, by this call or an earlier one.
     static func registerFontForProcess(at url: URL) -> Bool {
@@ -136,5 +157,24 @@ private final class ReservedExtent {
         self.width = width
         self.ascent = ascent
         self.descent = descent
+    }
+}
+
+/// A font retained for the life of the process (`CoreTextBridge.keep(_:)`), as a value any thread may hold: what
+/// `FontTable` keeps behind its lock, since a `CTFont` is not `Sendable` although Apple documents fonts as safe to use
+/// from several threads at once. Only the bridge makes one, from a font it retained, so `font` always names a live font;
+/// it holds fonts only, never a Core Text layout object, which is not safe to share.
+struct KeptFont: Sendable {
+    /// The retained font's pointer, as bits.
+    fileprivate let bits: UInt
+
+    /// The kept font whose retained pointer is `bits`.
+    fileprivate init(bits: UInt) {
+        self.bits = bits
+    }
+
+    /// The font.
+    var font: CTFont {
+        CoreTextBridge.font(of: self)
     }
 }
