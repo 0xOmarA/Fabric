@@ -30,6 +30,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import subprocess
 import threading
 import time
@@ -117,6 +118,19 @@ class JsonTool:
 # MARK: matrix-nio peers (copied from the D1 helper's rows_d1_d2.py, as the scout's note asks)
 
 
+# A nio extension written into the row's folder and loaded by Tests/Peers/nio/peer_host.py: nio's own key export of
+# every inbound Megolm session the peer holds (`AsyncClient.export_keys`, the spec's file format and cipher).
+NIO_KEYS = '''
+async def ext_d5_export(peer, args):
+    await peer.client.export_keys(args["path"], args["passphrase"], count=int(args.get("rounds", 10000)))
+    return {"sessions": [{"room_id": s.room_id, "session_id": s.id} for s in peer.client.olm.inbound_group_store]}
+
+
+def register(peer):
+    peer.commands["ext_d5_export"] = ext_d5_export
+'''
+
+
 class NioHost:
     """One nio peer host process for the row; every peer of the row lives on it, and it stops with the row."""
 
@@ -175,8 +189,11 @@ class NioHost:
     def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
         self.count += 1
         peer = NioPeer(self, f"p{self.count}", user)
+        own = self.t.folder / "nio-d5"
+        own.mkdir(exist_ok=True)
+        (own / "ext_d5_keys.py").write_text(NIO_KEYS)
         self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
+                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS] + [str(own)]}}, 60)
         peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
                                    device_name=device_name)["device_id"]
         peer.sync()
@@ -350,6 +367,44 @@ def shown_recovery_key(app: kit.App) -> Optional[str]:
     return None
 
 
+def words(node: Dict[str, Any]) -> str:
+    return " ".join(node.get(k, "") for k in ("title", "description", "value") if node.get(k))
+
+
+def timeline_cells(app: kit.App) -> List[Dict[str, Any]]:
+    """The main window's timeline (the table labelled “Messages”, as rows_d7.py finds it): each row's cell, which
+    carries the sender, time and text. Sidebar previews are never counted."""
+    nodes = app.tree()
+    window = next((n["path"].split("/")[0] for n in nodes if n["role"] == "AXRadioButton" and "Home" in words(n)), "")
+    table = next((n for n in nodes if window and n["path"].startswith(window + "/") and n["role"] == "AXTable"
+                  and n.get("description") == "Messages"), None)
+    if table is None:
+        return []
+    return [n for n in nodes if n["path"].startswith(table["path"] + "/") and n["role"] == "AXCell" and words(n)]
+
+
+def unreadable_cells(app: kit.App) -> List[Dict[str, Any]]:
+    return [c for c in timeline_cells(app) if any(s in words(c) for s in UNREADABLE)]
+
+
+def timeline_shows(app: kit.App, text: str) -> bool:
+    return any(text in words(c) for c in timeline_cells(app))
+
+
+def open_room(t: Row, app: kit.App, name: str) -> None:
+    steps.wait_shows(t, app, name, timeout=90)
+    app.select(f"role=AXCell;label={name}")
+    app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    t.wait(f"the timeline of “{name}”", lambda: timeline_cells(app), 60)
+
+
+def megolm_messages(user: matrix.User, room: str, sender: str) -> List[Dict[str, str]]:
+    """`sender`'s encrypted events in `room` as nio_e2ee.py's messages file wants them."""
+    return [{"room_id": room, "sender_key": e["content"]["sender_key"], "session_id": e["content"]["session_id"],
+             "ciphertext": e["content"]["ciphertext"]}
+            for e in events_of(user, room, sender) if e.get("type") == "m.room.encrypted"]
+
+
 def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
     """Timeline messages whose label says they cannot be read (yet). A message is an AXGroup carrying the label; the
     table's AXRow around it carries none."""
@@ -443,13 +498,15 @@ def d5_steps(t: Row) -> None:
     host = NioHost(t)
     bobs = host.open(bob, device_name="bob's nio")
     checker, ssss, vodo = JsonTool(t, EI / "checker.py"), JsonTool(t, EI / "ssss_driver.py"), JsonTool(t, EI / "vodo_oracle.py")
+    nio_files = JsonTool(t, EI / "nio_e2ee.py")
     passphrase = "pass-" + secrets.token_hex(6)
+    import_passphrase = "nio-" + secrets.token_hex(6)
     texts: List[str] = []
     key_material: List[str] = []
 
     watch = t.watch_log('process == "Fabric" AND NOT (subsystem IN {"com.apple.network", "com.apple.CFNetwork", '
                         '"com.apple.xpc", "com.apple.runningboard"})')
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env=t.choose_files())
     mac = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
 
@@ -573,40 +630,69 @@ def d5_steps(t: Row) -> None:
         opened += 1
     t.note(f"the backup holds {sum(len(s) for s in stored.values())} session(s); {opened} decrypt bob's events")
 
-    # Export and import: the sheets exist, but no file can be chosen without the system panel (see the defect file).
+    # Export: Export Keys… writes the file the chooser folder names; nio's importer opens it outside the app.
     press_titled(t, app, "Export Keys…", 60, role="AXButton", within="settings")
     t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
+    t.check(steps.shows(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
-    choose = t.wait("“Choose File…” in the export sheet", lambda: node_titled(app, "Choose File…", "AXButton", within="sheet"), 30)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
-    title = steps.shows(app, "Export message keys")
-    t.check(title and choose is not None and not proceed.get("enabled"),
-            f"Export Keys… opens “Export message keys” (title shown: {title}) with a passphrase field and "
-            f"“Choose File…”; with the passphrase typed and no file chosen, Continue is "
-            f"{'enabled' if proceed.get('enabled') else 'disabled'}")
-    press_titled(t, app, "Cancel", 30, role="AXButton", within="sheet")
-    t.wait("the export sheet to close", lambda: sheet_path(app) is None, 30)
+    t.check(not proceed.get("enabled"), "with the passphrase typed and no file chosen, Continue is disabled")
+    press_titled(t, app, "Choose File…", 30, role="AXButton", within="sheet")
+    t.wait("the sheet to name the chosen file fabric-room-keys.txt",
+           lambda: node_titled(app, "fabric-room-keys.txt", "AXButton", within="sheet"), 30)
+    press_titled(t, app, "Continue", 30, role="AXButton", within="sheet")
+    exported = t.wait("the export's result in the status strip", lambda: next(
+        (x for x in app.texts() if x.startswith("Exported ") or "could not be read or written" in x
+         or "Something went wrong" in x), None), 120)
+    written = t.folder / "choose" / "fabric-room-keys.txt"
+    t.check(exported.startswith("Exported ") and written.exists(),
+            f"the strip says “{exported}” and the file {written.name} is in the chooser folder "
+            f"({written.stat().st_size if written.exists() else 0} bytes)")
+    export_copy = t.folder / "exported-by-fabric.txt"
+    shutil.copy2(written, export_copy)
+    lines = export_copy.read_text().strip().splitlines()
+    t.check(lines[0] == "-----BEGIN MEGOLM SESSION DATA-----" and lines[-1] == "-----END MEGOLM SESSION DATA-----",
+            "the file is in the spec's armour (BEGIN/END MEGOLM SESSION DATA)")
+    room_messages = t.folder / "room-messages.json"
+    room_messages.write_text(json.dumps(megolm_messages(alice, room, bob.user_id)))
+    opened_export = nio_files.call("import_keys", path=str(export_copy), passphrase=passphrase,
+                                   messages_path=str(room_messages))
+    t.check(opened_export.get("accepted") and opened_export.get("decrypted") == len(sent)
+            and not opened_export.get("unknown") and not opened_export.get("undecryptable"),
+            f"nio's importer (Olm.import_keys_static: PBKDF2-SHA-512, AES-CTR, HMAC-SHA-256) opens the export with the "
+            f"passphrase typed: {opened_export.get('count')} session(s), which decrypt {opened_export.get('decrypted')} "
+            f"of bob's {len(sent)} events as the server holds them ({opened_export.get('error', 'accepted')})")
+    wrong = nio_files.call("import_keys", path=str(export_copy), passphrase=passphrase + "x")
+    t.check(not wrong.get("accepted"), f"with a wrong passphrase nio refuses the file ({wrong.get('error', '')[:80]})")
+    press_titled(t, app, "Done", 30, role="AXButton", within="settings")
     close_settings(t, app)
     app.quit()
 
-    # Restore: a second Mac on a fresh data folder, the first not running; old messages unreadable until the key.
+    # A second room whose keys only alice's first Mac (not running) was sent: neither backup nor the next Mac holds them.
+    other = f"Imported {secrets.token_hex(2)}"
+    room2 = bobs.call("create_room", name=other, invite=[alice.user_id], encrypted=True)["room_id"]
+    alice.join(room2)
+    bobs.sync()
+    third = f"only in the import {secrets.token_hex(4)}"
+    texts.append(third)
+    third_id = bobs.call("send_text", room=room2, body=third)["event_id"]
+    session2 = next(e["content"]["session_id"] for e in events_of(alice, room2, bob.user_id) if e["event_id"] == third_id)
+    t.check(session2 not in backup_sessions(alice, backup["version"]).get(room2, {}),
+            f"the backup holds no key of “{other}”: only alice's first Mac, which is not running, was sent it")
+    nio_export = t.folder / "made-by-nio.txt"
+    made = bobs.call("ext_d5_export", path=str(nio_export), passphrase=import_passphrase)
+    t.check(any(x["room_id"] == room2 and x["session_id"] == session2 for x in made["sessions"]),
+            f"bob's nio wrote a key export with nio's own exporter holding {len(made['sessions'])} session(s), among "
+            f"them the one of “{other}”")
+
+    # Restore: a second Mac on a fresh data folder; old messages unreadable until the recovery key.
     t.new_root()
-    second_mac = t.launch(agent=False)
+    second_mac = t.launch(agent=False, extra_env=t.choose_files(nio_export))
     new_device = steps.sign_in(t, second_mac, server, alice)
-    steps.wait_shows(t, second_mac, name, timeout=90)
-    second_mac.select(f"role=AXCell;label={name}")
-    second_mac.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
-    try:
-        t.wait("the old messages to show as unreadable on the new Mac", lambda: len(unreadable_rows(second_mac)) >= 2, 90)
-    except Fail:
-        tree = second_mac.tree()
-        (t.folder / "new-mac-tree.jsonl").write_text("\n".join(json.dumps(n) for n in tree))
-        rows = [(n.get("description") or n.get("title") or "")[:120] for n in tree if n["role"] == "AXGroup" and n.get("description")]
-        t.note(f"the new Mac's labelled groups then: {rows}; it shows the old texts: "
-               f"{[x for x in (first, second) if steps.shows(second_mac, x)]}")
-        raise
-    t.check(not any(steps.shows(second_mac, x) for x in (first, second)),
+    open_room(t, second_mac, name)
+    t.wait("the old messages to show as unreadable on the new Mac", lambda: len(unreadable_cells(second_mac)) >= 2, 90)
+    t.check(not any(timeline_shows(second_mac, x) for x in (first, second)),
             f"on the fresh data folder (device {new_device}) both old messages show as unreadable, their text not shown")
     open_encryption(t, second_mac)
     press_titled(t, second_mac, "Enter Recovery Key…", 120, within="settings")
@@ -615,23 +701,47 @@ def d5_steps(t: Row) -> None:
     second_mac.set(f"path={field['path']}", recovery_key)
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     accepted = t.wait("the result of entering the recovery key", lambda: next(
-        (s for s in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
-                     "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, s)), None), 180)
+        (x for x in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
+                     "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, x)), None), 180)
     t.check("accepted" in accepted, f"after Enter Recovery Key… the strip says “{accepted}…”")
     signed = t.wait("the new Mac to be signed by the self-signing key on the server",
                     lambda: published_device_signed(alice, new_device), 120, interval=2)
     t.note(f"the server shows device {new_device} signed by alice's self-signing key: {bool(signed)}")
-    close_settings(t, second_mac)
+    press_titled(t, second_mac, "Done", 30, role="AXButton", within="settings")
     for text in (first, second):
-        took = steps.wait_shows(t, second_mac, text, timeout=180)
-        t.note(f"the new Mac's window shows “{text}” {took:.1f} s after the key was entered")
-    t.check(not unreadable_rows(second_mac), "no message of the room shows as unreadable any more")
+        started = time.monotonic()
+        t.wait(f"“{text}” in the timeline of “{name}”", lambda: timeline_shows(second_mac, text), 180)
+        t.note(f"restore: the new Mac's timeline shows “{text}” {time.monotonic() - started:.1f} s after the key")
+    t.check(not unreadable_cells(second_mac), f"no message of “{name}” shows as unreadable any more")
 
-    leaks = log_leaks(t, watch, key_material + texts + [passphrase, alice.password])
+    # Import: the second room stays unreadable after the restore, until the file nio made is imported.
+    open_room(t, second_mac, other)
+    t.wait(f"bob's message in “{other}” to show as unreadable", lambda: unreadable_cells(second_mac), 90)
+    t.check(not timeline_shows(second_mac, third), f"after the restore, “{other}” still shows bob's message as "
+                                                   f"unreadable: the backup never held its key")
+    open_encryption(t, second_mac)
+    press_titled(t, second_mac, "Import Keys…", 60, role="AXButton", within="settings")
+    t.wait("the Import message keys sheet", lambda: sheet_path(second_mac), 30)
+    t.check(steps.shows(second_mac, "Import message keys"), "Import Keys… opened the sheet “Import message keys”")
+    press_titled(t, second_mac, "Choose File…", 30, role="AXButton", within="sheet")
+    t.wait(f"the sheet to name the chosen file {nio_export.name}",
+           lambda: node_titled(second_mac, nio_export.name, "AXButton", within="sheet"), 30)
+    secure = t.wait("the passphrase field of the import sheet", lambda: secure_field_in_sheet(second_mac), 30)
+    second_mac.set(f"path={secure['path']}", import_passphrase)
+    press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
+    imported = t.wait("the import's result in the status strip", lambda: next(
+        (x for x in second_mac.texts() if x.startswith("Imported ") or "not a key export" in x
+         or "could not be read" in x or "Something went wrong" in x), None), 120)
+    t.check(imported.startswith("Imported "), f"the strip says “{imported}” for nio's file of {len(made['sessions'])} "
+                                              f"session(s)")
+    press_titled(t, second_mac, "Done", 30, role="AXButton", within="settings")
+    close_settings(t, second_mac)
+    started = time.monotonic()
+    t.wait(f"“{third}” in the timeline of “{other}”", lambda: timeline_shows(second_mac, third), 180)
+    t.check(not unreadable_cells(second_mac), f"import: the timeline of “{other}” shows “{third}” "
+                                              f"{time.monotonic() - started:.1f} s after the import, nothing unreadable")
+
+    leaks = log_leaks(t, watch, key_material + texts + [passphrase, import_passphrase, alice.password])
     t.check(not leaks, f"the unified log of the row's app processes holds none of: the recovery key, the secret-storage "
-                       f"key, the backup key, the {opened} backed-up session keys, the export passphrase, the password "
-                       f"or the message texts" + (f": LEAKED {leaks[:3]}" if leaks else ""))
-
-    raise Fail("export and import of keys NOT CHECKED: the suite bundle chooses the file only through the system "
-               "save and open panels (PanelFileChooser), which the brief forbids driving; it needs a suite-only "
-               "file choice (see .build/acceptance-defects/d5.md)")
+                       f"key, the backup key, the {opened} backed-up session keys, both export passphrases, the "
+                       f"password or the message texts" + (f": LEAKED {leaks[:3]}" if leaks else ""))
