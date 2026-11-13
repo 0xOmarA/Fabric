@@ -27,6 +27,9 @@ struct AgentBundleGuiTests {
     /// tile running and receives no Finder, Dock or quit request; the production probe still confirms it as the headless
     /// role from the kernel. PN-P7's censuses are `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
     @Test func headlessRoleOwnsNoWindowAndIsNoApplication() async throws {
+        // Arrange
+        let expected = ProbedProcess.headlessRole
+
         // Act
         let observed = try await BundledAgentScenario.with { context in
             try await context.waitUntilCaughtUp()
@@ -39,7 +42,7 @@ struct AgentBundleGuiTests {
         // Assert
         #expect(!observed.application)
         #expect(observed.windows == 0)
-        #expect(observed.probed == .headlessRole)
+        #expect(observed.probed == expected)
     }
 
     /// PN-P7's censuses, with ES-S6's additions: idle, and again after a 10,000-event catch-up, the headless role's heap

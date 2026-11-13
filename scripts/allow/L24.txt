@@ -45,6 +45,7 @@ Tests/FabricNetTests/TransferProgressBoardTests.swift:receivedBytesFollowerCance
 Tests/FabricNetTests/TransferProgressBoardTests.swift:transferFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking  # real-process: an exit test contains the board deadlock, so a regression fails instead of hanging the run
 Tests/FabricPlatformTests/AgentAccess/AccessConnectionMeasurementTests.swift:measuredParentsExitClosesTheConnection  # real-process: a real client process's exit is what closes the connection
 Tests/FabricPlatformTests/Processes/RunningProcessProbeTests.swift:start  # real-process: the running-process probe reads and signals a real child
+Tests/FabricPlatformTests/Processes/RunningProcessProbeTests.swift:startWaiting  # real-process: the probe reads a real child's executable and arguments from the kernel, a process LaunchServices does not know, as the headless role is
 Tests/FabricPlatformTests/Support/PlatformChild.swift:start  # real-process: the platform child runs the test bundle again for process-scoped platform state
 Tests/FabricProtocolTests/Support/TestSupport.swift:run  # oracle: Python readers are the protocol counterparts
 Tests/FabricRichTextTests/NamedReferenceTableTests.swift:runPython  # oracle: Python's html.entities is the named-reference table's counterpart
