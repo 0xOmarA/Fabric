@@ -10,6 +10,10 @@ permission, so those rows post nothing on the owner's screen and never ask (a su
 Rows that need notification permission run on the authorised identity `app.fabric.mac.dev`, one run at a time
 machine-wide, announced loudly, still on the instance's own data root and launchd job.
 
+Every copy, that one too, is compiled as the tests channel (`scripts/bundle.sh --suite`): its app and agent log under
+`SUBSYSTEM` (`app.fabric.mac.tests`), never under a real identity's subsystem: rows read their own entries under
+`kit.SUBSYSTEM`, and the owner's exported logs hold none of them.
+
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
 data root inside the instance folder, with the agent as the instance's launchd job, never the login item; it refuses
@@ -52,6 +56,13 @@ WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
 AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
 NOTIFYING = "app.fabric.mac.dev"
+# The tests channel's entry of Packaging/Identity.plist, which every suite bundle is named by and compiled as: its
+# identifier is the log and signpost subsystem of every row's app and agent, and its display name tells a bundle
+# compiled as the tests channel from one an older runner assembled as the development channel.
+with open(REPO / "Packaging" / "Identity.plist", "rb") as _identity:
+    _TESTS_ENTRY = plistlib.load(_identity)["Bundles"]["tests"]
+SUBSYSTEM: str = _TESTS_ENTRY["BundleIdentifier"]
+TESTS_DISPLAY_NAME: str = _TESTS_ENTRY["DisplayName"]
 PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
@@ -505,12 +516,12 @@ SHARED = f"{PARALLEL_PREFIX}shared"
 
 
 def shared_identity_plist() -> Path:
-    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
-    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
-    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    """Packaging/Identity.plist with the tests channel's bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the tests channel, signs with the same identity and keeps the display
+    name, but the assembled bundle and its agent plist name `SHARED`."""
     with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
         values = plistlib.load(handle)
-    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    values["Bundles"]["tests"]["BundleIdentifier"] = SHARED
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / "shared-identity.plist"
     with open(path, "wb") as handle:
@@ -536,6 +547,10 @@ def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    if plist_value(shared, "CFBundleDisplayName") != TESTS_DISPLAY_NAME:
+        raise SetupError(f"{shared} was not assembled as the tests channel (display name "
+                         f"{plist_value(shared, 'CFBundleDisplayName')!r}, not {TESTS_DISPLAY_NAME!r}); assemble it again "
+                         "without --no-build")
     build_id = plist_value(shared, "FabricBuildID")
     bundles: Dict[str, Path] = {}
     for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
