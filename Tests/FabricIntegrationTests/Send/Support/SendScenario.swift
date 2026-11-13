@@ -334,7 +334,7 @@ extension SendOwner {
     private static func stuck(in room: RoomId, waiting waited: TransactionId, _ repository: OutgoingRepository) async throws(StoreFailure) -> StuckItem? {
         for item in try await repository.items(in: room) where item.kind != .redaction || item.transaction == waited {
             switch (item.phase, item.queue) {
-            case (.failed, _), (.blocked, _):
+            case (.failed, _), (.blocked, _), (.withdrawn, _):
                 return StuckItem(transaction: item.transaction, stop: .phase(item.phase))
             case (_, .parked(let reason)):
                 return StuckItem(transaction: item.transaction, stop: .parked(reason))
@@ -350,7 +350,7 @@ extension SendOwner {
     func terminalPhase(_ transaction: TransactionId, _ what: String) async throws -> OutgoingPhase? {
         try await waitForPhase(transaction, what) { phase in
             switch phase {
-            case .none, .blocked, .sent, .failed: true
+            case .none, .blocked, .sent, .failed, .withdrawn: true
             case .queued, .waiting, .uploading, .sending: false
             }
         }

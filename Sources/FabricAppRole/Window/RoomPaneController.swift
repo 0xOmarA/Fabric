@@ -5,6 +5,7 @@ internal import FabricRichText
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
+internal import os
 
 /// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
 /// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
@@ -66,6 +67,8 @@ package final class RoomPaneController: NSViewController {
     package var editPins: (EventId, PinChoice, TimelineKey) -> Void = { _, _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Report… on a row: the window's report form for the event.
+    package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
@@ -358,7 +361,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -366,12 +369,16 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .open:
+            openRow(item, in: timeline)
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
+                Log.ui.notice("Cancel Upload chosen")
                 discardOutgoing(echo.transaction, timeline)
             }
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -408,8 +415,10 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
+        case .report:
+            reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload:
+            .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
     }
@@ -425,7 +434,8 @@ extension RoomPaneController: TimelineActionHandling {
         switch action {
         case .tryAgain:
             retryOutgoing(echo.transaction, timeline)
-        case .deleteUnsent:
+        case .deleteUnsent, .dismissNotice:
+            // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
         case .sendAsFile:
             guard let bytes = SendingFixes.fileBytes(of: echo) else {
@@ -444,8 +454,8 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             break
         }
     }

@@ -54,7 +54,7 @@ struct LeaseThreadListDecryptionTests {
         #expect(requests == 1)
         #expect(page == ThreadListPage(roots: [thread.root], next: nil))
         #expect(stored.placement == .unplaced)
-        #expect(stored.reason == .keyNotYetReceived)
+        #expect(stored.reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(stored.latestReply == thread.reply)
         #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }

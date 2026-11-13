@@ -56,6 +56,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case jumpToLatest
     /// Conversation › Jump to First Unread.
     case jumpToFirstUnread
+    /// Conversation › Jump to Date…: a day is chosen, and the transcript opens at its first message (DC 9.9).
+    case jumpToDate
     /// View › one of the Filter menu's first five spaces.
     case space(SpaceSlot)
     /// Conversation › Reply….

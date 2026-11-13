@@ -121,18 +121,20 @@ private enum DriftScope {
 ///
 /// Objects are attributed by creating the account store one module more at a time in registration order (the
 /// `schema_module` catalog and `core` first) and taking each step's new objects; the inbox's are those of a
-/// new inbox file.
+/// new inbox file. EI's module requires the `account` module, which this target cannot link, so the binding table's
+/// stand-in is registered before it and judged as nothing: its objects are not FabricAccount's.
 struct ModuleSchemas {
     /// Each module's version and objects, by identifier.
     private let modules: [SchemaModuleID: ModuleSchema]
 
     /// Creates the files and reads their schemas.
     static func build() async throws -> ModuleSchemas {
-        let registered: [any SchemaModule.Type] = AccountSchema.dataCoreModules + [E2EEModule.self]
+        let registered: [any SchemaModule.Type] = AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self]
         let stores = try (0...registered.count).map { count in
             try SchemaObjects.read(try freshAccountStore(Array(registered.prefix(count))))
         }
-        let account = zip([CoreModule.self] + registered, zip([[:]] + stores, stores)).map { module, step in
+        let account = zip([CoreModule.self] + registered, zip([[:]] + stores, stores)).filter { $0.0.id != BindingStandInModule.id }.map {
+            module, step in
             ModuleSchema(
                 id: module.id, version: module.currentVersion, objects: step.1.filter { step.0[$0.key] == nil })
         }

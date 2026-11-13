@@ -274,13 +274,13 @@ struct SidebarListTests {
                 charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
 
         // Act
-        let pressed = header.accessibilityPerformPress()
+        let pressed = header.pressTarget.accessibilityPerformPress()
         button.keyDown(with: space)
         let opened = button.accessibilityPerformPress()
 
         // Assert
         #expect(pressed && toggled == [.favourites])
-        #expect(header.accessibilityRole() == .disclosureTriangle)
+        #expect(header.pressTarget.accessibilityRole() == .disclosureTriangle && !header.isAccessibilityElement())
         #expect(button.acceptsFirstResponder)
         #expect(asked == 2 && !opened)
     }

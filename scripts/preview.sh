@@ -3,12 +3,16 @@
 # without --suite is the real app, and only the owner starts it.
 #
 # Usage:
-#   scripts/preview.sh build [--ref REF] [--channel C] [--priority P] [--proof]
+#   scripts/preview.sh build [--ref REF] [--channel C] [--priority P] [--dest DIR] [--replace] [--proof]
 #                                       build REF (default develop) as channel C and check it
 #   scripts/preview.sh check APP SOURCE [--channel C]
 #                                       check an assembled bundle against the checkout it came from
 #
 # C is development (default: app.fabric.mac.dev, "Fabric Dev") or release (app.fabric.mac, "Fabric").
+#
+# --dest puts the build in DIR (relative to the main repository; default build/preview), so a second build goes beside
+# the first (--dest build/preview-2). A build never replaces a Fabric.app already at its destination unless --replace is
+# given, and it refuses before anything is built, so an earlier build the owner has is never overwritten by accident.
 #
 # build checks out REF, detached, in a checkout of its own (.build/preview-source in the main repository, kept between
 # runs), assembles there through the machine limiter (priority P, default 9) and puts the bundle at
@@ -51,6 +55,7 @@ case "$COMMAND" in
 esac
 
 REF=develop
+REPLACE=0
 CHANNEL=development
 PRIORITY=9
 PROOF=0
@@ -59,6 +64,8 @@ while [[ $# -gt 0 ]]; do
         --ref) [[ $# -ge 2 ]] || usage "--ref needs a value"; REF="$2"; shift 2 ;;
         --channel) [[ $# -ge 2 ]] || usage "--channel needs a value"; CHANNEL="$2"; shift 2 ;;
         --priority) [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage "--priority needs a number"; PRIORITY="$2"; shift 2 ;;
+        --dest) [[ $# -ge 2 ]] || usage "--dest needs a folder"; DESTINATION="$2"; shift 2 ;;
+        --replace) REPLACE=1; shift ;;
         --proof) PROOF=1; shift ;;
         *) usage "unknown argument $1" ;;
     esac
@@ -70,6 +77,22 @@ case "$CHANNEL" in
     *) usage "unknown channel $CHANNEL" ;;
 esac
 COMMIT="$(git -C "$MAIN" rev-parse --verify "$REF^{commit}")" || fail "$REF names no commit"
+[[ "$DESTINATION" == /* ]] || DESTINATION="$MAIN/$DESTINATION"
+
+# Where the bundle goes, known before anything is built: a proof build's own folder inside the destination, or the
+# destination itself, which must not already hold a build unless --replace says so.
+if [[ $PROOF -eq 1 ]]; then
+    if [[ "$CHANNEL" == release ]]; then
+        PLACE="$DESTINATION/NOT-FOR-USE-release-channel"
+    else
+        PLACE="$DESTINATION/NOT-FOR-USE-pipeline-proof"
+    fi
+else
+    PLACE="$DESTINATION"
+    if [[ -e "$PLACE/Fabric.app" && $REPLACE -eq 0 ]]; then
+        fail "$PLACE already holds a Fabric.app; refusing to replace it (choose another --dest, or pass --replace)"
+    fi
+fi
 
 # 1. The checkout the build is made from: the commit alone, whatever the folder held before (a build killed before
 # bundle.sh restored BuildIdentity.swift leaves it changed).
@@ -105,15 +128,6 @@ fi
 [[ -z "$(git -C "$SOURCE" status --porcelain)" ]] || fail "the build left $SOURCE changed: $(git -C "$SOURCE" status --porcelain)"
 
 # 3. Into place, then the checks; a proof build is disarmed after them.
-if [[ $PROOF -eq 1 ]]; then
-    if [[ "$CHANNEL" == release ]]; then
-        PLACE="$DESTINATION/NOT-FOR-USE-release-channel"
-    else
-        PLACE="$DESTINATION/NOT-FOR-USE-pipeline-proof"
-    fi
-else
-    PLACE="$DESTINATION"
-fi
 mkdir -p "$PLACE" || fail "cannot create $PLACE"
 rm -rf "$PLACE/Fabric.app" "$PLACE/BUILD-INFO.txt"
 mv "$STAGING/Fabric.app" "$PLACE/Fabric.app" || fail "cannot move the bundle to $PLACE"

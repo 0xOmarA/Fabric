@@ -103,14 +103,18 @@ final class SystemHost: HostEndpoint {
         try await channel.waitForEvent(named: name, where: predicate)
     }
 
-    /// Signs `user` in as an account of the root through this host; returns the account.
-    func provision(_ user: TestAccount, homeserver: URL) async throws -> SystemAccount {
-        let result = try await command(
-            "provision",
-            [
-                "user": .string(user.userID.rawValue), "device": .string(user.deviceID.rawValue), "accessToken": .string(user.accessToken),
-                "homeserver": .string(homeserver.absoluteString),
-            ])
+    /// Signs `user` in as an account of the root through this host; returns the account. `sharingPolicy` names the
+    /// account's room-key sharing policy (`default` for the app's own default); without it the host gives the account
+    /// `crossSignedOrIdentityless`, which the suites' nio peers need, since they never cross-sign.
+    func provision(_ user: TestAccount, homeserver: URL, sharingPolicy: String? = nil) async throws -> SystemAccount {
+        var arguments: JSONObject = [
+            "user": .string(user.userID.rawValue), "device": .string(user.deviceID.rawValue), "accessToken": .string(user.accessToken),
+            "homeserver": .string(homeserver.absoluteString),
+        ]
+        if let sharingPolicy {
+            arguments["sharingPolicy"] = .string(sharingPolicy)
+        }
+        let result = try await command("provision", .object(arguments))
         return SystemAccount(user: user, key: try result.decode(AccountKey.self, at: "account"))
     }
 

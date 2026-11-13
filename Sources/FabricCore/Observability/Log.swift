@@ -7,8 +7,9 @@ internal import Synchronization
 /// The logging facade: one `LogChannel` per category, all under one subsystem (backbone 7.1).
 ///
 /// The subsystem is `BuildIdentity.bundleIdentifier`, a generated constant rather than `Bundle.main`, so
-/// the app, the agent, the host and tests log under one predicate
-/// (`log stream --predicate 'subsystem == "app.fabric.mac"'`). There is no other way to log: `print`,
+/// the app, the agent and the host of one build log under one predicate
+/// (`log stream --predicate 'subsystem == "app.fabric.mac"'` for the release channel), and test executables and
+/// suite bundles, compiled as the tests channel, under `app.fabric.mac.tests`. There is no other way to log: `print`,
 /// `NSLog`, `os_log` and file loggers are forbidden (lint L4), and secrets and user text cannot be
 /// interpolated at all (7.3).
 ///

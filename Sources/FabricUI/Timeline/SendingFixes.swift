@@ -48,7 +48,8 @@ nonisolated package struct SendingFixes: Equatable {
             self.init(reasons: [Self.held(by: echo.heldBy)], fixes: review, then: [.sendAnyway, .deleteUnsent])
         case .failed(.rejected(let code)):
             let kind = MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)
-            self.init(reasons: [RoomAdminCopy.failure(.connection(.refused(kind)))], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+            let tryAgain: [TimelineRowAction] = kind == .tooLarge ? [] : [.tryAgain]
+            self.init(reasons: [RoomAdminCopy.failure(.connection(.refused(kind)))], fixes: tryAgain, then: [.deleteUnsent] + copy)
         case .failed(.userLimited(let limit)):
             let raisable = limit.upgrade == .raisable ? [L10n.timelineReasonUserLimitRaisable()] : []
             let learnMore: [TimelineRowAction] = Self.learnMoreURL(of: echo) == nil ? [] : [.learnMore]
@@ -78,6 +79,11 @@ nonisolated package struct SendingFixes: Equatable {
                 return nil
             }
             self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: [.deleteUnsent] + copy)
+        case .withdrawn:
+            guard case .notice(let title, let text) = SendingState(echo) else {
+                return nil
+            }
+            self.init(reasons: [title, text], fixes: [.dismissNotice], then: [])
         case .sent:
             return nil
         }

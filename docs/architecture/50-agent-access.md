@@ -3450,8 +3450,9 @@ definition (19.5).
   AVFoundation moves below G3, into `Sources/FabricSync/Send/Media/Prepare/` (CR-W12-60), with FabricSync-level types,
   and both callers use it (Law 18):
   - *What moves.* The ImageIO half of `MediaSniffer` (still and animated images), the size and limit checks, the
-    GPS-free lossless rewrite (`ImageRewriter.withoutLocation`), ES 1.5.7's still-image thumbnail (at most 800 × 600,
-    JPEG at 0.8, left out only when it would not be smaller than the original), animated images kept byte for byte,
+    rewrite without location (`ImageRewriter.write` and `ContainerStrip`, the ways of 40-edge-and-surface ES 1.5.7),
+    ES 1.5.7's still-image thumbnail (at most 800 × 600, JPEG at 0.8, left out only when it would not be smaller than
+    the original), animated images kept byte for byte when they carry no location,
     and the message content that `MediaSends.content(of:)` and `files(of:)` build today, which becomes
     `AttachmentContent`. The values both halves share (`AttachmentKind`, `AttachmentGeometry`,
     `AttachmentDuration`, `SafeFileName`) move to FabricProtocol's `Content/Media/`, beside `MIMEType` and `ByteCount`.
@@ -3469,8 +3470,9 @@ definition (19.5).
     closure). It stages into the `AccountFolder` it is given (FabricCore, backbone 3.1), never creating the account
     directory, so the agent's preparation after a logout's wipe cannot bring that directory back (CR-W13-71). The
     writer throws its own `StagingFailure` (`cipher`, `unreadable`, `full`, `io`), which FabricMedia
-    maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built from a
-    `StagedCiphertext` by one initialiser, so the interface and the agent stage through one writer (Law 18).
+    maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built by one
+    initialiser from a `CheckedCiphertext`, which only FabricAPI's `LocationGate` makes after checking the staged file
+    for a location (a picture or media read back whole, a plain file only to its signature), so the interface and the agent stage through one writer and one check (Law 18; ES 1.5.7).
   - *What stays in FabricMedia.* Video and audio, which need AVFoundation (sniffing, geometry, duration, the
     poster-frame thumbnail): `MediaPreparer` keeps only that branch, stages through FabricAPI's `StagingWriter` and
     returns `MediaPlan` as today.
@@ -3489,9 +3491,9 @@ definition (19.5).
   - *The agent's budget.* `PreparationBudget.agent` bounds decoding inside the agent's 40 MB: thumbnails decode with
     `kCGImageSourceSubsampleFactor` where ImageIO supports it (JPEG, HEIF, PNG, TIFF), which stays at a few megabytes at
     any size; a format without subsampling (GIF, BMP) over 4 megapixels gets no thumbnail, `PreparedThumbnail`'s
-    unavailable case, which ES 1.5.7 allows and which never changes the kind; a still image whose location can only
-    be removed by re-encoding (a format the lossless rewrite does not support) is re-encoded up to 4 megapixels and
-    refused above that with `file_not_prepared(locationNotRemovable)`, never sent with its location.
+    unavailable case, which ES 1.5.7 allows and which never changes the kind; a picture whose location neither the
+    lossless copy nor the hand rewrite of its container removes is re-encoded up to 4 megapixels and refused above
+    that with `file_not_prepared(locationNotRemovable)`, never sent with its location.
     `PreparationBudget.interface` keeps ES 1.5.7's behaviour exactly, so the interface regresses in nothing. AA-B4
     measures 12-megapixel JPEG, HEIC and PNG uploads that carry GPS metadata, and W12.11's
     `attachmentPreparerRemovesLocationFromCiphertext` checks that nio receives no GPS dictionary and that no plaintext
@@ -3512,7 +3514,10 @@ definition (19.5).
   - *Video and audio from an agent.* AVFoundation stays out of the agent, so a source the core does not read as an
     image goes as `m.file` with the MIME type from the core's byte-signature table (common video and audio containers
     included, so a video goes as `m.file`, `video/mp4`); `m.video` and `m.audio` with duration and poster frame for
-    agent uploads is later engine work (19.1).
+    agent uploads is later engine work (19.1). Its file still passes `LocationGate`, which checks a movie's or sound's
+    bytes whatever it is called; the agent cannot export one without its location, so a located video or recording,
+    and media in a container the check does not read (an MP3 with ID3 tags, Ogg, FLAC, WebM, Matroska, AVI), is
+    refused with `file_not_prepared`.
 - **Submission.** The body receives the `PreparedAttachment` and plans DC 12.5's attachment send with it through
   `drafts.prepare` (6.0), the `sync.sendRoomEvent` registration W12.11 already makes for attachment payloads (6.3);
   whichever process owns the account uploads and sends. The activity row records size and MIME and, once sent, the
@@ -5464,100 +5469,169 @@ the app's `StepConsentSubmitter` submits it (4.7).
 The whole tool:
 
 ```swift
-/// `leave_conversation`: leaves a conversation, the command the details panel's Leave sends.
-package enum LeaveConversation: CommandTool {
+// Sources/FabricAgentAccess/Tools/LeaveConversation.swift
+internal import FabricAccount
+internal import FabricCore
+internal import FabricMCP
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricSync
+internal import FabricWork
+
+/// `leave_conversation` (agent access 19.2): leaves a conversation with the membership command the details panel's
+/// Leave sends (`MembershipCommand` `.leave`).
+enum LeaveConversation: CommandTool {
     /// Arguments.
-    package struct Input: ToolInput {
+    struct Input: ToolInput {
         /// The account; optional when the client has one.
         let account: AccountRef?
         /// The conversation to leave.
         let conversation: ConversationRef
+
         /// The one shape.
-        package static let shape = ObjectShape(Input.init(account:conversation:),
-            .account(\.account), .conversation(\.conversation))
+        static let shape = ObjectShape(Input.init(account:conversation:), .account(\.account), .conversation(\.conversation))
     }
 
-    package typealias Outcome = MembershipOutcome
-    package static let name: ToolName = "leave_conversation"
-    package static let title: StaticString = "Leave Conversation"
-    package static let description: ToolDescription = """
-        Leave a conversation. You stop receiving its messages; to come back you need to join again, and an \
-        invite-only conversation needs a new invitation. Returns an operation.
-        """
-    package static let scope = ScopeRule<Input>.readAndSend
-    package static let actionClass = ActionClass.membership
-    package static let effect = ToolEffect.command(.removes)
-    package static let rate = AccessRateClass.membership
-    package static let gate: ToolGate<Input> = .all([
+    /// The conversation left.
+    struct Outcome: ToolOutput, Hashable {
+        /// The conversation.
+        let conversation: RoomId
+        /// Always `left`.
+        let membership: LeftMembership
+
+        /// The shape.
+        static let shape = ObjectShape(
+            Outcome.init(conversation:membership:),
+            Field("conversation", \.conversation, doc: "The conversation left."),
+            Field("membership", \.membership, doc: "The account's membership now."))
+    }
+
+    /// The wire name.
+    static let name: ToolName = "leave_conversation"
+    /// The title.
+    static let title: StaticString = "Leave Conversation"
+    /// What the model reads.
+    static let description: ToolDescription =
+        "Leave a conversation. You stop receiving its messages; to come back you need to join again, and an invite-only conversation needs a new invitation. Returns an operation."
+    /// Read and Send.
+    static let scope = ScopeRule<Input>.readAndSend
+    /// The user's own membership.
+    static let actionClass = ActionClass.membership
+    /// The membership reaches `leave`.
+    static let effect = ToolEffect.command(.removes)
+    /// The account may leave, and only a joined conversation.
+    static let gate = ToolGate<Input>.all([
         .account(.action(.leave)),
         .room(.membership([.joined]), at: \.conversation),
     ])
 
     /// Plans the leave with the engine's membership payload.
-    package static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<MembershipOutcome> {
-        let room = try context.reads.gatedRoom(\Input.conversation)   // resolved and gated by step 10
-        context.reads.audit.target(.conversation(room.visible))
-        return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave), in: room.visible))
+    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {
+        let account = try context.reads.account()
+        let room = try await account.visibleRoom(input.conversation, in: [.joined])
+        return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: false), in: room))
     }
 
-    /// The kind's success names the room and the membership it reached.
-    package static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> MembershipOutcome {
-        let reached = try operation.result(as: MembershipCommand.self)
-        return MembershipOutcome(conversation: reached.room, membership: reached.membership)
+    /// The kind's success names the room.
+    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
+        let left = try operation.result(as: MembershipCommand.self)
+        return Outcome(conversation: left.room, membership: .left)
     }
+}
+
+/// The membership a leave leads to.
+enum LeftMembership: String, SchemaEnum, Hashable {
+    /// `leave`.
+    case left
 }
 ```
 
 No catalog line: the generated index picks the file up (5.8). The scenario file:
 
 ```swift
-/// `leave_conversation` (agent access 19.2): the leave reaches nio once, whichever process owns the account. Each
-/// case builds its own rig, scratch scope and tenant (`MCPScenario.with`), so the suite runs without `.serialized`.
-@Suite(.scratchDirectory)
-struct LeaveConversationToolTests: ToolCaseProvider {
-    /// The generic tests leave a scratch room; the default oracle (the proxy's write log) sees one leave.
-    static let toolCase = ToolCase("leave_conversation", arguments: ["conversation": .room(.scratch)])
+// Tests/FabricSystemTests/AgentAccess/Tools/LeaveConversationToolTests.swift
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratchTesting
+import Testing
 
-    /// An approved read-and-send client leaves the plain room; nio sees alice leave once and the operation succeeds.
+/// `leave_conversation` (agent access 19.2) through the production composition, the shipped relay and the official MCP
+/// SDK: the leave reaches the server, as bob reads alice's membership, whichever process owns the account.
+@Suite(.scratchDirectory, .serialized)
+struct LeaveConversationToolTests {
+    /// bob creates a room with alice in it; an approved read-and-send client leaves it, the operation succeeds with
+    /// `left`, and bob reads alice's membership `leave` at the server.
     @Test(arguments: MCPOwner.allCases)
-    func leaveReachesNioOnce(owner: MCPOwner) async throws {
+    func leaveReachesTheServer(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
-            let world = try await kit.standardWorld()
             let client = try await kit.client(.readAndSend)
+            let alice = kit.world.alice.user.userID
+            var created: RoomId?
+            try await kit.atServerForTheOwner {
+                let room = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
+                _ = try await kit.rig.tenant.request(
+                    RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/join", body: [:]), as: kit.world.alice.user
+                ).requiring(status: 200..<300, path: "join")
+                created = room
+            }
+            let room = try #require(created)
 
             // Act
-            let answer = try await client.call("leave_conversation", ["conversation": world.plainRoom.json])
-            let leaves = try await world.bob.memberships(of: world.alice, in: world.plainRoom, until: "leave")
+            let left = try await kit.callWaitingForItsEnd("leave_conversation", ["conversation": .string(room.rawValue)], through: client)
+            let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
-            #expect(answer.structured["state"] == "succeeded")
-            #expect(leaves.filter { $0 == "leave" }.count == 1)
+            #expect(try left.decode(String.self, at: "state") == "succeeded")
+            #expect(try left.member("outcome").decode(String.self, at: "membership") == "left")
+            #expect(bobSees == "leave")
         }
     }
 
-    /// Leaving a room alice is only invited to is refused with `not_in_conversation` and changes nothing at nio.
-    @Test
-    func leavingAnInvitedRoomIsRefused() async throws {
-        try await MCPScenario.with(owner: .agent) { kit in
+    /// Leaving a conversation alice is only invited to is refused with `not_in_conversation`, and nothing is sent.
+    @Test func leavingAnInvitedConversationIsRefused() async throws {
+        try await MCPScenario.with { kit in
             // Arrange
-            let world = try await kit.standardWorld()
             let client = try await kit.client(.readAndSend)
+            let alice = kit.world.alice.user.userID
+            var created: RoomId?
+            try await kit.atServer {
+                created = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]])
+            }
+            let room = try #require(created)
+            let mark = try await kit.requestMark()
 
             // Act
-            let answer = try await client.call("leave_conversation", ["conversation": world.invitedRoom.json])
+            let answer = try await client.callTool("leave_conversation", arguments: ["conversation": .string(room.rawValue), "wait_seconds": 0])
+            try await kit.settle()
+            let requests = try await kit.stateChangingRequests(since: mark)
+            let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
 
             // Assert
-            #expect(answer.errorCode == "not_in_conversation")
-            #expect(try await world.bob.membership(of: world.alice, in: world.invitedRoom) == "invite")
+            #expect(ToolCallAnswer(answer) == ToolCallAnswer(isError: true, leadingCode: "not_in_conversation"))
+            #expect(requests.isEmpty)
+            #expect(bobSees == "invite")
         }
     }
+}
+
+/// What the generic tests need to call `leave_conversation` (agent access 17.4): leaving the scratch room alice joined.
+extension LeaveConversationToolTests: ToolCaseProvider {
+    /// The leave.
+    static let toolCase = ToolCase("leave_conversation", arguments: ["conversation": .room(.scratch)])
 }
 ```
 
 `scripts/generate-tool-case-index.sh` adds `LeaveConversationToolTests` to the index and writes its generated suites,
 `Generic/Generated/<Body>/LeaveConversationToolTests<Body>Tests.swift` for each body file, each running its own cases
-one at a time and side by side with every other suite (17.5); admission selects them as the new test files of the change.
+one at a time and side by side with every other suite (17.5). The activity log of Settings › Agents names its calls by
+the tool's `title`, "Leave Conversation", which it reads from the catalog summary the agent publishes (4.3, 5.8), so
+the app needs no edit either.
 
 What it gets for free: AA-G1 to AA-G23 run for `leave_conversation`: listing, schemas, malformed arguments, the
 annotation claims, scope with a read-only client, the `leave` account gate (classified universal in

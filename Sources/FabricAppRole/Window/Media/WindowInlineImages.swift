@@ -39,6 +39,19 @@ package final class WindowInlineImages: InlineImageSource {
         return token
     }
 
+    /// `source`'s account left (signed out or removed): later requests go nowhere until another account is shown, and
+    /// every one still registered with `source` is released there, so the window keeps nothing of the departed account's
+    /// media repository (its cache, its index and its store's readers).
+    package func leave(_ source: any InlineImageSource) {
+        if let current, current as AnyObject === source as AnyObject {
+            self.current = nil
+        }
+        for (token, interest) in issued where interest.source as AnyObject === source as AnyObject {
+            issued[token] = nil
+            interest.source.release(interest.token)
+        }
+    }
+
     /// Releases `token` with the source that issued it.
     package func release(_ token: MediaInterestToken) {
         guard let interest = issued.removeValue(forKey: token) else {

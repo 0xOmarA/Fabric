@@ -260,6 +260,12 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         HealthLine(glyph: .weather, text: "Can't reach \(wording.server) · Fabric will keep trying")
     }
 
+    /// The line of a server too slow to send the rooms' details (`SnapshotStanding.serverSlow`, DC 6.5): the list and
+    /// opened rooms work; the details wait for the next try.
+    package static func snapshotsSlow(_ wording: HealthWording) -> HealthLine {
+        HealthLine(glyph: .weather, text: "\(wording.server) is slow to send room details · Fabric will try again later")
+    }
+
     /// The line of the catch-up's progress.
     package static func catchingUp(_ progress: CatchUpProgress) -> HealthLine {
         switch progress {

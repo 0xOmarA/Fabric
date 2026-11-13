@@ -25,14 +25,18 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package private(set) var selected = 0
     /// Whether the panel is ordered on screen or recorded.
     private let presentation: SurfacePresentation
+    /// Told the index of a suggestion a click or an Accessibility press chose (VoiceOver, Voice Control, Switch Control),
+    /// which accepts it as Tab or Return accepts the selected one.
+    package var onChoose: (Int) -> Void = { _ in }
 
     /// The titles shown.
     package var titles: [String] {
         suggestions.map(\.title)
     }
 
-    /// A hidden popup, shown as `presentation` says.
-    package init(presentation: SurfacePresentation) {
+    /// A hidden popup, shown as `presentation` says, hidden while the app is inactive unless `hidesWhileInactive` is
+    /// false (a test copy whose stand-in attends, `AttentionReading.hidesSurfacesWhileInactive`).
+    package init(presentation: SurfacePresentation, hidesWhileInactive: Bool = true) {
         self.presentation = presentation
         panel = SuggestionPanel(
             contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -63,7 +67,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.hidesOnDeactivate = true
+        panel.hidesOnDeactivate = hidesWhileInactive
         panel.level = .popUpMenu
     }
 
@@ -138,6 +142,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         let cell = SuggestionCell(suggestion: suggestions[row], typed: typed)
         cell.chosen = row == selected
+        cell.onPress = { [weak self] in
+            self?.onChoose(row)
+        }
         return cell
     }
 }
@@ -197,6 +204,11 @@ package final class SuggestionCell: NSView {
     package var chosen = false {
         didSet { refresh() }
     }
+    /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
+    package var onPress: () -> Void = {}
+    /// The element VoiceOver reads and presses for the suggestion (`RowPressTarget`): out of process AppKit serves this
+    /// cell as the row's cell, and a press on the cell itself answers failure although it acts.
+    package let pressTarget = RowPressTarget()
 
     /// A row showing `suggestion` with `typed` marked.
     package init(suggestion: AutocompleteSuggestion, typed: String) {
@@ -226,11 +238,37 @@ package final class SuggestionCell: NSView {
         }
         emoji.isHidden = emoji.stringValue.isEmpty
         detail.isHidden = suggestion.detail == nil
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel([suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", "))
+        for part in [emoji, label, detail] as [NSView] {
+            part.hideFromVoiceOver()
+        }
+        avatar?.setAccessibilityElement(false)
+        let spoken = [suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", ")
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { spoken }
+        pressTarget.press = { [weak self] in
+            self?.onPress()
+            return self != nil
+        }
         refresh()
     }
+
+    /// The popup's panel never becomes key, so the first click is the one that chooses.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    /// A click accepts the suggestion, as Tab or Return does.
+    override package func mouseDown(with event: NSEvent) {
+        onPress()
+    }
+
+    /// The parts draw the row; a click anywhere on it is the row's.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) {

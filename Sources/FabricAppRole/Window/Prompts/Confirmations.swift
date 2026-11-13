@@ -52,6 +52,24 @@ package protocol WindowPrompting: AnyObject {
     /// pressed; Escape and dismissal answer OK.
     @discardableResult
     func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt
+    /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
+    @discardableResult
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with a field for an optional reason (Remove…, Ban…, Report…) and calls `answer` once
+    /// with the reason typed, empty for none.
+    @discardableResult
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with `options` in a menu, `selected` chosen at first, and calls `answer` once.
+    @discardableResult
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks `question` on `window` with one text field holding `initial` (`placeholder` while empty) and calls `answer`
+    /// once with the text.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -131,6 +149,39 @@ extension WindowPrompting {
         confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
     }
 
+    /// Asks the question without a field (askers that draw none): no reason.
+    @discardableResult
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        confirm(question, on: window) { choice in
+            answer(choice == .confirmed ? .confirmed(reason: "") : .cancelled)
+        }
+    }
+
+    /// Chooses nothing (askers that draw no menu).
+    @discardableResult
+    package func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Asks nothing (askers that draw no field).
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Chooses no day (askers that draw no calendar).
+    @discardableResult
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
@@ -192,6 +243,30 @@ nonisolated package enum ReactionChoice: Sendable, Equatable {
 nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
+    /// The user chose none.
+    case cancelled
+}
+
+/// The answer to a question asked with a reason field.
+nonisolated package enum ReasonAnswer: Sendable, Equatable {
+    /// Confirmed, with the reason typed (empty for none).
+    case confirmed(reason: String)
+    /// Cancelled.
+    case cancelled
+}
+
+/// The option chosen in a menu question.
+nonisolated package enum OptionAnswer: Sendable, Equatable {
+    /// The option at this index.
+    case chosen(Int)
+    /// Cancelled.
+    case cancelled
+}
+
+/// The day Jump to Date… opens the conversation at.
+nonisolated package enum DateAnswer: Sendable, Equatable {
+    /// A moment of this day.
+    case chosen(Date)
     /// The user chose none.
     case cancelled
 }
@@ -277,7 +352,7 @@ package final class SheetPrompts: WindowPrompting {
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
     /// forward where it must be (`PromptWindows.bringForward(toAskOn:)`); `ended` hears the response once. The prompt it
     /// returns ends the sheet as Cancel does when dismissed.
-    private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+    func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
         windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window

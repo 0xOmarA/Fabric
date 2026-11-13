@@ -92,11 +92,15 @@ package struct VerificationService: Sendable {
         try apply(input, to: flow, in: &txn)
     }
 
-    /// A requested secret was stored: every flow waiting for secrets learns of it.
+    /// A requested secret was stored: every flow waiting for secrets learns of it, and so does a flow that ended
+    /// verified without it, which signs this device once the self-signing key came late (staying ended).
     package func secretStored(_ name: SecretName, in txn: inout WriteTransaction) throws(StoreFailure) {
         for flow in try VerificationFlowStore.all(own: device, in: txn) {
-            if case .awaitingSecrets = flow.state.phase {
+            switch flow.state.phase {
+            case .awaitingSecrets, .done(.verifiedWithoutSecrets):
                 try apply(.secretStored(name), to: flow, in: &txn)
+            default:
+                continue
             }
         }
     }
@@ -157,6 +161,12 @@ package struct VerificationService: Sendable {
         }
         let step = flow.state.applying(input, context: context)
         let transition = step.transition
+        // An ended flow never moves again (a retry re-asks for secrets and stays done): whatever input reaches a done flow,
+        // it is never reopened, so no screen that showed its end comes back to life.
+        if case .done = flow.state.phase, step.state.phase != flow.state.phase {
+            Log.verification.fault("an ended verification flow would have moved again; refused")
+            return .ignored(.flowClosed)
+        }
         guard case .applied = transition.disposition else {
             Log.verification.debug("verification input not applied: \(cases: transition.disposition)")
             if step.state != flow.state {

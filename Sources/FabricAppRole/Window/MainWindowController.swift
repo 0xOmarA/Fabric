@@ -189,6 +189,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The window or sheet the verification sheet is on, while one shows.
+    var verificationParent: NSWindow?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
@@ -348,7 +350,9 @@ package final class MainWindowController: NSWindowController {
         let panels = parts.panels
         pane.composerSurface.choose = { visual, window, chosen in panels.choose(.openFiles(visual: visual), on: window, chosen: chosen) }
         let threadScheduler = scheduler
-        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        // The card's rows go to the window's publisher in the thread's own slot: the conversation's read state still
+        // follows the conversation card alone, and the thread's rows mark the thread read (threaded receipts).
+        let threadAttention = publisher
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
@@ -360,7 +364,7 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    reactions: reactions, options: parts.displayOptions,
+                    reactions: reactions, options: parts.displayOptions, slot: .thread,
                     previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
@@ -486,6 +490,9 @@ package final class MainWindowController: NSWindowController {
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }
+        pane.reportEvent = { [weak self] event, timeline in
+            self?.presentReport(.event(timeline.room, event))
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
@@ -590,7 +597,7 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer)
+            typing: typingAnnouncer, attention: parts.attention)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -858,7 +865,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        window.beginSheet(NSWindow(contentViewController: sheet))
+        SheetWindow(contentViewController: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.
@@ -870,7 +877,8 @@ package final class MainWindowController: NSWindowController {
         window.endSheet(attached)
     }
 
-    /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
+    /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
     func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
@@ -879,7 +887,7 @@ package final class MainWindowController: NSWindowController {
             guard let target = URL(string: url.rawValue) else {
                 return
             }
-            NSWorkspace.shared.open(target)
+            openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
@@ -970,6 +978,15 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
+        // The first run and the window's media requests of a departed account hold its session or its media repository,
+        // and with them the surface's readers and media cache, whose files the logout wipe deletes.
+        if firstRun?.account == account {
+            firstRun = nil
+        }
+        mediaInterest.leave(session.mediaInterest)
+        inlineImages.leave(session.inlineImages)
+        peoplePhotos.leave(session.avatars)
+        linkPreviewSource.leave(account)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
@@ -977,6 +994,30 @@ extension MainWindowController: DestinationNavigating {
         // After the status took the room and the thread away, which keeps an edit with typed changes.
         pane.parkedEdits.drop(account: account)
         threadCard.parkedEdits.drop(account: account)
+    }
+
+    /// The window's parts that still hold something of a session other than the shown one (tests and diagnostics): each
+    /// shared source of the window's timelines points at the shown session's own source or at nothing, and the first run
+    /// belongs to the shown account. A part named here keeps a departed account's media repository, and with it its
+    /// cache, its index and its store's readers, alive; a failing check names it.
+    package var partsHoldingAnotherSession: [String] {
+        var held: [String] = []
+        if let current = mediaInterest.current, current as AnyObject !== session?.mediaInterest {
+            held.append("mediaInterest")
+        }
+        if let current = inlineImages.current, current as AnyObject !== session?.inlineImages {
+            held.append("inlineImages")
+        }
+        if let current = peoplePhotos.current, current as AnyObject !== session?.avatars {
+            held.append("peoplePhotos")
+        }
+        if let current = linkPreviewSource.current, current.source as AnyObject !== session?.linkPreviews {
+            held.append("linkPreviews")
+        }
+        if let firstRun, firstRun.account != session?.surface.key {
+            held.append("firstRun")
+        }
+        return held
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
@@ -1166,13 +1207,6 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
     }
-}
-
-/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
-/// follows the conversation card alone.
-private final class QuietAttention: AttentionSink {
-    /// Takes nothing.
-    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.

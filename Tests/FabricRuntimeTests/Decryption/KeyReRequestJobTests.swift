@@ -75,4 +75,98 @@ struct KeyReRequestJobTests {
         #expect(Set(rows.map(\.requestID)).count == 60)
         #expect(marked.isEmpty, "the pass ended")
     }
+
+    /// On a long history the pass asks first for what the person is looking at, then newest to oldest: two at a time,
+    /// it opens the one session of the room the window shows (older than every other) and the newest of another room,
+    /// then the other two of that room, newest first.
+    @Test func thePassAsksForTheShownRoomFirstThenNewestToOldest() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let shown = try RoomId("!shown:fabric.test")
+        let placed: [(room: RoomId, sentAt: Int64)] = [(unit.room, 1_000), (unit.room, 3_000), (unit.room, 2_000), (shown, 500)]
+        var sessions: [FabricCore.MegolmSessionId] = []
+        for (index, event) in placed.enumerated() {
+            let initial = try Megolm.newOutbound()
+            var outbound = initial
+            let refs = try await unit.events(["$ordered\(index):fabric.test"], from: bob, session: &outbound, in: event.room)
+            let room = event.room
+            let sentAt = event.sentAt
+            let ingest = unit.ingest
+            try await unit.write { txn throws(StoreFailure) in
+                for ref in refs {
+                    try txn.execute(
+                        StoredEventInsert.insert, Parameters(ref.nid, try txn.intern(room), try txn.intern(bob), sentAt), effect: .bookkeeping)
+                }
+                _ = try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
+            }
+            sessions.append(try MegolmSessionIdText.of(initial))
+        }
+        let own = unit.unit.own
+        let identity = try UnitCrossSigning.create(for: own.user)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        try await unit.write { txn throws(StoreFailure) in
+            let before = try KeyReRequests.askable(of: own, in: txn)
+            try identity.install([phone], in: &txn)
+            try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
+        }
+        let job = KeyReRequestJob(device: own, creator: unit.creator, policy: .ownDevices, limits: KeyReRequestLimits(inFlight: 2))
+        let now = TestInstant.now
+        let attention = AttentionFacts.app(
+            AppAttention(
+                window: .keyAndVisible, session: .active, lastInput: .last(now),
+                timeline: .showing(
+                    VisibleTimeline(account: try AccountKey("00112233445566778899aabbccddeeff"), room: shown, thread: .main, liveEdge: .visible, rows: []))))
+        let context = CommitContext(attention: attention, now: now, receivedAt: now)
+        let all = sessions
+
+        // Act
+        var batches: [Set<Int>] = []
+        for _ in 0..<2 {
+            _ = try await unit.unit.bound.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+                try job.commit(2, in: &txn)
+            }
+            let asked = try await unit.read { snapshot throws(StoreFailure) in
+                var asked = Set<Int>()
+                for (index, session) in all.enumerated() {
+                    if case .found = try KeyRequestStore.request(for: session, in: snapshot) {
+                        asked.insert(index)
+                    }
+                }
+                return asked
+            }
+            batches.append(asked.subtracting(batches.reduce(into: Set<Int>()) { $0.formUnion($1) }))
+            try await unit.write { txn throws(StoreFailure) in
+                for session in all {
+                    if case .found(let request) = try KeyRequestStore.request(for: session, in: txn), request.state == .pending {
+                        try KeyRequestStore.setState(.sent, of: session, in: &txn)
+                    }
+                }
+            }
+        }
+
+        // Assert
+        #expect(batches == [[3, 1], [2, 0]])
+    }
+}
+
+/// Stores one event row of DC's `event` table with its `origin_ts`, the time the pass orders by.
+private enum StoredEventInsert: StoreStatement {
+    /// The insert.
+    case insert
+
+    /// Event, room, sender and `origin_ts`.
+    typealias Bindings = Parameters<EventNid, RoomNid, UserNid, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by,
+                           raw, raw_size, first_arrival, first_commit, timeline_entry)
+        VALUES (?, ?, ?, 'm.room.encrypted', NULL, ?, 1, 1, NULL, x'7b7d', 2, 1, 1, 2)
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

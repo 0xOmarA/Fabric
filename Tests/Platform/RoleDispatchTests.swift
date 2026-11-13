@@ -8,18 +8,18 @@ import Testing
 /// half, which reads the checked-in template and the plists `scripts/bundle.sh` renders, and the process half, which
 /// starts the built `Fabric` executable.
 @Suite(.scratchDirectory) struct RoleDispatchTests {
-    /// `ProgramArguments` of the checked-in template and of every plist `bundle.sh` renders (both channels and
-    /// the platform suite's scratch identifier) select the agent role.
+    /// `ProgramArguments` of the checked-in template and of every plist `bundle.sh` renders (both real channels, a test
+    /// copy's tests identity and the platform suite's scratch identifier) select the agent role.
     @Test func roleDispatchSelectsOnlyByTheCanonicalArgument() throws {
         // Arrange
-        let rendered = try [["--channel", "development"], ["--channel", "release"], ["--suite", "platform"]].map(Self.render)
+        let rendered = try [["--channel", "development"], ["--channel", "release"], ["--suite", "gui"], ["--suite", "platform"]].map(Self.render)
         let plists = [Repository.agentTemplate] + rendered
 
         // Act
         let roles = try plists.map { try LaunchRole.parse(try Repository.programArguments(of: $0)) }
 
         // Assert
-        #expect(roles == [.agent, .agent, .agent, .agent])
+        #expect(roles == [.agent, .agent, .agent, .agent, .agent])
         #expect(try Repository.programArguments(of: Repository.agentTemplate) == ["Contents/MacOS/Fabric", "--fabric-role=agent"])
     }
 
@@ -28,8 +28,8 @@ import Testing
     /// lookup name and launchd's reservation can never disagree.
     @Test func renderedPlistsDeclareExactlyTheirAgentAccessService() throws {
         // Arrange
-        let options = [["--channel", "development"], ["--channel", "release"], ["--suite", "platform"]]
-        let identifiers = ["app.fabric.mac.dev", "app.fabric.mac", "app.fabric.mac.platformtest"]
+        let options = [["--channel", "development"], ["--channel", "release"], ["--suite", "gui"], ["--suite", "platform"]]
+        let identifiers = ["app.fabric.mac.dev", "app.fabric.mac", "app.fabric.mac.tests", "app.fabric.mac.platformtest"]
         let rendered = try options.map(Self.render)
 
         // Act

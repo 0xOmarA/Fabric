@@ -91,6 +91,31 @@ package final class ReceiptGateDriver {
                 break
             }
         }
+        // A thread shown beside the conversation (the thread card) is judged as its own timeline: its seen replies get a
+        // receipt for that thread, and never move the room's read marker, which follows the main timeline.
+        if case .app(let app) = refreshed {
+            for shown in app.alsoShown {
+                guard case .thread = shown.thread else {
+                    continue
+                }
+                let alone = AttentionFacts.app(
+                    AppAttention(window: app.window, session: app.session, lastInput: app.lastInput, timeline: .showing(shown)))
+                let threadEvaluation = ReceiptGate.evaluate(alone, at: now)
+                wake = earlier(wake, threadEvaluation.wake)
+                guard case .event(let target) = threadEvaluation.target else {
+                    continue
+                }
+                switch admission(of: target, rows: shown.rows, at: now) {
+                case .admitted:
+                    receipts[TimelineKey(target)] = Receipted(event: target.event.event, at: now)
+                    decision.receipts.append(target)
+                case .deferred(let until):
+                    wake = earlier(wake, .at(until))
+                case .alreadyReceipted, .behindLastReceipt:
+                    break
+                }
+            }
+        }
         await sink.gateDecided(decision)
         return wake
     }

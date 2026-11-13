@@ -53,7 +53,7 @@ struct LeasePaginationDecryptionTests {
         // Assert
         #expect(pages == 1)
         #expect(result.paged)
-        #expect(reason == .keyNotYetReceived)
+        #expect(reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }
 }

@@ -1,4 +1,5 @@
 import FabricAccount
+import FabricCore
 import FabricMCP
 import FabricMCPRelay
 import FabricPlatform
@@ -118,12 +119,13 @@ struct AccessListenerRequirementTests {
         let adHoc = OwnCodeTable(team: nil)
 
         // Act
-        let teamRequirement = XPCAccessListener.helperRequirement(service: "app.fabric.mac.mcp", table: signed)
-        let bareRequirement = XPCAccessListener.helperRequirement(service: "app.fabric.mac.mcp", table: adHoc)
+        let service = Channel.tests.bundleIdentifier + ".mcp"
+        let teamRequirement = XPCAccessListener.helperRequirement(service: service, table: signed)
+        let bareRequirement = XPCAccessListener.helperRequirement(service: service, table: adHoc)
 
         // Assert
-        #expect(teamRequirement == #"identifier "app.fabric.mac.mcp" and anchor apple generic and certificate leaf[subject.OU] = "FABRIC0001""#)
-        #expect(bareRequirement == #"identifier "app.fabric.mac.mcp""#)
+        #expect(teamRequirement == #"identifier "\#(service)" and anchor apple generic and certificate leaf[subject.OU] = "FABRIC0001""#)
+        #expect(bareRequirement == #"identifier "\#(service)""#)
     }
 
     /// A peer that could not be measured is closed as unidentifiable; a measured one is served.
@@ -163,7 +165,7 @@ private struct OwnCodeTable: ProcessTable {
     /// The same code for every pid.
     func code(_ pid: Int32) throws(ProcessTableFault) -> CodeRecord {
         CodeRecord(
-            trust: .other, team: team.map(TeamIdentifier.init), identifier: SigningIdentifier("app.fabric.mac"),
+            trust: .other, team: team.map(TeamIdentifier.init), identifier: SigningIdentifier(Channel.tests.bundleIdentifier),
             cdhash: CodeDirectoryHash(bytes: Array(repeating: 1, count: 20)), executable: ExecutablePath("/Fabric"), hardenedRuntime: false)
     }
 }
@@ -191,7 +193,7 @@ private struct TwoProcessTable: ProcessTable {
     /// The codes: the hardened helper, a Developer ID command-line client, and a launcher of another team.
     func code(_ pid: Int32) throws(ProcessTableFault) -> CodeRecord {
         switch pid {
-        case bridge: Self.record("app.fabric.mac.mcp", team: "FABRIC0001", path: "/Applications/Fabric.app/Contents/Helpers/fabric-mcp")
+        case bridge: Self.record(Channel.tests.bundleIdentifier + ".mcp", team: "FABRIC0001", path: "/Applications/Fabric.app/Contents/Helpers/fabric-mcp")
         case client: Self.record("com.example.agent", team: "AGENT00001", path: "/usr/local/bin/agent")
         case launcher: Self.record("com.example.launcher", team: "LAUNCH0001", path: "/usr/local/bin/launcher")
         default: throw .gone

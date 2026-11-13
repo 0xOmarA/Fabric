@@ -203,6 +203,22 @@ final class ScriptedPrompts: WindowPrompting {
     var conversation: RoomId?
     /// The conversations each Forward… chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// The day the user picks when Jump to Date… asks.
+    var date = DateAnswer.cancelled
+    /// The latest day each Jump to Date… calendar offered, in order.
+    private(set) var dateLimits: [Date] = []
+    /// The calendar each Jump to Date… calendar was drawn in, in order.
+    private(set) var dateCalendars: [Calendar] = []
+    /// The answer to questions asked with a reason field (Remove…, Ban…, Unban…, Report…).
+    var reasonAnswer = ReasonAnswer.cancelled
+    /// The questions asked with a reason field, in order.
+    private(set) var reasonQuestions: [Confirmation] = []
+    /// The option the user picks in a menu question, by its title; nil cancels.
+    var optionTitle: String?
+    /// The menu questions asked, with their options, in order.
+    private(set) var optionQuestions: [(question: Confirmation, options: [String])] = []
+    /// The answers to text questions, taken in order; once none is left the question is cancelled.
+    var textAnswers: [ReasonAnswer] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -235,6 +251,42 @@ final class ScriptedPrompts: WindowPrompting {
         } else {
             answer(.cancelled)
         }
+        return .gone
+    }
+
+    /// Records the question and picks `optionTitle` among its options.
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        optionQuestions.append((question, options))
+        if let optionTitle, let index = options.firstIndex(of: optionTitle) {
+            answer(.chosen(index))
+        } else {
+            answer(.cancelled)
+        }
+        return .gone
+    }
+
+    /// Answers the next of `textAnswers`.
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(textAnswers.isEmpty ? .cancelled : textAnswers.removeFirst())
+        return .gone
+    }
+
+    /// Records the question and answers `reasonAnswer`.
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        reasonQuestions.append(question)
+        answer(reasonAnswer)
+        return .gone
+    }
+
+    /// Records the calendar's limit and picks `date`.
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        dateLimits.append(latest)
+        dateCalendars.append(calendar)
+        answer(date)
         return .gone
     }
 

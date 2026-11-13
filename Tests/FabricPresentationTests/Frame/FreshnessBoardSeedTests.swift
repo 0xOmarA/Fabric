@@ -42,6 +42,34 @@ struct FreshnessBoardSeedTests {
         #expect(board.standing(of: other) == .answering(.neverLoaded))
     }
 
+    /// The bootstrap's standing a runtime reports through the board's `FreshnessReporting` is held per account beside
+    /// the stream's: `fetching` until a report, `serverSlow` once the job reported it (the stream's standing untouched),
+    /// `fetching` again once a snapshot was applied; another account keeps its own.
+    @Test func boardHoldsTheSnapshotStandingBesideTheStreams() throws {
+        // Arrange
+        let board = FreshnessBoard()
+        let reporting: any FreshnessReporting = board
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let other = try AccountKey("fedcba9876543210fedcba9876543210")
+        reporting.report(.answering(.live), for: account)
+
+        // Act
+        let before = board.bootstrap(of: account)
+        reporting.report(SnapshotStanding.serverSlow, for: account)
+        let slow = board.bootstrap(of: account)
+        let stream = board.standing(of: account)
+        let elsewhere = board.bootstrap(of: other)
+        reporting.report(SnapshotStanding.fetching, for: account)
+        let after = board.bootstrap(of: account)
+
+        // Assert
+        #expect(before == .fetching)
+        #expect(slow == .serverSlow)
+        #expect(stream == .answering(.live))
+        #expect(elsewhere == .fetching)
+        #expect(after == .fetching)
+    }
+
     /// Each standing a runtime reports is held as it is, and lists read its freshness: an answering or troubled standing
     /// reads the engine's freshness, each of its three values, and both offline causes read `offline`.
     @Test func boardHoldsEachStandingAndListsReadItsFreshness() throws {

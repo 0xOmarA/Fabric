@@ -74,7 +74,7 @@ package struct MediaPreparer: Sendable {
             return .prepared(
                 try Self.completing(content) { () throws(MediaPreparationFailure) in
                     MediaPlan(
-                        content: content, kind: .video, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.file.byteCount),
+                        content: content, kind: .video, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.byteCount),
                         geometry: video.geometry, duration: video.duration, thumbnail: try stage(rendered), name: clean.name)
                 })
         case .audio(let audio):
@@ -83,7 +83,7 @@ package struct MediaPreparer: Sendable {
             return .prepared(
                 try Self.completing(content) { () throws(MediaPreparationFailure) in
                     MediaPlan(
-                        content: content, kind: .audio, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.file.byteCount),
+                        content: content, kind: .audio, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.byteCount),
                         geometry: .none, duration: audio.duration, thumbnail: .unavailable(.notApplicable), name: clean.name)
                 })
         }
@@ -95,7 +95,7 @@ package struct MediaPreparer: Sendable {
     /// good. A poster that fails to stage removes its own partial file, and it is the last step, so `content` is the only
     /// file left to delete.
     private static func completing(
-        _ content: StagedCiphertext, plan: () throws(MediaPreparationFailure) -> MediaPlan
+        _ content: CheckedCiphertext, plan: () throws(MediaPreparationFailure) -> MediaPlan
     ) throws(MediaPreparationFailure) -> MediaPlan {
         do {
             return try plan()
@@ -109,52 +109,63 @@ package struct MediaPreparer: Sendable {
     /// attachment key by `MediaLocationCheck` (not by AVFoundation), carry no location; otherwise each export in turn,
     /// staged and checked the same way, a result that still carries one deleted. When none is clean nothing stays
     /// staged and the preparation fails: `locationNotRemovable` when a location was found, `locationNotCheckable` when
-    /// the check could only not read the file.
+    /// the check could only not read the file. A video holding a track of words (text, chapters, subtitles, captions) is
+    /// refused at once with `locationNotCheckable`: the check cannot read the words, and an export would either keep them
+    /// or drop them (a passthrough to MPEG-4 drops a chapter track), changing what the person meant to send.
     private func stageWithoutLocation(
         _ source: URL, sniffed: SniffedType, name: String, located: LocatedMedia
     ) async throws(MediaPreparationFailure) -> CleanMedia {
-        let original = try stageFile(source)
-        let traces = try Self.traces(of: original)
-        if traces.isEmpty {
+        var found = false
+        switch try admit(try stageFile(source)) {
+        case .admitted(let original):
             return CleanMedia(content: original, type: sniffed, name: SafeFileName(untrusted: name, sniffedExtension: sniffed.pathExtension))
+        case .refused(let refusal):
+            found = refusal.found
+            if refusal.holdsWords {
+                Log.media.error("a video was not sent: it holds a track of words the location check cannot read")
+                throw .locationNotCheckable(located)
+            }
         }
-        original.remove()
-        var found = traces.contains(where: \.isFound)
         let type = try? source.resourceValues(forKeys: [.contentTypeKey]).contentType
+        var tried = 0
         for export in exports(located == .video, type) {
             guard let exported = try await export.run(source, in: temporary) else {
                 continue
             }
             defer { exported.close() }
+            tried += 1
             try checkLimit(try Self.size(of: exported.url))
-            let staged = try stageFile(exported.url)
-            let left = try Self.traces(of: staged)
-            if left.isEmpty {
+            switch try admit(try stageFile(exported.url)) {
+            case .admitted(let staged):
                 Log.media.notice("a file was staged from an export without its location")
                 let exportedType = SniffedType(uniformType: export.uniformType)
                 return CleanMedia(content: staged, type: exportedType, name: Self.renamed(name, to: export.pathExtension))
+            case .refused(let refusal):
+                found = found || refusal.found
             }
-            staged.remove()
-            found = found || left.contains(where: \.isFound)
         }
-        Log.media.error("a file was not sent: no export removed its location (\(traces.count, privacy: .public) traces in the original)")
+        Log.media.error("a file was not sent: none of \(tried, privacy: .public) exports removed its location")
         throw found ? .locationNotRemovable(located) : .locationNotCheckable(located)
+    }
+
+    /// `staged` admitted by `LocationGate` as media, or why not; a refused file is deleted.
+    private func admit(_ staged: StagedCiphertext) throws(MediaPreparationFailure) -> Admission {
+        do {
+            return .admitted(try LocationGate.admit(staged, as: .media))
+        } catch {
+            staged.remove()
+            switch error {
+            case .found(let traces): return .refused(Refusal(found: true, holdsWords: traces.contains(.unreadableMetadata(.textTrack))))
+            case .unreadable(let traces): return .refused(Refusal(found: false, holdsWords: traces.contains(.unreadableMetadata(.textTrack))))
+            case .file(let failure): throw failure == .hashMismatch ? .cipher : .unreadable
+            }
+        }
     }
 
     /// `name` with `pathExtension` in place of its own, for a file whose container an export changed.
     private static func renamed(_ name: String, to pathExtension: String) -> SafeFileName {
         let base = (name as NSString).deletingPathExtension
         return SafeFileName(untrusted: "\(base.isEmpty ? "file" : base).\(pathExtension)", sniffedExtension: .known(pathExtension))
-    }
-
-    /// What `MediaLocationCheck` finds in the plaintext of `staged`, read back from its file through the attachment's
-    /// key.
-    private static func traces(of staged: StagedCiphertext) throws(MediaPreparationFailure) -> Set<LocationTrace> {
-        do {
-            return try MediaLocationCheck.traces(ofStaged: staged)
-        } catch {
-            throw error == .hashMismatch ? .cipher : .unreadable
-        }
     }
 
     /// Fails with `.tooLarge` when `bytes` exceed the server's stated upload limit.
@@ -180,17 +191,22 @@ package struct MediaPreparer: Sendable {
         }
     }
 
-    /// Stages a rendered poster with its own key and IV, unless `LocationCheck` finds a location in it.
+    /// Stages a rendered poster with its own key and IV, left out unless `LocationGate` admits it as a picture.
     private func stage(_ rendered: RenderedThumbnail) throws(MediaPreparationFailure) -> PreparedThumbnail {
         switch rendered {
-        case .rendered(let data, _) where !LocationCheck.traces(in: data).isEmpty:
-            Log.media.error("a video's poster was left out: it carried a location")
-            return .unavailable(.renderingFailed)
         case .rendered(let data, let size):
+            let staged: StagedCiphertext
             do {
-                return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census), size)
+                staged = try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census)
             } catch {
                 throw MediaPreparationFailure(error)
+            }
+            do {
+                return .staged(try LocationGate.admit(staged, as: .picture), size)
+            } catch {
+                staged.remove()
+                Log.media.error("a video's poster was left out: the location check did not admit it")
+                return .unavailable(.renderingFailed)
             }
         case .unavailable(let reason):
             return .unavailable(reason)
@@ -271,14 +287,32 @@ package enum LocatedMedia: Sendable, Equatable {
     case video
     /// A sound recording.
     case recording
+    /// Any other file whose bytes are a picture's, a video's or a recording's.
+    case file
 }
 
 /// A file staged without location, its type and the name it is sent under.
 private struct CleanMedia {
     /// The staged file.
-    let content: StagedCiphertext
+    let content: CheckedCiphertext
     /// Its type (the export's when one was made).
     let type: SniffedType
     /// Its name.
     let name: SafeFileName
+}
+
+/// What `LocationGate` made of one staged file.
+private enum Admission {
+    /// Admitted.
+    case admitted(CheckedCiphertext)
+    /// Refused (and deleted).
+    case refused(Refusal)
+}
+
+/// A refusal, by whether a location was found.
+private struct Refusal {
+    /// Whether a location was found, rather than metadata the check cannot read.
+    let found: Bool
+    /// Whether the file holds a track of words (text, chapters, subtitles, captions).
+    let holdsWords: Bool
 }

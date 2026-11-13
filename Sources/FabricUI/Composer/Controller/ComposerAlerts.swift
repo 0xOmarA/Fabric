@@ -97,11 +97,7 @@ package final class ComposerAlerts: ComposerPrompting {
         }
         switch presentation {
         case .onScreen:
-            alert.beginSheetModal(for: window) { response in
-                MainActor.assumeIsolated {
-                    ended(response)
-                }
-            }
+            SheetWindow.begin(alert, on: window, ended: ended)
         case .offscreen(let recorder):
             recorder.recordSheet(.composerPrompt, alert: alert, completion: ended)
         }

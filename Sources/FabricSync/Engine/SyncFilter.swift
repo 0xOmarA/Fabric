@@ -25,6 +25,9 @@ package enum SyncFilter: Sendable, Equatable {
     case skeleton(SkeletonKind)
     /// A bootstrap chunk or a multi-room repair: complete state of the listed rooms.
     case snapshot([RoomId])
+    /// A bootstrap chunk of more rooms than an address can name (`BootstrapChunk.namedRoomLimit`): the snapshot filter
+    /// without a room list, so the server answers every joined room and the job applies only the chunk's.
+    case everyRoomSnapshot
 
     /// The filter's JSON text, as the `filter` query parameter carries it.
     package var text: String {
@@ -39,7 +42,7 @@ package enum SyncFilter: Sendable, Equatable {
     /// The timeline limit as a count.
     private var limitCount: Int {
         switch self {
-        case .live, .snapshot: SyncFilterLimits.liveCount
+        case .live, .snapshot, .everyRoomSnapshot: SyncFilterLimits.liveCount
         case .skeleton: SyncFilterLimits.skeletonCount
         }
     }
@@ -49,7 +52,7 @@ package enum SyncFilter: Sendable, Equatable {
         switch self {
         case .live: StateTypeSelection(types: .all, members: .complete)
         case .skeleton: StateTypeSelection(types: .listed(SyncFilterLimits.skeletonTypes), members: .lazy)
-        case .snapshot: StateTypeSelection(types: .all, members: .lazy)
+        case .snapshot, .everyRoomSnapshot: StateTypeSelection(types: .all, members: .lazy)
         }
     }
 
@@ -95,6 +98,14 @@ package enum SyncFilter: Sendable, Equatable {
                 "room": [
                     "rooms": .array(rooms.map { .string($0.rawValue) }), "timeline": ["limit": .number(JSONNumber(limitCount))],
                     "state": ["lazy_load_members": true], "ephemeral": ["types": ["m.receipt"]], "account_data": [:],
+                ],
+                "presence": ["types": []], "account_data": ["types": []],
+            ]
+        case .everyRoomSnapshot:
+            return [
+                "room": [
+                    "timeline": ["limit": .number(JSONNumber(limitCount))], "state": ["lazy_load_members": true],
+                    "ephemeral": ["types": ["m.receipt"]], "account_data": [:],
                 ],
                 "presence": ["types": []], "account_data": ["types": []],
             ]

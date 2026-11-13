@@ -64,6 +64,8 @@ extension MainWindowController: MenuCommandHandling {
             session?.shownRoom != nil && lockedSlots.state == .active
         case .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil && lockedSlots.state == .active
+        case .jumpToDate:
+            canJumpToDate
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
             .forgetConversation:
             canPerformMenuItem(command)
@@ -136,6 +138,7 @@ extension MainWindowController: MenuCommandHandling {
             performMenuItem(command)
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
+        case .jumpToDate: jumpToDate()
         case .bigger: stepTextSize(.bigger)
         case .smaller: stepTextSize(.smaller)
         case .actualSize: applyTextSize(.standard)
@@ -572,11 +575,11 @@ extension MainWindowController: MenuCommandHandling {
     /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
     /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
     /// controller's, so the form is titled in one place.
-    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+    static func formSheet(for controller: NSViewController, titled title: String?) -> SheetWindow {
         if let title {
             controller.title = title
         }
-        let sheet = NSWindow(contentViewController: controller)
+        let sheet = SheetWindow(contentViewController: controller)
         let size = sheet.contentRect(forFrameRect: sheet.frame).size
         sheet.styleMask = [.titled, .fullSizeContentView]
         sheet.titleVisibility = .hidden
@@ -714,6 +717,19 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
+    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// asking.
+    var lossAtQuit: String? {
+        switch self {
+        case .createRoom: AppCopy.quitLosesNewRoom
+        case .invite: AppCopy.quitLosesInvitations
+        case .report: AppCopy.quitLosesReport
+        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .directory, .spaceExplorer, .roomPreview: nil
+        }
+    }
 
     /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
     /// page asks for (`FormHosting.dialogWindow`).

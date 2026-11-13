@@ -484,7 +484,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let view = table.rowView(atRow: index, makeIfNecessary: true) as? SidebarSectionHeaderView else {
             return
         }
-        environment.poster.post(.focusedUIElementChanged, for: view)
+        environment.poster.post(.focusedUIElementChanged, for: view.pressTarget)
     }
 
     /// The row the keyboard cursor is on: the focused header, otherwise the selected row (-1 for none).
@@ -906,12 +906,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// An assistive application pressed `room`'s row: the row is selected, as a click selects it, which opens the
     /// conversation; a row already selected shows its conversation already. False when the list no longer shows it.
+    /// The selection runs on the main queue's next turn, once the press has answered: opening the conversation reloads
+    /// the list's rows, and an element released while its press is still running answers the press as failed although
+    /// the conversation opens.
     private func press(_ room: RoomId) -> Bool {
-        guard let index = row(of: room) else {
+        guard row(of: room) != nil else {
             return false
         }
-        if table.selectedRow != index {
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let index = self.row(of: room), self.table.selectedRow != index else {
+                    return
+                }
+                self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
         }
         return true
     }

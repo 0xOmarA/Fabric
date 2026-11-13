@@ -1,12 +1,11 @@
 package import FabricCore
 internal import FabricNotify
-package import FabricRuntime
-package import Foundation
-internal import Synchronization
+internal import FabricRuntime
+internal import Foundation
 internal import os
 
 /// The lifecycle's events, gathered from every source into one ordered stream (`AgentLifecycle.run`): the process
-/// signals, `SIGTERM`, AppKit's termination requests and the bundle's `Info.plist` on disk. Both streams are tracked
+/// signals, `SIGTERM` and the bundle's `Info.plist` on disk. Both streams are tracked
 /// (backbone 3.7), so a test that composes the role's parts on a manual clock sees each event's work end before its
 /// `advance` or `settle` returns.
 package final class AgentEventFeed: Sendable {
@@ -34,8 +33,8 @@ package final class AgentEventFeed: Sendable {
         continuation.yield(event)
     }
 
-    /// The process was asked to end (`SIGTERM`, or AppKit's termination request): the lifecycle hears `terminate`, and
-    /// the stop bound starts counting.
+    /// The process was asked to end (`SIGTERM`, or the composition's `stop()`): the lifecycle hears `terminate`, and the
+    /// stop bound starts counting.
     package func requestStop(_ request: StopRequest) {
         send(.terminate)
         stopContinuation.yield(request)
@@ -53,77 +52,10 @@ extension AgentEventFeed: SafetyPassObserver {
 
 /// What asked the headless role to stop (backbone 3.3, PN 1.2.4).
 package enum StopRequest: Sendable, Equatable {
-    /// launchd's `SIGTERM` (an update, a logout, `bootout`).
+    /// launchd's `SIGTERM` (an update, a log out, restart or shut down, `bootout`).
     case sigterm
-    /// AppKit's own termination request (`applicationShouldTerminate`).
-    case applicationTermination
-}
-
-/// Requests to quit Fabric that reached the headless role instead of the app (a script's, the Dock's or Activity
-/// Monitor's `quit`: both roles share the bundle identifier), passed on to the app as `quitRequested` by a child of the
-/// agent's main task (`AgentMain`).
-package final class QuitRelayFeed: Sendable {
-    /// The stream the relay reads.
-    package let requests: TrackedStream<QuitRelayRequest>
-    /// Feeds `requests`.
-    private let continuation: TrackedStream<QuitRelayRequest>.Continuation
-    /// How many requests were added.
-    private let sent = Mutex(0)
-
-    /// An empty feed.
-    package init() {
-        let pair = TrackedStream<QuitRelayRequest>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        requests = pair.stream
-        continuation = pair.continuation
-    }
-
-    /// How many requests to quit Fabric were passed on so far (diagnostics and tests).
-    package var passedOn: Int {
-        sent.withLock { $0 }
-    }
-
-    /// Adds a request to quit Fabric.
-    package func send() {
-        sent.withLock { $0 += 1 }
-        continuation.yield(.quitFabric)
-    }
-}
-
-/// What the headless role passes on to the app.
-package enum QuitRelayRequest: Sendable, Equatable {
-    /// Quit Fabric, as its Quit menu item does.
-    case quitFabric
-}
-
-/// Activations the delegate receives (a Finder or Dock open of the bundle, a URL open), handed to the relay's cold path
-/// by a child of the agent's main task (PN 1.8.7).
-package final class ActivationFeed: Sendable {
-    /// The stream the relay's forwarder reads.
-    package let targets: TrackedStream<ActivationTarget>
-    /// Feeds `targets`.
-    private let continuation: TrackedStream<ActivationTarget>.Continuation
-
-    /// An empty feed.
-    package init() {
-        let pair = TrackedStream<ActivationTarget>.makeStream(bufferingPolicy: .unbounded)
-        targets = pair.stream
-        continuation = pair.continuation
-    }
-
-    /// Adds `target`.
-    package func send(_ target: ActivationTarget) {
-        continuation.yield(target)
-    }
-
-    /// The target of an opened URL: its destination when it is a valid `x-fabric-open:` URL, otherwise the UI's last
-    /// state (a `matrix:` link or a sign-in callback reaching the headless role still brings the UI forward, which then
-    /// handles it).
-    package static func target(of url: URL) -> ActivationTarget {
-        guard let destination = try? ActivationURL(parsing: url.absoluteString) else {
-            return .lastState
-        }
-        return .url(destination)
-    }
+    /// The composition's own `stop()`, from inside the process (a test's end).
+    case composition
 }
 
 /// The 5-second bound of a stop (backbone 3.3, PN 1.2.4): once the first stop request arrives, whatever the stop is

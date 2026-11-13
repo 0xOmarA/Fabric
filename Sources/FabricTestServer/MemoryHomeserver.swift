@@ -47,6 +47,8 @@ package final class MemoryHomeserver: Sendable {
     private let state = Mutex(HomeserverState())
     /// Who is told of each stimulus before it acts (`observeStimuli`); none until a rig asks.
     private let stimulusObserver = Mutex<StimulusObserver?>(nil)
+    /// The request bodies that reach the server only as the test moves them (`flowBodies(of:)`).
+    let bodyFlows = RequestBodyFlows()
 
     /// Monday 2026-10-26 09:00 UTC, where the design corpus's history starts (DESIGN 5.2).
     package static let defaultEpoch = ServerInstant(milliseconds: 1_793_005_200_000)
@@ -183,6 +185,7 @@ package final class MemoryHomeserver: Sendable {
     /// that leaves requests parked calls it last, so no task stays parked on the server.
     package func shutDown() {
         noteStimulus()
+        bodyFlows.failAll(.connectionLost)
         let effects = state.withLock { state -> ArrivalEffects in
             state.phase = .shutDown
             var effects = ArrivalEffects()
@@ -358,8 +361,12 @@ package final class MemoryHomeserver: Sendable {
     }
 
     /// Withdraws the request of `ticket` if it is parked: its caller gave up (a cancelled task, a cancelled transport
-    /// handle). The caller's `reply` gets `.refused(.cancelled)`.
+    /// handle), or cuts its body if that still flows (`flowBodies(of:)`), so the server never receives it. The caller's
+    /// `reply` gets `.refused(.cancelled)`.
     package func withdraw(_ ticket: ServerTicket) {
+        guard !bodyFlows.cut(ticket) else {
+            return
+        }
         let effects = state.withLock { $0.withdraw(ticket) }
         effects.perform()
     }

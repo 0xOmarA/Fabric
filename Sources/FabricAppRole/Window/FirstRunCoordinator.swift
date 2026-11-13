@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 package import FabricUI
@@ -26,6 +26,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
+
+    /// The account the pages are for.
+    package var account: AccountKey {
+        session.surface.key
+    }
     /// The pages, once shown.
     package private(set) var controller: FirstRunController?
     /// The sheet window that holds the pages.
@@ -110,7 +115,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
-        let holder = NSWindow(contentViewController: made)
+        let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
         guard let presentation = session.ui.attach(holder, to: window.window, as: .firstRun, ended: { [weak self] in self?.close() }) else {
@@ -145,6 +150,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
             controller.verificationRefused(SecurityCopy.result(result))
+        case (.startVerification, _):
+            controller.verificationHandedOver()
         default:
             break
         }

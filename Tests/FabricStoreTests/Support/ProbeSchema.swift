@@ -339,3 +339,21 @@ struct EarlierStageMarker: Projection {
         ProjectionDigester().finish()
     }
 }
+
+/// A module whose statements read the probe module's tables, as EI's read FabricAccount's `identity_binding`.
+enum ProbeDependentModule: SchemaModule {
+    /// `probe_dependent`.
+    static let id = SchemaModuleID("probe_dependent")
+    /// Version 1.
+    static let currentVersion = SchemaVersion.first
+    /// Every build reads it.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes it.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// One table.
+    static let creation: [StaticString] = ["CREATE TABLE probe_dependent (id INTEGER PRIMARY KEY) STRICT"]
+    /// No steps.
+    static let steps: [MigrationStep] = []
+    /// The probe module.
+    static let requires = [ProbeModule.id]
+}

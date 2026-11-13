@@ -383,7 +383,9 @@ package struct FaultProxy: Sendable {
             progress: try entry.decode(Bool.self, at: "finished") ? .finished : .inFlight,
             bytesIn: try entry.decode(Int.self, at: "bytes_in"),
             bytesOut: try entry.decode(Int.self, at: "bytes_out"),
-            faults: try entry.decode([String].self, at: "faults"))
+            faults: try entry.decode([String].self, at: "faults"),
+            wallStarted: try nullable(Int64.self, at: "wall_started_ms", in: entry).map { Double($0) / 1_000 },
+            wallSeconds: try nullable(Int64.self, at: "wall_ms", in: entry).map { Double($0) / 1_000 })
     }
 
     /// The member `key` of `object` as `Value`, `nil` when it is absent or `null` (the proxy writes `null` for a

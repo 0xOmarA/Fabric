@@ -505,10 +505,15 @@ MOVIE_LOCATION_MARKS = {"©xyz": b"\xa9xyz", "loci": b"loci", "ISO6709 key": b"I
 MOVIE_FRAME = b"\x80" * (16 * 16 * 2)
 
 
-def planted_movie() -> bytes:
+SUBTITLE_TEXT = f"GPS 51.4780 N 13.4092 E {PLANTED_PLACE['City']}".encode()
+
+
+def planted_movie(subtitles: bool = False, metadata: bool = True) -> bytes:
     """A QuickTime movie of four uncompressed 16x16 frames (AVFoundation reads one video track; it renders no poster
     from them), its location planted as an iPhone writes it: udta/©xyz, and the mdta items
-    com.apple.quicktime.location.ISO6709 and com.apple.quicktime.location.name. Written without a media library."""
+    com.apple.quicktime.location.ISO6709 and com.apple.quicktime.location.name (left out without `metadata`). With
+    `subtitles`, a second track (`sbtl`, `tx3g`) whose one subtitle names the position and the place, where drones write
+    their GPS. Written without a media library."""
     be32 = lambda v: struct.pack(">I", v)
     be16 = lambda v: struct.pack(">H", v)
     box = lambda kind, content: be32(len(content) + 8) + kind + content
@@ -516,7 +521,8 @@ def planted_movie() -> bytes:
     w = h = 16
     frames, timescale, dur = 4, 600, 150
     ftyp = box(b"ftyp", b"qt  " + be32(0) + b"qt  ")
-    mdat = box(b"mdat", MOVIE_FRAME * frames)
+    subtitle = struct.pack(">H", len(SUBTITLE_TEXT)) + SUBTITLE_TEXT if subtitles else b""
+    mdat = box(b"mdat", MOVIE_FRAME * frames + subtitle)
     matrix = b"".join(be32(v) for v in (0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000))
     mvhd = full(b"mvhd", be32(0) * 2 + be32(timescale) + be32(frames * dur) + be32(0x10000) + be16(0x100) + b"\0" * 10
                 + matrix + b"\0" * 24 + be32(2))
@@ -532,6 +538,14 @@ def planted_movie() -> bytes:
                + full(b"stsc", be32(1) + be32(1) + be32(frames) + be32(1)) + full(b"stsz", be32(len(MOVIE_FRAME)) + be32(frames))
                + full(b"stco", be32(1) + be32(len(ftyp) + 8)))
     trak = box(b"trak", tkhd + box(b"mdia", mdhd + hdlr + box(b"minf", vmhd + dinf + stbl)))
+    if subtitles:
+        text_entry = box(b"tx3g", b"\0" * 6 + be16(1) + b"\0" * 30 + box(b"ftab", be16(1) + be16(1) + b"\x05Arial"))
+        text_stbl = box(b"stbl", full(b"stsd", be32(1) + text_entry) + full(b"stts", be32(1) + be32(1) + be32(frames * dur))
+                        + full(b"stsc", be32(1) + be32(1) + be32(1) + be32(1)) + full(b"stsz", be32(len(subtitle)) + be32(1))
+                        + full(b"stco", be32(1) + be32(len(ftyp) + 8 + len(MOVIE_FRAME) * frames)))
+        text_tkhd = full(b"tkhd", be32(0) * 2 + be32(2) + be32(0) + be32(frames * dur) + b"\0" * 16 + matrix + be32(0) + be32(0))
+        trak += box(b"trak", text_tkhd + box(b"mdia", mdhd + full(b"hdlr", be32(0) + b"sbtl" + b"\0" * 13)
+                                             + box(b"minf", box(b"nmhd", b"\0" * 4) + dinf + text_stbl)))
     position = PLANTED_ISO6709.encode()
     keys = [b"com.apple.quicktime.location.ISO6709", b"com.apple.quicktime.location.name"]
     keys_box = full(b"keys", be32(len(keys)) + b"".join(be32(len(k) + 8) + b"mdta" + k for k in keys))
@@ -539,7 +553,7 @@ def planted_movie() -> bytes:
                + box(be32(2), box(b"data", be32(1) + be32(0) + PLANTED_PLACE["City"].encode())))
     udta = box(b"udta", box(b"\xa9xyz", be16(len(position)) + be16(0x15C7) + position))
     meta = box(b"meta", full(b"hdlr", be32(0) + b"mdta" + b"\0" * 13) + keys_box + ilst)
-    return ftyp + mdat + box(b"moov", mvhd + trak + udta + meta)
+    return ftyp + mdat + box(b"moov", mvhd + trak + (udta + meta if metadata else b""))
 
 
 def silent_wave(seconds: float = 0.5, rate: int = 8000) -> bytes:
@@ -1000,6 +1014,104 @@ def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matr
     return encrypted.get("key", {}).get("k")
 
 
+REFUSED_VIDEO = "Fabric can't check this kind of video for location details yet, so it wasn't sent."
+
+
+def check_refused(t: Row, app: kit.App, name: str, problems: List[str]) -> None:
+    """After Send with the video `name` attached: the window says, in a sheet, that it was not sent and why, and its OK
+    closes the sheet."""
+    try:
+        t.wait(f"the sheet saying “{REFUSED_VIDEO}”", lambda: any(REFUSED_VIDEO in text for text in app.texts()), 60)
+        app.press("role=AXButton;exact=OK")
+        t.wait("the sheet to close", lambda: not any(REFUSED_VIDEO in text for text in app.texts()), 30)
+        t.note(f"Mac -> nio: Send with the subtitled video “{name}” attached: the window said “{REFUSED_VIDEO}” and its "
+               f"OK closed the sheet")
+    except Fail as failure:
+        keep_tree(t, app, "after-refused-video")
+        problems.append(f"Mac -> nio: the subtitled video “{name}”: {failure}")
+
+
+# MARK: Kinds of file and what becomes of them
+
+FFMPEG = next((Path(p) for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if Path(p).exists()), None)
+NOT_SENT = "so it wasn't sent."
+
+
+def radiance_picture() -> bytes:
+    """A 2x2 Radiance HDR picture: a format ImageIO reads but cannot write, as camera RAW, JPEG XL and generic HEIF are."""
+    return b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 2\n" + b"\x80\x80\x80\x81" * 4
+
+
+def file_kinds(t: Row, folder: Path, tag: str) -> List[tuple]:
+    """The kinds of file whose fate the owner's hand-over lists, made here: (path, Add item, what it is). A kind this Mac
+    cannot make (no ffmpeg) is noted, not sent."""
+    kinds = []
+    hdr = folder / f"mac-hdr-{tag}.hdr"
+    hdr.write_bytes(radiance_picture())
+    kinds.append((hdr, "Photos…", "a picture in a format Fabric cannot rewrite (Radiance HDR, as camera RAW)"))
+    wave = folder / f"kinds-source-{tag}.wav"
+    rate = 44100
+    wave.write_bytes(b"RIFF" + struct.pack("<I", 36 + 2 * rate) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, 2 * rate, 2, 16)
+                     + b"data" + struct.pack("<I", 2 * rate) + b"".join(struct.pack("<h", int(8000 * ((i * 440 // rate) % 2 * 2 - 1)))
+                                                                      for i in range(rate)))
+    flac = folder / f"mac-flac-{tag}.flac"
+    made = subprocess.run(["/usr/bin/afconvert", "-f", "flac", "-d", "flac", str(wave), str(flac)], capture_output=True, timeout=60)
+    if made.returncode == 0:
+        kinds.append((flac, "Files…", "a FLAC recording"))
+    if FFMPEG is None:
+        t.note("not checked: MKV, WebM, AVI, Ogg, an MP3 with ID3 tags and a video with chapters (ffmpeg is not on this Mac)")
+        return kinds
+    lavfi_video = ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10"]
+    lavfi_sound = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]
+    chapters = folder / f"chapters-{tag}.txt"
+    chapters.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=Arrival\n"
+                        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Departure\n")
+    recipes = [
+        (f"mac-mkv-{tag}.mkv", lavfi_video + lavfi_sound + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"], "an MKV video"),
+        (f"mac-webm-{tag}.webm", lavfi_video + lavfi_sound + ["-c:v", "libvpx-vp9", "-c:a", "libopus"], "a WebM video"),
+        (f"mac-avi-{tag}.avi", lavfi_video + ["-c:v", "mjpeg"], "an AVI video"),
+        (f"mac-ogg-{tag}.ogg", lavfi_sound + ["-c:a", "libopus"], "an Ogg recording"),
+        (f"mac-mp3-{tag}.mp3", lavfi_sound + ["-c:a", "libmp3lame", "-metadata", "title=Memo"], "an MP3 with ID3 tags"),
+        (f"mac-chapters-{tag}.mp4", lavfi_video + ["-i", str(chapters), "-map", "0", "-map_metadata", "1", "-map_chapters", "1",
+                                                     "-c:v", "libx264", "-pix_fmt", "yuv420p"], "a video with chapters, as editing apps export"),
+    ]
+    for name, args, what in recipes:
+        out = folder / name
+        made = subprocess.run([str(FFMPEG), "-hide_banner", "-loglevel", "error", "-y", *args, "-t", "1", str(out)],
+                              capture_output=True, text=True, timeout=120)
+        if made.returncode == 0 and out.exists():
+            kinds.append((out, "Files…", what))
+        else:
+            t.note(f"not checked: {what} (ffmpeg answered {made.returncode}: {made.stderr.strip()[-120:]})")
+    return kinds
+
+
+def kind_outcome(t: Row, app: kit.App, nio: NioPeer, alice: matrix.User, room: str, path: Path, what: str) -> str:
+    """What became of `path` after Send: the sentence of the sheet that refused it (closed with OK), or the message nio
+    decrypted from it (matched by the file's name without its extension, which a conversion changes)."""
+    stem = path.stem
+
+    def outcome() -> Optional[str]:
+        shown = next((text for text in app.texts() if NOT_SENT in text), None)
+        if shown:
+            return f"refused: “{shown}”"
+        nio.sync()
+        got = next((m for m in nio.messages(room) if m.get("sender") == alice.user_id and m.get("decrypted")
+                    and str(m.get("body", "")).startswith(stem)), None)
+        if got:
+            content = got.get("source", {}).get("content", {})
+            info = content.get("info", {})
+            return (f"sent as {content.get('msgtype')} “{got.get('body')}” ({info.get('mimetype')}, {info.get('size')} B; the "
+                    f"original {path.stat().st_size} B)")
+        return None
+
+    found = t.wait(f"{what} “{path.name}” to be refused or to reach nio", outcome, 120)
+    if found.startswith("refused"):
+        app.press("role=AXButton;exact=OK")
+        t.wait("the sheet to close", lambda: not any(NOT_SENT in text for text in app.texts()), 30)
+    return found
+
+
 # MARK: The row
 
 
@@ -1037,6 +1149,8 @@ def c3(t: Row) -> None:
     my_photo_as_file.write_bytes(my_photo.read_bytes())
     my_video = folder / f"mac-video-{tag}.mov"
     my_video.write_bytes(planted_movie())
+    my_subtitled = folder / f"mac-drone-{tag}.mov"
+    my_subtitled.write_bytes(planted_movie(subtitles=True, metadata=False))
     my_memo = folder / f"mac-memo-{tag}.m4a"
     memo_problem = planted_memo(t, my_memo)
     my_file = folder / f"mac-notes-{tag}.txt"
@@ -1160,6 +1274,10 @@ def c3(t: Row) -> None:
     sends += [(my_photo_as_file, "Files…", "picture"), (my_file, "Files…", "file")]
     # A video and a voice memo with a planted location (the lead, 2026-11-13): each goes out without it, or not at all.
     sends += [(my_video, "Files…", "video")] + ([(my_memo, "Files…", "recording")] if memo_problem is None else [])
+    # A video whose subtitle track names the position (as drones write it): the check cannot read a subtitle track, so
+    # the app refuses it and says why; nothing reaches nio (the lead, 2026-11-13).
+    sends += [(my_subtitled, "Files…", "refused video")]
+    refused: List[str] = []
     for path, item, expect in sends:
         t.choose_files(path)
         try:
@@ -1168,8 +1286,30 @@ def c3(t: Row) -> None:
         except Fail as failure:
             problems.append(f"Mac -> nio: Add › {item} with “{path.name}” chosen: {failure}")
             continue
+        if expect == "refused video":
+            check_refused(t, app, path.name, problems)
+            refused.append(path.name)
+            continue
         sent_keys.append(check_sent(t, app, nio, bob, alice, room, path.name, path.read_bytes(), expect, problems))
     sent_keys = [k for k in sent_keys if k]
+    if refused:
+        nio.sync()
+        arrived = [m.get("body") for m in nio.messages(room) if m.get("sender") == alice.user_id and m.get("body") in refused]
+        if arrived:
+            problems.append(f"Mac -> nio: LOCATION LEFT: the refused {arrived} reached nio")
+        else:
+            t.note(f"Mac -> nio: nio holds no message named {refused} after every later send arrived: nothing of it was "
+                   f"uploaded")
+    # The kinds of file the owner's hand-over lists (2026-11-13): what the person sees for each, read from the window
+    # and from what nio decrypted.
+    for path, item, what in file_kinds(t, folder, tag):
+        t.choose_files(path)
+        try:
+            attach(t, app, item, path.name)
+            app.press("role=AXButton;exact=Send")
+            t.note(f"kind: {what}, “{path.name}” through Add › {item}: {kind_outcome(t, app, nio, alice, room, path, what)}")
+        except Fail as failure:
+            problems.append(f"kind: {what}, “{path.name}”: {failure}")
     t.note("waiting: the original bytes of a picture, location and all, through an explicit Send as File choice on the "
            "attachment (it exists today only for long pasted text)")
     if heic_problem:

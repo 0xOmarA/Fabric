@@ -4,7 +4,11 @@ received and joined by a matrix-nio peer, and a message each way; then New Messa
 open the existing chat and create nothing.
 
 The nio peer helper (`NioHost`, `NioPeer`) is a trimmed copy of the one in rows_d1_d2.py: it runs
-Tests/Peers/nio/peer_host.py in the tools' Python environment, so the peers decrypt what the Mac sends.
+Tests/Peers/nio/peer_host.py in the tools' Python environment with the EI and sync extensions. Fabric's default
+sharing choice ("Devices their owners verified", owner decision 15, the spec's SHOULD) gives room keys only to devices
+their owner cross-signed, so bob and carol publish a cross-signing identity and sign their nio device (the EI driver's
+`ext_ei_verify_identity`), as a person with verification set up has; dave does not, and his part checks the other way
+round: his device gets `m.room_key.withheld` with `m.unverified` and never the key.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from kit import Fail, Row, row
 # MARK: matrix-nio peers
 
 PEERS = kit.REPO / "Tests" / "Peers"
+NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 MEGOLM = "m.megolm.v1.aes-sha2"
 # Why a form may not open: the File items reach the window's menu router only through the key or main window, which an
@@ -86,14 +91,19 @@ class NioHost:
             raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
         return answer.get("result") or {}
 
-    def open(self, user: matrix.User) -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
+    def open(self, user: matrix.User, cross_signed: bool = True) -> "NioPeer":
+        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded; with
+        `cross_signed`, `user` publishes a cross-signing identity that signs this device (the EI driver)."""
         self.count += 1
         peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": []}}, 60)
+        self.request({"peer": peer.name, "cmd": "open_peer",
+                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
         peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
                                    device_name="nio peer")["device_id"]
         peer.sync()
+        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
+        if cross_signed:
+            peer.master = peer.call("ext_ei_verify_identity", password=user.password)["master"]
         return peer
 
     def stop(self) -> None:
@@ -112,6 +122,7 @@ class NioPeer:
     def __init__(self, host: NioHost, name: str, user: matrix.User):
         self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
         self.device_id = ""
+        self.master = ""
         self.invited: Set[str] = set()
 
     def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
@@ -126,6 +137,19 @@ class NioPeer:
         with self.host.lock:
             return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "room_message"
                     and e["data"].get("room_id") == room]
+
+    def undecryptable(self, room: str) -> List[Dict[str, Any]]:
+        """The Megolm events of `room` nio could not decrypt, as nio reported them."""
+        with self.host.lock:
+            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "undecryptable"
+                    and e["data"].get("room_id") == room]
+
+    def withheld(self, room: str) -> List[Dict[str, Any]]:
+        """The contents of the `m.room_key.withheld` notices for `room` nio received."""
+        with self.host.lock:
+            return [e["data"].get("content", {}) for e in self.host.events if e.get("peer") == self.name
+                    and e["event"] == "to_device" and e["data"].get("event_type") == "m.room_key.withheld"
+                    and e["data"].get("content", {}).get("room_id") == room]
 
     def wait_invited(self, t: Row, room: str) -> None:
         t.wait(f"{self.user_id}'s nio to receive the invitation to {room} in its sync",
@@ -233,16 +257,24 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.press("role=AXButton;exact=Next")
     app.wait_for("step 3's people field", 20, role="AXTextField", label="Name or Matrix ID")
     app.set("role=AXTextField;label=Name or Matrix ID", ", ".join(people))
-    app.press("role=AXButton;exact=Create")
+    # The workspace rail has a Create button of its own, first in the window's tree; AppKit refuses a press on it
+    # while the sheet is up (AXError -25204). Press the sheet's.
+    sheet = t.wait("the New group or room sheet in the window's tree",
+                   lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 10)
+    app.press(f"role=AXButton;exact=Create;within={sheet['path']}")
 
 
 def new_message(t: Row, app: kit.App, person: str) -> None:
-    """File › New Message: the Matrix ID into the sheet's one field, then Start Chat."""
+    """File › New Message: the pane it opens over the conversation (an AXGroup “New Message”), the Matrix ID into its
+    To field, then its Start Chat."""
     app.menu("File/New Message")
-    app.wait_for(f"the New Message sheet after File › New Message{NOT_FRONTMOST}", 30, role="AXTextField",
-                 label="@name:server")
-    app.set("role=AXTextField;label=@name:server", person)
-    app.press("role=AXButton;exact=Start Chat")
+    pane = t.wait(f"the New Message pane after File › New Message{NOT_FRONTMOST}", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "New Message"), None), 30)
+    field = f"role=AXTextField;label=Name or Matrix ID;within={pane['path']}"
+    app.wait_for("the New Message pane's To field", 20, role="AXTextField", label="Name or Matrix ID",
+                 within=pane["path"])
+    app.set(field, person)
+    app.press(f"role=AXButton;exact=Start Chat;within={pane['path']}")
 
 
 def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str, peers: List[NioPeer],
@@ -272,9 +304,12 @@ def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str,
 @row("B10", "Create a room, a direct chat with a new person, a group chat", unlocked=True)
 def b10(t: Row) -> None:
     server = t.server()
-    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
+    alice, bob, carol, dave = server.register("alice"), server.register("bob"), server.register("carol"), server.register("dave")
     host = NioHost(t)
     bobs, carols = host.open(bob), host.open(carol)
+    daves = host.open(dave, cross_signed=False)
+    t.note(f"bob's and carol's nio devices are signed by their own cross-signing identities (masters "
+           f"{bobs.master[:8]}…, {carols.master[:8]}…); dave's nio device is signed by none")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -350,6 +385,31 @@ def b10(t: Row) -> None:
     t.check("not encrypted" not in words, f"the window says of “{group}”: “{words}” (no “not encrypted”)")
     both_ways(t, app, alice, gid, group, [bobs, carols], encrypted=True)
 
+    # A direct chat with dave, whose device no identity of his signs: under the default sharing choice it gets no key.
+    before = joined_rooms(alice)
+    new_message(t, app, dave.user_id)
+    ddm = new_room(t, alice, before, "the direct chat with dave on the server")
+    daves.wait_invited(t, ddm)
+    daves.call("join", room=ddm)
+    t.wait("dave's join of the direct chat", lambda: alice.membership(ddm, dave.user_id) == "join", 30)
+    open_conversation(t, app, "dave")
+    text = f"from the Mac to dave {secrets.token_hex(3)}"
+    send(app, text)
+    notice = t.wait("dave's nio to receive a withheld notice for the chat's room key",
+                    lambda: (daves.sync() is not None and daves.withheld(ddm)) or None, 60, interval=0.5)[0]
+    locked = t.wait("dave's nio to receive the Mac's message, which it cannot decrypt",
+                    lambda: (daves.sync() is not None and daves.undecryptable(ddm)) or None, 60, interval=0.5)[0]
+    session = locked.get("source", {}).get("content", {}).get("session_id")
+    t.check(notice.get("code") == "m.unverified" and notice.get("session_id") == session
+            and not any(m.get("body") == text for m in daves.messages(ddm)),
+            f"Mac -> {dave.user_id} (device not cross-signed): nio got m.room_key.withheld with code "
+            f"“{notice.get('code')}” for session {session}, the session of the Mac's message {locked.get('event_id')}, "
+            f"and never its text")
+    cell = next((n for n in app.tree() if n["role"] == "AXCell" and text in (n.get("title", "") + n.get("description", ""))), None)
+    shown = [] if cell is None else [f"{n['role']} “{n.get('description') or n.get('title') or n.get('value') or ''}”"
+                                     for n in app.tree() if n["path"].startswith(cell["path"])]
+    t.note(f"what the Mac's window shows on that message (its cell and every element in it): {shown}")
+
     # New Message to carol again: the existing chat opens and nothing is created.
     rooms_before, invites_before = joined_rooms(alice), set(carols.invited)
     direct_before = direct_chats(alice)
@@ -368,5 +428,5 @@ def b10(t: Row) -> None:
             f"after, the server shows " + (f"a new room or invitation {created}" if created else
                                            "no new room, no new invitation to carol and m.direct unchanged"))
     everything = joined_rooms(alice)
-    t.check(everything == {room, dm, gid}, f"alice is in exactly the three rooms the window created, no more: "
+    t.check(everything == {room, dm, gid, ddm}, f"alice is in exactly the four rooms the window created, no more: "
                                            f"{sorted(everything)}")

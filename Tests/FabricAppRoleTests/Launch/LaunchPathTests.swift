@@ -329,7 +329,10 @@ struct LaunchWork: Equatable {
             """: page,
             "SELECT event_id FROM event_ref WHERE event_nid = ?": page,
             "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?": page,
-            "SELECT sender_nid FROM event WHERE event_nid = ?1": page,
+            // The latest message's sender, with a clear message's `msgtype` and `to` read along so the preview tells a
+            // verification request (DESIGN.md 3.14.7) without a statement more per room.
+            "SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') FROM event WHERE event_nid = ?1":
+                page,
             "SELECT user_id FROM user_ref WHERE user_nid = ?": page,
             "SELECT reason, reason_detail FROM undecryptable WHERE event_nid = ?": page,
             """
