@@ -71,13 +71,15 @@ struct SearchRepository {
     }
 
     /// The hit of one candidate, or nil when its text does not hold every term (a collision or trigrams that do
-    /// not meet), the candidate has no document any more, or it is a server notice its room ignores (DC 14.2), which
-    /// then takes no place on the page.
+    /// not meet), the candidate has no document any more, it is a server notice its room ignores (DC 14.2), or its
+    /// sender is one the account ignores (DC 9.9: a blocked person's messages are hidden everywhere they would show,
+    /// and show again once unblocked, so the index keeps them), which then takes no place on the page.
     private func verify(
         _ candidate: Int64, terms: [SearchTerm], notices: inout NoticeVisibility, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SearchHit? {
         guard let document = try snapshot.query(DocumentByKeyQuery.byKey, candidate).first,
-            try !notices.hides(document.kind, in: document.room, store: snapshot)
+            try !notices.hides(document.kind, in: document.room, store: snapshot),
+            try snapshot.query(IgnoredSenderOfEventQuery.ofEvent, document.event).isEmpty
         else {
             return nil
         }
@@ -116,6 +118,24 @@ struct SearchRepository {
         }
         return result
     }
+}
+
+/// Whether an event's sender is one the account ignores.
+private enum IgnoredSenderOfEventQuery: StoreQuery {
+    /// One event.
+    case ofEvent
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// A row exists when the sender is ignored.
+    typealias Row = Int64
+
+    /// The SQL; `ignored_user` is keyed by the user.
+    var sql: StaticString { "SELECT 1 FROM event AS e JOIN ignored_user AS i ON i.user_nid = e.sender_nid WHERE e.event_nid = ?1" }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
+    /// Once per query candidate.
+    var heat: StatementHeat { .hot }
 }
 
 /// The FTS5 candidates of a MATCH expression below a key, newest message first.
