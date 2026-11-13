@@ -8,6 +8,8 @@ To see a row fail on purpose, set FABRIC_F_BREAK before the run:
 from __future__ import annotations
 
 import json
+import re
+import secrets
 from pathlib import Path
 import os
 import time
@@ -15,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 import kit
 import mcp_client
+import steps
 from kit import Fail, Row, row
 
 # The 16 tools of agent access (the scout's map, Sources/FabricAgentAccess/Tools/).
@@ -122,9 +125,13 @@ def unsupported_revision(t: Row, when: str) -> None:
 
 @row("F1", "The server answers while the app is closed, in each protocol revision", unlocked=True)
 def f1(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
     app = t.launch()
+    steps.sign_in(t, app, server, alice)
     t.wait("the agent's launchd job to run", t.agent_pid, 60)
     mcp_client.agent_settled(t, app)
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     mcp_client.restore_service(t)
     first = agent_state(t)
     t.check(first["has_service"] and first["pid"].isdigit(),
@@ -150,6 +157,10 @@ def f1(t: Row) -> None:
     closed = agent_state(t)
     t.check(closed["pid"] == first["pid"] and closed["has_service"],
             f"after Quit, launchctl print: {launchd_line(closed)}; the agent before Quit was pid {first['pid']}")
+    owner = t.wait("the agent to hold the account store after Quit",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 30)
+    t.check(str(owner) == first["pid"], f"after Quit only the agent (pid {owner}) holds {alice.user_id}'s account store "
+                                         f"for writing (lsof); the app holds nothing")
     for era in mcp_client.ERAS:
         handshake_in(t, era, "app closed")
     unsupported_revision(t, "app closed")
@@ -164,4 +175,211 @@ def f1(t: Row) -> None:
     t.check(opened["pid"] == first["pid"] and second.alive(),
             f"with the app open again (pid {second.pid}) the clients were served and the agent is still pid "
             f"{opened['pid']}, one process from before the first Quit to the end")
+    mcp_client.not_the_record(t)
+
+
+# MARK: F2
+
+
+def filler(schema: Dict[str, Any], facts: Dict[str, str]) -> Dict[str, Any]:
+    """Arguments for a tool from its input schema: every required property gets a value of its type, the account's
+    user id, the room's id or the conversation's id where the name says so, so a call is refused only for want of an
+    approval, never for its shape."""
+    arguments: Dict[str, Any] = {}
+    properties = schema.get("properties", {})
+    for name in schema.get("required", []):
+        kind = properties.get(name, {}).get("type", "string")
+        lowered = name.lower()
+        if kind == "integer" or kind == "number":
+            arguments[name] = 1
+        elif kind == "boolean":
+            arguments[name] = False
+        elif kind == "array":
+            arguments[name] = []
+        elif kind == "object":
+            arguments[name] = {}
+        elif "enum" in properties.get(name, {}):
+            arguments[name] = properties[name]["enum"][0]
+        elif "account" in lowered:
+            arguments[name] = facts.get("account", facts["user"])
+        elif "conversation" in lowered or "room" in lowered:
+            arguments[name] = facts.get("conversation", facts["room"])
+        elif "user" in lowered or "person" in lowered:
+            arguments[name] = facts["peer"]
+        else:
+            arguments[name] = "acceptance"
+    return arguments
+
+
+def leaks(answer: Any, facts: Dict[str, str]) -> List[str]:
+    """The facts about the account that `answer` names (its user id, its server's peer, the room's id, name and the
+    message text)."""
+    text = json.dumps(answer)
+    return [k for k in ("user", "peer", "room", "room_name", "message", "display") if facts.get(k) and facts[k] in text]
+
+
+def unapproved_gets_nothing(t: Row, facts: Dict[str, str], label: str) -> str:
+    """A client never approved: the handshake and the tool list work; every tool, the resource lists and a read of
+    each resource template answer no fact about any account, only "not approved" with one request code. A connection
+    may make 5 unapproved calls before its bucket refuses, so a fresh connection of the same client is opened every 4."""
+    client = mcp_client.connect(t, label=f"{label}-list")
+    client.initialize()
+    tools = {tool["name"]: tool for tool in client.list_tools()}
+    t.check(sorted(tools) == TOOLS, f"{label}: the handshake and tools/list worked unapproved ({len(tools)} tools)")
+    resources = client.list_resources()
+    templates = client.list_resource_templates()
+    found = leaks({"resources": resources, "templates": templates}, facts)
+    t.check(not found, f"{label}: resources/list gave {len(resources)} resources and {len(templates)} templates, naming no "
+                       f"fact of the account" + (f" (named: {found})" if found else ""))
+    client.close()
+    codes: Dict[str, str] = {}
+    calls = [("tool", name) for name in sorted(tools)] + [("resource", uri) for uri in templates]
+    for start in range(0, len(calls), 4):
+        connection = mcp_client.connect(t, label=f"{label}-calls{start // 4 + 1}")
+        connection.initialize()
+        for kind, name in calls[start:start + 4]:
+            def one() -> Optional[Dict[str, Any]]:
+                if kind == "tool":
+                    answer = connection.call(name, filler(tools[name].get("inputSchema", {}), facts))
+                else:
+                    uri = re.sub(r"\{[^}]*account[^}]*\}", facts["user"], name)
+                    uri = re.sub(r"\{[^}]*\}", facts["room"], uri)
+                    try:
+                        answer = connection.read_resource(uri)
+                    except mcp_client.ClientError as error:
+                        answer = {"is_error": True, "content": [{"type": "text", "text": error.message}],
+                                  "structured": None}
+                if "rate" in json.dumps(answer).lower() and not mcp_client.request_code(answer):
+                    return None
+                return answer
+            answer = t.wait(f"{label}: an answer to {kind} {name} that is not a rate refusal", one, 120, interval=2.0)
+            found = leaks(answer, facts)
+            code = mcp_client.request_code(answer)
+            if found or not code:
+                raise Fail(f"{label}: {kind} {name} answered {json.dumps(answer)[:400]} (facts named: {found}, request "
+                           f"code: {code or 'none'})")
+            codes[f"{kind} {name}"] = code
+        connection.close()
+    distinct = sorted(set(codes.values()))
+    t.check(len(distinct) == 1, f"{label}: all {len(codes)} calls ({len(tools)} tools, {len(templates)} resource "
+                                f"templates) answered “not approved” with request {', '.join(distinct)} and no fact")
+    return distinct[0]
+
+
+def keychain_file(t: Row) -> Optional[str]:
+    path = t.root / "host-keychain.json"
+    return path.read_text() if path.exists() else None
+
+
+def conversation_of(answer: Dict[str, Any], name: str) -> Optional[str]:
+    """The conversation id list_conversations gives the room called `name`."""
+    structured = answer.get("structured") or {}
+    for entry in structured.get("conversations", []) if isinstance(structured, dict) else []:
+        if isinstance(entry, dict) and name in json.dumps(entry):
+            for key in ("conversation", "id", "conversation_id"):
+                if isinstance(entry.get(key), str):
+                    return entry[key]
+    return None
+
+
+@row("F2", "A client is approved once in Fabric with a scope; an unapproved client gets nothing", unlocked=True)
+def f2(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    name = f"Agent room {secrets.token_hex(2)}"
+    room = bob.create_room(name, invite=[alice.user_id])
+    alice.join(room)
+    said = f"before any approval {secrets.token_hex(3)}"
+    bob.send_text(room, said)
+    app = t.launch()
+    steps.sign_in(t, app, server, alice)
+    mcp_client.agent_settled(t, app)
+    steps.wait_shows(t, app, name, timeout=60)
+    facts = {"user": alice.user_id, "peer": bob.user_id, "room": room, "room_name": name, "message": said}
+
+    code = unapproved_gets_nothing(t, facts, "never approved")
+    keychain_before = keychain_file(t)
+    first = mcp_client.connect(t, label="approved-first")
+    first.initialize()
+    approval = mcp_client.approve(t, app, first, "Read Only", code=code)
+    t.note(f"the sheet for the Python interpreter (an unsigned program) showed: “{' | '.join(approval['texts'])}”; "
+           f"“I understand” {'had to be ticked before Allow' if approval['acknowledged'] else 'was not asked'}")
+    t.check(keychain_file(t) != keychain_before,
+            "the grant's anchor was written into the instance's own keychain file (host-keychain.json changed); no "
+            "Keychain dialog can have shown, the login keychain is not used by a test copy")
+    accounts = approval["answer"]
+    t.check(not accounts.get("is_error") and alice.user_id in json.dumps(accounts),
+            f"Read Only: list_accounts names {alice.user_id}")
+    listed = first.call("list_conversations", {})
+    conversation = conversation_of(listed, name)
+    t.check(not listed.get("is_error") and conversation is not None,
+            f"Read Only: list_conversations lists “{name}” as {conversation}")
+    facts["conversation"] = conversation or room
+    tools = {tool["name"]: tool for tool in first.list_tools()}
+    attempt = f"refused at read only {secrets.token_hex(3)}"
+    send_args = filler(tools["send_message"].get("inputSchema", {}), facts)
+    for key in send_args:
+        if key in ("text", "body", "message"):
+            send_args[key] = attempt
+    refused = first.call("send_message", send_args)
+    renamed = first.call("rename_conversation", dict(filler(tools["rename_conversation"].get("inputSchema", {}), facts),
+                                                     **{k: "renamed at read only" for k in ("name", "title")
+                                                        if k in tools["rename_conversation"].get("inputSchema", {}).get("properties", {})}))
+    display = first.call("set_display_name", dict(filler(tools["set_display_name"].get("inputSchema", {}), facts),
+                                                  **{k: "read only name" for k in ("display_name", "name")
+                                                     if k in tools["set_display_name"].get("inputSchema", {}).get("properties", {})}))
+    writes = {"send_message": refused, "rename_conversation": renamed, "set_display_name": display}
+    t.check(all(answer.get("is_error") for answer in writes.values()),
+            "Read Only: every write refused: " + "; ".join(f"{k}: {json.dumps(v.get('structured') or v.get('content'))[:120]}"
+                                                           for k, v in writes.items()))
+
+    again = mcp_client.connect(t, label="approved-new-connection")
+    again.initialize()
+    answer = again.call("list_accounts", {})
+    t.check(not answer.get("is_error") and alice.user_id in json.dumps(answer),
+            "a new connection of the same client is served without asking again")
+    again.close()
+
+    app.quit()
+    kit.bootout(t.instance.label)
+    t.wait("launchd to forget the agent's job", lambda: kit.job(t.instance.label) is None, 30)
+    t.note("the app quit through its menu and the agent's job was booted out (both processes ended)")
+    app = t.launch()
+    mcp_client.agent_settled(t, app)
+    restarted = mcp_client.connect(t, label="approved-after-restart")
+    restarted.initialize()
+    answer = restarted.call("list_accounts", {})
+    t.check(not answer.get("is_error") and alice.user_id in json.dumps(answer),
+            f"after the app and the agent restarted (agent pid now {t.agent_pid()}), the same client is served "
+            f"without asking again")
+
+    mcp_client.set_scope(t, app, "Read and Send", status="Can read")
+    sent = f"sent at read and send {secrets.token_hex(3)}"
+    send_args = dict(send_args)
+    for key in send_args:
+        if send_args[key] == attempt:
+            send_args[key] = sent
+    result = restarted.call("send_message", send_args)
+    t.check(not result.get("is_error"), f"Read and Send: send_message accepted ({json.dumps(result.get('structured'))[:160]})")
+    arrived = t.wait("bob to see the agent's message on the server",
+                     lambda: [m for m in bob.texts(room) if m["body"] == sent and m["sender"] == alice.user_id], 60)
+    bodies = [m["body"] for m in bob.texts(room)]
+    t.check(attempt not in bodies and "renamed at read only" not in json.dumps(bob.messages(room, 100)),
+            f"the server holds the Read and Send message ({arrived[0]['event_id']}) from {alice.user_id}, and none of the "
+            f"Read Only writes: the refused send is not among the room's {len(bodies)} messages, no rename event")
+
+    other = mcp_client.connect(t, python=mcp_client.other_client(t), label="other-client")
+    other.initialize()
+    other_code = mcp_client.first_refusal(t, other)
+    t.check(other_code != code, f"a different program (the same interpreter copied to {mcp_client.other_client(t)}) is "
+                                f"not approved: request {other_code}")
+    denied = mcp_client.deny(t, app, other, code=other_code)
+    answer = other.call("list_accounts", {})
+    t.check(answer.get("is_error") and not leaks(answer, facts),
+            f"after Don't Allow (“{denied['row']}”) its list_accounts gets nothing: {json.dumps(answer)[:200]}")
+
+    removed = mcp_client.remove(t, app, status="Can read and send")
+    answer = restarted.call("list_accounts", {})
+    t.check(answer.get("is_error") and not leaks(answer, facts),
+            f"after Remove of “{removed}” the client's next call is refused: {json.dumps(answer)[:200]}")
     mcp_client.not_the_record(t)

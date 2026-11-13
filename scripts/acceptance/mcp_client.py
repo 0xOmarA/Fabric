@@ -25,6 +25,7 @@ import plistlib
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -72,7 +73,7 @@ def agent_service(t: kit.Row) -> Dict[str, Any]:
     service = f"{ident}.mcp"
     return {"loaded": printed.returncode == 0, "state": state.get("state", ""), "pid": state.get("pid", ""),
             "program": state.get("program", ""), "service": service,
-            "has_service": printed.returncode == 0 and service in printed.stdout, "text": printed.stdout}
+            "has_service": printed.returncode == 0 and f'"{service}"' in printed.stdout, "text": printed.stdout}
 
 
 def other_client(t: kit.Row, name: str = "other-python") -> Path:
@@ -221,8 +222,35 @@ class Client:
     def schema_report(self) -> Dict[str, Any]:
         return self.command("schema_report")
 
+    def helpers(self) -> List[int]:
+        """The pids of the row's `fabric-mcp` processes this client process started (its descendants running the
+        copy's helper), from the kernel's process listing."""
+        if self.process.poll() is not None:
+            return []
+        path = os.path.realpath(helper(self.t))
+        return [p for p in kit.children_of([self.process.pid]) if kit.executable(p) == path]
+
     def close(self) -> None:
-        """Ends the connection (the helper exits at its stdin's end) and the client process, through the object held."""
+        """Ends the connection (the helper exits at its stdin's end and when its parent exits) and the client process,
+        through the object held. A helper this client started that outlives both is stopped through the runner's one
+        guarded signal call (`kit._send`), only when its executable is the row's own helper; this file never signals
+        by itself."""
+        started = self.helpers()
+        self._close_client()
+        path = os.path.realpath(helper(self.t))
+        stray = [p for p in started if kit.running(p) and kit.executable(p) == path]
+        for pid in stray:
+            self.t.note(f"{self.label}: its helper pid {pid} outlived the client; stopped through the runner's guarded "
+                        f"signal")
+            kit._send(pid, signal.SIGTERM)
+        deadline = time.monotonic() + kit.STOP_GRACE
+        while time.monotonic() < deadline and any(kit.running(p) for p in stray):
+            time.sleep(0.1)
+        for pid in stray:
+            if kit.running(pid) and kit.executable(pid) == path:
+                kit._send(pid, signal.SIGKILL)
+
+    def _close_client(self) -> None:
         if self.process.poll() is None:
             try:
                 self.command("disconnect", timeout=20)
@@ -568,3 +596,25 @@ def remove(t: kit.Row, app: kit.App, status: str = "Can read") -> str:
            lambda: not any(_label(n) == _label(row_node) for n in app_rows(app)), 30, interval=1.0)
     t.note(f"Settings › Agents: “{_label(row_node)}” › Remove… › Remove; the row left the card")
     return _label(row_node)
+
+
+def set_scope(t: kit.Row, app: kit.App, scope: str, status: str = "Can read") -> str:
+    """Changes an approved app's scope as a person does: its row (showing `status`) in Settings › Agents, then the
+    Access pop-up of its own section (the in-app menu step, "Access menu"); returns once the row shows the new status."""
+    if scope not in SCOPES:
+        raise kit.SetupError(f"scope must be one of {SCOPES}")
+    open_agents(t, app)
+    row_node = t.wait(f"a row “…, {status}”", lambda: next((n for n in app_rows(app) if _label(n).endswith(", " + status)),
+                                                           None), 30, interval=1.0)
+    app.press(f"path={row_node['path']}")
+    access = t.wait("the Access pop-up of the app's section",
+                    lambda: next((n for n in app.tree() if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None),
+                    20, interval=0.5)
+    if _clean(access.get("value")) != scope:
+        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+    name = _label(row_node).rsplit(", ", 1)[0]
+    changed = t.wait(f"the row to show “{name}, {STATUS[scope]}”",
+                     lambda: next((n for n in app_rows(app) if _label(n) == f"{name}, {STATUS[scope]}"), None), 30,
+                     interval=1.0)
+    t.note(f"Settings › Agents: “{_label(row_node)}” › Access › {scope}; the row now reads “{_label(changed)}”")
+    return _label(changed)
