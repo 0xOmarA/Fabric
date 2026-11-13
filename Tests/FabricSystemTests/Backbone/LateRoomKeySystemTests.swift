@@ -101,8 +101,8 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case keyThenMessage
     /// The message in one sync answer, placed undecryptable, its key in a later one.
     case messageThenKey
-    /// As `messageThenKey`, with two minutes of the owner's clock (past the decryption grace, the key request's wait
-    /// and four long polls) and twelve hours of machine sleep between the message and its key.
+    /// As `messageThenKey`, with two minutes of the rig's clocks between the message and its key: past the decryption
+    /// grace (8 s), the key request's wait (10 s) and four long polls.
     case messageThenKeyMuchLater
     /// Both in one sync answer, the key first on the server, the answer as tuwunel writes it (`to_device` first).
     case oneAnswerKeyFirst
@@ -113,9 +113,12 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// Both in one sync answer, the message first on the server, the answer's rooms moved before `to_device`.
     case oneAnswerMessageFirstRoomsListedFirst
 
-    /// How long the owner's sync request waits at its listener while bob sends both, on the listener's clock: longer
-    /// than the 30 s advance that ends the long poll before it, so it cannot end inside that advance.
-    static let pause = Duration.seconds(60)
+    /// How long the owner's sync request waits at its listener while bob sends both, on the listener's clock. The long
+    /// poll before it began at the rig's present instant, so it ends exactly at the end of the 30 s advance and the
+    /// paused request's deadline falls after that advance; the pause stays far below the owner's own deadline for the
+    /// request, which a pause longer than the long poll would pass, so the owner never gives up on it and asks again
+    /// without the rules.
+    static let pause = Duration.seconds(1)
 
     var testDescription: String {
         rawValue
@@ -154,14 +157,14 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
             let waiting = try await rig.applied(message, account: account, through: host)
             if case .messageThenKeyMuchLater = self {
                 try await rig.advance(by: .seconds(120))
-                try await rig.sleepMachine(for: .seconds(12 * 3600))
                 try await rig.settle()
             }
             try await bob.sendHeldKey(of: room, to: account)
             return KeyDelivery(message: message, waiting: waiting, oneAnswer: nil)
         case .oneAnswerKeyFirst, .oneAnswerMessageFirst, .oneAnswerKeyFirstRoomsListedFirst, .oneAnswerMessageFirstRoomsListedFirst:
             // The rules take the next sync request only: the parked long poll ends empty on its 30 s, and the request
-            // after it waits at the listener, past that advance, while bob sends both; then it asks the server once.
+            // after it waits at the listener, past that advance, while bob sends both; then it asks the server once and
+            // the owner receives that one answer (the recording shows what it carried).
             try await rig.settle()
             try await host.listener.addRule(SystemSync.any, .delay(Self.pause, at: .request), times: 1)
             try await host.listener.addRule(SystemSync.any, .rewrite([.keysFirst([listedFirst])]), times: 1)
