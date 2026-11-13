@@ -233,7 +233,9 @@ enum RowContent: Sendable {
     case drawn(String)
     /// One of row 5's poll questions among the transcript's texts or labels.
     case pollQuestion
-    /// The placeholder the production timeline picks for row 15's message, whose session no one shared.
+    /// The sentence the production timeline draws for row 15's message, why it cannot be read: the corpus sends a Megolm
+    /// message whose ciphertext is cut short (57 bytes declaring 112), so it is damaged, never the general "Unable to
+    /// decrypt this message", which only a reason Fabric cannot establish draws since each reason has its own sentence.
     case undecryptablePlaceholder
     /// Row 16's send the trust policy blocked after Priya reset her identity: Noor's words with the failure line under
     /// them ("Not sent · …"), both drawn: each among the text the render draws (the views' text runs and other drawn
@@ -278,8 +280,8 @@ enum RowContent: Sendable {
         case .pollQuestion:
             return transcript.contains { text in Self.pollQuestions.contains { text.contains($0) } } ? [] : ["no poll question in \(transcript)"]
         case .undecryptablePlaceholder:
-            let placeholder = L10n.timelineUndecryptable()
-            return transcript.contains { $0.contains(placeholder) } ? [] : ["\(placeholder) not in \(transcript)"]
+            let sentence = L10n.timelineUndecryptableDamaged()
+            return transcript.contains { $0.contains(sentence) } ? [] : ["\(sentence) not in \(transcript)"]
         case .blockedSend:
             return CorpusSceneRenders.drawn([DesignCorpus.blockedText, L10n.timelineNotSent()], in: output)
         case .reactionsAndReplies:
