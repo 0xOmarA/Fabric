@@ -205,6 +205,16 @@ package final class LinkPreviewCardView: NSView {
     /// The card takes the click itself rather than the row under it.
     package override func mouseDown(with event: NSEvent) {}
 
+    /// A click anywhere on the card reaches the card, and on Hide Preview the button: never the card's labels or image.
+    /// The timeline's table keeps a click whose view it does not take as a responder (a label that is neither editable
+    /// nor selectable), so a click on the title or description would select the row and never open the link.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return hit === hideButton || hit.isDescendant(of: hideButton) ? hit : self
+    }
+
     /// VoiceOver's press opens the link, once the press has answered.
     package override func accessibilityPerformPress() -> Bool {
         let open = onOpen
