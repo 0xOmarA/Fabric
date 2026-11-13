@@ -552,18 +552,24 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
         // Every element made from now on takes the short timeout, not only the application's.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
-    // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
-    // name the error rather than "no windows" when it never answers.
+    // A busy app can miss the messaging timeout (kAXErrorCannotComplete), and macOS refuses Accessibility to this
+    // driver process for a moment now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that
+    // moment, measured on 2026-11-13): ask again before calling it windowless, and name the error rather than "no
+    // windows" when it persists.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
     let attempts = patient ? 3 : 1
+    let passing: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
+        guard passing.contains(answer), attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
         fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
+    }
+    if answer == .apiDisabled {
+        fail(5, "macOS refused this driver Accessibility, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
@@ -853,9 +859,10 @@ case "menu":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    // The menu bar is out of reach for moments a person waits through: right after a sheet closes the copy answers
-    // kAXErrorAPIDisabled for up to about 2 s (measured after the first-run pages, 2026-11-13), and a busy app misses
-    // the messaging timeout (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
+    // The menu bar is out of reach for moments a person never meets: macOS refuses Accessibility to this driver
+    // process now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that moment, measured on
+    // 2026-11-13; the copy sets its menus once at launch), and a busy app misses the messaging timeout
+    // (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
     // the runner asks again) rather than "no menu bar".
     let transient: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     var bar: CFTypeRef?
