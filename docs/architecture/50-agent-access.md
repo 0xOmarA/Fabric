@@ -3471,8 +3471,8 @@ definition (19.5).
     directory, so the agent's preparation after a logout's wipe cannot bring that directory back (CR-W13-71). The
     writer throws its own `StagingFailure` (`cipher`, `unreadable`, `full`, `io`), which FabricMedia
     maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built by one
-    initialiser from a `CheckedCiphertext`, which only FabricAPI's `LocationGate` makes after reading the staged file
-    back for a location, so the interface and the agent stage through one writer and one check (Law 18; ES 1.5.7).
+    initialiser from a `CheckedCiphertext`, which only FabricAPI's `LocationGate` makes after checking the staged file
+    for a location (a picture or media read back whole, a plain file only to its signature), so the interface and the agent stage through one writer and one check (Law 18; ES 1.5.7).
   - *What stays in FabricMedia.* Video and audio, which need AVFoundation (sniffing, geometry, duration, the
     poster-frame thumbnail): `MediaPreparer` keeps only that branch, stages through FabricAPI's `StagingWriter` and
     returns `MediaPlan` as today.

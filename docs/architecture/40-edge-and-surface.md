@@ -2379,10 +2379,12 @@ that keeps one (ES 1.5.7, as built in `picture-location` and `media-tracks`):
   (`AVMetadataItemFilter.forSharing()`), passthrough into its own container,
   then for a video into a QuickTime movie, and for a recording re-encoded as an
   AAC `.m4a`.
-- Every result is staged and then read back through its key by
-  `LocationGate`, which alone turns `StagedCiphertext` into the
-  `CheckedCiphertext` a `StagedUpload` is built from, so no staged file reaches
-  a send unchecked. The gate picks its check by the file's bytes, not by what
+- Every result is staged and then checked by `LocationGate`, which alone turns
+  `StagedCiphertext` into the `CheckedCiphertext` a `StagedUpload` is built
+  from, so no staged file reaches a send unchecked. The gate decrypts the
+  file's first 32 bytes alone to read its signature; a picture or media is
+  then read back whole through its key, its hash checked first, while a plain
+  file is read no further. It picks its check by the file's bytes, not by what
   the caller calls it: `LocationCheck` for a picture's signature (every TIFF
   structure, XML name, IPTC record, PNG text chunk inflated, JPEG extended XMP,
   HEIF metadata item, and the bytes a TIFF file does not reference),
