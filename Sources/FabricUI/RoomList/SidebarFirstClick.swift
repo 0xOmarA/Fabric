@@ -3,8 +3,24 @@ package import AppKit
 /// The sidebar and the rail act on the first click while another app is active, as Slack's do: AppKit swallows that click
 /// unless the view under it answers `acceptsFirstMouse(for:)` with true. A row's and a section header's labels, glyphs and
 /// badges, and a rail tile's avatar and letter, are decorative, so a click anywhere on them lands on the row or tile
-/// itself, which accepts it and handles it as before (the table selects the row, the header collapses or expands its
-/// section, the tile chooses its item).
+/// itself, which accepts it. A rail tile is a button and handles the click itself. A table drops a click on a window that
+/// is not the key window, so there the row and the header act on it themselves (`SidebarFirstClick`), on the mouse-down,
+/// as the table selects on the mouse-down; in the key window the table handles it as before (selection, drags, Command
+/// and Shift, the context menu).
+@MainActor
+package enum SidebarFirstClick {
+    /// Whether `view` acts on `event` itself: a plain left mouse-down while `view`'s window is not the key window.
+    package static func takes(_ event: NSEvent, in view: NSView) -> Bool {
+        guard event.type == .leftMouseDown, event.modifierFlags.isDisjoint(with: [.control, .command, .shift, .option]) else {
+            return false
+        }
+        guard let key = NSApplication.shared.keyWindow?.contentView else {
+            return true
+        }
+        return !view.isDescendant(of: key)
+    }
+}
+
 extension RoomListRowView {
     /// The row itself under any point of it.
     override package func hitTest(_ point: NSPoint) -> NSView? {
@@ -14,6 +30,16 @@ extension RoomListRowView {
     /// The first click on an inactive window opens the row's conversation.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    /// A click while the window is not the key window opens the row's conversation, as the table's selection does;
+    /// otherwise the table handles it.
+    override package func mouseDown(with event: NSEvent) {
+        guard SidebarFirstClick.takes(event, in: self) else {
+            super.mouseDown(with: event)
+            return
+        }
+        _ = onPress()
     }
 }
 
@@ -26,6 +52,16 @@ extension SidebarSectionHeaderView {
     /// The first click on an inactive window collapses or expands the section.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    /// A click while the window is not the key window collapses or expands the section, as the table's click does;
+    /// otherwise the table handles it.
+    override package func mouseDown(with event: NSEvent) {
+        guard SidebarFirstClick.takes(event, in: self) else {
+            super.mouseDown(with: event)
+            return
+        }
+        _ = toggle()
     }
 }
 

@@ -65,6 +65,17 @@ package final class RoomListTableView: NSTableView {
         return rowMenu(row)
     }
 
+    /// A row or a section header takes a plain click itself while the window is not the key window, where the table's
+    /// own handling drops it (`SidebarFirstClick`); any other click is the table's as before.
+    package override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+        if let event, let view = responder as? NSView, view is RoomListRowView || view is SidebarSectionHeaderView,
+            SidebarFirstClick.takes(event, in: view)
+        {
+            return true
+        }
+        return super.validateProposedFirstResponder(responder, for: event)
+    }
+
     // No `accessibilityChildren` override: AppKit serves a table's rows to VoiceOver as rows of its own, each holding
     // the row view as its cell, which reads through its `RowPressTarget`. A table that answered its row views as its
     // children read as an empty table out of process (`AccessibilityAudit` walks tables as AppKit serves them).

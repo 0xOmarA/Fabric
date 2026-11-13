@@ -179,10 +179,11 @@ struct SidebarMenuCapabilityTests {
         }
     }
 
-    /// The first click on Fabric's window while another app is active acts: the view AppKit hit-tests under a room row, a
-    /// direct message row, a section header and a rail tile is that row, header or tile itself, and it accepts the first
-    /// mouse, so AppKit passes the click on (to the table, which selects the row, as a click on an active window does).
-    /// The click itself is not sent: the table's mouse tracking never returns in a test.
+    /// The first click on Fabric's window while it is not the key window acts: the view AppKit hit-tests under a room
+    /// row, a direct message row, a section header and a rail tile is that row, header or tile itself and accepts the
+    /// first mouse; the table lets a row or header take the mouse-down, and that mouse-down, sent to it as the window
+    /// sends it, opens the row's conversation or collapses the section. A rail tile is a button, which takes its own
+    /// click. No click goes through the window: the table's mouse tracking never returns in a test.
     @Test func firstClickOnARowActsWhileTheWindowIsInactive() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -197,16 +198,24 @@ struct SidebarMenuCapabilityTests {
             let withBob = try await app.startDirectMessage(with: bob.user)
             try await app.open(quiet)
 
+            let session = try app.session
+            let main = try app.window.window
+            #expect(NSApplication.shared.keyWindow !== main)
+
             // Act
             let roomAccepts = try await app.firstMouse(ofRoom: room)
+            try await app.settle("Plans opened by its first click") { session.shownRoom == room }
             let directAccepts = try await app.firstMouse(ofRoom: withBob)
+            try await app.settle("Bob's conversation opened by its first click") { session.shownRoom == withBob }
             let headerAccepts = try await app.firstMouse(ofHeader: .directMessages)
+            let collapsed = session.list.collapsed.contains(.directMessages)
             let railAccepts = try await app.firstMouse(ofSpace: space)
 
             // Assert
             #expect(roomAccepts)
             #expect(directAccepts)
             #expect(headerAccepts)
+            #expect(collapsed)
             #expect(railAccepts)
         }
     }
@@ -369,7 +378,8 @@ extension CapabilityApp {
 
     /// Whether the view the main window's content view hit-tests at `point` of `view` is a row, a section header or a
     /// rail tile itself and accepts the first mouse of a left mouse down there, as AppKit asks it before passing the click
-    /// of an inactive window on.
+    /// of an inactive window on; in a table, whether the table lets that view take the mouse-down, which is then sent to
+    /// it.
     private func firstMouse(at point: NSPoint, in view: NSView) throws -> Bool {
         guard let window = try self.window.window, let content = window.contentView else {
             throw CapabilityFailure.noForm("the main window")
@@ -384,7 +394,16 @@ extension CapabilityApp {
             throw CapabilityFailure.notShown("anything under the click")
         }
         let itself = hit is RoomListRowView || hit is SidebarSectionHeaderView || hit is RailTileButton
-        return itself && hit.acceptsFirstMouse(for: event)
+        guard itself, hit.acceptsFirstMouse(for: event) else {
+            return false
+        }
+        if let table = view as? NSTableView {
+            guard table.validateProposedFirstResponder(hit, for: event) else {
+                return false
+            }
+            hit.mouseDown(with: event)
+        }
+        return true
     }
 
     /// Chooses the item titled `title` of `menu`, as a click on it does.
