@@ -37,7 +37,7 @@ runs the rows that are not marked as one batch.
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
-| B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
+| B8 | Read receipts, read marker, unread counts, mark unread. | `scripts/acceptance.sh --only B8`; needs an unlocked screen (the window is driven through Accessibility); the receipt on opening also needs a suite attention setting the app lacks (the app must be active with recent real input) |
 | B9 | Typing notices both ways. | not automated yet |
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | `scripts/acceptance.sh --only B11`; needs an unlocked screen (the window is driven through Accessibility). Name, topic, join rule, history and guest access changed in Details > Settings are read back as state events on the server; the same five changed by another member over the API show in the tab; a picture another member sets is fetched into the media cache; at power 0 no Settings tab or control shows, and with power for one setting only that setting's control shows. Not checked: choosing a picture in the app (only the system open panel offers it), power levels and addresses (no control in the app yet) |
