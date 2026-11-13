@@ -8,14 +8,18 @@ internal import Synchronization
 /// requests itself (`SuiteDriverCommands`), because macOS gives an outside Accessibility client none of the app's
 /// windows while the login session is locked.
 ///
-/// The socket can press any control of the app, so it opens only when every one of these holds, and the listener
-/// checks the last three itself before it binds:
+/// The socket can read what the window shows and press any control of the app, and it is compiled into the build a
+/// person runs, so it opens only when every one of these holds; the listener checks all but the first itself:
 /// 1. the app read the setting at all, which only a bundle carrying the suite mark (`FabricTestSuite` in its
 ///    `Info.plist`) does, on a data root of its own (`AppLaunchOptions.read`, `SuiteDriverChoice`);
 /// 2. the bundle it runs from carries the suite mark;
-/// 3. the socket's path lies strictly inside that data root and outside its account directories (`accounts/`), its folder is created with mode 700 when missing, and a
-///    file already at the path is removed only when it is a socket;
-/// 4. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
+/// 3. the bundle's identifier is not one a person runs (the release or the development channel's: a test copy runs
+///    under its instance's own identifier), and the data root is not a channel's default one, so a wrong key in a
+///    plist is never enough on its own;
+/// 4. the socket's path fits a Unix socket address and lies strictly inside that data root and outside its account
+///    directories (`accounts/`); its folder is created with mode 700 when missing, and a file already at the path is
+///    removed only when it is a socket;
+/// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
@@ -31,8 +35,14 @@ package final class SuiteDriverListener: Sendable {
     package enum Refusal: Error, Equatable, Sendable {
         /// The bundle is not a test copy: it lacks the suite mark.
         case notATestCopy
-        /// The socket's path is not strictly inside the data root.
+        /// The bundle runs under an identifier a person runs (the release or development channel's).
+        case personalIdentity
+        /// The data root is a channel's default one, where a person's data lives.
+        case defaultDataRoot
+        /// The socket's path is not strictly inside the data root, or lies in an account directory.
         case outsideDataRoot
+        /// The socket's path is longer than a Unix socket address holds.
+        case pathTooLong
         /// A file that is not a socket stands at the path.
         case pathTaken
         /// The socket could not be created or bound.
@@ -43,6 +53,8 @@ package final class SuiteDriverListener: Sendable {
     package static let suiteKey = "FabricTestSuite"
     /// The longest request read.
     static let requestLimit = 1 << 20
+    /// The longest socket path a Unix socket address holds (`sun_path`, less its terminating zero).
+    package static let longestSocketPath = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
 
     /// The listener.
     private let listener: NWListener
@@ -52,11 +64,14 @@ package final class SuiteDriverListener: Sendable {
     package let socket: URL
 
     /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application;
-    /// refuses when the bundle is not a test copy or the path is outside `root`.
+    /// refuses as `Refusal` says.
     @MainActor
     package static func start(socket: URL, root: URL, bundle: Bundle) throws(Refusal) -> SuiteDriverListener {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             throw .notATestCopy
+        }
+        guard !Channel.allCases.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
+            throw .personalIdentity
         }
         return try SuiteDriverListener(socket: socket, root: root)
     }
@@ -64,14 +79,22 @@ package final class SuiteDriverListener: Sendable {
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
     init(socket: URL, root: URL) throws(Refusal) {
-        let path = socket.path(percentEncoded: false)
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
+        let defaults = Channel.allCases.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
+            .map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        guard !defaults.contains(prefix) else {
+            throw .defaultDataRoot
+        }
+        let path = socket.path(percentEncoded: false)
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
         guard path.hasPrefix(prefix), path.count > prefix.count, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
             !path.dropFirst(prefix.count).hasPrefix("accounts/")
         else {
             throw .outsideDataRoot
+        }
+        guard path.utf8.count <= Self.longestSocketPath else {
+            throw .pathTooLong
         }
         let files = FileManager.default
         do {
@@ -163,7 +186,7 @@ package final class SuiteDriverListener: Sendable {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let outcome = SuiteDriverCommands.answer(argv, pid: pid, application: NSApplication.shared)
+                let outcome = SuiteDriverCommands.answer(argv, pid: pid) { NSApplication.shared }
                 send(outcome.answer, on: connection)
                 if let then = outcome.then {
                     DispatchQueue.main.async {

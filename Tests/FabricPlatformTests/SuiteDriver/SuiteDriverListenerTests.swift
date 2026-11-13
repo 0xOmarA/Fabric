@@ -1,3 +1,4 @@
+import FabricCore
 import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -5,8 +6,8 @@ import Foundation
 import Testing
 
 /// The acceptance driver's in-app socket opens only for a test copy and only inside its data root: a bundle without
-/// the suite mark is refused before anything is bound, whatever path it is given, and a test copy is refused a path
-/// outside its data root or one that climbs out of it.
+/// the suite mark, or with it but under an identifier a person runs, is refused before anything is bound, as is a
+/// channel's default data root and a path outside the data root or one that climbs out of it.
 @Suite(.scratchDirectory)
 @MainActor
 struct SuiteDriverListenerTests {
@@ -49,6 +50,37 @@ struct SuiteDriverListenerTests {
         #expect(!FileManager.default.fileExists(atPath: elsewhere.appending(path: "socket").path(percentEncoded: false)))
     }
 
+    /// A bundle that carries the suite mark but runs under the release or the development identifier, which a person
+    /// runs, gets no socket: one wrong key in a plist is not enough.
+    @Test func aSuiteMarkUnderAPersonalIdentifierGetsNoSocket() throws {
+        // Arrange
+        let bundles = try Channel.allCases.map { try Self.bundle(suite: true, identifier: $0.bundleIdentifier) }
+        let root = try TestScratch.newFolder(named: "root")
+        let socket = root.appending(path: "driver/socket", directoryHint: .notDirectory)
+
+        // Act
+        let refusals = bundles.map { Self.refusal(socket: socket, root: root, bundle: $0) }
+
+        // Assert
+        #expect(refusals == [.personalIdentity, .personalIdentity])
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "driver").path(percentEncoded: false)))
+    }
+
+    /// A channel's default data root, where a person's data lives, gets no socket. The path is longer than a socket
+    /// address holds, so without this refusal the listener would refuse it for its length, before it creates anything.
+    @Test func aChannelsDefaultDataRootGetsNoSocket() throws {
+        // Arrange
+        let bundle = try Self.bundle(suite: true)
+        let roots = try Channel.allCases.map { try FabricPaths.standard(for: $0).root }
+        let name = String(repeating: "s", count: SuiteDriverListener.longestSocketPath + 1)
+
+        // Act
+        let refusals = roots.map { Self.refusal(socket: $0.appending(path: name, directoryHint: .notDirectory), root: $0, bundle: bundle) }
+
+        // Assert
+        #expect(refusals == [.defaultDataRoot, .defaultDataRoot])
+    }
+
     /// The listener's refusal for `socket` in `root` of `bundle`, or nil when it started (and is stopped again).
     static func refusal(socket: URL, root: URL, bundle: Bundle) -> SuiteDriverListener.Refusal? {
         do {
@@ -61,11 +93,13 @@ struct SuiteDriverListenerTests {
     }
 
     /// A bundle in the scratch folder whose `Info.plist` carries the suite mark when `suite` says so.
-    static func bundle(suite: Bool) throws -> Bundle {
-        let folder = try TestScratch.newFolder(named: suite ? "Suite.app" : "Shipping.app")
+    static func bundle(suite: Bool, identifier: String? = nil) throws -> Bundle {
+        let folder = try TestScratch.newFolder(named: (identifier ?? (suite ? "Suite" : "Shipping")) + ".app")
         let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        var info: [String: Any] = ["CFBundleIdentifier": suite ? "app.fabric.test.suite" : "app.fabric.test.shipping", "CFBundlePackageType": "APPL"]
+        var info: [String: Any] = [
+            "CFBundleIdentifier": identifier ?? (suite ? "app.fabric.test.suite" : "app.fabric.test.shipping"), "CFBundlePackageType": "APPL",
+        ]
         if suite {
             info[SuiteDriverListener.suiteKey] = "gui"
         }
