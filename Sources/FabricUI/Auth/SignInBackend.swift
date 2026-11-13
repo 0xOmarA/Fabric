@@ -46,10 +46,6 @@ nonisolated package protocol SignInBackend: Sendable {
     /// can ask for a mistyped token again before it spends a stage attempt on it.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool
 
-    /// The reset probe of the methods page (DESIGN 3.22): whether `homeserver` offers "Forgot Password?" and by
-    /// which media. Never throws: a failure is a definitive or temporary answer.
-    func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer
-
     /// The registration probe of the methods page (DESIGN 3.22.5, route 3): whether `homeserver` accepts new accounts
     /// through the legacy form, and with which flows. Never throws: a failure is a definitive or temporary answer.
     func probeRegistration(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> RegistrationProbeAnswer
