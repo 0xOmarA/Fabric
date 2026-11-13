@@ -240,10 +240,12 @@ final class ScriptedPrompts: WindowPrompting {
             return chooseReaction(from: choices, on: window, answer: answer)
         }
         reactionChoices.append(choices)
-        let picker = EmojiPicker.show(from: from, frequentlyUsed: choices) { key in
+        // The picker answers through `answer` whenever it is chosen in or closed; the prompt itself is not held, as the
+        // double's other prompts are not (a capability test builds no presentation type of the app's).
+        EmojiPicker.show(from: from, frequentlyUsed: choices) { key in
             answer(key.map(ReactionChoice.chosen) ?? .cancelled)
         }
-        return picker == nil ? .gone : ShownPrompt(takeDown: { [weak picker] in picker?.close(choosing: nil) })
+        return .gone
     }
 
     /// Records the choices and picks `reaction` among them, or cancels.
