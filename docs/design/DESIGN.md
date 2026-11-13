@@ -7131,10 +7131,16 @@ Additions of CR-W14-22:
   header's ⋯ menu [C35], through `NSMenuItem.preferredImageVisibility =
   .visible` (macOS 27), as Slack's menus show them (`message-actions/016`).
   Every other menu keeps the macOS 27 default.
-- Message menu: from More in the hover bar [C51], a secondary click on a
-  row, the Menu key or ⇧F10 on a selected row, and the thread card's ⋯ for
-  the root (`message-actions/015`), in Slack's groups where Fabric shares
-  them, Matrix's actions in the place of Slack's own:
+- Message menu: from More in the hover bar [C51] as Slack's card, from a
+  secondary click (a right click, a two-finger tap, a Control-click)
+  anywhere on a message as an ordinary context menu at the pointer (owner,
+  2026-11-13: the text, the empty part of the row, the avatar, a picture
+  and a reaction pill all open it, and the row keeps its hover look while it
+  is open), from the Menu key or ⇧F10 on a selected row, and from the thread
+  card's ⋯ for the root (`message-actions/015`), in Slack's groups where
+  Fabric shares them, Matrix's actions in the place of Slack's own. A
+  secondary click on a link leads the context menu with Open Link and Copy
+  Link Address, on a pill with Open Link, before a separator:
   1. Edit message E (`pencil`, the user's own messages);
   2. Add reaction… R (`fabric.face.smiling.badge.plus`); Reply in thread T
      (`text.bubble`); Reply (`arrowshape.turn.up.left`); Forward message…
