@@ -63,6 +63,8 @@ package final class SetupPageView: NSView {
     package var onAction: (SetupAction) -> Void = { _ in }
     /// What a field now holds, after each edit.
     package var onEdit: (SetupFieldID, String) -> Void = { _, _ in }
+    /// An entry a limited field refused (`SetupField.limit`): what it was, for the page to say.
+    package var onRefused: (SetupFieldID, RefusedEntry) -> Void = { _, _ in }
     /// The display options' contrast, which Fabric's own colours follow.
     package var contrast: ContrastSetting = .standard {
         didSet { rebuild() }
@@ -450,7 +452,19 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? AccessibleSecureField() : AccessibleTextField()
+        let view: NSTextField
+        if field.kind == .secure {
+            let secure = AccessibleSecureField()
+            if let limit = field.limit {
+                let id = field.id
+                secure.entryLimit = EntryLimit(characters: limit) { [weak self] refused in
+                    self?.onRefused(id, refused)
+                }
+            }
+            view = secure
+        } else {
+            view = AccessibleTextField()
+        }
         view.isEditable = true
         view.isSelectable = true
         view.usesSingleLineMode = true

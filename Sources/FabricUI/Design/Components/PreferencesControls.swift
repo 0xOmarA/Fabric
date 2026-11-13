@@ -499,21 +499,24 @@ package struct PrefsSecureInput: View {
     @Binding var text: String
     /// The content type: `.password` for a current password, `.newPassword` where the system offers a strong one.
     let content: NSTextContentType?
+    /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
+    let limit: EntryLimit?
     /// Whether the field has focus.
     @FocusState private var focused: Bool
 
-    /// A secure field for `text`, labelled `label`.
-    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil) {
+    /// A secure field for `text`, labelled `label`, taking at most `limit`.
+    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
         self.label = label
         _text = text
         self.content = content
+        self.limit = limit
     }
 
     /// The field: AppKit's secure field inside Slack's chrome, since SwiftUI's `SecureField` never hands a value set
     /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: content, focused: $focused).prefsField(focused: focused)
+        PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: $focused).prefsField(focused: focused)
     }
 }
 
@@ -526,6 +529,8 @@ struct PrefsSecureField: NSViewRepresentable {
     @Binding var text: String
     /// The content type the system's password suggestions read.
     let content: NSTextContentType?
+    /// The most it takes, and who hears of a larger entry.
+    let limit: EntryLimit?
     /// Whether the field is being edited, which draws the chrome's focus look.
     var focused: FocusState<Bool>.Binding
 
@@ -541,6 +546,7 @@ struct PrefsSecureField: NSViewRepresentable {
         field.cell?.isScrollable = true
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
+        field.entryLimit = limit
         field.stringValue = text
         return field
     }
