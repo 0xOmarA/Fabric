@@ -76,7 +76,9 @@ struct AccessibilitySurfacesCompositionTests {
         // Assert
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
         #expect(sweep.missing.isEmpty, "no window to audit for \(sweep.missing)")
-        #expect(sweep.visited.count == 1 + 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
+        // The conversation, the emoji picker, the thread card, the header tabs after Messages that show (Threads; Pins and
+        // Files are hidden until their lists are connected), the three rail views, then the rest.
+        #expect(sweep.visited.count == 1 + 1 + 1 + 1 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
     }
 
     /// The sweep fails on a surface with a planted mistake: a symbol-only button with no label or tooltip added to the

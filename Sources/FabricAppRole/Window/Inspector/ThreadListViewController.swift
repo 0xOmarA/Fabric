@@ -169,7 +169,21 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         label.textColor = FabricColor.color(.bodyText)
         label.maximumNumberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
+        // The row reads the thread; the label inside it is not a second element.
+        label.setAccessibilityElement(false)
+        label.cell?.setAccessibilityElement(false)
         return label
+    }
+
+    /// A thread's row: one VoiceOver element, a row named by the thread's root and reply count, which Return or a click
+    /// opens.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard displayed.indices.contains(row) else {
+            return nil
+        }
+        let view = ThreadListRow()
+        view.setAccessibilityLabel(text(of: displayed[row]).replacingOccurrences(of: "\n", with: ", "))
+        return view
     }
 
     /// Choosing a thread opens it.
@@ -179,5 +193,20 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return
         }
         open(displayed[row].id)
+    }
+}
+
+/// A row of the thread list as VoiceOver reads it: one element of the row role, named for its thread.
+final class ThreadListRow: NSTableRowView {
+    /// A row that is an element.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.row)
+    }
+
+    /// Rows are built in code only.
+    required init?(coder: NSCoder) {
+        nil
     }
 }
