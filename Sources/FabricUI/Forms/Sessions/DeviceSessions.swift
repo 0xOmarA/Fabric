@@ -124,13 +124,18 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     /// server is known to refer them to its account page or to offer no sign-out (an OAuth server); a device the server
     /// already removed counts as removed (EI 1.12, T9). While the server's kind cannot be read here the operation goes to
     /// the owner, whose send step withholds the request until the facts decide it (`ServerAccountPermissions.check`), so
-    /// nothing reaches a deletion endpoint of an OAuth server either way.
+    /// nothing reaches a deletion endpoint of an OAuth server either way. A server that accepted the sign-out but still
+    /// lists a device in its read-back is not asked again (`TerminalReason.notConfirmed`): `stillListed`.
     package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
         let policy = await policy()
         if let withheld = devices.lazy.map(policy.deviceSignOut(of:)).first(where: { $0 != .native && $0 != .unknown }) {
             return .notOffered(withheld)
         }
-        return await outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
+        let end = await operations.run(DeleteDevicesOperation(devices: devices), responder: responder)
+        if case .ended(.failed(.notConfirmed)) = end {
+            return .stillListed
+        }
+        return await outcome(of: end)
     }
 
     /// Writes `edge.deviceManagement`'s `answerOldSessions` to the account's inbox; its import records the item.
@@ -178,7 +183,7 @@ nonisolated extension ConnectionNotice {
         case .notPermittedByServer: self = .refused(.forbidden)
         case .gaveUp: self = .noAnswer
         case .cancelled: self = .cancelled
-        case .localFault, .concurrentEditing, .preconditionFailed: self = .internalFault
+        case .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: self = .internalFault
         }
     }
 }

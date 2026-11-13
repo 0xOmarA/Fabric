@@ -36,7 +36,8 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-SUBSYSTEM = "app.fabric.mac.dev"
+# The tests channel every test copy is compiled as, whose identifier is its log subsystem.
+SUBSYSTEM = kit.SUBSYSTEM
 LIGHT = ["-NSRequiresAquaSystemAppearance", "YES"]
 DARK = ["-AppleInterfaceStyle", "Dark"]
 RIGHT_TO_LEFT = LIGHT + ["-AppleLanguages", "(ar)", "-AppleTextDirection", "YES",

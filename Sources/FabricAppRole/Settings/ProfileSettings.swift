@@ -24,8 +24,11 @@ internal import os
 ///   it is `edge.profileEdit`'s removal of `avatar_url`;
 /// - "Share my time zone" (owner decision 7), off by default and offered only where the server lets the user set `m.tz`
 ///   (v1.16 and `m.profile_fields`): turning it on writes the Mac's time zone, turning it off removes the field, and
-///   while the profile shares one it is kept current when the Mac's time zone changes or differs at a refresh. Whether
-///   it is on is what the server's profile holds, so every Mac of the user shows the same answer.
+///   while the profile shares one, a change of this Mac's own time zone writes the new one. Nothing else writes it: not
+///   a launch, a refresh or Settings opening while the profile holds another zone, and never a change another device
+///   made to the profile (a rename, a photo). The profile then holds the zone of the device the person last changed
+///   zone on, or last turned sharing on with, and two Macs in different zones never overwrite each other. Whether it is
+///   on is what the server's profile holds, so every Mac of the user shows the same answer.
 ///
 /// Each change refuses with a typed outcome and sends nothing when the policy withholds it, and the profile is read
 /// again after each change and when a commit changes the user's own member events (another device renamed the user).
@@ -60,7 +63,8 @@ package final class ProfileSettings {
     package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
         self.parts = parts
         tasks = ModelTasks(census: parts.feed.census)
-        self.reads = reads ?? OwnProfileReads(feed: parts.feed, read: { await parts.readProfile() }, storedName: { await parts.storedMemberName() })
+        self.reads = reads ?? OwnProfileReads(
+                feed: parts.feed, read: { await parts.readProfile() }, stored: { await parts.storedMemberProfile() }, activations: .notFollowed)
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the
@@ -107,11 +111,9 @@ package final class ProfileSettings {
         }
     }
 
-    /// Reads the policy and the profile again, and keeps a shared time zone current: at most one `m.tz` write, whose
-    /// own read-back does not write again, so a server that keeps answering another zone cannot start a loop.
+    /// Reads the policy and the profile again; writes nothing, whatever time zone the profile shares.
     package func refresh() async {
         await reload(.fresh)
-        _ = await keepTimeZoneCurrent()
     }
 
     /// Reads the policy, and the profile: `fresh` from the server, `known` as the account last read it (a read only
@@ -139,7 +141,6 @@ package final class ProfileSettings {
         tasks.spawn { [weak self] in
             reads.startFollowing()
             await self?.reload(.known)
-            _ = await self?.keepTimeZoneCurrent()
         }
     }
 
@@ -243,13 +244,9 @@ package final class ProfileSettings {
         }
     }
 
-    /// The Mac's time zone changed: a profile that shares a time zone gets the new one.
+    /// This Mac's time zone changed: a profile that shares a time zone gets the new one; one that shares none, or this
+    /// zone already, gets nothing. The one write of `m.tz` besides turning sharing on.
     package func systemTimeZoneChanged() async -> ProfileEditOutcome? {
-        await keepTimeZoneCurrent()
-    }
-
-    /// Writes the Mac's time zone when the profile shares a different one; nothing when it shares none or the same.
-    private func keepTimeZoneCurrent() async -> ProfileEditOutcome? {
         guard case .on(let shared) = timeZoneSharing else {
             return nil
         }
@@ -286,16 +283,13 @@ package final class ProfileSettings {
         return nil
     }
 
-    /// A read of the shared reads ended: the backend shows it, and after a rename keeps a shared time zone current.
+    /// A read of the shared reads ended: the backend shows it, writing nothing (a change another device made to the
+    /// profile never moves the time zone it shares).
     private func profileRead(_ state: OwnProfileState, _ occasion: OwnProfileOccasion) {
         storedProfile = state
         changed()
-        guard occasion == .renamed else {
-            return
-        }
-        tasks.spawn { [weak self] in
-            _ = await self?.keepTimeZoneCurrent()
-            self?.statistics.renamesFollowed += 1
+        if occasion == .renamed {
+            statistics.renamesFollowed += 1
         }
     }
 }
@@ -364,11 +358,11 @@ nonisolated package struct ProfileParts: Sendable {
         await OwnProfileReads.profile(of: user, account: account, sender: sender)
     }
 
-    /// The display name the user's own stored member events state; none when they cannot be read.
-    func storedMemberName() async -> StoredMemberName? {
+    /// The display name and photo the user's own stored member events state; none when they cannot be read.
+    func storedMemberProfile() async -> StoredMemberProfile? {
         let user = self.user
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot) }.value
         } catch {
             Log.ui.error("the own member events could not be read: \(cases: error)")
             return nil

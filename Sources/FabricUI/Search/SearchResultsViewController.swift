@@ -179,6 +179,9 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel(L10n.searchResultsLabel())
+        // The list's identifier reaches Accessibility on the list itself: the container is no element, so an identifier
+        // set only on it is never seen outside the app.
+        table.setAccessibilityIdentifier(SearchIdentifier.resultsCard.rawValue)
         table.target = self
         table.action = #selector(clicked(_:))
         table.doubleAction = #selector(doubleClicked(_:))
@@ -868,6 +871,26 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         guard items.indices.contains(row) else {
             return nil
         }
+        let view = makeRowView(row)
+        if self.tableView(tableView, shouldSelectRow: row), let result = view as? SearchRowView, result.readsThroughTarget {
+            // VoiceOver's press chooses the result as a click does.
+            result.pressTarget.press = { [weak self, weak result] in
+                guard let self, let result else {
+                    return false
+                }
+                let current = table.row(for: result)
+                guard current >= 0 else {
+                    return false
+                }
+                choose(row: current)
+                return true
+            }
+        }
+        return view
+    }
+
+    /// The row view of the item at `row`.
+    private func makeRowView(_ row: Int) -> NSTableRowView? {
         if row >= items.count - 4 {
             model?.loadMore()
         }
@@ -1045,13 +1068,9 @@ final class SearchResultsTableView: NSTableView {
     /// The loaded row views are the table's accessibility children, one element per result, header and note, each
     /// labelled (DESIGN.md 3.32.2, "Search Results"): the rows are row views with no cell views, and AppKit's own row
     /// proxies expose only cell views, so VoiceOver found the list empty.
-    override func accessibilityChildren() -> [Any]? {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            views[row] = view
-        }
-        return views.keys.sorted().compactMap { views[$0] }
-    }
+    // No `accessibilityChildren` override: AppKit serves the table's rows to VoiceOver as rows of its own, each holding
+    // the row view as its cell, which reads through its `RowPressTarget` (`SearchRowView`). Answering the row views
+    // here read as an empty table out of process.
 }
 
 /// A result count as it is announced: for which words, in which scope, how many.

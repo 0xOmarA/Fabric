@@ -94,7 +94,7 @@ struct TranscriptSendingTests {
         // Assert
         #expect(withNames.inline == .reviewDevices)
         #expect(withNames.actions == [.reviewDevices, .sendAnyway, .deleteUnsent])
-        #expect(withNames.reasons.map(Self.withoutIsolates) == ["Ava Chen has a new device, so Fabric paused this message until you review their devices."])
+        #expect(withNames.reasons.map(Self.withoutIsolates) == ["Ava Chen's identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."])
         #expect(withoutNames.inline == nil)
         #expect(withoutNames.actions == [.sendAnyway, .deleteUnsent])
         #expect([TimelineRowAction.reviewDevices, .sendAnyway].map(\.title) == ["Review Devices…", "Send Anyway"])

@@ -25,7 +25,8 @@ import Synchronization
 ///   creation that tuwunel itself performs, is stored here (`/store-invite`'s work) and its `m.room.third_party_invite`
 ///   event is sent to tuwunel as the inviter with the app's own token, so the room on tuwunel holds the event; a bind
 ///   of a validated session binds the address here; an unbind removes it;
-/// - optionally the server-name host's `/.well-known/matrix/client`, naming this server as discovery would.
+/// - optionally the server-name host's `/.well-known/matrix/client`, naming this server as discovery would, and its
+///   `/.well-known/matrix/support` with a support page, or a 404 without one.
 final class IdentityServerStandIn: HTTPTransport, Sendable {
     /// The base URL the app is given: `https://<host>`.
     let base: URL
@@ -35,8 +36,14 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     private let homeserver: URL
     /// The host whose `.well-known/matrix/client` this serves, if any.
     private let wellKnownHost: String?
+    /// The support page that host's `.well-known/matrix/support` names, when it serves one.
+    private let supportPage: String?
     /// Asks the homeserver whose OpenID token this is.
     private let verify: @Sendable (String) async -> String?
+    /// Sends one request of the homeserver's half straight to tuwunel as the inviter (method, path, JSON body; the
+    /// status and the JSON answer), never through the app's listener: the app's own request stays the one open exchange
+    /// its settle sees, so the app is not taken for at rest while tuwunel is still answering the stand-in.
+    private let direct: @Sendable (String, String, JSONValue) async -> (status: Int, body: JSONValue?)
     /// The state.
     private let state: Mutex<StandInState>
 
@@ -44,11 +51,15 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     static let code = "246810"
 
     /// A stand-in at `https://<host>` in front of `inner`, for an app whose homeserver is `homeserver`, serving
-    /// `policies` as its terms; `verify` turns an OpenID token into its user ID.
+    /// `policies` as its terms; `verify` turns an OpenID token into its user ID, and `direct` sends the homeserver
+    /// half's requests to tuwunel.
     init(
         host: String, inner: any HTTPTransport, homeserver: URL, policies: [StandInPolicy] = [], wellKnownHost: String? = nil,
-        verify: @escaping @Sendable (String) async -> String?
+        supportPage: String? = nil, verify: @escaping @Sendable (String) async -> String?,
+        direct: @escaping @Sendable (String, String, JSONValue) async -> (status: Int, body: JSONValue?)
     ) {
+        self.direct = direct
+        self.supportPage = supportPage
         base = URL(string: "https://\(host)")!
         self.inner = inner
         self.homeserver = homeserver
@@ -100,6 +111,11 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
                 Self.deliver(answer, to: observer)
             }
             return StandInHandle(task: task)
+        }
+        if let wellKnownHost, host == wellKnownHost, request.url.path() == "/.well-known/matrix/support" {
+            let answer = supportPage.map { StandInAnswer(200, ["support_page": .string($0)]) } ?? .error(404, "M_NOT_FOUND")
+            Self.deliver(answer, to: observer)
+            return StandInHandle(task: nil)
         }
         if let wellKnownHost, host == wellKnownHost, request.url.path() == "/.well-known/matrix/client" {
             Self.deliver(
@@ -246,9 +262,12 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     /// `POST /createRoom` with `invite_3pid`: tuwunel creates the room (it ignores `invite_3pid`), then each invitation
     /// is stored and announced in the new room as `invite` does; tuwunel's answer is the answer.
     private func createRoom(_ request: TransportRequest, inviting invites: [JSONView]) async -> StandInAnswer {
-        let (status, bytes) = await Self.answer(of: request, through: inner)
-        guard status == 200, let root = try? JSONDocument.parse(bytes).root, let room = try? root.decode(String.self, at: "room_id") else {
-            return StandInAnswer(status, (try? JSONDocument.parse(bytes).root.value()) ?? [:])
+        guard case .bytes(let bytes) = request.body, let sent = try? JSONDocument.parse(bytes).root.value() else {
+            return .error(400, "M_NOT_JSON")
+        }
+        let (status, answer) = await direct("POST", "/_matrix/client/v3/createRoom", sent)
+        guard status == 200, case .object(let object)? = answer, case .string(let room)? = object["room_id"] else {
+            return StandInAnswer(status, answer ?? [:])
         }
         for invite in invites {
             let server = (try? invite.decode(String.self, at: "id_server")) ?? ""
@@ -257,8 +276,8 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
         return StandInAnswer(200, ["room_id": .string(room)])
     }
 
-    /// Stores the invitation `body` names and sends its event to `room` on tuwunel with `request`'s token: the status of
-    /// that write, or 400 when the invitation names another server, an unknown token, unaccepted terms or not an email.
+    /// Stores the invitation `body` names and sends its event to `room` on tuwunel as the inviter (`direct`): the status
+    /// of that write, or 400 when the invitation names another server, an unknown token, unaccepted terms or not an email.
     private func announce(_ body: JSONView, server: String, room: String, as request: TransportRequest) async -> Int {
         guard server == serverName, let token = try? body.decode(String.self, at: "id_access_token"),
             let inviter = state.withLock({ $0.tokens[token] }), state.withLock({ $0.signed(inviter) }),
@@ -272,12 +291,8 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
             "display_name": .string(invitation.displayName), "key_validity_url": .string(key), "public_key": .string(StandInState.publicKey),
             "public_keys": [["public_key": .string(StandInState.publicKey), "key_validity_url": .string(key)]],
         ]
-        var url = homeserver
-        url.append(path: "_matrix/client/v3/rooms/\(room)/state/m.room.third_party_invite/\(invitation.token)")
-        let put = TransportRequest(
-            method: .put, url: url, headers: [RequestHeader(name: "Content-Type", value: "application/json")], authorization: request.authorization,
-            body: .bytes(content.encoded()), session: .api, backstop: .none, destination: .memory)
-        return await Self.answer(of: put, through: inner).status
+        let escaped = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
+        return await direct("PUT", "/_matrix/client/v3/rooms/\(escaped)/state/m.room.third_party_invite/\(invitation.token)", content).status
     }
 
     /// `POST /account/3pid/bind`: binds a validated session's address to the token's user.
@@ -320,13 +335,6 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
                 TransportResponse(
                     status: answer.status, headers: ResponseHeaders(fields: [ResponseHeaders.Field(name: "Content-Type", value: "application/json")]),
                     body: .memory(bytes))))
-    }
-
-    /// The status and body `request` got through `transport` (status 0 when it failed).
-    private static func answer(of request: TransportRequest, through transport: any HTTPTransport) async -> (status: Int, body: [UInt8]) {
-        await withCheckedContinuation { continuation in
-            _ = transport.start(request, observer: AnswerObserver(continuation))
-        }
     }
 }
 
@@ -474,37 +482,5 @@ private struct StandInHandle: TransportHandle {
     /// Cancels it.
     func cancel() {
         task?.cancel()
-    }
-}
-
-/// Reports the status and body of a forwarded request.
-private final class AnswerObserver: TransportObserver {
-    /// The waiting caller.
-    private let continuation: Mutex<CheckedContinuation<(status: Int, body: [UInt8]), Never>?>
-
-    /// An observer resuming `continuation`.
-    init(_ continuation: CheckedContinuation<(status: Int, body: [UInt8]), Never>) {
-        self.continuation = Mutex(continuation)
-    }
-
-    /// Ignored.
-    func transportReceivedHead() {}
-    /// Ignored.
-    func transportReceived(byteCount: Int) {}
-    /// Ignored.
-    func transportSent(totalBytes: Int64) {}
-
-    /// Resumes with the status and the body held in memory (0 and nothing for a failure).
-    func transportFinished(_ completion: TransportCompletion) {
-        let answer: (status: Int, body: [UInt8]) =
-            switch completion {
-            case .response(let response):
-                if case .memory(let bytes) = response.body { (response.status, bytes) } else { (response.status, []) }
-            case .failed, .cancelled: (0, [])
-            }
-        continuation.withLock { waiting in
-            waiting?.resume(returning: answer)
-            waiting = nil
-        }
     }
 }

@@ -360,6 +360,36 @@ struct AgentRegistrarTests {
         #expect(rig.time.sleeperCount == 0)
     }
 
+    /// A request that arrives already cancelled (a signal the app's loop takes while it quits) with no pass running starts
+    /// none: it ends with `cancelled` before it reads the item's status, so the quit costs no launchd call and no state is
+    /// published for it.
+    @Test func aRequestArrivingCancelledStartsNoPass() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .runs)
+        let registrar = rig.registrar(launchd)
+        let gate = WakeSignal()
+        let calling = rig.time.activity.root("test.registrar.cancelledCaller") { () async -> Result<RegistrationState, RegistrarFailure> in
+            await gate.wait(since: 0)
+            do throws(RegistrarFailure) {
+                return .success(try await registrar.reconcile())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await rig.time.settle()
+
+        // Act
+        calling.cancel()
+        let outcome = await calling.value
+
+        // Assert
+        #expect(outcome == .failure(.cancelled))
+        #expect(launchd.statusReads == 0)
+        #expect(launchd.calls.isEmpty)
+    }
+
     /// Nothing removes a healthy agent: an agent of this build that this bundle runs (its pid confirmed) and that is
     /// alive when the first window ends is kept and looked for again, never unregistered and loaded again (launchd
     /// waits up to 20 s for a removed agent, and the agent's work stops meanwhile). Still launching, it is accepted once

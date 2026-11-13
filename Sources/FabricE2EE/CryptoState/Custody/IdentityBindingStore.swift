@@ -51,6 +51,16 @@ package enum IdentityBindingStore {
         return rows.first.map { .bound(user: $0.user, device: $0.device) } ?? .unbound
     }
 
+    /// This store's device, as the binding row names it (EI 1.5); an invalid device ID is `corruptRow`. The
+    /// rollback marker's entry is keyed by it.
+    package static func device<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BoundDevice {
+        let rows = try source.query(BoundDeviceQuery.read, NoBindings())
+        guard rows.count <= 1 else {
+            throw .corruptRow(RowLocation(module: accountModule, column: "identity_binding.id", defect: .outOfRange))
+        }
+        return rows.first.map { .bound($0.device) } ?? .unbound
+    }
+
     /// Records a boot-session change at the owner's first acquisition of that boot session: the new boot
     /// session and a pending gate (EI 1.7). Outbound crypto waits on `trust` at `.account` until the gate is
     /// confirmed, so the write marks it.
@@ -258,6 +268,45 @@ private struct BoundUserRow: SQLRowDecodable, Sendable {
         self.user = user
         self.device = device
     }
+}
+
+/// The device a store is bound to.
+package enum BoundDevice: Sendable, Hashable {
+    /// The binding row names this device.
+    case bound(DeviceId)
+    /// The store has no binding row.
+    case unbound
+}
+
+/// The binding row's device.
+private struct BoundDeviceRow: SQLRowDecodable, Sendable {
+    /// The device.
+    let device: DeviceId
+
+    /// Decodes `device_id`; an invalid ID is `corruptRow`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let device = try? DeviceId(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.device = device
+    }
+}
+
+/// Reads the binding row's device.
+private enum BoundDeviceQuery: StoreQuery {
+    /// The one row.
+    case read
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The device.
+    typealias Row = BoundDeviceRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT device_id FROM identity_binding WHERE id = 1" }
+
+    /// `account`, the owner of `identity_binding`.
+    var module: SchemaModuleID { IdentityBindingStore.accountModule }
 }
 
 /// Reads the binding row's user.

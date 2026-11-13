@@ -131,8 +131,15 @@ Set `FABRIC_SIGNING_IDENTITY` or save the selected certificate fingerprint in `~
   spawned by launchd through `SMAppService.agent` or launched through
   LaunchServices, and it does not inherit the main app's permission.
 - The MAIN app bundle (`app.fabric.mac.dev`, `LSUIElement`, launched through
-  LaunchServices) gets the system prompt; the owner allowed it, so
-  `app.fabric.mac.dev` is authorised on this Mac.
+  LaunchServices) gets the system prompt, and the owner allowed it at the
+  time. That grant no longer holds: since 2026-11-13 macOS reports the
+  permission of `app.fabric.mac.dev` as not determined.
+- Since 2026-11-13 no test runs under either of the app's own identities
+  (`app.fabric.mac`, `app.fabric.mac.dev`). Notification checks run under an
+  identity of their own, `app.fabric.mac.notifytest` ("Fabric Notify Test"),
+  at the fixed path `.tools/notify-identity/`. The owner authorises it once
+  with `scripts/acceptance.sh --request-notification-permission`; nothing
+  else may raise that prompt.
 - WORKING DESIGN: the `SMAppService.agent` launchd plist points
   `BundleProgram` at the main app's own executable (`Contents/MacOS/...`)
   with an argument selecting the headless agent role. That launchd-spawned

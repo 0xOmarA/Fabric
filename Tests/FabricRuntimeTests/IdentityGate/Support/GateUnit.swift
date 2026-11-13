@@ -31,7 +31,7 @@ struct GateUnit {
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)
-        let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEVICE"), account: fixture.store.account)
+        let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("FIXTUREDEV"), account: fixture.store.account)
         let marker = MemoryMarkerDocument(device: own.device)
         let retirements = RecordingRetirements()
         var kinds = IntentKindRegistry()

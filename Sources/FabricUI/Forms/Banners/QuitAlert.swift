@@ -197,7 +197,7 @@ package final class QuitAlert: FormSheetController {
     /// the dialog.
     private func makeWindow() -> NSWindow {
         hasWindow = true
-        let window = NSWindow(contentViewController: self)
+        let window = SheetWindow(contentViewController: self)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

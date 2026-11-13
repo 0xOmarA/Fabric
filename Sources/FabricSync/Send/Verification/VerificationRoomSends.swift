@@ -94,7 +94,7 @@ package struct VerificationRoomSends: VerificationRoomTransport {
                 continue
             }
             switch record.phase {
-            case .sent, .failed:
+            case .sent, .failed, .withdrawn:
                 continue
             case .queued, .waiting, .uploading, .sending, .blocked:
                 break

@@ -151,7 +151,7 @@ final class AppScene {
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
-        location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed
     ) throws {
         let wake = WakeSignal()
@@ -188,7 +188,7 @@ final class AppScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: .skipped, migrations: migrations, time: time.timeSource,
+            build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location)
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
@@ -222,7 +222,9 @@ final class AppScene {
     /// The owner's first outbound steps are answered as a server with nothing stored for this device answers them: the
     /// identity gate's rollback marker is account data the server keeps, absent until the gate writes it and then what
     /// the last write stored, so the gate's read-back shows its write and it confirms the store, and outbound work may
-    /// go out (EI 1.7); the device's key upload is taken. Everything else in the background is answered `503`, a server
+    /// go out (EI 1.7); the device list the gate reads beside it names both devices the scene's accounts sign in with
+    /// (`APPROLEDEV`, `APPROLEDEV2`), as a server lists the user's devices, so no write drops the other account's key;
+    /// the device's key upload is taken. Everything else in the background is answered `503`, a server
     /// temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`, `/media/config`,
     /// `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is checked against,
     /// profiles, the presence a one-to-one conversation reads when shown, TURN credentials, the login flows and contact
@@ -232,6 +234,7 @@ final class AppScene {
     /// one; every other request is held until the test answers it.
     nonisolated static let backgroundAnswers: [SceneAnswer] = [
         .accountData(.read, prefix: rollbackMarkerPrefix), .accountData(.write, prefix: rollbackMarkerPrefix),
+        SceneAnswer(.get, path: "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[{"device_id":"APPROLEDEV"},{"device_id":"APPROLEDEV2"}]}"#),
         SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
         .unavailable(.get, path: "/_matrix/client/versions"), .unavailable(.get, path: "/_matrix/client/v3/capabilities"),
         .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
@@ -243,8 +246,9 @@ final class AppScene {
         .unavailable(.get, path: "/_matrix/client/v3/account/3pid"),
     ]
 
-    /// The path every request for this device's rollback marker (`app.fabric.rollback_marker.<device>`) starts with.
-    nonisolated static let rollbackMarkerPrefix = "/_matrix/client/v3/user/\(me.rawValue)/account_data/app.fabric.rollback_marker."
+    /// The path of the account's one rollback-marker document (`app.fabric.rollback_markers`), which every device's
+    /// marker request reads or writes.
+    nonisolated static let rollbackMarkerPrefix = "/_matrix/client/v3/user/\(me.rawValue)/account_data/app.fabric.rollback_markers"
 
     /// The external waits the scene's scripted doubles end only when the test acts: the quit decision and the
     /// authentication stages the window's sheets wait for, the browser sheet, and the Mac's time-zone changes.

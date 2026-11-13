@@ -30,8 +30,9 @@ struct WindowCaptureTests {
         #expect(system.log.captured == [])
     }
 
-    /// A window of any other owner (another application, the installed Fabric, the driver itself, a window without an
-    /// owner) is refused by name and never captured, although it is listed under the number asked for.
+    /// A window of any other owner (another application, the installed Fabric, written as the release identity on
+    /// purpose, the driver itself, a window without an owner) is refused by name and never captured, although it is
+    /// listed under the number asked for.
     @Test(arguments: ["com.apple.Safari", "app.fabric.mac", "app.fabric.mac.testdriver", nil] as [String?])
     func windowOfAnotherOwnerIsRefusedAndNeverCaptured(owner: String?) {
         // Arrange

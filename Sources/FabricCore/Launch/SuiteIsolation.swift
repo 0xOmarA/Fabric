@@ -26,14 +26,18 @@ nonisolated package enum SuiteMark: Sendable, Equatable {
     }
 }
 
-/// Why a test copy refuses to run (`SuiteIsolation`). A test copy is compiled as the same channel as the owner's build,
-/// so without a data folder and keychain file of its own it would open his.
-nonisolated package enum SuiteRefusal: Error, Sendable, Equatable, CustomStringConvertible {
+/// Why a test copy refuses to run (`SuiteIsolation`). A test copy is compiled as the tests channel, whose names no real
+/// identity uses; these refusals are the second barrier, for a copy that was started without a data folder and keychain
+/// file of its own, or that reaches a real channel's folder or carries a real channel's identifier.
+///
+/// It is a `PublicLogValue`: its text is one of the fixed sentences below, which name at most a channel and a folder
+/// kind, never a path, an identifier, an environment value or anything a user wrote.
+nonisolated package enum SuiteRefusal: Error, Sendable, Equatable, PublicLogValue {
     /// `FABRIC_DATA_ROOT` is unset or empty.
     case noDataRoot
     /// `FABRIC_DATA_ROOT` is not an absolute path.
     case relativeDataRoot
-    /// The data root is a channel's real folder, inside one or holds one, once every symbolic link is followed.
+    /// The data root is a real channel's folder, inside one or holds one, once every symbolic link is followed.
     case channelFolder(Channel, ChannelFolderKind)
     /// A symbolic link chain in the data root does not end (more than `SuiteIsolation.linkLimit` links).
     case unresolvableDataRoot
@@ -41,7 +45,7 @@ nonisolated package enum SuiteRefusal: Error, Sendable, Equatable, CustomStringC
     case noKeychainRun
     /// A run's keychain was asked for a channel's namespace, whose items live in the login keychain.
     case channelKeychain
-    /// The bundle carries a channel's identifier, so its Mach service would be the real agent's.
+    /// The bundle carries a real channel's identifier, so its Mach service would be the real agent's.
     case channelIdentifier(Channel)
     /// The user's Library folders are unknown, so no data root can be compared with the channel's.
     case libraryUnknown
@@ -85,7 +89,7 @@ nonisolated package enum ChannelLocations: Sendable, Equatable {
     /// Under these two folders (tests).
     case under(applicationSupport: URL, caches: URL)
 
-    /// Every channel's data and caches folder.
+    /// Every real channel's data and caches folder.
     func folders() throws(SuiteRefusal) -> [(channel: Channel, kind: ChannelFolderKind, folder: URL)] {
         let bases: [(applicationSupport: URL, caches: URL)]
         switch self {
@@ -107,7 +111,7 @@ nonisolated package enum ChannelLocations: Sendable, Equatable {
             bases = found
         }
         return bases.flatMap { base in
-            Channel.allCases.flatMap { channel in
+            Channel.real.flatMap { channel in
                 [
                     (channel, ChannelFolderKind.data, base.applicationSupport.appending(path: channel.dataRootName, directoryHint: .isDirectory)),
                     (channel, ChannelFolderKind.caches, base.caches.appending(path: channel.dataRootName, directoryHint: .isDirectory)),
@@ -137,11 +141,13 @@ nonisolated package enum ProcessIsolation: Sendable, Equatable {
 
 /// The data root and keychain run of a test copy, checked against the channels' real folders.
 ///
-/// Every test copy ("suite bundle") is compiled as the development channel, the owner's. It is safe only because its
-/// runner gives it `FABRIC_DATA_ROOT` and `FABRIC_KEYCHAIN_RUN`; a copy started any other way (LaunchServices for a
-/// notification click, a `matrix:` link, the Finder, `open`; launchd for a job it registered; an agent passing on too
-/// little) arrives without them and would fall back to the owner's folder and keychain items. `refuseUnlessIsolated()`
-/// is the first statement of every executable that opens the store, the keychain or Mach services, and exits such a copy
+/// Every test copy ("suite bundle") is compiled as the tests channel, so its default folder and keychain names are no
+/// person's; it carries a real channel's identifier only when its runner copied it there (the acceptance runner's
+/// notification identity). Its runner gives it `FABRIC_DATA_ROOT` and `FABRIC_KEYCHAIN_RUN`; a copy started any other
+/// way (LaunchServices for a notification click, a `matrix:` link, the Finder, `open`; launchd for a job it registered;
+/// an agent passing on too little) arrives without them and would fall back to its channel's default folder and
+/// keychain items. `refuseUnlessIsolated()` is the first statement of every executable that opens the store, the
+/// keychain or Mach services, and exits such a copy
 /// before anything else runs; the launch options of the roles refuse the same states as typed errors.
 ///
 /// The data root is compared after following every symbolic link it holds, and by file identity (device and inode) of
@@ -201,10 +207,10 @@ nonisolated package struct SuiteIsolation: Sendable, Equatable {
         }
     }
 
-    /// Refuses a test copy that carries a channel's bundle identifier: the bundled helper and the platform probe read no
+    /// Refuses a test copy that carries a real channel's bundle identifier: the bundled helper and the platform probe read no
     /// data root, and reach the Mach service and the background item that identifier names.
     package static func checkIdentity(mark: SuiteMark, bundleIdentifier: String) throws(SuiteRefusal) {
-        guard case .suite = mark, let channel = Channel.allCases.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+        guard case .suite = mark, let channel = Channel.real.first(where: { $0.bundleIdentifier == bundleIdentifier }) else {
             return
         }
         throw .channelIdentifier(channel)
@@ -222,7 +228,7 @@ nonisolated package struct SuiteIsolation: Sendable, Equatable {
 
     /// Logs `refusal` as the process's one line, on `Log.launch` and on standard error, and exits with `EX_CONFIG`.
     package static func refuse(_ refusal: SuiteRefusal) -> Never {
-        Log.launch.fault("refused to start: \(refusal.description, privacy: .public)")
+        Log.launch.fault("refused to start: \(refusal, privacy: .public)")
         FileHandle.standardError.write(Data("fabric: refused to start: \(refusal.description)\n".utf8))
         exit(EX_CONFIG)
     }
@@ -290,7 +296,7 @@ nonisolated struct ResolvedPath: Sendable, Equatable {
         return false
     }
 
-    /// The channel folder this path passes through by name under any `Library` folder, compared without case:
+    /// The real channel folder this path passes through by name under any `Library` folder, compared without case:
     /// `Library/Application Support/<channel root>` or `Library/Caches/<channel root>`.
     func namedChannelFolder() -> (Channel, ChannelFolderKind)? {
         let folded = components.map { $0.lowercased() }
@@ -301,7 +307,7 @@ nonisolated struct ResolvedPath: Sendable, Equatable {
             case "caches": kind = .caches
             default: continue
             }
-            if let channel = Channel.allCases.first(where: { $0.dataRootName.lowercased() == folded[start + 2] }) {
+            if let channel = Channel.real.first(where: { $0.dataRootName.lowercased() == folded[start + 2] }) {
                 return (channel, kind)
             }
         }
@@ -343,6 +349,7 @@ extension Channel {
         switch self {
         case .release: "release"
         case .development: "development"
+        case .tests: "tests"
         }
     }
 }

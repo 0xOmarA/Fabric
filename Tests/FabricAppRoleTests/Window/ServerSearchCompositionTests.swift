@@ -90,17 +90,18 @@ struct ServerSearchCompositionTests {
         await open.scene.settled { pane.search(for: "budget") }
         await open.scene.settle { pane.results.displayed.count == 1 && pane.results.statusText == nil && !pane.results.serverButton.isHidden }
         let row = pane.results.serverRow
-        let read = (element: row.isAccessibilityElement(), role: row.accessibilityRole(), label: row.accessibilityLabel())
+        let read = (element: row.pressTarget.isAccessibilityElement(), role: row.pressTarget.accessibilityRole(), label: row.pressTarget.accessibilityLabel())
 
         // Act
-        let pressed = row.accessibilityPerformPress()
+        let pressed = row.pressTarget.accessibilityPerformPress()
         await open.scene.settle { pane.results.displayed.count == 2 || Self.serverStopped(pane.model.state) || !pressed }
         let listed = pane.results.displayed.map(\.hit.event)
         let searches = open.scene.transport.count(.post, Self.searchPath)
         await open.close()
 
         // Assert
-        #expect(read.element && read.role == .row && read.label == pane.results.serverButton.title, "\(read)")
+        #expect(read.element && read.role == .button && read.label == pane.results.serverButton.title, "\(read)")
+        #expect(!row.isAccessibilityElement() && row.accessibilityLabel() == nil)
         #expect(pressed)
         #expect(searches == 1)
         #expect(listed == [Self.newer, Self.older])

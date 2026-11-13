@@ -375,6 +375,9 @@ struct ModelState {
     var devices: [DeviceRecord] = []
     /// Tokens no longer valid, by text.
     var revokedTokens: Set<String> = []
+    /// The devices deleted (`POST /delete_devices`, `DELETE /devices/{deviceId}`): no longer listed by `GET /devices`,
+    /// their tokens refused.
+    var deletedDevices: Set<DeviceRef> = []
     /// Request-sender callers and the device each acts as.
     var bindings: [AccountKey: DeviceRef] = [:]
     /// Rooms by ID text.
@@ -537,6 +540,20 @@ struct ModelState {
             return false
         }
         return revokedTokens.contains { AccessToken($0) == token }
+    }
+
+    /// Deletes `reference`'s device as a server does: `GET /devices` no longer lists it and its token is refused.
+    mutating func deleteDevice(_ reference: DeviceRef) {
+        guard let index = deviceIndex(reference) else {
+            return
+        }
+        revokedTokens.insert(devices[index].token.text)
+        deletedDevices.insert(reference)
+    }
+
+    /// The devices of `user` the server lists (`GET /devices`), in creation order: every device not deleted.
+    func listedDevices(of user: String) -> [DeviceRecord] {
+        devices.filter { $0.user == user && !deletedDevices.contains(DeviceRef(user: $0.user, device: $0.device)) }
     }
 
     /// Replaces `reference`'s token with a new one, the old one answered 401 from now on.

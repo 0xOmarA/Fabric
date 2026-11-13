@@ -83,6 +83,14 @@ final class RecordingTimelineActions: TimelineActionHandling {
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         opened.append(target)
     }
+
+    /// Each interaction of a row's reactions, replies bar or reply context, with the row it came from.
+    private(set) var interactions: [(interaction: RowInteraction, row: TimelineRowID)] = []
+
+    /// Records an interaction.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        interactions.append((interaction, item.id))
+    }
 }
 
 /// One recorded action.

@@ -68,7 +68,7 @@ struct AppLaunchOptionsTests {
     /// production bundle ignores the label.
     @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() throws {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.acceptance.2.agent"]
         let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
 
         // Act
@@ -79,13 +79,35 @@ struct AppLaunchOptionsTests {
         let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
 
         // Assert
-        #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
+        #expect(suite.agentJob == .launchdJob(label: "app.fabric.acceptance.2.agent", root: root))
         #expect(suite.registration == .reconcile)
         #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
         #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)
         #expect(throws: SuiteRefusal.noDataRoot) { try noRoot.get() }
         #expect(production.agentJob == .bundleItem)
         #expect(production.signalNamespace == BuildIdentity.bundleIdentifier)
+    }
+
+    /// A production bundle never asks the acceptance runner to run its agent's `launchctl` commands: whatever the
+    /// environment names, it registers its agent the way it ships, through Service Management. A suite bundle on its
+    /// own data root that names its instance's socket hands its job's commands to the runner.
+    @Test func onlyASuiteBundleOnItsOwnRootAsksTheRunnerAndProductionRegistersAsItShips() throws {
+        // Arrange
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/90/B2/root", AgentJobChoice.variable: "app.fabric.acceptance.90.agent",
+            LaunchctlExecutor.variable: "/Volumes/Scratch/acceptance/90/launchd/socket",
+        ]
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(environment), benchmarks: .excluded)
+        let shipping = production.agentJob.registration(bundle: .main, environment: environment)
+        let test = suite.agentJob.registration(bundle: .main, environment: environment) as? LaunchdJobRegistration
+
+        // Assert
+        #expect(production == .production)
+        #expect(shipping is ServiceManagementRegistration)
+        #expect(test?.executor == .runner(socket: URL(filePath: "/Volumes/Scratch/acceptance/90/launchd/socket", directoryHint: .notDirectory)))
     }
 
     /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls
@@ -181,6 +203,41 @@ struct AppLaunchOptionsTests {
 
         // Assert
         #expect(suite == [.deliveredNotifications, .removeNotifications])
+        #expect(production == [.none, .none])
+    }
+
+    /// A suite bundle on a data root of its own reads `--self-test notification-permission` and `--self-test
+    /// request-notification-permission`; one without a data root of its own, or with a relative one, is refused before
+    /// it reads either (`SuiteRefusal`, the gate of every suite setting), and a production bundle ignores both, so only
+    /// a run on its own folder can ask macOS for the permission.
+    @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() throws {
+        // Arrange
+        let names = ["notification-permission", "request-notification-permission"]
+        let folder = ["FABRIC_DATA_ROOT": "/Users/someone/permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]
+        let elsewhere: [[String: String]] = [["FABRIC_KEYCHAIN_RUN": "suite"], ["FABRIC_DATA_ROOT": "permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]]
+
+        // Act
+        let own = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let refused = elsewhere.flatMap { environment in
+            names.map { name in
+                Result { () throws(SuiteRefusal) in
+                    try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", name], environment: environment, benchmarks: .excluded)
+                }
+            }
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: folder, benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(own == [.notificationPermission, .requestNotificationPermission])
+        #expect(refused.count == 4)
+        for (index, refusal) in refused.enumerated() {
+            #expect(throws: index < 2 ? SuiteRefusal.noDataRoot : SuiteRefusal.relativeDataRoot) { try refusal.get() }
+        }
         #expect(production == [.none, .none])
     }
 

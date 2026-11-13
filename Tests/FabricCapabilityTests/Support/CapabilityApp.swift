@@ -107,13 +107,20 @@ final class CapabilityApp {
     /// Its system browser sheet is `browser`: by default one that records the sessions it is asked to open and never ends
     /// them, or a `TestSheet` the test ends as the person in the sheet would. `wire` wraps the production transport
     /// (unchanged by default): a test's identity server stand-in answers its own host there and passes every other
-    /// request on.
+    /// request on. A relaunch on the same Mac passes the listener of the app that quit as `reusing`: the account it
+    /// signed in to keeps that homeserver.
     static func launch(
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
         browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }
+        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport },
+        reusing reused: FaultProxy? = nil
     ) async throws -> CapabilityApp {
-        let listener = try await server.openListener()
+        let listener: FaultProxy
+        if let reused {
+            listener = reused
+        } else {
+            listener = try await server.openListener()
+        }
         let app = try CapabilityApp(
             server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location,
             wire: wire)
@@ -160,7 +167,7 @@ final class CapabilityApp {
             frames: frames, presentation: .offscreen(surfaces), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
-            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
+            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: mac.zone.center, current: { [zone = mac.zone] in zone.current }),
             appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts

@@ -8,8 +8,13 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_k
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import os
+import plistlib
 import shutil
+import select
 import signal
 import subprocess
 import sys
@@ -29,12 +34,17 @@ SLEEPER = r"""
 #include <string.h>
 #include <unistd.h>
 int main(int argc, char **argv) {
-    if (argc > 1 && strcmp(argv[1], "fork") == 0 && fork() < 0) return 1;
+    pid_t child = 1;
+    if (argc > 1 && strcmp(argv[1], "fork") == 0 && (child = fork()) < 0) return 1;
     if (argc > 1 && strcmp(argv[1], "stubborn") == 0) signal(SIGTERM, SIG_IGN);
+    if (child != 0 && write(1, "ready\n", 6) != 6) return 1;
     sleep(30);
     return 0;
 }
 """
+# How long `Guarded.start` waits for a sleeper's "ready" line, which it writes once its child is forked and SIGTERM is
+# ignored as asked: a bound for a Mac whose processor is fully busy, never a wait that a passing check takes.
+READY_LIMIT = 60
 REAL_KILL = os.kill
 COMPILED: list = []
 
@@ -73,6 +83,8 @@ class Guarded(unittest.TestCase):
             if process.poll() is None:
                 process.kill()
                 process.wait(5)
+            if process.stdout is not None:
+                process.stdout.close()
         shutil.rmtree(self.base, ignore_errors=True)
 
     def kill(self, pid: int, sig: int) -> None:
@@ -87,11 +99,18 @@ class Guarded(unittest.TestCase):
             if sig == 0:
                 raise ProcessLookupError(pid)
 
-    def start(self, command: list) -> subprocess.Popen:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+    def start(self, command: list, sleeper: bool = True) -> subprocess.Popen:
+        """Starts `command` and returns once it is what the check needs: a copy of the sleeper once it wrote its "ready"
+        line (its child forked, SIGTERM ignored as asked); anything else once it runs its own executable, which `Popen`
+        returns after."""
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if sleeper else None)
         self.started.append(process)
         self.allowed.add(process.pid)
-        time.sleep(0.2)
+        if sleeper:
+            assert process.stdout is not None
+            readable, _, _ = select.select([process.stdout], [], [], READY_LIMIT)
+            line = process.stdout.readline() if readable else b""
+            self.assertEqual(line, b"ready\n", f"{command[0]} did not get ready within {READY_LIMIT} s")
         return process
 
     def assert_nothing_sent(self) -> None:
@@ -163,7 +182,7 @@ class Stop(Guarded):
     def test_recorded_and_strays_inside_stop_and_a_bystander_naming_the_folder_lives(self) -> None:
         recorded = self.start([str(self.binary)])
         stray = self.start([str(self.binary)])
-        bystander = self.start(["/bin/sh", "-c", f"sleep 30; : {self.folder / 'log'}"])
+        bystander = self.start(["/bin/sh", "-c", f"sleep 30; : {self.folder / 'log'}"], sleeper=False)
         stopped = kit.stop_processes(self.folder, [recorded.pid])
         self.assertEqual(sorted(stopped), sorted([recorded.pid, stray.pid]))
         recorded.wait(5)
@@ -174,7 +193,6 @@ class Stop(Guarded):
 
     def test_descendants_of_a_recorded_process_stop(self) -> None:
         parent = self.start([str(self.binary), "fork"])
-        time.sleep(0.3)
         children = kit.children_of([parent.pid])
         self.assertEqual(len(children), 1)
         self.allowed.update(children)
@@ -183,7 +201,7 @@ class Stop(Guarded):
         parent.wait(5)
 
     def test_a_recorded_process_running_something_outside_signals_nothing(self) -> None:
-        outsider = self.start(["/bin/sleep", "30"])
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
         inside = self.start([str(self.binary)])
         with self.assertRaises(kit.SignalRefused):
             kit.stop_processes(self.folder, [outsider.pid, inside.pid])
@@ -208,6 +226,33 @@ class Stop(Guarded):
         self.assertIn((stray.pid, signal.SIGTERM), self.sent)
         self.assertNotIn((stray.pid, signal.SIGKILL), self.sent)
         self.assertIsNone(stray.poll())
+
+    def test_a_target_ending_without_a_path_is_waited_for_and_never_signalled(self) -> None:
+        # A recorded process that has no readable path and still runs for the guard's first three looks, then ends.
+        ending = self.start([str(self.binary)])
+        executable, running, looks = kit.executable, kit.running, []
+
+        def still_running(pid: int) -> bool:
+            if pid != ending.pid:
+                return running(pid)
+            looks.append(pid)
+            return len(looks) <= 3
+
+        with mock.patch.object(kit, "executable", lambda pid: "" if pid == ending.pid else executable(pid)), \
+                mock.patch.object(kit, "running", still_running):
+            stopped = kit.stop_processes(self.folder, [ending.pid])
+        self.assertEqual(stopped, [])
+        self.assertGreater(len(looks), 3)
+        self.assert_nothing_sent()
+
+    def test_a_target_running_without_a_path_is_refused(self) -> None:
+        pathless = self.start([str(self.binary)])
+        real = kit.executable
+        with mock.patch.object(kit, "executable", lambda pid: "" if pid == pathless.pid else real(pid)):
+            with self.assertRaises(kit.SignalRefused):
+                kit.stop_processes(self.folder, [pathless.pid])
+        self.assert_nothing_sent()
+        self.assertIsNone(pathless.poll())
 
     def test_a_recorded_minus_one_is_dropped_never_sent(self) -> None:
         stopped = kit.stop_processes(self.folder, [-1, 0, 1])
@@ -326,7 +371,13 @@ class AppSignals(Guarded):
         sleeper = self.start([str(self.binary)])
         app = self.row_with(sleeper.pid).apps[0]
         app.freeze()
-        stopped = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(sleeper.pid)], capture_output=True, text=True).stdout
+        # The kernel stops the process when it next handles the signal: look until it shows stopped, within the bound.
+        deadline = time.monotonic() + READY_LIMIT
+        while True:
+            stopped = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(sleeper.pid)], capture_output=True, text=True).stdout
+            if stopped.strip().startswith("T") or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
         app.resume()
         self.assertTrue(stopped.strip().startswith("T"), stopped)
         self.assertEqual(self.sent, [(sleeper.pid, signal.SIGSTOP), (sleeper.pid, signal.SIGCONT)])
@@ -341,7 +392,7 @@ class AppSignals(Guarded):
         self.assertIsNone(sleeper.poll())
 
     def test_an_app_running_something_outside_the_bundle_is_refused(self) -> None:
-        outsider = self.start(["/bin/sleep", "30"])
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
         app = self.row_with(outsider.pid).apps[0]
         for action in (app.kill, app.freeze, app.resume):
             with self.assertRaises(kit.SignalRefused):
@@ -355,6 +406,337 @@ class AppSignals(Guarded):
             app.kill(timeout=1)
         self.assert_nothing_sent()
         self.assertEqual(self.refused, [])
+
+
+class RowSignal(Guarded):
+    """`Row.signal` (E8 and E10 crash or freeze the agent; the clean-up ends a hung self-test) and `Row.adopt` (the app
+    the agent starts for a notification click, E4) reach only the row's own processes running the row's bundle."""
+
+    def row(self, self_tests: tuple = (), agent: object = None) -> "kit.Row":
+        row = kit.Row.__new__(kit.Row)
+        row.folder = self.folder
+        row.bundle = self.folder / "Fabric.app"
+        row.apps = []
+        row.self_tests = list(self_tests)
+        row.agent_pid = lambda: agent
+        return row
+
+    def bundle_executable(self) -> Path:
+        executable = self.folder / "Fabric.app" / "Contents" / "MacOS" / "Fabric"
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(compiled_sleeper(), executable)
+        return executable
+
+    def test_row_signal_refuses_broadcast_group_and_launchd_pids(self) -> None:
+        row = self.row(self_tests=(-1, 0, 1), agent=1)
+        for pid in (-1, 0, 1):
+            with self.assertRaises(kit.SignalRefused):
+                row.signal(pid, signal.SIGKILL)
+        self.assert_nothing_sent()
+        self.assertEqual([r for r in self.refused if r[0] in (-1, 0, 1)], [])
+
+    def test_row_signal_refuses_another_instances_process_even_when_recorded(self) -> None:
+        other = self.root / "8" / "R1"
+        other.mkdir(parents=True)
+        shutil.copy2(compiled_sleeper(), other / "sleeper")
+        stranger = self.start([str(other / "sleeper")])
+        for row in (self.row(), self.row(self_tests=(stranger.pid,)), self.row(agent=stranger.pid)):
+            with self.assertRaises(kit.SignalRefused):
+                row.signal(stranger.pid, signal.SIGKILL)
+        self.assert_nothing_sent()
+        self.assertIsNone(stranger.poll())
+
+    def test_row_signal_refuses_a_recorded_process_outside_the_bundle(self) -> None:
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
+        with self.assertRaises(kit.SignalRefused):
+            self.row(agent=outsider.pid).signal(outsider.pid, signal.SIGSTOP)
+        self.assert_nothing_sent()
+        self.assertIsNone(outsider.poll())
+
+    def test_row_signal_reaches_the_rows_agent_and_self_test(self) -> None:
+        executable = self.bundle_executable()
+        agent = self.start([str(executable), "--fabric-role=agent"])
+        test = self.start([str(executable), "--self-test"])
+        row = self.row(self_tests=(test.pid,), agent=agent.pid)
+        row.signal(agent.pid, signal.SIGKILL)
+        row.signal(test.pid, signal.SIGTERM)
+        agent.wait(5)
+        test.wait(5)
+        self.assertEqual(self.sent, [(agent.pid, signal.SIGKILL), (test.pid, signal.SIGTERM)])
+
+    def test_adopt_takes_only_an_app_process_of_the_rows_bundle(self) -> None:
+        executable = self.bundle_executable()
+        app = self.start([str(executable)])
+        agent = self.start([str(executable), "--fabric-role=agent"])
+        other = self.start([str(self.binary)])
+        row = self.row()
+        for pid in (-1, 0, 1, agent.pid, other.pid):
+            with self.assertRaises(kit.SignalRefused):
+                row.adopt(pid)
+        self.assertEqual(row.adopt(app.pid).pid, app.pid)
+        self.assertEqual([a.pid for a in row.apps], [app.pid])
+        self.assert_nothing_sent()
+
+
+class NotifyIdentity(Guarded):
+    """The notification test identity: its one fixed bundle counts as the row's own in the clean-up of a notification
+    row, and only that exact path does; no bundle or row under the owner's identities is ever made."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fixed = self.base / "notify-identity" / "Fabric Notify Test.app"
+        executable = self.fixed / "Contents" / "MacOS" / "Fabric"
+        executable.parent.mkdir(parents=True)
+        shutil.copy2(compiled_sleeper(), executable)
+        self.executable = executable
+        patch = mock.patch.object(kit, "NOTIFY_BUNDLE", self.fixed)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_fixed_bundles_app_stops_with_a_notification_rows_clean_up(self) -> None:
+        app = self.start([str(self.executable)])
+        stopped = kit.stop_processes(self.folder, [app.pid], bundle=self.fixed)
+        app.wait(5)
+        self.assertEqual(stopped, [app.pid])
+
+    def test_without_the_fixed_bundle_its_app_signals_nothing(self) -> None:
+        app = self.start([str(self.executable)])
+        for bundle in (None, self.base / "notify-identity" / "Other.app"):
+            with self.assertRaises(kit.SignalRefused):
+                kit.stop_processes(self.folder, [app.pid], bundle=bundle)
+        self.assert_nothing_sent()
+        self.assertIsNone(app.poll())
+
+    def test_no_bundle_is_made_under_the_owners_identities(self) -> None:
+        for identity in ("app.fabric.mac", "app.fabric.mac.dev"):
+            with self.assertRaises(kit.SetupError):
+                kit.derive_identity(self.folder, self.base / "copy" / "Fabric.app", identity)
+        self.assertFalse((self.base / "copy").exists())
+
+    def test_a_notification_rows_clean_up_ends_without_a_copy_folder_and_keeps_the_fixed_bundle(self) -> None:
+        row = kit.Row.__new__(kit.Row)
+        row.identity, row.bundle, row.folder = kit.NOTIFYING, self.fixed, self.folder
+        row.app_folder = self.root / "7" / "apps" / kit.NOTIFYING
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
+        row.watches, row.background, row.apps, row.servers, row.self_tests, row.cleanups = [], None, [], [], [], []
+        cleared = []
+        row.clear_notifications = lambda: cleared.append(True)
+        with mock.patch.object(kit, "bootout"), mock.patch.object(kit, "run") as ran:
+            row._clean(keep=False)
+        self.assertEqual(cleared, [True])
+        self.assertFalse(self.folder.exists())
+        self.assertTrue(self.executable.exists())
+        self.assertFalse(any(kit.LSREGISTER in str(call) for call in ran.call_args_list))
+
+    def fake_app(self, path: Path, values: dict, executable: bytes = b"request-notification-permission\0") -> Path:
+        (path / "Contents" / "MacOS").mkdir(parents=True)
+        (path / "Contents" / "MacOS" / "Fabric").write_bytes(executable)
+        with open(path / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump(values, handle)
+        return path
+
+    def test_the_shared_app_is_admitted_only_compiled_as_the_tests_channel(self) -> None:
+        work = self.base / "work"
+        shared = work / "bundle" / "Fabric.app"
+        values = {"FabricTestSuite": kit.SUITE, "CFBundleIdentifier": kit.SHARED, "CFBundleDisplayName": "Fabric Dev"}
+        self.fake_app(shared, values)
+        with mock.patch.object(kit, "WORK", work), mock.patch.object(kit, "queue", side_effect=AssertionError("built")):
+            with self.assertRaises(kit.SetupError) as refused:
+                kit.build_shared(skip_build=True)
+            self.assertIn("not compiled as the tests channel", str(refused.exception))
+            self.assertIn("without --no-build", str(refused.exception))
+            with open(shared / "Contents" / "Info.plist", "wb") as handle:
+                plistlib.dump(dict(values, FabricBuildChannel="tests", CFBundleDisplayName="Fabric Tests"), handle)
+            self.assertEqual(kit.build_shared(skip_build=True), shared)
+
+    def test_a_test_identity_not_compiled_as_the_tests_channel_is_replaced_in_place(self) -> None:
+        source = self.fake_app(self.base / "new" / "Fabric.app", {
+            "FabricBuildID": "same", "CFBundleIdentifier": kit.SHARED, "FabricBuildChannel": "tests"})
+        target = self.fake_app(self.base / "fixed" / "Fabric Notify Test.app", {
+            "FabricBuildID": "same", "CFBundleIdentifier": kit.NOTIFYING, "CFBundleDisplayName": kit.NOTIFY_NAME})
+        derived = []
+
+        def derive(src, staging, identifier, display_name=None):
+            derived.append((identifier, display_name))
+            self.fake_app(staging, {"FabricBuildID": "same", "CFBundleIdentifier": identifier,
+                                    "CFBundleDisplayName": display_name, "FabricBuildChannel": "tests"})
+
+        with mock.patch.object(kit, "NOTIFY_BUNDLE", target), mock.patch.object(kit, "derive_identity", side_effect=derive), \
+                mock.patch.object(kit, "run"):
+            self.assertEqual(kit.install_notify_identity(source), target)
+            self.assertEqual(kit.install_notify_identity(source), target)
+            unmarked = self.fake_app(self.base / "old" / "Fabric.app", {"FabricBuildID": "older", "CFBundleIdentifier": kit.SHARED})
+            with self.assertRaises(kit.SetupError):
+                kit.install_notify_identity(unmarked)
+        self.assertEqual(derived, [(kit.NOTIFYING, kit.NOTIFY_NAME)])
+        self.assertEqual(kit.plist_value(target, "FabricBuildChannel"), "tests")
+        self.assertEqual(kit.plist_value(target, "CFBundleDisplayName"), kit.NOTIFY_NAME)
+
+    def test_no_row_runs_under_the_owners_identities(self) -> None:
+        instance = types.SimpleNamespace(folder=self.root / "7", number=7, label="app.fabric.acceptance.7.agent")
+        for identity in kit.OWNER_IDENTITIES:
+            with self.assertRaises(kit.SetupError):
+                kit.Row(instance, "R2", identity, {identity: self.folder})
+        self.assertFalse((self.root / "7" / "R2" / "Fabric.app").exists())
+
+    def test_a_notification_row_runs_only_while_the_identity_may_post(self) -> None:
+        row = kit.Row.__new__(kit.Row)
+        row.evidence = []
+        readings = [{"status": "notDetermined", "alerts": "disabled"}, {"status": "denied", "alerts": "enabled"},
+                    {"status": "provisional", "alerts": "enabled"}, {"status": "authorized", "alerts": "disabled"}, {}]
+        for reading in readings:
+            row.notification_permission = lambda reading=reading: reading
+            with self.assertRaises(kit.Skip) as skipped:
+                row.require_notification_permission()
+            self.assertIn("scripts/acceptance.sh --request-notification-permission", str(skipped.exception))
+        row.notification_permission = lambda: {"status": "authorized", "alerts": "enabled", "alertStyle": "banner"}
+        row.require_notification_permission()
+        self.assertEqual(row.evidence, [f"{kit.NOTIFYING} may post: status authorized, alert style banner"])
+
+    def test_only_the_test_identity_asks_for_the_permission(self) -> None:
+        row = kit.Row.__new__(kit.Row)
+        asked = []
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append(name) or []
+        for identity in ("app.fabric.mac.acceptance.7",) + kit.OWNER_IDENTITIES:
+            row.identity = identity
+            with self.assertRaises(kit.SetupError):
+                row.request_notification_permission()
+        self.assertEqual(asked, [])
+        row.identity = kit.NOTIFYING
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append((name, timeout)) or [
+            {"event": "notificationPermission", "status": "authorized", "alerts": "enabled"},
+            {"event": "selfTest", "outcome": "passed"}]
+        self.assertTrue(kit.permission_given(row.request_notification_permission()))
+        self.assertEqual(asked, [("request-notification-permission", kit.PERMISSION_ANSWER_SECONDS + 20)])
+
+
+class OwnersPermissionStep(unittest.TestCase):
+    """The owner's one step, `run.py --request-notification-permission`, and its read-only twin: they build nothing,
+    refuse a copy without the permission self-tests, ask only while macOS has had no answer, and while waiting only read
+    Notification Center's banners."""
+
+    def setUp(self) -> None:
+        import run  # noqa: E402 - the runner's entry module, imported only by these checks
+        self.run = run
+        self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-permission-", dir="/private/tmp")))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.bundle = self.base / "Fabric Notify Test.app"
+        (self.bundle / "Contents" / "MacOS").mkdir(parents=True)
+        self.calls: list = []
+        for name in ("build_bundles", "build_shared", "queue", "prepare_notify_identity"):
+            patch = mock.patch.object(kit, name, side_effect=AssertionError(f"the owner's step called {name}"))
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def step(self, readings: list, ask: bool, prepared: bool = True) -> tuple:
+        calls = self.calls
+
+        class FakeRow:
+            def __init__(self, *arguments, **options):
+                calls.append(("row", options.get("place")))
+
+            def notification_permission(self):
+                calls.append("read")
+                return readings.pop(0)
+
+            def request_notification_permission(self, waiting=None):
+                calls.append("ask")
+                return readings.pop(0)
+
+            def clean(self, keep):
+                calls.append("clean")
+
+        instance = mock.MagicMock()
+        patches = [mock.patch.object(kit, "NOTIFY_BUNDLE", self.bundle),
+                   mock.patch.object(kit, "supports_permission_self_tests", return_value=prepared),
+                   mock.patch.object(kit, "Instance", return_value=instance),
+                   mock.patch.object(kit, "Row", FakeRow),
+                   mock.patch.object(kit, "NotificationLock", contextlib.nullcontext),
+                   mock.patch.object(kit, "build_driver"), mock.patch.object(kit, "driver_fresh", return_value=True),
+                   mock.patch.object(self.run, "accessibility", return_value=False)]
+        for patch in patches:
+            patch.start()
+        try:
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                status = self.run.permission_command(types.SimpleNamespace(instance=None), ask=ask)
+        finally:
+            for patch in reversed(patches):
+                patch.stop()
+        return status, out.getvalue()
+
+    def test_the_owners_step_asks_only_while_macos_has_had_no_answer(self) -> None:
+        undecided = {"status": "notDetermined", "alerts": "notSupported", "alertStyle": "none"}
+        allowed = {"status": "authorized", "alerts": "enabled", "alertStyle": "banner"}
+        status, out = self.step([dict(undecided), dict(allowed)], ask=True)
+        self.assertEqual((status, self.calls), (0, [("row", False), "read", "ask", "clean"]))
+        self.assertIn(self.run.ASKING, out)
+        self.assertIn(self.run.ALLOWED, out)
+        for reading in ({"status": "denied", "alerts": "disabled"}, {"status": "authorized", "alerts": "disabled"}):
+            self.calls.clear()
+            status, out = self.step([dict(reading)], ask=True)
+            self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+            self.assertIn(self.run.TO_SETTINGS, out)
+        self.calls.clear()
+        status, out = self.step([dict(allowed)], ask=True)
+        self.assertEqual((status, self.calls), (0, [("row", False), "read", "clean"]))
+
+    def test_the_check_reads_and_never_asks(self) -> None:
+        status, out = self.step([{"status": "notDetermined", "alerts": "notSupported"}], ask=False)
+        self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+        self.assertNotIn(self.run.ASKING, out)
+
+    def test_an_unprepared_test_identity_is_refused_before_anything_starts(self) -> None:
+        status, out = self.step([], ask=True, prepared=False)
+        self.assertEqual((status, self.calls), (2, []))
+        self.assertIn(self.run.NOT_PREPARED, out)
+
+    def test_a_copy_without_the_permission_self_tests_is_not_prepared(self) -> None:
+        executable = self.bundle / "Contents" / "MacOS" / "Fabric"
+        self.assertFalse(kit.supports_permission_self_tests(self.bundle))
+        executable.write_bytes(b"\0" * 4096 + b"delivered-notifications\0remove-notifications\0")
+        self.assertFalse(kit.supports_permission_self_tests(self.bundle))
+        executable.write_bytes(b"\0" * 4096 + b"notification-permission\0request-notification-permission\0")
+        self.assertTrue(kit.supports_permission_self_tests(self.bundle))
+
+    def test_the_prompt_watch_only_reads_banners(self) -> None:
+        shown: list = []
+        commands: list = []
+        banners = [[], [{"texts": ["“Fabric Notify Test” Notifications"], "actions": ["Options"]}]]
+
+        def fake_run(command, check=True, **options):
+            commands.append(command[1:])
+            return types.SimpleNamespace(stdout="\n".join(json.dumps(b) for b in banners.pop(0)) if banners else "")
+
+        with mock.patch.object(kit, "run", side_effect=fake_run):
+            watch = self.run.PromptWatch(readable=True, show=shown.append)
+            for waited in (0.5, 2.0, 4.0, 6.0, 299.0, 300.0, 601.0):
+                watch(waited)
+            hidden = self.run.PromptWatch(readable=True, show=shown.append)
+            for waited in (2.0, 16.0, 20.0):
+                hidden(waited)
+        self.assertEqual(commands, [["banners"]] * 4)
+        self.assertEqual(shown, ["The request is on screen at the top right.", "Still waiting for your answer (5 minutes so far).",
+                                 "Still waiting for your answer (10 minutes so far).", self.run.HIDDEN])
+
+    def test_an_app_without_the_permission_self_tests_never_replaces_the_test_identity(self) -> None:
+        source = self.base / "old" / "Fabric.app"
+        (source / "Contents" / "MacOS").mkdir(parents=True)
+        (source / "Contents" / "MacOS" / "Fabric").write_bytes(b"delivered-notifications\0")
+        with open(source / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"FabricBuildID": "old", "CFBundleIdentifier": kit.SHARED}, handle)
+        target = self.base / "notify-identity" / "Fabric Notify Test.app"
+        with mock.patch.object(kit, "NOTIFY_BUNDLE", target), \
+                mock.patch.object(kit, "derive_identity", side_effect=AssertionError("derived an old app")):
+            with self.assertRaises(kit.SetupError):
+                kit.install_notify_identity(source)
+        self.assertFalse(target.exists())
+
+    def test_the_owners_step_states_every_permission_reading(self) -> None:
+        steps = [kit.permission_step(reading) for reading in (
+            {"status": "authorized", "alerts": "enabled"}, {"status": "notDetermined", "alerts": "notSupported"},
+            {"status": "provisional", "alerts": "enabled"}, {"status": "denied", "alerts": "disabled"},
+            {"status": "authorized", "alerts": "disabled"}, {})]
+        self.assertEqual(steps, ["given", "ask", "ask", "settings", "settings", "unknown"])
 
 
 if __name__ == "__main__":

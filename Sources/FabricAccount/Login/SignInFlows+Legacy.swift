@@ -91,18 +91,35 @@ extension SignInFlows {
     }
 
     /// Sends `request` to `POST /login` and builds the session from the answer.
+    ///
+    /// A login token the server's sign-in limit refuses (429 `M_LIMIT_EXCEEDED`) was not used, and it came from a
+    /// browser round trip (SSO) or another device, so the same exchange goes again, at most
+    /// `rateLimitedTokenExchanges` times: the coordinator holds it at admission until the server's wait has passed. A
+    /// password refused by the limit is not resent; the person sees the wait and decides.
     func login(_ request: LoginRequest, on homeserver: HomeserverURL) async throws(SignInFailure) -> SignedInSession {
         let received: Received<LoginResponse>
-        do throws(NetworkFailure) {
-            received = try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
-        } catch {
-            throw SignInFailure(error)
+        var limited = 0
+        while true {
+            do throws(NetworkFailure) {
+                received = try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
+                break
+            } catch {
+                guard case .rateLimited = error, request.type == .token, limited < Self.rateLimitedTokenExchanges else {
+                    throw SignInFailure(error)
+                }
+                limited += 1
+                Log.identity.notice("the server's sign-in limit held a login token exchange; it goes again after the wait")
+            }
         }
         let response = received.value
         return SignedInSession(
             homeserver: homeserver, userId: response.userId, deviceId: response.deviceId, api: .legacy,
             tokens: IssuedTokens(login: response, issuedAt: issueInstant(of: received)), signIn: request.type == .password ? .password : .withoutPassword)
     }
+
+    /// The most times a login token exchange the server's limit refused goes again; the token's own short life ends a
+    /// longer wait with a definitive answer anyway.
+    static let rateLimitedTokenExchanges = 3
 }
 
 /// Reads the legacy SSO callback `<bundle id>:/sso/callback?attempt=<id>&loginToken=…` (sso_login.md, security

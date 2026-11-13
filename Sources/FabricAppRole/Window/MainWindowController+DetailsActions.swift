@@ -71,6 +71,10 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
+        case .approveRequest(let user):
+            approveRequest(of: user, in: room)
+        case .declineRequest(let user):
+            declineRequest(of: user, in: room)
         case .revokeInvite(let token):
             revokeInvitation(token, in: room, of: session)
         case .editName, .editTopic:
@@ -95,6 +99,9 @@ extension MainWindowController {
             addConversation(child, to: room, in: session)
         case .openLink(let text):
             open(DestinationParser.resolve(text, in: session.surface.key))
+        case .goToEarlierConversation:
+            closeDetails()
+            goToEarlierConversation(from: room, in: session)
         case .removeFromList, .serverAdministration:
             // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
             Log.ui.notice("a details control no row offers was chosen")
@@ -256,8 +263,15 @@ extension MainWindowController {
         details.personPage = page.profile
         sheet.push(page)
         readTimeZone(of: user, in: session)
+        readMembership(of: user, in: room, session: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
+        }
+        watchPerson(user, in: room, session: session) { [weak self, weak session] stored, profile in
+            guard let self, let session else {
+                return
+            }
+            self.pushedPersonChanged(stored, profile, of: user, in: session)
         }
     }
 
@@ -284,6 +298,13 @@ extension MainWindowController {
         if !items.isEmpty {
             menu.addItem(.separator())
             items.forEach(menu.addItem)
+        }
+        if let room {
+            let moderation = moderationItems(of: user, name: name, in: room, session: session)
+            if !moderation.isEmpty {
+                menu.addItem(.separator())
+                moderation.forEach(menu.addItem)
+            }
         }
         return menu
     }

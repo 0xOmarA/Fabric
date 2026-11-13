@@ -303,7 +303,7 @@ class Sampler:
             try:
                 writers = self.t.store_writers()
                 agent = self.t.agent_pid()
-                helpers = [p for p in kit.processes_under(self.t.folder) if kit.executable(p) == self.helper]
+                helpers = [p for p in kit.processes_under(self.t.bundle.parent) if kit.executable(p) == self.helper]
             except (kit.SetupError, OSError, subprocess.SubprocessError):
                 time.sleep(0.25)
                 continue
@@ -609,23 +609,6 @@ def access_requests(t: Row) -> Optional[int]:
     return None
 
 
-def raise_to_send(t: Row, app: kit.App, mcp_client: Any) -> None:
-    """Raises the approved app from Read Only to Read and Send in its own section of Settings › Agents: its row, then
-    the section's Access pop-up through the in-app menu step ("Access menu"), addressed by role and label (the shared
-    `set_scope` passes the outside driver's path, which the in-app tree does not know)."""
-    mcp_client.open_agents(t, app)
-    status = mcp_client.STATUS
-    found = t.wait(f"a row “…, {status['Read Only']}”", lambda: next(
-        (n for n in mcp_client.app_rows(app) if mcp_client._label(n).endswith(", " + status["Read Only"])), None), 30, 1.0)
-    app.press(f"path={found['path']}")
-    app.wait_for("the Access pop-up of the app's section", 20, role="AXPopUpButton", label="Access")
-    app.in_app_menu("role=AXPopUpButton;label=Access", "Read and Send", "Access menu")
-    name = mcp_client._label(found).rsplit(", ", 1)[0]
-    t.wait(f"the row to read “{name}, {status['Read and Send']}”", lambda: any(
-        mcp_client._label(n) == f"{name}, {status['Read and Send']}" for n in mcp_client.app_rows(app)), 30, 1.0)
-    t.note(f"Settings › Agents: “{name}” raised from Read Only to Read and Send in its own section")
-
-
 # MARK: The row
 
 
@@ -663,7 +646,7 @@ def f6(t: Row) -> None:
     # (agent-access-rows.txt, F3 3).
     mcp_client.approve(t, app, client, "Read Only")
     if sending:
-        raise_to_send(t, app, mcp_client)
+        mcp_client.set_scope(t, app, "Read and Send", status=mcp_client.STATUS["Read Only"])
     else:
         t.note("F6_SCOPE=read: approved at Read Only; no send is made, so this run is never the record")
     requests_at_approval = access_requests(t)

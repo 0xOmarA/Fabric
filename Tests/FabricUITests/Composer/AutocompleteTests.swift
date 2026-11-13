@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricPlatform
 import FabricRichText
 import FabricTestTime
 import FabricUI
@@ -67,6 +68,82 @@ struct AutocompleteTests {
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])]))
         #expect(fixture.controller.textView.string == "hi \u{FFFC} ")
         #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// The suggestion at `row` of `fixture`'s popup, as VoiceOver reaches it: the cell of the row.
+    static func suggestion(_ row: Int, of fixture: ComposerControllerFixture) throws -> SuggestionCell {
+        let table = fixture.controller.autocompletePopup.table
+        return try #require(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SuggestionCell)
+    }
+
+    /// A VoiceOver user (or Voice Control, Switch Control, any Accessibility client) presses the second suggestion: it
+    /// is accepted as a pill as Tab accepts the selected one, and the popup closes. The row reads as a cell inside the
+    /// cell, which reads nothing itself (a press on the cell would answer failure out of process).
+    @Test func pressingASuggestionThroughAccessibilityAcceptsIt() async throws {
+        // Arrange
+        let alfred = try UserId("@alfred:example.org")
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        fixture.type("hi @al")
+        await fixture.controller.autocompleteSettled()
+        let row = try Self.suggestion(1, of: fixture)
+
+        // Act
+        let pressed = row.pressTarget.accessibilityPerformPress()
+
+        // Assert
+        #expect(pressed)
+        #expect(row.pressTarget.accessibilityRole() == .cell && row.pressTarget.accessibilityLabel()?.hasPrefix("Alfred") == true)
+        #expect(!row.isAccessibilityElement() && row.accessibilityLabel() == nil)
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
+        #expect(fixture.controller.popupVisibility == .hidden)
+        #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// A mouse click on a suggestion accepts it, the first click on the popup that never becomes key.
+    @Test func clickingASuggestionAcceptsIt() async throws {
+        // Arrange
+        let alfred = try UserId("@alfred:example.org")
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+        let row = try Self.suggestion(1, of: fixture)
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: 1))
+
+        row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
+        row.layoutSubtreeIfNeeded()
+
+        // Act
+        let first = row.acceptsFirstMouse(for: click)
+        let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
+        try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
+        row.mouseDown(with: click)
+
+        // Assert
+        #expect(first)
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
+        #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
+    /// The suggestion list hides while the app is inactive, as AppKit hides it, in every running app; a test copy whose
+    /// stand-in person attends reads the app as active, so its list stays: `AttentionReading` answers, and a composer
+    /// built with the stand-in's reading makes a panel that does not hide.
+    @Test func suggestionListHidesWhileInactiveUnlessTheStandInAttends() {
+        // Arrange
+        let observed = AttentionReading.observed
+        let attended = AttentionReading.standIn(SuiteAttention(.attended))
+        let idle = AttentionReading.standIn(SuiteAttention(.idle))
+
+        // Act
+        let shipping = ComposerControllerFixture().controller.autocompletePanel.hidesOnDeactivate
+        let standIn = ComposerControllerFixture(attention: attended).controller.autocompletePanel.hidesOnDeactivate
+
+        // Assert
+        #expect(observed.hidesSurfacesWhileInactive && idle.hidesSurfacesWhileInactive && !attended.hidesSurfacesWhileInactive)
+        #expect(shipping)
+        #expect(!standIn)
     }
 
     /// Down then Tab accepts the second suggestion; Escape closes the popup without changing the text; the popup's

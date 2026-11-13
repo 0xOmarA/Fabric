@@ -5,7 +5,13 @@ internal import FabricStrings
 internal import FabricSync
 
 /// What the composer's upload pill says (DESIGN.md 3.11.8, Slack's `composer/020`): while any own upload of the card is
-/// running, "Uploading design.pdf" or "Uploading 3 files" with the combined share of bytes sent.
+/// running, "Uploading design.pdf" or "Uploading 3 files" with the combined share of bytes sent, and "Finishing…" in
+/// place of 100% once every byte has gone and the server has not answered yet.
+///
+/// The share counts the bytes the system's networking took from the app (URL loading's `didSendBodyData`); no system API
+/// tells a client which of them the server acknowledged, and the connection's buffers can hold megabytes, so a body
+/// handed over whole may still be on its way. That is why the last stretch says "Finishing…" rather than 100%: the
+/// upload is done only when the server answers, and then the pill goes.
 ///
 /// ```swift
 /// let uploads = ComposerUploads(items: timeline.displayed) // nil when nothing uploads
@@ -42,9 +48,14 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
         self.init(label: label, fraction: total > 0 ? min(Double(done) / Double(total), 1) : 0)
     }
 
-    /// The percentage as the row shows it: "40%".
+    /// Every byte of the running uploads was handed over and the server has not answered: the share is no longer news.
+    package var finishing: Bool {
+        fraction >= 1
+    }
+
+    /// What the pill's trailing end says: the percentage, "40%", or "Finishing…" once every byte went.
     package var percentage: String {
-        fraction.formatted(.percent.precision(.fractionLength(0)))
+        finishing ? L10n.composerUploadFinishing() : fraction.formatted(.percent.precision(.fractionLength(0)))
     }
 }
 
@@ -97,6 +108,7 @@ package final class ComposerUploadPill: ComposerFillView {
         label.stringValue = uploads.label
         percentage.stringValue = uploads.percentage
         fraction = uploads.fraction
+        // VoiceOver reads the label, then the value: "Uploading design.pdf, 40%", then "Uploading design.pdf, Finishing…".
         setAccessibilityLabel(uploads.label)
         setAccessibilityValue(uploads.percentage)
         needsLayout = true
@@ -109,12 +121,14 @@ package final class ComposerUploadPill: ComposerFillView {
         return min(Self.leadingPadding + label + Self.labelGap + percent + Self.trailingPadding, max(limit, 0))
     }
 
-    /// The width "100%" takes in `font`, so the label stays put while the share counts up.
+    /// The width the wider of "100%" and "Finishing…" takes in `font`, so the label stays put while the share counts up
+    /// and when it turns to "Finishing…".
     private static func percentWidth(_ font: NSFont?) -> CGFloat {
         guard let font else {
             return 0
         }
-        return ("100%" as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 4
+        let widest = ["100%", L10n.composerUploadFinishing()].map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return widest.rounded(.up) + 4
     }
 
     /// The label from the leading padding, the percentage against the trailing padding, both centred in the pill.

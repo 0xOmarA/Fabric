@@ -106,6 +106,10 @@ package enum CoordinatorRetry: Sendable, Hashable {
     /// Retry under the central policy with this profile until success, a non-retryable class, or
     /// cancellation.
     case retryRead(RetryProfile)
+    /// Return the first failure that is not a rate limit; a rate limit (429, `M_LIMIT_EXCEEDED`) waits the server's
+    /// delay at admission and goes again, until success, another failure or cancellation: a read the person asked for
+    /// (a search as they type) whose other failures the caller shows, which the server's limit only slows down.
+    case waitOutRateLimits
 }
 
 /// Whether failures of a read are remembered.

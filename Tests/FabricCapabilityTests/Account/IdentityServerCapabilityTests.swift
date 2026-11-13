@@ -339,7 +339,9 @@ struct IdentityServerCapabilityTests {
 
     /// Where tuwunel's own answer disables `m.3pid_changes`, an identity server named in the account data (by another
     /// client) does not make Add People or New Room take email addresses: tuwunel refuses invitations by address, and
-    /// no identity server control is offered there to set one up. Nothing reaches the identity server.
+    /// no identity server control is offered there to set one up. Nothing reaches the identity server. Whether the form
+    /// takes addresses is read into a Bool first, so a failing expectation describes it at once: describing the inviter
+    /// itself walks the account.
     @Test func emailInvitationsAreLeftOutWhereTheServerForbidsContactChanges() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -361,9 +363,10 @@ struct IdentityServerCapabilityTests {
             let invite = try #require(window.shownForm(InviteSheetController.self))
             let row = try app.session.settings.identityServer
             try await app.settle("the identity server read") { row.offer != .unknown }
+            let takesEmail = invite.model.addresses != nil
 
             // Assert
-            #expect(invite.model.addresses == nil)
+            #expect(takesEmail == false)
             #expect(row.emailInvitations == false)
             #expect(identity.requests.isEmpty)
         }

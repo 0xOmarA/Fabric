@@ -2,6 +2,7 @@ package import FabricAPI
 internal import FabricCore
 import FabricJSON
 import Foundation
+internal import os
 
 /// Uploads and downloads with progress (ES 1.3.8): the same admission, credentials, deadlines and
 /// classification as every request, on the transfer session, with idle-only deadlines (`.transfer`: 60 s
@@ -12,7 +13,16 @@ extension RequestCoordinator: TransferSender {
     package func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
         let size = Knowledge<Int64>.known(Int64(clamping: Self.stagedSize(of: request.operation)))
         let target = TransferTarget(id: progress, expected: size)
-        defer { self.progress.endTransfer(progress) }
+        let board = self.progress
+        defer {
+            if Task.isCancelled {
+                // How far the body had gone when the caller closed the request (the bytes URL loading took; the system
+                // still delivers what it had accepted, then closes the connection).
+                let sent = board.latestSent(of: progress)
+                Log.network.notice("upload closed by its caller after \(sent, privacy: .public) of \(Self.stagedSize(of: request.operation), privacy: .public) bytes handed over")
+            }
+            board.endTransfer(progress)
+        }
         switch request.operation {
         case .toCreated(let endpoint):
             let prepared = try PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
@@ -33,6 +43,11 @@ extension RequestCoordinator: TransferSender {
             finishProgress(of: target)
             return UploadReceipt(uri: received.value.contentUri, serverDate: received.serverDate)
         }
+    }
+
+    /// How far the body of the upload running under `transfer` has gone, from the counts URL loading reported.
+    nonisolated package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        progress.bodyStanding(of: transfer)
     }
 
     /// Downloads into a partial file beside the destination, then renames it into place in one atomic step,

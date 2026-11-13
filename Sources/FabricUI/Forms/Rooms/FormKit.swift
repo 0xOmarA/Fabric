@@ -552,7 +552,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
-        field = lines == 1 ? NSTextField(string: text) : NSTextField(wrappingLabelWithString: text)
+        field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
         super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
         field.isEditable = true
@@ -568,6 +568,10 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         // (a page's search field) has only its placeholder to say what it asks for.
         field.setVoiceOverLabel(placeholder)
         field.delegate = self
+        // An Accessibility confirm (VoiceOver, Voice Control, a password manager, any client by process id) sends the
+        // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
+        field.target = self
+        field.action = #selector(confirmed(_:))
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
             field.cell?.wraps = true
@@ -641,6 +645,11 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// Reports the edit.
     package func controlTextDidChange(_ notification: Notification) {
         onChange?(field.stringValue)
+    }
+
+    /// The field's action, which an Accessibility confirm sends: what Return does.
+    @objc private func confirmed(_ sender: NSTextField) {
+        onReturn?()
     }
 
     /// Return presses the form's default action.

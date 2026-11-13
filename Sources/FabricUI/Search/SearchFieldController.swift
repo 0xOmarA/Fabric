@@ -110,8 +110,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         tasks = ModelTasks(census: census)
         super.init()
         field.delegate = self
-        // The controller answers the field's action itself: Return reaches it through `doCommand(by:)`, and the clear
-        // button's action (an empty field) changes nothing the text change did not.
+        // The controller answers the field's action itself. Return reaches it through `doCommand(by:)`; the action is
+        // sent only for the whole string (never while typing pauses): by the clear button, with the field empty, and by
+        // an Accessibility confirm (VoiceOver, Voice Control, any Accessibility client), which acts as Return does.
+        field.sendsWholeSearchString = true
         field.target = self
         field.action = #selector(fieldAction(_:))
         scopeLabel.font = FabricFont.font(size: 12.5, weight: .regular, design: .standard)
@@ -332,11 +334,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             movePhoto(by: 1)
             return true
         case #selector(NSResponder.insertNewline(_:)):
-            if let photo = suggestions.photoFocus {
-                openPhoto(at: photo)
-            } else {
-                act(on: suggestions.selection)
-            }
+            confirm()
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             escape()
@@ -346,8 +344,24 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
-    /// The field's action, sent by its clear button: the text change already cleared the panel's rows.
-    @objc private func fieldAction(_ sender: NSSearchField) {}
+    /// The field's action: an Accessibility confirm acts as Return does (a query typed is submitted, or the row the
+    /// arrows chose is acted on); the clear button sends it with the field empty, which the text change already
+    /// handled, so an empty field does nothing.
+    @objc private func fieldAction(_ sender: NSSearchField) {
+        guard !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        confirm()
+    }
+
+    /// Return, or an Accessibility confirm: opens the photo the arrows are on, else acts on the selected row.
+    package func confirm() {
+        if let photo = suggestions.photoFocus {
+            openPhoto(at: photo)
+        } else {
+            act(on: suggestions.selection)
+        }
+    }
 
     /// Returns once every read the field started has handed its answer back (tests).
     package func settled() async {

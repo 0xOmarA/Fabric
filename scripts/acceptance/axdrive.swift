@@ -33,6 +33,17 @@
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"; never
 //                                           the Apple menu. No walk (tree, frames, audit, a query) enters the menu bar
+//   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
+//                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
+//                                           shows no item of it
+//   axdrive frontmost                       prints the pid of the frontmost application
+//   axdrive raise <pid>                     makes the process the frontmost application and its main window key, through
+//                                           Accessibility (AXFrontmost, AXMain); the caller gives the focus back after
+//   axdrive banners                         every notification Notification Center shows as a banner now, as JSON lines:
+//                                           its texts and the actions it offers
+//   axdrive banner <text> press             performs the default action (a click) on the banner showing <text>
+//   axdrive banner <text> reply <reply>     presses the banner's Reply, sets <reply> into the field it opens and presses
+//                                           its Send button (or confirms the field); never posts a key
 //   axdrive place <pid> <slot> <slots> [--raise]
 //                                           puts the process's standard windows at slot <slot> of <slots> on the
 //                                           built-in display (never another display): un-minimised, top-left corners
@@ -54,6 +65,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive apps <bundle identifier>        the pids LaunchServices counts as applications of the identifier, one a line
+//   axdrive open <app> [--env K=V]...       opens the bundle as the Finder and the Dock do (no new instance,
+//                                           activating it; the environment applies only to a process LaunchServices
+//                                           starts) and prints the pid LaunchServices answered
 //   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
 //                                           `logout` is given), only after macOS says no consent would be asked for
 //                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
@@ -541,18 +556,24 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
         // Every element made from now on takes the short timeout, not only the application's.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
-    // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
-    // name the error rather than "no windows" when it never answers.
+    // A busy app can miss the messaging timeout (kAXErrorCannotComplete), and macOS refuses Accessibility to this
+    // driver process for a moment now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that
+    // moment, measured on 2026-11-13): ask again before calling it windowless, and name the error rather than "no
+    // windows" when it persists.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
     let attempts = patient ? 3 : 1
+    let passing: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
+        guard passing.contains(answer), attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
         fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
+    }
+    if answer == .apiDisabled {
+        fail(5, "macOS refused this driver Accessibility, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
@@ -720,6 +741,52 @@ case "launch":
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
+case "apps":
+    // The processes LaunchServices counts as applications of a bundle identifier: what the Dock, the Finder, a quit
+    // addressed to the identifier and an open of the bundle can reach.
+    guard arguments.count == 2 else {
+        fail(64, "usage: axdrive apps <bundle identifier>")
+    }
+    for application in NSRunningApplication.runningApplications(withBundleIdentifier: arguments[1]) where !application.isTerminated {
+        print(application.processIdentifier)
+    }
+case "open":
+    // Opens the bundle as the Finder and the Dock do: no new instance and no arguments, activating it, so a running
+    // instance LaunchServices knows of the bundle receives the open. The --env pairs are the environment of a process
+    // LaunchServices starts when none does (a test copy needs the runner's data root; without it, it refuses to start).
+    guard arguments.count >= 2, arguments.count % 2 == 0 else {
+        fail(64, "usage: axdrive open <app> [--env K=V]...")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = false
+    configuration.activates = true
+    configuration.addsToRecentItems = false
+    var environment: [String: String] = [:]
+    for index in stride(from: 2, to: arguments.count, by: 2) {
+        guard arguments[index] == "--env" else {
+            fail(64, "unknown open option \(arguments[index])")
+        }
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+        if pair.count == 2 { environment[pair[0]] = pair[1] }
+    }
+    configuration.environment = environment
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var outcome: Result<pid_t, any Error> = .failure(CocoaError(.featureUnsupported))
+    NSWorkspace.shared.openApplication(at: URL(filePath: arguments[1]), configuration: configuration) { application, error in
+        if let application {
+            outcome = .success(application.processIdentifier)
+        } else if let error {
+            outcome = .failure(error)
+        }
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 60) == .success else {
+        fail(4, "the open did not finish within 60 s")
+    }
+    switch outcome {
+    case .success(let pid): print(pid)
+    case .failure(let error): fail(4, "open failed: \(error)")
+    }
 case "tree":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive tree <pid> [depth]")
@@ -842,9 +909,26 @@ case "menu":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    guard var current = attribute(application, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) else {
-        fail(3, "no menu bar")
+    // The menu bar is out of reach for moments a person never meets: macOS refuses Accessibility to this driver
+    // process now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that moment, measured on
+    // 2026-11-13; the copy sets its menus once at launch), and a busy app misses the messaging timeout
+    // (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
+    // the runner asks again) rather than "no menu bar".
+    let transient: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
+    var bar: CFTypeRef?
+    var answer = AXError.cannotComplete
+    for attempt in 0..<10 {
+        answer = AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &bar)
+        guard transient.contains(answer), attempt < 9 else { break }
+        usleep(500_000)
     }
+    if transient.contains(answer) {
+        fail(5, "the app's menu bar stayed out of reach of Accessibility for 5 s (AXError \(answer.rawValue)); not a missing menu bar")
+    }
+    guard answer == .success, let found = bar else {
+        fail(3, "no menu bar (AXError \(answer.rawValue))")
+    }
+    var current = found as! AXUIElement
     for title in arguments[2].split(separator: "/").map(String.init) {
         var level = children(current)
         if level.count == 1, text(level[0], kAXRoleAttribute) == "AXMenu" {
@@ -860,6 +944,67 @@ case "menu":
         current = next
     }
     report(AXUIElementPerformAction(current, kAXPressAction as CFString), "menu")
+case "dock":
+    guard arguments.count >= 2 else {
+        fail(64, "usage: axdrive dock <app>")
+    }
+    let wanted = URL(filePath: arguments[1]).resolvingSymlinksInPath().standardizedFileURL.path
+    guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+        fail(2, "no Dock process")
+    }
+    let application = AXUIElementCreateApplication(dock.processIdentifier)
+    AXUIElementSetMessagingTimeout(application, 5)
+    for list in (attribute(application, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+        for item in (attribute(list, kAXChildrenAttribute) as? [AXUIElement]) ?? [] {
+            guard let url = attribute(item, kAXURLAttribute) as? URL ?? (attribute(item, kAXURLAttribute) as? NSURL).map({ $0 as URL }),
+                url.resolvingSymlinksInPath().standardizedFileURL.path == wanted
+            else {
+                continue
+            }
+            print(json([
+                "title": text(item, kAXTitleAttribute), "badge": text(item, "AXStatusLabel"),
+                "running": text(item, "AXIsApplicationRunning") == "1",
+            ]))
+            exit(0)
+        }
+    }
+    fail(3, "the Dock shows no item of \(wanted)")
+case "frontmost":
+    print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+case "raise":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive raise <pid>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 5)
+    let front = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    if let window = (attribute(application, kAXWindowsAttribute) as? [AXUIElement])?.first(where: { text($0, kAXSubroleAttribute) == "AXStandardWindow" }) {
+        _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    report(front, "raise")
+case "banners", "banner":
+    let banners = Banners.all()
+    if command == "banners" {
+        for banner in banners {
+            print(json(["texts": banner.texts, "actions": banner.actions]))
+        }
+        exit(0)
+    }
+    guard arguments.count >= 3 else {
+        fail(64, "usage: axdrive banner <text> press|reply <reply>")
+    }
+    guard let banner = banners.last(where: { $0.texts.contains { $0.localizedCaseInsensitiveContains(arguments[1]) } }) else {
+        fail(3, "no banner shows \(arguments[1]); shown: \(banners.map(\.texts))")
+    }
+    switch arguments[2] {
+    case "press":
+        report(AXUIElementPerformAction(banner.element, kAXPressAction as CFString), "press")
+    case "reply":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive banner <text> reply <reply>") }
+        Banners.reply(arguments[3], on: banner)
+    default:
+        fail(64, "unknown banner action \(arguments[2])")
+    }
 case "frames":
     // Every element matching the query, with its size in points and the names of its custom actions: what a row needs
     // to tell drawn content apart where labels read the same (a typeset formula and its source text).
@@ -924,6 +1069,141 @@ case "quit-event":
     }
 default:
     fail(64, "unknown command \(command)")
+}
+
+/// The banners Notification Center draws, read through the Accessibility tree of its process
+/// (`com.apple.notificationcenterui`): an element whose subrole starts with `AXNotificationCenter`, or a group that offers
+/// custom actions, the deepest one of each banner. Nothing here opens the Notification Center history: that would open
+/// a panel on the main display.
+enum Banners {
+    /// One banner.
+    struct Banner {
+        let element: AXUIElement
+        let texts: [String]
+        let actions: [String]
+    }
+
+    /// The Notification Center process.
+    static var process: pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier
+    }
+
+    /// Every banner shown now.
+    static func all() -> [Banner] {
+        guard let pid = process else {
+            return []
+        }
+        let application = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(application, 3)
+        let windows = (attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        var found: [Banner] = []
+        walk(windows, depth: 14) { node in
+            let element = node.element
+            let subrole = text(element, kAXSubroleAttribute)
+            let named = actions(element).filter { $0.hasPrefix("Name:") }
+            if subrole.hasPrefix("AXNotificationCenter") || (text(element, kAXRoleAttribute) == "AXGroup" && !named.isEmpty) {
+                found.removeAll { banner in isAncestor(element, of: banner.element) == false && isAncestor(banner.element, of: element) }
+                found.append(Banner(element: element, texts: allTexts(element), actions: actions(element).map(actionTitle)))
+            }
+            return true
+        }
+        return found
+    }
+
+    /// Whether `ancestor` contains `element`.
+    static func isAncestor(_ ancestor: AXUIElement, of element: AXUIElement) -> Bool {
+        var current = attribute(element, kAXParentAttribute).map { $0 as! AXUIElement }
+        while let node = current {
+            if CFEqual(node, ancestor) {
+                return true
+            }
+            current = attribute(node, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        return false
+    }
+
+    /// Every text of `element` and its descendants.
+    static func allTexts(_ element: AXUIElement) -> [String] {
+        var texts: [String] = []
+        walk([element], depth: 8) { node in
+            texts += labels(node.element)
+            return true
+        }
+        var seen = Set<String>()
+        return texts.filter { seen.insert($0).inserted }
+    }
+
+    /// The title of an action name: `Name:Reply\nTarget:...` reads `Reply`.
+    static func actionTitle(_ raw: String) -> String {
+        guard raw.hasPrefix("Name:") else {
+            return raw
+        }
+        return String(raw.dropFirst(5).prefix { $0 != "\n" })
+    }
+
+    /// Presses Reply on `banner`, sets `reply` into the field that appears and sends it with the field's own controls.
+    static func reply(_ reply: String, on banner: Banner) -> Never {
+        let raw = actions(banner.element)
+        if let action = raw.first(where: { actionTitle($0) == "Reply" }) {
+            _ = AXUIElementPerformAction(banner.element, action as CFString)
+        } else if let button = descendants(of: banner.element).first(where: { isButton($0, "Reply") }) {
+            _ = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        } else {
+            fail(3, "the banner offers no Reply; it offers \(banner.actions)")
+        }
+        var field: AXUIElement?
+        for _ in 0..<40 {
+            field = (descendants(of: banner.element) + windowsDescendants()).first { ["AXTextField", "AXTextArea"].contains(text($0, kAXRoleAttribute)) }
+            if field != nil {
+                break
+            }
+            usleep(100_000)
+        }
+        guard let field else {
+            fail(3, "no reply field appeared")
+        }
+        _ = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        guard AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, reply as CFString) == .success else {
+            fail(4, "the reply could not be set into the field")
+        }
+        var parent = attribute(field, kAXParentAttribute).map { $0 as! AXUIElement }
+        for _ in 0..<3 {
+            guard let scope = parent else { break }
+            if let send = descendants(of: scope).first(where: { isButton($0, "Send") }) {
+                report(AXUIElementPerformAction(send, kAXPressAction as CFString), "reply")
+            }
+            parent = attribute(scope, kAXParentAttribute).map { $0 as! AXUIElement }
+        }
+        if actions(field).contains("AXConfirm") {
+            report(AXUIElementPerformAction(field, "AXConfirm" as CFString), "reply")
+        }
+        fail(3, "no Send button and no AXConfirm on the reply field, which offers \(actions(field))")
+    }
+
+    /// Every descendant of `element`.
+    static func descendants(of element: AXUIElement) -> [AXUIElement] {
+        var found: [AXUIElement] = []
+        walk([element], depth: 10) { node in
+            found.append(node.element)
+            return true
+        }
+        return Array(found.dropFirst())
+    }
+
+    /// Every element of the Notification Center process's windows.
+    static func windowsDescendants() -> [AXUIElement] {
+        guard let pid = process else {
+            return []
+        }
+        let application = AXUIElementCreateApplication(pid)
+        let windows = (attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        return windows.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    /// Whether `element` is a button labelled `label`.
+    static func isButton(_ element: AXUIElement, _ label: String) -> Bool {
+        text(element, kAXRoleAttribute) == "AXButton" && labels(element).contains { $0.caseInsensitiveCompare(label) == .orderedSame }
+    }
 }
 
 /// The built-in display's visible area (without the menu bar and Dock) in the global top-left coordinates

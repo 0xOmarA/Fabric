@@ -43,7 +43,7 @@ struct ClientMeasurementTests {
         let shellWorld = Self.world(client: Codes.claudeDesktop, clientParent: 50)
         shellWorld.table.add(50, parent: 1, start: 5, code: Codes.zsh)
         let impostorWorld = Self.world(client: Codes.claudeDesktop)
-        impostorWorld.table.add(200, parent: 100, start: 20, code: Codes.other("app.fabric.mac.mcp", team: "SELFSIGNED", path: "/Users/me/fabric-mcp"))
+        impostorWorld.table.add(200, parent: 100, start: 20, code: Codes.other(Channel.tests.bundleIdentifier + ".mcp", team: "SELFSIGNED", path: "/Users/me/fabric-mcp"))
 
         // Act
         let honest = ClientMeasurer(table: honestWorld.table, bundles: bundles).measure(peer: honestWorld.peer, declaredParent: 100)

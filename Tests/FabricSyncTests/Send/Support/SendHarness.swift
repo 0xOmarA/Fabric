@@ -78,11 +78,10 @@ struct SendHarness {
     ) async throws -> SendHarness {
         let bindingModules: [any SchemaModule.Type] =
             switch binding {
-            case .unbound: []
-            case .bound: [BindingFixtureModule.self]
+            case .unbound, .bound: [BindingFixtureModule.self]
             case .gatePending: [GatedBindingFixtureModule.self]
             }
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + bindingModules + [E2EEModule.self])
         let root = try TestScratch.newFolder(named: "send")
         let world: HarnessWorld =
             switch storage {

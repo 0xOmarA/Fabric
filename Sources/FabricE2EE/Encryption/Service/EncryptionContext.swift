@@ -29,13 +29,19 @@ package struct EncryptionContext: Sendable {
     let waits: ShareWaitRegistry
     /// The outbound sessions created while the Mac's clock stood in for the homeserver's (`SessionAging`).
     let standIns: StandInSessions
+    /// The process's time online so far (`ProcessConditions.onlineTime`), which the bounds of the waits for the server
+    /// count; nil where nobody follows the path, when all time counts.
+    let onlineTime: @Sendable () -> Duration?
 
     /// A context for `device` reading `facts` and applying `policy` (every composition names its policy source, so no
-    /// production path can leave out the stored setting), with bounds measured on `time`'s continuous clock.
+    /// production path can leave out the stored setting), with bounds measured on `time`'s continuous clock; the waits
+    /// for the server count only `onlineTime` when the composition gives the process's.
     package init(
         device: OwnDevice, facts: any RoomFactsSource, policy: any SharingPolicySource,
-        homeserverClock: any HomeserverClock, time: TimeSource, bounds: ShareBounds = .standard
+        homeserverClock: any HomeserverClock, time: TimeSource, bounds: ShareBounds = .standard,
+        onlineTime: @escaping @Sendable () -> Duration? = { nil }
     ) {
+        self.onlineTime = onlineTime
         self.device = device
         self.facts = facts
         self.policy = policy
@@ -72,7 +78,7 @@ package struct ShareBounds: Sendable, Equatable {
         self.identityGate = identityGate
     }
 
-    /// Three minutes: the longest a room send's own retries take to give up when its server does not answer (eight
+    /// Three minutes of time online: the longest a room send's own retries take to give up when its server does not answer (eight
     /// attempts, 182 s of backoff, `RetryProfile.roomSend`), so an encrypted message is marked not sent within the
     /// spec's recommended five minutes, as a plain one is.
     package static let answerBound = Duration.seconds(180)

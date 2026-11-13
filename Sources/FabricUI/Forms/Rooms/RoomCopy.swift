@@ -233,6 +233,8 @@ nonisolated package enum RoomCopy {
         case .photoNotPrepared(.notAnImage): "Choose a photo or another image."
         case .photoNotPrepared(.preparation(.tooLarge(limit: let limit))): "This photo is larger than the server allows (\(Self.bytes(limit)))."
         case .photoNotPrepared(.preparation(.unreadable)): "Fabric could not read this photo."
+        case .photoNotPrepared(.preparation(.locationNotRemovable)): "Fabric could not remove where this photo was taken, so it was not used."
+        case .photoNotPrepared(.preparation(.locationNotCheckable)): "Fabric can't check this kind of photo for location details yet, so it was not used."
         case .photoNotPrepared(.preparation(.storage)), .photoNotPrepared(.preparation(.cipher)): "Fabric could not save this on your Mac."
         case .joinRuleNotSupported: "This room's version does not support that choice."
         case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."

@@ -23,7 +23,9 @@ internal import os
 /// `deliveredNotifications` and `removeNotifications` read and empty what Notification Center holds for the bundle
 /// (`DeliveredContents`), reported as one `delivered` line: the acceptance runner reads the notifications the real app
 /// posted, with their text, and removes them all when a check ends. They run before `app.lock`, so they work beside a
-/// running app and agent of the same bundle, whose notifications they are.
+/// running app and agent of the same bundle, whose notifications they are. `notificationPermission` reports the bundle's
+/// notification permission as macOS gives it and `requestNotificationPermission` asks for it first, the one self-test that
+/// can show the system's prompt (`NotificationPermissionCheck`); both need a data root of the run's own.
 ///
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
 /// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
@@ -41,10 +43,21 @@ enum SelfTest: Sendable {
     case deliveredNotifications
     /// Remove them, and report what is left.
     case removeNotifications
+    /// Report the notification permission.
+    case notificationPermission
+    /// Ask for the notification permission, then report it.
+    case requestNotificationPermission
 
-    /// How long a self-test may take before the process exits with `EXIT_FAILURE`. Nonisolated, because `AppRole` reads
-    /// it on the thread that waits for the self-test, off the main actor.
-    nonisolated static let bound: Duration = .seconds(30)
+    /// How long a self-test may take before the process exits with `EXIT_FAILURE`: thirty minutes for the permission
+    /// request, which waits for the owner to answer the system's prompt (a request whose process ended before the
+    /// answer once left an identity decided as denied, Tests/Platform/ManualChecks.md), thirty seconds for every other.
+    /// Nonisolated, because `AppRole` reads it on the thread that waits for the self-test, off the main actor.
+    nonisolated var bound: Duration {
+        switch self {
+        case .requestNotificationPermission: .seconds(1800)
+        case .webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission: .seconds(30)
+        }
+    }
 
     /// The self-test `choice` names, if any.
     nonisolated init?(_ choice: SelfTestChoice) {
@@ -54,6 +67,8 @@ enum SelfTest: Sendable {
         case .media: self = .media
         case .deliveredNotifications: self = .deliveredNotifications
         case .removeNotifications: self = .removeNotifications
+        case .notificationPermission: self = .notificationPermission
+        case .requestNotificationPermission: self = .requestNotificationPermission
         }
     }
 
@@ -64,7 +79,20 @@ enum SelfTest: Sendable {
         case .media: await Self.media(recording: recording, sound: Bundle.main.url(forResource: "fabric-ring", withExtension: "caf", subdirectory: "Sounds"))
         case .deliveredNotifications: await Self.notifications(.read, recording: recording, contents: DeliveredContents())
         case .removeNotifications: await Self.notifications(.removeAll, recording: recording, contents: DeliveredContents())
+        case .notificationPermission: await Self.permission(asking: false, recording: recording, check: NotificationPermissionCheck())
+        case .requestNotificationPermission: await Self.permission(asking: true, recording: recording, check: NotificationPermissionCheck())
         }
+    }
+
+    /// Asks for the notification permission when `asking`, then records it as one `notificationPermission` line, and
+    /// passes; returns the exit status.
+    static func permission(asking: Bool, recording: any LaunchRecording, check: any NotificationPermissionChecking) async -> Int32 {
+        if asking {
+            _ = await check.request()
+        }
+        recording.record(.notificationPermission(await check.read()))
+        recording.record(.selfTest(.passed))
+        return EXIT_SUCCESS
     }
 
     /// Reads or empties `contents`, records what it then holds as one `delivered` line, and passes; returns the exit

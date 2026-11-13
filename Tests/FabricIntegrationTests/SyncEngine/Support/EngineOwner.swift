@@ -144,16 +144,21 @@ struct EngineOwner: Sendable {
         return reason
     }
 
-    /// Runs an intent engine on the fixture's clocks until no live intent of `prefix` is left. With `observation`
-    /// `.windowOf(duration)`, the kind's intents first await the observation of their effect for `duration` before
-    /// they send (an `e2ee.requestKey` gives the key 10 s to arrive by itself): the wait then lets every intent of the
-    /// kind reach that wait, moves the clocks by `duration`, and waits for them to settle.
+    /// Runs an intent engine on the fixture's clocks until no live intent of `prefix` is left, or, given `done`, until the
+    /// store shows the intents' work done while they may still wait for something else (a sent `e2ee.requestKey` then
+    /// awaits the answer for two minutes). With `observation` `.windowOf(duration)`, the kind's intents first await the
+    /// observation of their effect for `duration` before they send (an `e2ee.requestKey` gives the key 10 s to arrive
+    /// by itself): the wait then lets every intent of the kind reach that wait, moves the clocks by `duration`, and
+    /// waits for them to settle.
     ///
     /// The engine runs as tracked work of the clocks (`IntentEngine.runUntilQuiescent`), and each wait reads the store
     /// now and after each commit (`untilCommitted`): it ends when the last such intent moves on, and fails at once when
     /// the clocks' work goes idle (no request on the wire, nothing busy) while one is still there, since nothing can
     /// move it then without a new stimulus. Nothing is polled and no wall-clock deadline bounds it.
-    func settleIntents(prefix: String, observation: ObservationWait = .none) async throws {
+    func settleIntents(
+        prefix: String, observation: ObservationWait = .none,
+        done: (@Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool)? = nil
+    ) async throws {
         let engine = IntentEngine(
             writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: fixture.net.clocks.timeSource, jitter: .none)
         let pattern = prefix + "%"
@@ -165,8 +170,14 @@ struct EngineOwner: Sendable {
                 }
                 await fixture.net.clocks.advance(by: window)
             }
-            _ = try await untilCommitted("every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
-                try snapshot.query(LiveIntentsOfKind.live, pattern).isEmpty ? true : nil
+            if let done {
+                _ = try await untilCommitted("every \(prefix) intent did its work") { snapshot throws(StoreFailure) -> Bool? in
+                    try done(snapshot) ? true : nil
+                }
+            } else {
+                _ = try await untilCommitted("every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                    try snapshot.query(LiveIntentsOfKind.live, pattern).isEmpty ? true : nil
+                }
             }
         } catch {
             await engine.stop()

@@ -22,12 +22,15 @@ package import Foundation
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `--self-test delivered-notifications` (argument) | report every notification Notification Center holds for the bundle, with its text, and exit |
 /// | `--self-test remove-notifications` (argument) | remove every delivered and pending notification of the bundle, report what is left, and exit |
+/// | `--self-test notification-permission` (argument) | report the bundle's notification permission as macOS gives it (status, alerts, alert style), asking nothing, and exit |
+/// | `--self-test request-notification-permission` (argument) | ask for the notification permission, which shows the system's prompt while it is undecided, report it, and exit: the one self-test that can prompt, run once while the owner is there |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_ATTENTION=attended\|idle` (environment, with `FABRIC_DATA_ROOT`) | a stand-in person replaces the window, session and input facts: `attended` as someone looking at the main window (active, key, recent input), `idle` as nobody; the driver's socket switches it while the app runs (`SuiteAttentionChoice`) |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
+/// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the app never activates itself or bounces its Dock tile to show a destination; its window comes forward within the app (`AppActivationChoice`), so a test copy never takes the person's focus |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
@@ -76,6 +79,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let files: FileChoiceSource
     /// Whether a stand-in replaces the window, session and input facts (`FABRIC_SUITE_ATTENTION`, `SuiteAttentionChoice`).
     package let attention: SuiteAttentionChoice
+    /// Whether the app may activate itself to show a destination.
+    package let activation: AppActivationChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -89,10 +94,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
-        attention: SuiteAttentionChoice = .observed
+        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates
     ) {
         self.attention = attention
         self.files = files
+        self.activation = activation
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -175,7 +181,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
-            files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root))
+            files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
+            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp)
     }
 
     /// The data root's paths.
@@ -231,6 +238,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         case "media": .media
         case "delivered-notifications": .deliveredNotifications
         case "remove-notifications": .removeNotifications
+        case "notification-permission": .notificationPermission
+        case "request-notification-permission": .requestNotificationPermission
         case .some, .none: .none
         }
     }
@@ -390,10 +399,26 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Remove every delivered and pending notification of the bundle, report what the center still lists, exit: how a
     /// check of the real app takes away what it caused.
     case removeNotifications
+    /// Report the bundle's notification permission as macOS gives it, asking nothing, exit: how a notification check
+    /// learns at its start whether the test identity may post.
+    case notificationPermission
+    /// Ask for the notification permission, which shows the system's prompt while it is undecided, report it, exit: the
+    /// one self-test that can prompt, run once while the owner is there to answer.
+    case requestNotificationPermission
 }
 
 /// The suite setting that picks the source.
 nonisolated extension FileChoiceSource {
     /// The environment variable that names a suite bundle's folder.
     package static let variable = "FABRIC_SUITE_CHOOSE"
+}
+
+/// Whether the app activates itself to show a destination (a clicked notification, an opened link, the Dock's New
+/// Message): always in the shipping app; in a test copy only while its run allows the person's focus to be taken
+/// (`WindowScreenRequest.allowsActivation`), never while it asks for the built-in display.
+nonisolated package enum AppActivationChoice: Sendable, Equatable {
+    /// `NSApp.activate()`, and a Dock bounce when macOS refuses.
+    case activates
+    /// Neither: the window comes forward within the app only.
+    case withinApp
 }

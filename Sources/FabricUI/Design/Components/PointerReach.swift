@@ -1,0 +1,190 @@
+package import AppKit
+
+/// Where the window's own hit test lands at a point: what a click there would reach.
+package enum WindowHit {
+    /// The view is in no window, so nothing can lie over it.
+    case outsideWindow
+    /// The window hits nothing there.
+    case nothing
+    /// The deepest view the window hits there.
+    case view(NSView)
+}
+
+/// What a click at a point would reach, for the views that show a hover.
+extension NSView {
+    /// What a click at `point` (window coordinates) would reach in this view's window, by the window's hit test.
+    package func windowHit(at point: CGPoint) -> WindowHit {
+        guard let window = FormKit.window(of: self), let content = window.contentView else {
+            return .outsideWindow
+        }
+        HoverWork.hitTests += 1
+        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
+        let local = content.convert(point, from: nil)
+        guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
+            return .nothing
+        }
+        return .view(hit)
+    }
+
+    /// Whether a click at `point` (window coordinates) would reach this view or a view inside it. This is the rule for
+    /// hover: a view shows its hover only where a click would reach it, never under something that lies over it and
+    /// takes the click (a modal's scrim, a floating bar, a card, a pill), which a tracking area alone cannot tell, as it
+    /// fires from geometry whatever covers it. Outside a window nothing covers the view, so it is reached wherever the
+    /// point is in its bounds.
+    package func receivesClick(at point: CGPoint) -> Bool {
+        switch windowHit(at: point) {
+        case .outsideWindow: bounds.contains(convert(point, from: nil))
+        case .nothing: false
+        case .view(let hit): hit.isDescendant(of: self)
+        }
+    }
+}
+
+/// What the hover costs, counted as it runs, for the tests that pin it: a hover may cost a few hit tests per pointer
+/// move or scroll frame and redraw only what changed, whatever the number of rows loaded.
+@MainActor
+package enum HoverWork {
+    /// Window hit tests the hover asked for.
+    package static var hitTests = 0
+    /// Hover looks that changed (a row's hover, a replies bar's, a bar cell's fill), each a redraw.
+    package static var lookChanges = 0
+    /// Row views the timeline's hover code walked.
+    package static var rowVisits = 0
+
+    /// Starts counting from zero.
+    package static func reset() {
+        hitTests = 0
+        lookChanges = 0
+        rowVisits = 0
+    }
+}
+
+/// A view whose hover a `PointerHover` decides.
+@MainActor
+package protocol PointerHoverable: NSView {
+    /// The view shows or drops its hover look.
+    func pointerHoverChanged(_ hovered: Bool)
+}
+
+/// A view's hover by the rule of `receivesClick(at:)`: the view is hovered only where the pointer is over it and a click
+/// there would reach it. It owns the view's one hover tracking area (enter, move and exit): on enter and on each move
+/// the view is hovered where a click would reach it, so a modal's scrim, a card's layer or anything else lying over the
+/// view and taking the click leaves it unhovered, and the first move once that goes hovers it again; on exit it is
+/// not hovered. The view hears only changes (`PointerHoverable`), so nothing redraws while the answer stays the same; a
+/// move costs one hit test of the window.
+@MainActor
+package final class PointerHover: NSResponder {
+    /// When the area is active (`activeInKeyWindow`, `activeInActiveApp`).
+    private let activity: NSTrackingArea.Options
+    /// The view tracked, which hears the hover change.
+    private weak var view: (any PointerHoverable)?
+    /// The tracking area installed.
+    private var area: NSTrackingArea?
+    /// Whether the view is hovered.
+    package private(set) var isHovered = false
+
+    /// A hover active as `activity` says.
+    package init(activity: NSTrackingArea.Options = .activeInKeyWindow) {
+        self.activity = activity
+        super.init()
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Installs the tracking area on `view` over its visible bounds, in place of the one installed before; call it from
+    /// the view's `updateTrackingAreas`, or once when the view is built.
+    package func install(on view: some PointerHoverable) {
+        if let area, let previous = self.view {
+            previous.removeTrackingArea(area)
+        }
+        self.view = view
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, activity], owner: self)
+        view.addTrackingArea(area)
+        self.area = area
+    }
+
+    /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
+    package func reset() {
+        isHovered = false
+    }
+
+    /// The pointer entered the view.
+    package override func mouseEntered(with event: NSEvent) {
+        follow(event)
+    }
+
+    /// The pointer moved over the view.
+    package override func mouseMoved(with event: NSEvent) {
+        follow(event)
+    }
+
+    /// The pointer left the view.
+    package override func mouseExited(with event: NSEvent) {
+        set(false)
+    }
+
+    /// Hovers the view where a click at the event's place would reach it.
+    private func follow(_ event: NSEvent) {
+        set(view?.receivesClick(at: event.locationInWindow) ?? false)
+    }
+
+    /// Records and tells a change.
+    private func set(_ hovered: Bool) {
+        guard hovered != isHovered else {
+            return
+        }
+        isHovered = hovered
+        view?.pointerHoverChanged(hovered)
+    }
+}
+
+/// A pointer shape the interface shows by its own decision.
+package enum PointerShape: Sendable, Equatable {
+    /// The arrow, over anything that is not a link.
+    case arrow
+    /// The pointing hand, over a link, a pill or a card a click opens, as Slack shows it.
+    case pointingHand
+
+    /// The system cursor of the shape.
+    package var cursor: NSCursor {
+        switch self {
+        case .arrow: .arrow
+        case .pointingHand: .pointingHand
+        }
+    }
+}
+
+/// The pointer shape a view shows by the rule of `receivesClick(at:)`: the view decides the shape for each point (the
+/// pointing hand only over a link where a click would reach it, so never under a scrim, a card's layer or a hover bar
+/// lying over it, which a cursor rect cannot tell), and this sets it when it changes, from the view's cursor update,
+/// moves and exit. `show` sets the system cursor; a test replaces it to read the shapes, so no test sets the real one.
+@MainActor
+package final class PointerCursor {
+    /// Shows a shape: the system cursor's `set()`, or a test's recorder.
+    package var show: (PointerShape) -> Void = { $0.cursor.set() }
+    /// The shape this view set last, nil while the pointer is not over the view.
+    package private(set) var shown: PointerShape?
+
+    /// A cursor that has shown nothing.
+    package init() {}
+
+    /// The pointer is over the view where the view decides `shape`: it shows, if it is not showing already.
+    package func follow(_ shape: PointerShape) {
+        guard shape != shown else {
+            return
+        }
+        shown = shape
+        show(shape)
+    }
+
+    /// The pointer left the view: a hand the view set goes back to the arrow.
+    package func leave() {
+        if shown == .pointingHand {
+            show(.arrow)
+        }
+        shown = nil
+    }
+}

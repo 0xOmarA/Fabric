@@ -187,7 +187,8 @@ struct SlackTranscriptTests {
     /// "The colleague"), never their user ID; the block centred on the avatar (the title alone centred while the person
     /// or their name is unknown); the sentence's 22 pt line 14 pt under the avatar, wrapping under itself in a narrow
     /// column; then the encryption line and, 17 pt under it, the 36 pt View Profile button, whose press opens the
-    /// person's profile as a pill of them does. The row's height holds every part and 40 pt under the button.
+    /// person's profile as a pill of them does (pressed as VoiceOver does, through the button's cell, the element the row
+    /// lists for it). The row's height holds every part and 40 pt under the button.
     @Test func directIntroIsSlacksWithItsViewProfileButton() throws {
         // Arrange
         let person = try UserId("@colleague:fabric.test")
@@ -218,8 +219,8 @@ struct SlackTranscriptTests {
         let narrowHeight = TimelineRowLines.introHeight(of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: 360), locale: TranscriptRowTests.locale)
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(state(person)), handler: handler))
         row.layoutSubtreeIfNeeded()
-        let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })
-        button.performClick(nil)
+        let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButtonCell }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })
+        _ = button.accessibilityPerformPress()
 
         // Assert
         let title = try #require(known.lines.first { $0.style == .introPersonTitle })

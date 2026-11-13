@@ -1,0 +1,179 @@
+import AppKit
+import FabricUI
+import SwiftUI
+import Testing
+
+/// Text set through Accessibility (a password manager's fill, Voice Control, VoiceOver's value editing, an Accessibility
+/// client by process id) is taken as an edit by every kind of field Fabric draws: what the field shows is what its form
+/// holds, so a filled password enables Continue.
+@MainActor
+struct AccessibilityValueTests {
+    /// Every `T` under `view`, in tree order.
+    static func views<T: NSView>(_ type: T.Type, under view: NSView) -> [T] {
+        view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + views(type, under: subview) }
+    }
+
+    /// A Settings sheet's password field (Create an Account, Change Password, the recovery key): a value set through
+    /// Accessibility reaches the sheet's binding, as typing does.
+    @Test func settingsSecureFieldTakesAValueSetThroughAccessibility() throws {
+        // Arrange
+        final class Box {
+            var text = ""
+        }
+        let box = Box()
+        let binding = Binding(get: { box.text }, set: { box.text = $0 })
+        let host = NSHostingView(rootView: PrefsSecureInput("New password", text: binding, content: .newPassword).frame(width: 300))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 320, height: 80))
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(NSSecureTextField.self, under: host).first, "no AppKit secure field in the input")
+
+        // Act
+        field.setAccessibilityValue("correct horse battery staple")
+        window.close()
+
+        // Assert
+        #expect(box.text == "correct horse battery staple")
+        #expect(field.accessibilityLabel() == "New password" || field.cell?.accessibilityLabel() == "New password")
+    }
+
+    /// A form's text box (a sheet's name, Browse Public Rooms' search): a value set through Accessibility while another
+    /// field has the focus reaches the form as an edit.
+    @Test func formTextBoxTakesAValueSetThroughAccessibility() {
+        // Arrange
+        let box = FormTextBox(placeholder: "Name")
+        var edits: [String] = []
+        box.onChange = { edits.append($0) }
+
+        // Act
+        box.field.setAccessibilityValue("Design Review")
+
+        // Assert
+        #expect(box.text == "Design Review")
+        #expect(edits == ["Design Review"])
+    }
+}
+
+/// The audit reads a table as AppKit serves it to an assistive application out of process: the rows, each the row view
+/// as its cell. A row view that is an element itself, or names itself, is flagged (`elementIsTableCell`: its press
+/// answers failure out of process and it reads its name twice); the same row reading through a `RowPressTarget` passes,
+/// and its target is reached.
+@MainActor
+struct TableCellAuditTests {
+    /// One row view that draws itself: an element named "First" when `asElement`, else read through its target.
+    final class Row: NSTableRowView {
+        /// The target, when the row reads through one.
+        let target = RowPressTarget()
+
+        /// A row reading as an element itself, or through its target.
+        init(asElement: Bool) {
+            super.init(frame: .zero)
+            if asElement {
+                setAccessibilityElement(true)
+                setAccessibilityRole(.row)
+                setAccessibilityLabel("First")
+            } else {
+                target.install(in: self)
+                target.read = { "First" }
+                target.press = { true }
+            }
+        }
+
+        /// Rows are built in code only.
+        required init?(coder: NSCoder) {
+            nil
+        }
+    }
+
+    /// A one-row table whose rows read as `asElement` says.
+    final class Source: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        /// Whether the row view is an element itself.
+        let asElement: Bool
+
+        /// A source of such rows.
+        init(asElement: Bool) {
+            self.asElement = asElement
+        }
+
+        /// One row.
+        func numberOfRows(in tableView: NSTableView) -> Int {
+            1
+        }
+
+        /// The row view.
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            Row(asElement: asElement)
+        }
+
+        /// No cell views.
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            nil
+        }
+    }
+
+    /// The findings and the elements of a window holding such a table, laid out.
+    static func audit(asElement: Bool) -> AccessibilityAuditReport {
+        let source = Source(asElement: asElement)
+        let table = NSTableView(frame: NSRect(x: 0, y: 0, width: 200, height: 60))
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.headerView = nil
+        table.setAccessibilityLabel("Rows")
+        table.dataSource = source
+        table.delegate = source
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = table
+        table.reloadData()
+        window.layoutIfNeeded()
+        table.layoutSubtreeIfNeeded()
+        let report = AccessibilityAudit.audit(window.contentView)
+        window.close()
+        return withExtendedLifetime(source) { report }
+    }
+
+    /// The planted row view that is an element is flagged; the row read through its target passes and is reached.
+    @Test func aRowViewThatIsAnElementIsFlaggedAndItsTargetPasses() {
+        // Arrange
+        let kinds = (planted: true, fixed: false)
+
+        // Act
+        let planted = Self.audit(asElement: kinds.planted)
+        let fixed = Self.audit(asElement: kinds.fixed)
+
+        // Assert
+        #expect(planted.findings.contains { if case .elementIsTableCell = $0 { true } else { false } }, "\(planted.findings)")
+        #expect(fixed.findings.isEmpty, "\(fixed.findings)")
+        #expect(fixed.elements.contains { $0.label == "First" && $0.role == .button }, "\(fixed.elements.map(\.label))")
+    }
+}
+
+/// The reaction picker's grid lists its emoji as kept, named buttons, and is an element itself, so the parent each
+/// emoji names is the element that lists it (out of process a grid that was no element had its emoji listed by the
+/// scroll area around it).
+@MainActor
+struct ReactionGridAccessibilityTests {
+    /// Every `EmojiGridView` under `view`.
+    static func grids(under view: NSView) -> [EmojiGridView] {
+        view.subviews.flatMap { subview in [subview as? EmojiGridView].compactMap(\.self) + grids(under: subview) }
+    }
+
+    /// The grid is a named group whose emoji are the same buttons on every listing, each naming the grid as its parent.
+    @Test func gridIsTheParentItsEmojiName() throws {
+        // Arrange
+        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let grid = try #require(Self.grids(under: picker).first)
+
+        // Act
+        let first = grid.accessibilityChildren() ?? []
+        let again = grid.accessibilityChildren() ?? []
+        let elements = first.compactMap { $0 as? NSAccessibilityElement }
+
+        // Assert
+        #expect(grid.isAccessibilityElement() && grid.accessibilityRole() == .group && grid.accessibilityLabel()?.isEmpty == false)
+        #expect(elements.count > 100)
+        #expect(zip(first, again).allSatisfy { ($0 as AnyObject) === ($1 as AnyObject) })
+        #expect(elements.allSatisfy { ($0.accessibilityParent() as AnyObject?) === grid && $0.accessibilityRole() == .button && $0.accessibilityLabel()?.isEmpty == false })
+    }
+}

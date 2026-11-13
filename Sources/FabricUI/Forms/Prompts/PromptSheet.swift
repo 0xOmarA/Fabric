@@ -38,6 +38,8 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// Forward…'s conversation menu.
     package private(set) var chooser: NSPopUpButton?
+    /// The question's own control under its detail (Jump to Date…'s calendar).
+    package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
     package private(set) var fields: [FormTextBox] = []
     /// The line under the fields that says why the values can't be used, hidden until it has something to say.
@@ -85,9 +87,25 @@ package final class PromptSheet: FormSheetController {
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
+    /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
+    package init(question: PromptQuestion, control: NSView) {
+        kind = .control(question)
+        super.init()
+        self.control = control
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
     /// A sheet telling `message`, with one OK.
     package init(message: String, ok: String) {
         kind = .message(message, ok)
+        super.init()
+        onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
+    }
+
+    /// Slack's one-button alert with a title, its sentence under it and OK, the default; `other`, when given, is an
+    /// outlined button before OK that ends the sheet with `.alertSecondButtonReturn`. Escape answers OK.
+    package init(alert title: String, detail: String, ok: String, other: String?) {
+        kind = .alert(title, detail, ok, other)
         super.init()
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
@@ -147,6 +165,29 @@ package final class PromptSheet: FormSheetController {
             closeLabel = question.cancel
             body = detail(question.detail) + [chooser].compactMap { $0 }
             footer(question)
+        case .alert(let alertTitle, let text, let ok, let other):
+            title = alertTitle
+            closeLabel = ok
+            body = detail(text)
+            let button = FormKit.dialogFilledButton(ok, style: .green)
+            button.target = self
+            button.action = #selector(confirmPressed)
+            button.keyEquivalent = "\r"
+            confirmButton = button
+            if let other {
+                let second = FormKit.dialogButton(other, style: .outlined)
+                second.target = self
+                second.action = #selector(otherPressed)
+                cancelButton = second
+                buttons = [second, button]
+            } else {
+                buttons = [button]
+            }
+        case .control(let question):
+            title = question.title
+            closeLabel = question.cancel
+            body = detail(question.detail) + [control].compactMap { $0 }
+            footer(question)
         case .message(let message, let ok):
             title = message
             closeLabel = ok
@@ -158,7 +199,12 @@ package final class PromptSheet: FormSheetController {
             buttons = [button]
         }
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: firstField)
+        // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
+        self.title = title
         if case .message = kind {
+            sheet?.close.isHidden = true
+        }
+        if case .alert = kind {
             // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
             sheet?.close.isHidden = true
         }
@@ -236,10 +282,15 @@ package final class PromptSheet: FormSheetController {
         onEnd(.cancel)
     }
 
+    /// An alert's button before OK.
+    @objc private func otherPressed() {
+        onEnd(.alertSecondButtonReturn)
+    }
+
     /// The sheet's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
     /// the sheet.
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: self)
+        let window = SheetWindow(contentViewController: self)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -303,6 +354,10 @@ private enum PromptSheetKind {
     case fields(PromptQuestion, labels: [String], focused: Int)
     /// A question with a menu of choices under it.
     case chooser(PromptQuestion)
+    /// A question with its own control under it.
+    case control(PromptQuestion)
     /// A message with one OK.
     case message(String, String)
+    /// An alert: its title, its sentence, OK and the optional button before it.
+    case alert(String, String, String, String?)
 }

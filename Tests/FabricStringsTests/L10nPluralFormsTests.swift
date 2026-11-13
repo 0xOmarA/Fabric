@@ -23,6 +23,7 @@ struct L10nPluralFormsTests {
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .menuGoToPinned,  // "Go to Pinned 2"
         .menuSpace,  // "Space 2"
+        .roomAdminCustomLevel,  // "Custom (level 50)": a power level, not a count
         .roomSummary,  // "New messages in Ops: 2"
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"

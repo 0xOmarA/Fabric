@@ -415,10 +415,10 @@ struct ReplacingSignInRound: Sendable {
     }
 }
 
-/// `POST /delete_devices` and `GET /devices` as a server answers them (CS API, interactive authentication), which the
-/// model does not serve: a deletion without `auth` gets the 401 challenge of the password stage, one with the user's
-/// password is answered 200 and its devices are deleted, any other is refused 401; the device list is the model's
-/// devices of `user` without the deleted ones, so the sessions pane's re-read after a sign-out finds the device gone.
+/// `POST /delete_devices` as a server answers it (CS API, interactive authentication), which the model does not serve: a
+/// deletion without `auth` gets the 401 challenge of the password stage, one with the user's password is answered 200
+/// and its devices are deleted in the model (`ServerModel.deleteDevices`), any other is refused 401. The model's own
+/// `GET /devices` then leaves them out, so the sessions pane's re-read after a sign-out finds the device gone.
 final class DeviceDeletions: Sendable {
     /// The device lists removed, in order.
     private let removed = Mutex<[[String]]>([])
@@ -443,9 +443,9 @@ final class DeviceDeletions: Sendable {
         removed.withLock { $0.append(devices) }
     }
 
-    /// Both routes.
+    /// The deletion route.
     var routes: [MemoryRoute] {
-        [deletion, listing]
+        [deletion]
     }
 
     /// `POST /delete_devices`.
@@ -464,18 +464,8 @@ final class DeviceDeletions: Sendable {
             }
             let devices = body.field("devices")?.arrayElements?.compactMap(\.textValue) ?? []
             self.record(devices)
+            self.model.deleteDevices(devices.compactMap { try? DeviceId($0) }, of: self.user)
             return .answer(.response(.ok([:])))
-        }
-    }
-
-    /// `GET /devices`: the model's devices of the user that were not deleted.
-    private var listing: MemoryRoute {
-        MemoryRoute("test.listDevices", serving: LifecycleMac.devices) { [self] _, _ in
-            let gone = Set(self.deleted.joined())
-            let listed: [JSONValue] = self.model.devices(of: self.user).filter { !gone.contains($0.id.rawValue) }.map { device in
-                ["device_id": .string(device.id.rawValue)]
-            }
-            return .answer(.response(.ok(["devices": .array(listed)])))
         }
     }
 

@@ -8,7 +8,8 @@ internal import os
 ///
 /// Visible changes (state, park, failure, success, a new step) mark `outgoing` at the lane's room, or at the
 /// account for other lanes, because the outgoing list and "needs your attention" render from intent state;
-/// attempt counts, rebases and watches are bookkeeping no projection reads (DC 5.3).
+/// attempt counts, rebases and watches are bookkeeping no projection reads (DC 5.3), except an attempt that starts or
+/// ends a wait for the server's rate limit, which the outgoing list shows ("the server asked Fabric to slow down").
 enum IntentWrites {
     /// The change-feed marks of a visible change to an intent in `lane`.
     static func visibleEffect(_ lane: StoredLane) -> StatementEffect {
@@ -137,9 +138,12 @@ enum IntentWrites {
         _ header: IntentHeader, attempts: Int64, failure: FailureClass, resumeAt step: String,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        let rateLimited = FailureClassName.rateLimited.rawValue
+        let previous = try txn.query(IntentLastFailureQuery.byID, header.id.bytes).first
+        let shown = failure.name.rawValue == rateLimited || previous == rateLimited
         try txn.execute(
             IntentAttemptStatement.record, Parameters(attempts, failure.name.rawValue, step, header.id.bytes),
-            effect: .bookkeeping)
+            effect: shown ? visibleEffect(header.lane) : .bookkeeping)
         try releaseAttemptDependents(of: header.id, in: &txn)
     }
 

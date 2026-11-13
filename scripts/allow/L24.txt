@@ -12,13 +12,16 @@ Sources/FabricTestHarness/Process/ManagedProcess.swift:launch  # harness: the ha
 Sources/FabricTestHarness/Seeded/SeedCache.swift:seed  # own-server: builds a seeded template once per tree on a server the seed script fills and stops
 Sources/FabricTestHarness/Support/BlockingCommand.swift:run  # harness: the harness's blocking command runner for setup tools on a thread of its own
 Sources/FabricTestHarness/Support/CommandRunner.swift:run  # harness: the harness's command runner for setup tools
+Sources/FabricTestScratch/HeldDescriptors.swift:held  # oracle: lsof, the kernel's list of this process's open files, says which descriptors on a store can write
+Sources/FabricTestScratch/HeldDescriptors.swift:named  # oracle: lsof names the files this process holds open, deleted ones under their last name
 Tests/FabricAPITests/Support/SpecFixtures.swift:run  # oracle: Python and Ruby readers of the Matrix spec, which share no code with Fabric
 Tests/FabricAccountTests/CodeIdentity/ClientMeasurementTests.swift:systemTableMeasuresRealProcesses  # real-process: the system's code-identity table measures a real child (/bin/sleep)
 Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only system tools (ioreg, sysctl) vouch for the host identity Fabric reads
-Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs scripts/bundle.sh, whose signed bundle the keychain suite needs
 Tests/FabricAgentAccessTests/FreeTextEncoderCompilerTests.swift:typecheck  # oracle: the real compiler type-checks AA-T20's compile fixtures against the test build's modules
 Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
+Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift:command  # real-process: the first-sync report reads processor time and resident size with ps and the account store with sqlite3 -readonly from outside the app, as FirstSyncLargeAccountReportTests does (report suite)
+Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift:measure  # own-server: the first-sync report signs in to a seeded large account on a Synapse and a tuwunel started from its prebuilt database, which the farm cannot share (report suite)
 Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:run  # real-process: AppKit reads the layout and writing direction once per process at launch, so the right-to-left render runs in a child that takes it first
 Tests/FabricDesignTests/Support/LocaleChild.swift:run  # real-process: a locale (region, languages, layout direction and the app bundle's strings) is read once per process at launch, so each locale of set G renders in a child that takes it first
@@ -44,6 +47,7 @@ Tests/FabricNetTests/TransferProgressBoardTests.swift:receivedBytesFollowerCance
 Tests/FabricNetTests/TransferProgressBoardTests.swift:transferFollowerCancelledDuringDeliveryUnsubscribesWithoutBlocking  # real-process: an exit test contains the board deadlock, so a regression fails instead of hanging the run
 Tests/FabricPlatformTests/AgentAccess/AccessConnectionMeasurementTests.swift:measuredParentsExitClosesTheConnection  # real-process: a real client process's exit is what closes the connection
 Tests/FabricPlatformTests/Processes/RunningProcessProbeTests.swift:start  # real-process: the running-process probe reads and signals a real child
+Tests/FabricPlatformTests/Processes/RunningProcessProbeTests.swift:startWaiting  # real-process: the probe reads a real child's executable and arguments from the kernel, a process LaunchServices does not know, as the headless role is
 Tests/FabricPlatformTests/Support/PlatformChild.swift:start  # real-process: the platform child runs the test bundle again for process-scoped platform state
 Tests/FabricProtocolTests/Support/TestSupport.swift:run  # oracle: Python readers are the protocol counterparts
 Tests/FabricRichTextTests/NamedReferenceTableTests.swift:runPython  # oracle: Python's html.entities is the named-reference table's counterpart

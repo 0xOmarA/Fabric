@@ -107,7 +107,7 @@ struct SuiteIsolationTests {
 
     /// The channel's data folder is refused as a data root whether or not it exists yet, spelled in another case, with a
     /// trailing slash, through `.` and `..` parts, or as a folder inside it; so are its caches folder and the release
-    /// channel's folders.
+    /// channel's folders. The tests channel's folders are no person's and pass.
     @Test func channelFoldersAreRefusedExistingOrNot() throws {
         // Arrange
         let library = try Library.make()
@@ -124,12 +124,14 @@ struct SuiteIsolationTests {
         let existing = spellings.map { Self.refusal(Self.environment(root: $0), in: library) }
         let caches = Self.refusal(Self.environment(root: Self.path(library.caches) + "/Fabric Dev"), in: library)
         let release = Self.refusal(Self.environment(root: support + "/Fabric"), in: library)
+        let tests = [support, Self.path(library.caches)].map { Self.refusal(Self.environment(root: $0 + "/" + Channel.tests.dataRootName), in: library) }
 
         // Assert
         #expect(missing == Array(repeating: .channelFolder(.development, .data), count: spellings.count))
         #expect(existing == Array(repeating: .channelFolder(.development, .data), count: spellings.count))
         #expect(caches == .channelFolder(.development, .caches))
         #expect(release == .channelFolder(.release, .data))
+        #expect(tests == [nil, nil])
     }
 
     /// A data root that holds a channel's folder (the Library folder itself, or `/`) is refused: anything that cleans the
@@ -271,8 +273,9 @@ struct SuiteIsolationTests {
         #expect(throws: SuiteRefusal.noDataRoot) { try refused.get() }
     }
 
-    /// A test copy carrying a channel's bundle identifier is refused by the helper's and the probe's check; a test copy
-    /// under its own identifier and the real app under the channel's pass.
+    /// A test copy carrying a real channel's bundle identifier is refused by the helper's and the probe's check; a test
+    /// copy under its own identifier or the tests channel's (the system-test rigs' copies), and the real app under the
+    /// channel's, pass.
     @Test func channelIdentifierIsRefusedOnlyInATestCopy() throws {
         // Arrange
         let suite = SuiteMark.suite("gui")
@@ -286,6 +289,7 @@ struct SuiteIsolationTests {
         #expect(throws: SuiteRefusal.channelIdentifier(.release)) { try release.get() }
         try SuiteIsolation.checkIdentity(mark: suite, bundleIdentifier: "app.fabric.mac.acceptance.3")
         try SuiteIsolation.checkIdentity(mark: suite, bundleIdentifier: "app.fabric.mac.platformtest")
+        try SuiteIsolation.checkIdentity(mark: suite, bundleIdentifier: Channel.tests.bundleIdentifier)
         try SuiteIsolation.checkIdentity(mark: .production, bundleIdentifier: "app.fabric.mac.dev")
     }
 

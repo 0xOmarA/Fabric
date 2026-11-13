@@ -1139,8 +1139,28 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
                f"(“{json.dumps(refused.get('structured') or refused.get('content'))[:120]}”), and in the 30 s after " \
                f"it the app sent nothing to the room through the proxy and the server holds no new event of alice's"
     parts.run("through the agent access server, Read Only", agent_read_only)
-    parts.wait_for("a send through the agent access server", "needs a client approved as Read and Send, which no "
-                   "automated step can grant yet (a helper is on it)")
+
+    def agent_send() -> str:
+        if not current.alive():
+            raise Fail("no running app to raise the agent client's scope in")
+        mcp_client.set_scope(t, current, "Read and Send", status="Can read")
+        client = mcp_client.connect(t, current, label="d8-read-and-send")
+        client.initialize()
+        known = {e["event_id"] for e in sent_by(bob, room, alice.user_id)}
+        words = f"agent says {tag()}"
+        typed.append(words)
+        answer = client.call("send_message", {"conversation": room, "markdown": words})
+        if answer.get("is_error"):
+            raise Fail(f"a Read and Send client's send_message was refused: {json.dumps(answer)[:300]}")
+        event = wait_new(t, bob, room, alice.user_id, known, "the agent's message")
+        if event.get("type") != "m.room.encrypted":
+            raise Fail(f"the agent's message reached the server as {event.get('type')}, not m.room.encrypted")
+        opened = bob1.wait_decrypt(t, room, event, "the agent's message")
+        return (f"raised to Read and Send in Settings › Agents (the in-app Access menu step); send_message answered "
+                f"{json.dumps(answer.get('structured'))[:120]}; the server holds it as {event['event_id'][:12]} "
+                f"m.room.encrypted, which bob's own device decrypts to "
+                f"{'the words sent' if words in json.dumps(opened, ensure_ascii=False) else json.dumps(opened)[:120]}")
+    parts.run("a send through the agent access server, Read and Send", agent_send)
 
     proxy.dump(t.folder / "proxy.jsonl")
     shares = [r["to_device"] for r in proxy.requests if "to_device" in r]

@@ -216,7 +216,10 @@ package final class FirstRunController: NSViewController {
 
     /// Shows the page of the current step and stage.
     private func redraw() {
-        pageView.show(currentPage())
+        let page = currentPage()
+        pageView.show(page)
+        // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
+        title = page.title
     }
 
     /// The page of the current step and stage.

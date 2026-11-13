@@ -90,17 +90,29 @@ package final class AccountSettings {
         self.verify = verify
         let sender = context.environment.network.sender
         let (user, key, readers) = (surface.account.userId, surface.key, surface.readers)
+        let time = context.environment.time
         ownProfile = OwnProfileReads(
             feed: surface.feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
-            storedName: {
+            stored: {
                 do {
-                    return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                    return try await readers.read { snapshot throws(StoreFailure) in
+                        try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
+                    }.value
                 } catch {
                     Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
-            })
+            }, activations: .spaced(by: { time.continuousNow }))
         followStages()
+    }
+
+    /// Reads the own profile again for `moment` (Settings opened, the app became active), for what no member event
+    /// carries (`m.tz`), as `OwnProfileReads.reread(_:)` bounds it.
+    package func reread(_ moment: OwnProfileRereading) {
+        let reads = ownProfile
+        tasks.spawn {
+            await reads.reread(moment)
+        }
     }
 
     /// This device.

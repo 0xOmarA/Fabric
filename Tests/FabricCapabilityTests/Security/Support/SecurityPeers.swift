@@ -56,7 +56,7 @@ final class SecurityPeers {
 
     /// Another device of `account`'s user: a password login straight at tuwunel, then its nio client with its keys
     /// uploaded.
-    func anotherDevice(of account: TestAccount) async throws -> SecurityPeer {
+    func anotherDevice(of account: TestAccount, keyDelivery: Bool = false) async throws -> SecurityPeer {
         let path = "/_matrix/client/v3/login"
         let body: JSONValue = [
             "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
@@ -68,7 +68,8 @@ final class SecurityPeers {
         let login = try SecurityDecoding.decoded("the login answer") { () throws(JSONDecodingError) in
             (try root.decode(DeviceId.self, at: "device_id"), try root.decode(String.self, at: "access_token"))
         }
-        return try await device(TestAccount(userID: account.userID, deviceID: login.0, accessToken: login.1, password: account.password))
+        return try await device(
+            TestAccount(userID: account.userID, deviceID: login.0, accessToken: login.1, password: account.password), keyDelivery: keyDelivery)
     }
 
     /// Starts nio with EI's drivers (and the key-delivery commands with `keyDelivery`) as `account`, uploads its keys

@@ -196,8 +196,11 @@ private enum ClockNotice {
         case .standInEnded:
             Log.crypto.notice("a homeserver answer carried a readable Date header; the server's clock replaces this Mac's")
         case .farOff(let minutes, let serverAhead):
-            Log.crypto.notice(
-                "the homeserver's clock is \(minutes, privacy: .public) min \(serverAhead ? "ahead of" : "behind", privacy: .public) this Mac's; the server's is used")
+            if serverAhead {
+                Log.crypto.notice("the homeserver's clock is \(minutes, privacy: .public) min ahead of this Mac's; the server's is used")
+            } else {
+                Log.crypto.notice("the homeserver's clock is \(minutes, privacy: .public) min behind this Mac's; the server's is used")
+            }
         }
     }
 }

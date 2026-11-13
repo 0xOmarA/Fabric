@@ -105,7 +105,7 @@ enum NotificationLog {
             return .notice
         case .silentByRules, .silentAfterDecryption, .serverNoticeOutsideNoticeRoom, .deviceDeliveryOff, .viewedInTimeline:
             return .info
-        case .tooOld, .expiredUndecrypted:
+        case .tooOld, .expiredUndecrypted, .missedWhileIgnored:
             return .debug
         }
     }

@@ -56,6 +56,9 @@ nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
     /// The account's server does not let Fabric sign these devices out (an OAuth server, or one whose kind is not known
     /// yet): nothing was sent, and the route says where the user goes instead.
     case notOffered(DeviceSignOutRoute)
+    /// The server accepted the sign-out but its device list still names a device it signed out: the sign-out is sent
+    /// once per run, never again, so a server whose list lags is told about instead of asked over and over.
+    case stillListed
 }
 
 /// One device as the server answers `GET /devices/{deviceId}` after a rename (CR-W5-7's read-back).
@@ -128,6 +131,8 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     /// The account's server does not let Fabric sign the session out (DESIGN 3.24.3): nothing was asked or sent, and the
     /// route says where the user goes instead (the account page's link, a line, or nothing until the server is known).
     case signOutNotOffered(DeviceSignOutRoute)
+    /// The server accepted the sign-out but still lists the session; it was not asked again.
+    case stillListed
 }
 
 /// What the sessions pane shows.
@@ -405,6 +410,7 @@ package final class SessionsModel: StateModel<SessionsState> {
             case .finished(.cancelledByUser): .cancelled
             case .finished(.failed(let notice)): .failed(notice)
             case .finished(.notOffered(let route)): .signOutNotOffered(route)
+            case .finished(.stillListed): .stillListed
             case .timedOut: .timedOut
             }
         stages.cancel()

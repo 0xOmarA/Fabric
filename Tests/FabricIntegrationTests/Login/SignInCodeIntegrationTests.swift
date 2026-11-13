@@ -49,7 +49,7 @@ struct SignInCodeIntegrationTests {
             let recorded = try await Self.recordedCapabilities(in: owner)
             let clock = ManualTimeSource().timeSource
             let flows = SignInFlows(
-                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .release, estimate: ServerClockEstimate(time: clock),
+                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .tests, estimate: ServerClockEstimate(time: clock),
                 time: clock)
             let tokens = AccountLoginTokens(
                 account: account, homeserver: scenario.homeserver, user: alice.userID, readers: owner.readers, feed: owner.feed, flows: flows)
