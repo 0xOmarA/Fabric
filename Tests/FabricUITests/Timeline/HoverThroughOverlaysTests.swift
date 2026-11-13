@@ -8,7 +8,7 @@ import Testing
 @testable import FabricUI
 
 /// While something that takes the click lies over the transcript (the Delete modal's scrim, the health line's clear
-/// card layer), no message is hovered under it: the pointer hovers a message only where a click would reach it. Once
+/// card layer, a jump pill), no message is hovered under it: the pointer hovers a message only where a click would reach it. Once
 /// the overlay goes, the next move of the pointer hovers what is under it. Each test walks a pointer path through the
 /// real rows, bar and overlay of a timeline in a window (`PointerPath`).
 @MainActor
@@ -94,5 +94,43 @@ struct HoverThroughOverlaysTests {
         #expect(closedCards == 1 && surface.isClosed)
         #expect(performed.isEmpty, "\(performed)")
         #expect(after == scene.hoveredLower, "\(after)")
+    }
+
+    /// A pointer resting on a jump pill (the new-messages pill 8 pt under the list's top, over the rows) hovers no
+    /// message: the message under the pill loses its hover and the bar goes as the pointer reaches the pill, a press
+    /// there reaches the pill's button and acts on no message, and the message takes the hover back as the pointer leaves
+    /// the pill onto it.
+    @Test(arguments: PointerPath.Order.allCases)
+    func jumpPillHoversNoMessageUnderIt(order: PointerPath.Order) async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        timeline.showJumpPill(adding: 3)
+        scene.window.layout()
+        let pill = timeline.newMessagesPill
+        let pillFrame = pill.convert(pill.bounds, to: nil)
+        let pointer = PointerPath(window: scene.window.window, order: order)
+        let beside = CGPoint(x: pillFrame.minX - 30, y: pillFrame.midY)
+        let under = try #require(scene.rowItem(under: CGPoint(x: pillFrame.midX, y: pillFrame.midY)), "a message lies under the pill")
+
+        // Act
+        pointer.move(to: beside)
+        let besideHover = timeline.hoveredItem
+        pointer.move(to: CGPoint(x: pillFrame.minX + 4, y: pillFrame.midY))
+        let onEdge = scene.state()
+        pointer.move(to: CGPoint(x: pillFrame.midX, y: pillFrame.midY))
+        let onMiddle = scene.state()
+        let pressed = pointer.press(at: CGPoint(x: pillFrame.midX, y: pillFrame.midY))
+        pointer.move(to: CGPoint(x: pillFrame.midX, y: pillFrame.minY - 2))
+        let below = (hovered: timeline.hoveredItem, under: scene.rowItem(under: CGPoint(x: pillFrame.midX, y: pillFrame.minY - 2))?.id)
+        let performed = scene.window.actions.performed
+        await scene.close()
+
+        // Assert
+        #expect(besideHover == under.id, "the message beside the pill is hovered first")
+        #expect(onEdge == "none hovered" && onMiddle == "none hovered", "\(onEdge); \(onMiddle)")
+        #expect(pressed.map { $0.isDescendant(of: pill) } == true, "\(String(describing: pressed))")
+        #expect(performed.isEmpty, "\(performed)")
+        #expect(below.hovered != nil && below.hovered == below.under, "\(below)")
     }
 }
