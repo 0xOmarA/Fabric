@@ -7,8 +7,7 @@ import Testing
 
 /// The acceptance driver's in-app socket opens only for a test copy and only inside its data root: a bundle without
 /// the suite mark, or with it but under an identifier a person runs, is refused before anything is bound, as is a
-/// channel's default data root and a path outside the data root or one that climbs out of it; and a connection from
-/// a process of another user is closed unanswered.
+/// channel's default data root and a path outside the data root or one that climbs out of it.
 @Suite(.scratchDirectory)
 @MainActor
 struct SuiteDriverListenerTests {
@@ -73,41 +72,13 @@ struct SuiteDriverListenerTests {
         // Arrange
         let bundle = try Self.bundle(suite: true)
         let roots = try Channel.allCases.map { try FabricPaths.standard(for: $0).root }
-        let name = String(repeating: "s", count: SuiteDriverSocket.longestPath + 1)
+        let name = String(repeating: "s", count: SuiteDriverListener.longestSocketPath + 1)
 
         // Act
         let refusals = roots.map { Self.refusal(socket: $0.appending(path: name, directoryHint: .notDirectory), root: $0, bundle: bundle) }
 
         // Assert
         #expect(refusals == [.defaultDataRoot, .defaultDataRoot])
-    }
-
-    /// A connection whose peer runs as another user than the listener's own is closed with no answer, whatever the
-    /// socket file's mode; the same request from the listener's own user is answered. The connections are socket pairs,
-    /// whose peer the kernel records as for a connected socket.
-    @Test func aPeerOfAnotherUserIsClosedUnanswered() async throws {
-        // Arrange
-        let refused = try #require(SuiteDriverSocket.pair())
-        let admitted = try #require(SuiteDriverSocket.pair())
-        let request = Data(#"{"argv": ["tree", "1"]}"#.utf8 + [UInt8(ascii: "\n")])
-        SuiteDriverSocket.write(request, to: refused.1)
-        SuiteDriverSocket.write(request, to: admitted.1)
-        let pid = ProcessInfo.processInfo.processIdentifier
-
-        // Act
-        SuiteDriverListener.take(refused.0, owner: getuid() &+ 1, pid: pid)
-        SuiteDriverListener.take(admitted.0, owner: getuid(), pid: pid)
-        let answers = await Task.detached {
-            [refused.1, admitted.1].map { end in
-                let answer = SuiteDriverSocket.readAll(end, limit: 1 << 20)
-                SuiteDriverSocket.close(end)
-                return String(decoding: answer, as: UTF8.self)
-            }
-        }.value
-
-        // Assert
-        #expect(answers[0] == "")
-        #expect(answers[1].contains(#""status":64"#))
     }
 
     /// The listener's refusal for `socket` in `root` of `bundle`, or nil when it started (and is stopped again).

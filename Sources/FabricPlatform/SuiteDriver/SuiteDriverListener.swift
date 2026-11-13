@@ -1,6 +1,8 @@
 internal import AppKit
 internal import FabricCore
 package import Foundation
+internal import Network
+internal import Synchronization
 
 /// The acceptance driver's in-app backend: a Unix socket on which a test copy of the bundle answers the driver's
 /// requests itself (`SuiteDriverCommands`), because macOS gives an outside Accessibility client none of the app's
@@ -14,17 +16,15 @@ package import Foundation
 /// 3. the bundle's identifier is not one a person runs (the release or the development channel's: a test copy runs
 ///    under its instance's own identifier), and the data root is not a channel's default one, so a wrong key in a
 ///    plist is never enough on its own;
-/// 4. the socket's path fits a socket address and lies strictly inside that data root and outside its account
+/// 4. the socket's path fits a Unix socket address and lies strictly inside that data root and outside its account
 ///    directories (`accounts/`); its folder is created with mode 700 when missing, and a file already at the path is
 ///    removed only when it is a socket;
-/// 5. the socket is set to mode 600 before the first connection is accepted;
-/// 6. each connection is answered only when the kernel says its peer runs as this process's own user
-///    (`getpeereid`), whatever the file modes; any other is closed unanswered.
+/// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
 /// order it arrived; an action that follows its answer runs in the main queue's next turn, so the next request sees
-/// what it did. Connections are accepted on a thread of the listener's own and each is read on a thread of its own.
+/// what it did.
 ///
 /// ```swift
 /// let driver = try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
@@ -41,11 +41,11 @@ package final class SuiteDriverListener: Sendable {
         case defaultDataRoot
         /// The socket's path is not strictly inside the data root, or lies in an account directory.
         case outsideDataRoot
-        /// The socket's path does not fit a Unix socket address.
+        /// The socket's path is longer than a Unix socket address holds.
         case pathTooLong
         /// A file that is not a socket stands at the path.
         case pathTaken
-        /// The socket could not be created, bound or restricted.
+        /// The socket could not be created or bound.
         case cannotListen
     }
 
@@ -53,14 +53,18 @@ package final class SuiteDriverListener: Sendable {
     package static let suiteKey = "FabricTestSuite"
     /// The longest request read.
     static let requestLimit = 1 << 20
+    /// The longest socket path a Unix socket address holds (`sun_path`, less its terminating zero).
+    package static let longestSocketPath = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
 
-    /// The listening socket's descriptor.
-    private let descriptor: Int32
+    /// The listener.
+    private let listener: NWListener
+    /// The queue the listener and its connections run on.
+    private let queue: DispatchQueue
     /// The socket's path.
     package let socket: URL
 
-    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering this process's own user only, over the
-    /// process's application; refuses as `Refusal` says.
+    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application;
+    /// refuses as `Refusal` says.
     @MainActor
     package static func start(socket: URL, root: URL, bundle: Bundle) throws(Refusal) -> SuiteDriverListener {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
@@ -69,13 +73,12 @@ package final class SuiteDriverListener: Sendable {
         guard !Channel.allCases.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
             throw .personalIdentity
         }
-        return try SuiteDriverListener(socket: socket, root: root, owner: getuid())
+        return try SuiteDriverListener(socket: socket, root: root)
     }
 
-    /// A listener at `socket` inside `root` that answers peers running as the user `owner`, already accepting;
-    /// `start` checks the bundle first and gives this process's own user.
+    /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
-    package init(socket: URL, root: URL, owner: uid_t) throws(Refusal) {
+    init(socket: URL, root: URL) throws(Refusal) {
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
         let defaults = Channel.allCases.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
@@ -90,7 +93,7 @@ package final class SuiteDriverListener: Sendable {
         else {
             throw .outsideDataRoot
         }
-        guard path.utf8.count <= SuiteDriverSocket.longestPath else {
+        guard path.utf8.count <= Self.longestSocketPath else {
             throw .pathTooLong
         }
         let files = FileManager.default
@@ -105,59 +108,86 @@ package final class SuiteDriverListener: Sendable {
             }
             try? files.removeItem(atPath: path)
         }
-        let listening: Int32
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .unix(path: path)
         do {
-            listening = try SuiteDriverSocket.listen(at: path)
+            listener = try NWListener(using: parameters)
         } catch {
             throw .cannotListen
         }
-        do {
-            try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
-        } catch {
-            SuiteDriverSocket.close(listening)
-            try? files.removeItem(atPath: path)
-            throw .cannotListen
-        }
-        descriptor = listening
         self.socket = socket
+        let queue = DispatchQueue(label: "app.fabric.suite-driver")
+        self.queue = queue
         let pid = ProcessInfo.processInfo.processIdentifier
-        Thread.detachNewThread {
-            while let connection = SuiteDriverSocket.accept(listening) {
-                Self.take(connection, owner: owner, pid: pid)
+        let restricted = Restricted()
+        let listener = self.listener
+        listener.newConnectionHandler = { connection in
+            guard restricted.flag.withLock({ $0 }) else {
+                connection.cancel()
+                return
+            }
+            connection.start(queue: queue)
+            Self.receive(on: connection, buffer: Data(), pid: pid)
+        }
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                guard Self.restrict(path) else {
+                    Log.platform.error("the suite driver's socket could not be set to mode 600; it closes")
+                    listener.cancel()
+                    return
+                }
+                restricted.flag.withLock { $0 = true }
+            case .failed(let error):
+                Log.platform.error("the suite driver's socket failed: \(String(describing: error), privacy: .public)")
+            case .setup, .waiting, .cancelled: break
+            @unknown default: break
             }
         }
+        listener.start(queue: queue)
         Log.platform.notice("the suite driver listens in the data root")
     }
 
     /// Stops listening and removes the socket.
     package func stop() {
-        SuiteDriverSocket.close(descriptor)
+        listener.cancel()
         try? FileManager.default.removeItem(at: socket)
     }
 
-    /// Takes one accepted `connection`: closes it unanswered unless the kernel says its peer runs as the user
-    /// `owner`, and otherwise serves it on a thread of its own for the process `pid`.
-    package static func take(_ connection: Int32, owner: uid_t, pid: pid_t) {
-        guard SuiteDriverSocket.peerUser(connection) == owner else {
-            Log.platform.error("the suite driver closed a connection from another user unanswered")
-            SuiteDriverSocket.close(connection)
-            return
+    /// Sets the socket at `path` to mode 600; false when it could not.
+    private static func restrict(_ path: String) -> Bool {
+        do {
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+            return true
+        } catch {
+            return false
         }
-        Thread.detachNewThread { Self.serve(connection, pid: pid) }
     }
 
-    /// Reads one request line from `connection`, answers it on the main thread and closes the connection.
-    private static func serve(_ connection: Int32, pid: pid_t) {
-        let line = SuiteDriverSocket.readLine(connection, limit: requestLimit)
+    /// Reads one request line from `connection`, after the bytes already in `buffer`, and answers it.
+    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
+            var buffer = buffer
+            if let data {
+                buffer.append(data)
+            }
+            if let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid)
+            } else if complete || error != nil || buffer.count > requestLimit {
+                handle(buffer, on: connection, pid: pid)
+            } else {
+                receive(on: connection, buffer: buffer, pid: pid)
+            }
+        }
+    }
+
+    /// Answers the request `line` on the main thread and sends the answer.
+    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t) {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let outcome = SuiteDriverCommands.answer(argv, pid: pid) { NSApplication.shared }
-                let data = encoded(outcome.answer)
-                DispatchQueue.global(qos: .userInitiated).async {
-                    SuiteDriverSocket.write(data, to: connection)
-                    SuiteDriverSocket.close(connection)
-                }
+                send(outcome.answer, on: connection)
                 if let then = outcome.then {
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated { then() }
@@ -167,11 +197,17 @@ package final class SuiteDriverListener: Sendable {
         }
     }
 
-    /// `answer` as one JSON line.
-    private static func encoded(_ answer: SuiteDriverCommands.Answer) -> Data {
+    /// Sends `answer` as one JSON line and closes the connection.
+    private static func send(_ answer: SuiteDriverCommands.Answer, on connection: NWConnection) {
         let object: [String: Any] = ["status": Int(answer.status), "out": answer.out, "err": answer.err]
         var data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{\"status\":4}".utf8)
         data.append(UInt8(ascii: "\n"))
-        return data
+        connection.send(content: data, completion: .contentProcessed { _ in connection.cancel() })
     }
+}
+
+/// Whether the socket is at mode 600 yet, shared by the listener's handlers.
+private final class Restricted: Sendable {
+    /// True once the socket is at mode 600.
+    let flag = Mutex(false)
 }
