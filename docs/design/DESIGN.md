@@ -7006,7 +7006,10 @@ Additions of CR-W14-22:
 
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
-  returns). Content layer; nothing in it is glass.
+  returns; it also does so while a list pane the person showed leaves too
+  little room for the results card and the conversation card at their 400 pt
+  minimums beside it, since the list pane keeps its 200 pt, 3.3.3; revised
+  2026-11-13). Content layer; nothing in it is glass.
 - Header, 131 pt: the title row (50 pt, 18 pt leading inset) with 'Results
   for "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`); the tab row (36
   pt, tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt

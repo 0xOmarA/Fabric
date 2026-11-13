@@ -77,7 +77,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The list pane's default width.
     package static let listWidth = MetricToken.listWidth.numbers[0]
     /// The list pane's default width in the DMs view.
-    package static let directMessagesListWidth = MetricToken.listWidth.numbers[4]
+    package static let directMessagesListWidth = MetricToken.listWidth.numbers[3]
     /// The narrowest the list pane can be, Slack's sidebar minimum: a drag stops here.
     package static let listMinimum = MetricToken.listWidth.numbers[1]
     /// The widest the list pane can be dragged.

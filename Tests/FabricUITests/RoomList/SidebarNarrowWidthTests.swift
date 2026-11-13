@@ -54,24 +54,33 @@ import Testing
         #expect(faults == [])
     }
 
-    /// Draws each pane at each width into `FABRIC_SIDEBAR_RENDERS` at 2x (light), when it names a folder.
+    /// Draws each pane at each width at 2x (light), into `FABRIC_SIDEBAR_RENDERS` when it names a folder.
     @Test func panesRenderAtEveryWidth() throws {
-        guard let folder = ProcessInfo.processInfo.environment["FABRIC_SIDEBAR_RENDERS"], !folder.isEmpty else {
-            return
-        }
-        let root = URL(filePath: folder, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // Arrange
+        let folder = ProcessInfo.processInfo.environment["FABRIC_SIDEBAR_RENDERS"].flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
         let home = try SidebarSamples.home()
         let directMessages = try SidebarSamples.directMessages()
-        for width in Self.homeWidths {
-            try Self.render(home, density: .compact, width: width, header: ListHeaderContent(title: "example.org", topic: nil, filter: nil))
-                .write(to: root.appending(path: "home-\(Int(width)).png"))
+
+        // Act
+        let pictures = try Self.homeWidths.map { width in
+            ("home-\(Int(width)).png", try Self.render(home, density: .compact, width: width, header: ListHeaderContent(title: "example.org", topic: nil, filter: nil)))
+        } + Self.directMessagesWidths.map { width in
+            (
+                "dms-\(Int(width)).png",
+                try Self.render(
+                    directMessages, density: .standard, width: width,
+                    header: ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages))
+            )
         }
-        for width in Self.directMessagesWidths {
-            try Self.render(
-                directMessages, density: .standard, width: width, header: ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages)
-            ).write(to: root.appending(path: "dms-\(Int(width)).png"))
+        if let folder {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (name, png) in pictures {
+                try png.write(to: folder.appending(path: name))
+            }
         }
+
+        // Assert
+        #expect(pictures.allSatisfy { !$0.1.isEmpty })
     }
 
     /// `sample`'s row laid out `width` wide at `density`.
