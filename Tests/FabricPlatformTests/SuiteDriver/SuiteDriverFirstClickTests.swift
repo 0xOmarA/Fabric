@@ -49,6 +49,7 @@ struct SuiteDriverFirstClickTests {
 
     /// A content view that draws from the top (flipped), as the app's is: the point is found where it is in the window,
     /// not at the mirrored height (2026-11-13: a click on Save was read as landing on a message's text far below it).
+    /// Window coordinates run from the bottom, so y 80 of the 100 pt window is 20 pt from the top, inside the top view.
     @Test func aFlippedContentViewIsHitWhereThePointIs() throws {
         // Arrange
         final class Flipped: NSView {
@@ -63,7 +64,7 @@ struct SuiteDriverFirstClickTests {
         content.addSubview(bottom)
         window.contentView = content
 
-        // Act: window coordinates run from the bottom, so y 80 is 20 pt from the top, inside `top`.
+        // Act
         let lines = SuiteDriverCommands.firstClick(at: NSPoint(x: 20, y: 80), in: window, appActive: false)
 
         // Assert

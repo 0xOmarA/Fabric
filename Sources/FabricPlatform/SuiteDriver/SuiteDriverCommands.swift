@@ -15,7 +15,7 @@ internal import Foundation
 /// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
-/// | `first-click <pid> <query> [--at x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
+/// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
@@ -560,10 +560,10 @@ package enum SuiteDriverCommands {
             return .failed(3, "the element \(query) matches has no frame")
         }
         var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
-        if !arguments.isEmpty {
-            let numbers = arguments.count == 2 && arguments[0] == "--at" ? arguments[1].split(separator: ",").compactMap { Double($0) } : []
+        if let given = arguments.first {
+            let numbers = arguments.count == 1 ? given.split(separator: ",").compactMap { Double($0) } : []
             guard numbers.count == 2 else {
-                return .failed(64, "usage: axdrive first-click <pid> <query> [--at x,y]")
+                return .failed(64, "usage: axdrive first-click <pid> <query> [x,y]")
             }
             offset = NSPoint(x: numbers[0], y: numbers[1])
         }
@@ -586,7 +586,7 @@ package enum SuiteDriverCommands {
         guard let content = window.contentView else {
             return [["window": window.windowNumber, "hit": NSNull()]]
         }
-        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         // `hitTest(_:)` takes a point in the view's superview's coordinates. The content view's own coordinates (flipped
         // or not) are its subviews' superview coordinates, so each subview, front to back, is asked with the point in
