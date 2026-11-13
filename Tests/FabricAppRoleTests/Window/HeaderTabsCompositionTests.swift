@@ -147,6 +147,34 @@ struct HeaderTabsCompositionTests {
         #expect(listStays)
     }
 
+    /// The window's header offers only the tabs whose content the window shows: Messages and Threads, visible and in the
+    /// header's Accessibility tab group; Pins and Files, whose lists are not connected, are neither drawn nor exposed,
+    /// and pressing their buttons changes nothing.
+    @Test func headerOffersOnlyTheTabsTheWindowServes() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.header.layoutSubtreeIfNeeded()
+
+        // Act
+        let drawn = window.header.tabs.filter { !$0.isHiddenOrHasHiddenAncestor }.map { $0.accessibilityLabel() ?? "" }
+        let group = window.header.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }
+            .first { $0.accessibilityRole() == .tabGroup }
+        let exposed = (group?.accessibilityChildren() ?? []).compactMap { ($0 as? any NSAccessibilityProtocol)?.accessibilityLabel() }
+        for tab in window.header.tabs where tab.isHidden {
+            _ = tab.accessibilityPerformPress()
+        }
+        let afterHiddenPresses = window.shownTab
+        await open.close()
+
+        // Assert
+        #expect(drawn == [L10n.headerTabMessages(), L10n.headerTabThreads()])
+        #expect(exposed == [L10n.headerTabMessages(), L10n.headerTabThreads()])
+        #expect(afterHiddenPresses == .messages)
+    }
+
     /// The conversation card's timeline in the window's attention facts.
     static func conversationTimeline(of window: MainWindowController) -> TimelineView? {
         guard case .app(let app) = window.publisher.facts else {

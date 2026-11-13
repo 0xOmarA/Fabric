@@ -10,8 +10,13 @@ package import FabricUI
 /// videos and documents (3.13.8). Choosing another conversation, or opening one from a link, a search result or a
 /// notification, shows its Messages tab. View › Threads chooses the Threads tab as a click on it does.
 extension MainWindowController {
-    /// Gives the header's tabs their action.
+    /// The tabs whose content the window shows: Messages and Threads. Pins and Files are left out until their lists are
+    /// connected, so the header never shows a tab that only changes its highlight.
+    static let servedTabs: Set<HeaderTab> = [.messages, .threads]
+
+    /// Gives the header's tabs their action and the tabs the window serves.
     func configureTabs() {
+        header.servedTabs = Self.servedTabs
         header.onTab = { [weak self] tab in
             self?.showTab(tab)
         }
@@ -33,7 +38,7 @@ extension MainWindowController {
         guard let room = session?.shownRoom, lockedSlots.state == .active, let content = header.content else {
             return false
         }
-        return content.conversation == room.rawValue && content.tabs == .all
+        return content.conversation == room.rawValue && header.shows(.threads)
     }
 
     /// Chooses `tab` in the header, which shows its content (View › Threads).
@@ -50,8 +55,10 @@ extension MainWindowController {
         case .threads:
             showThreadsTab()
         case .pins:
+            // Not served yet (`servedTabs`): the header never selects it.
             pane.showTabContent(nil)
         case .files:
+            // Not served yet (`servedTabs`): the header never selects it.
             pane.showTabContent(nil)
         }
     }

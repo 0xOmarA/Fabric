@@ -278,6 +278,20 @@ package final class ConversationHeaderView: NSView {
     package var trailingReserve: CGFloat = 0 {
         didSet { needsLayout = true }
     }
+    /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
+    /// no tab only changes its highlight (the window gives the set; every tab by default).
+    package var servedTabs = Set(HeaderTab.allCases) {
+        didSet {
+            guard servedTabs != oldValue else {
+                return
+            }
+            if !shows(selectedTab) {
+                selectedTab = .messages
+                onTab(.messages)
+            }
+            needsLayout = true
+        }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
         didSet {
@@ -974,7 +988,7 @@ package final class ConversationHeaderView: NSView {
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
         var underlined = false
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
-            let shown = tab == .messages || content.tabs == .all
+            let shown = shows(tab)
             button.isHidden = !shown
             guard shown else {
                 continue
@@ -1121,9 +1135,15 @@ package final class ConversationHeaderView: NSView {
         select(HeaderTab.allCases[index])
     }
 
+    /// Whether the header shows `tab`: Messages always; the others in a joined or held conversation, where the window
+    /// serves them.
+    package func shows(_ tab: HeaderTab) -> Bool {
+        tab == .messages || (content?.tabs == .all && servedTabs.contains(tab))
+    }
+
     /// Selects `tab` where the header shows it.
     package func select(_ tab: HeaderTab) {
-        guard tab == .messages || content?.tabs == .all else {
+        guard shows(tab) else {
             return
         }
         selectedTab = tab
