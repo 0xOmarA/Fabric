@@ -8319,9 +8319,10 @@ Sections in this order, each shown only when it holds a row:
   Unread switch takes keyboard focus from Tab with a ring on its capsule, and
   Space flips it (`unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt`). A collapsed section still lists its
   selected row and its unread rows (Bold), as Slack's do (`sidebar/046`).
-  The collapsed state is kept per account and scope in `ui.sqlite`. Section
-  headers have no menu: Slack's section menus hold Slack features (create,
-  sort, show unreads only), and Fabric's tags are edited from the rows.
+  The collapsed state is kept per account and scope in `ui.sqlite`. A section
+  header's menu holds only Mark All as Read (3.4.5): Slack's other section
+  items are Slack features (create, sort, show unreads only), and Fabric's
+  tags are edited from the rows.
 - Icon-only list: each section header becomes a 13 pt gap holding a
   centred 16 pt `hairline`.
 
@@ -8491,11 +8492,7 @@ preview variant in light and dark.
   account's user tags (the `u.` tags of the listed rooms) by name, each
   checked where the room has it and toggling it, then New Tag…, which asks for
   a name and tags the room with it; the row's Tags ›, Conversation › Tags ›
-  and the header's ⋯ copy are filled from the same list.
-- A section header's context menu holds Mark All as Read while one of its
-  conversations is unread, and nothing otherwise (no menu opens). Slack's
-  header items for sorting and creating are not offered: Fabric has nothing
-  they could do. On a held row (below: left
+  and the header's ⋯ copy are filled from the same list. On a held row (below: left
   from this Mac, removed or banned) the menu is Copy Link to Conversation;
   separator; Forget Conversation…. On a knocked row it is Cancel Request;
   separator; Copy Link to Conversation, and it has no swipe. Where Forget is not offered (the server
@@ -8506,6 +8503,10 @@ preview variant in light and dark.
   Apple's apps leave out what does not apply). Destructive items are last,
   in 3.29's destructive style. Revision 2's Pin and Unpin are renamed Add to
   Favourites and Remove from Favourites; they call the same actions.
+- A section header's context menu holds Mark All as Read while one of its
+  conversations is unread, and nothing otherwise (no menu opens). Slack's
+  header items for sorting and creating are not offered: Fabric has nothing
+  they could do.
 - Swipe actions (`outlineView(_:rowActionsForRow:edge:)`): leading edge Mark
   as Unread on a read row and Mark as Read on an unread or marked row, as the
   menu item flips, the glyph changing with the title

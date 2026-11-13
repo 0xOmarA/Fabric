@@ -6,8 +6,8 @@ internal import FabricStrings
 /// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred on the rows'
 /// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names; a collapsed section that
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
-/// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
-/// and a collapsed section's caret points left, toward the name.
+/// collapses or expands the section; its menu (3.4.5) is the room list's. In a right-to-left language both are measured
+/// from the right edge and a collapsed section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
