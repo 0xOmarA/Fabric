@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricUI
 
 /// The sheets a window holds, as the account's scope and the window's prompts end them (DESIGN.md 3.19): AppKit's
 /// `NSWindow`, which shows the first sheet begun and queues the ones begun after it, attaching each once the one before
@@ -21,10 +22,11 @@ extension NSWindow: SheetHolding {}
 /// AppKit does. Only the account's scope and the window's prompts begin sheets through it (lint L40).
 @MainActor
 package protocol WindowSheets: AnyObject {
-    /// Begins `sheet` on `window`, queued behind a sheet already there.
-    func begin(_ sheet: NSWindow, on window: NSWindow)
+    /// Begins `sheet` on `window`, queued behind a sheet already there. Only a `SheetWindow` can be begun, so every
+    /// sheet tells VoiceOver what opened.
+    func begin(_ sheet: SheetWindow, on window: NSWindow)
     /// Begins `sheet` on `window`, queued the same way; `ended` hears the response it ended with.
-    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void)
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void)
     /// What holds `window`'s sheets.
     func holder(of window: NSWindow) -> any SheetHolding
 }
@@ -35,17 +37,13 @@ package final class AppKitSheets: WindowSheets {
     package init() {}
 
     /// Begins `sheet` on `window`.
-    package func begin(_ sheet: NSWindow, on window: NSWindow) {
-        window.beginSheet(sheet)
+    package func begin(_ sheet: SheetWindow, on window: NSWindow) {
+        sheet.begin(on: window)
     }
 
     /// Begins `sheet` on `window`; `ended` hears its response.
-    package func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        window.beginSheet(sheet) { response in
-            MainActor.assumeIsolated {
-                ended(response)
-            }
-        }
+    package func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        sheet.begin(on: window, ended: ended)
     }
 
     /// The window itself.
