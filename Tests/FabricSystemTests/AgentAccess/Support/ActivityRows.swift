@@ -44,10 +44,13 @@ extension MCPScenario {
         }
     }
 
-    /// The key (hex) of the client the app approved since `seq`: the one client of the `approval:approved` rows after it
-    /// (agent access 11's approval events), so a test names the rows of a client it approved without a probe of its own.
+    /// The key (hex) of the client the app approved since `seq`: the one client of the `approval:approved` rows after it,
+    /// at whatever access the approval left (`approval:approved:<scope>`; agent access 11's approval events), so a test
+    /// names the rows of a client it approved without a probe of its own.
     func approvedClientKey(after seq: Int64) async throws -> String {
-        let approved = Set(try await activityRows().filter { $0.seq > seq && $0.outcome == "approval:approved" }.compactMap(\.client))
+        let approved = Set(
+            try await activityRows().filter { $0.seq > seq && ($0.outcome == "approval:approved" || $0.outcome?.hasPrefix("approval:approved:") == true) }
+                .compactMap(\.client))
         guard approved.count == 1, let key = approved.first else {
             throw ActivityRowsFailure.approvalsAfterMark(approved.sorted())
         }
