@@ -50,7 +50,8 @@ struct JoinPillCompositionTests {
 
     /// A press of Join the rule refuses: the account went offline while a call rang and the header was not redrawn
     /// for it (the connectivity callback held back, as any input that changes without a redraw would leave it). The press
-    /// redraws the pill as the rule reads now, disabled, and says why with the offline line the app shows elsewhere.
+    /// itself redraws the pill as the rule reads now, disabled, before anything else runs, and says why with the offline
+    /// line the app shows elsewhere.
     @Test func aRefusedJoinRedrawsThePillAndSaysWhy() async throws {
         // Arrange
         let events = ScriptedSystemEvents()
@@ -70,8 +71,8 @@ struct JoinPillCompositionTests {
 
         // Act
         window.header.callButton.performClick(nil)
-        await open.scene.settle { window.header.content?.call != stale }
         let redrawn = window.header.content?.call
+        await open.scene.settle { open.scene.prompts.informations.count > informedBefore.count }
         let informed = Array(open.scene.prompts.informations.dropFirst(informedBefore.count))
         await calls.registry.hangUp(in: ringing)
         await open.close()
