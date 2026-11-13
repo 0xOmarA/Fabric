@@ -45,8 +45,8 @@ runs the rows that are not marked as one batch.
 | B13 | Leave and forget; follow a room upgrade. | not automated yet |
 | B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
 | B15 | Public room directory and a preview before joining. | not automated yet |
-| B16 | Favourites, low priority, server notices. | not automated yet |
-| B17 | Stickers, image packs, recent emoji. | not automated yet |
+| B16 | Favourites, low priority, server notices. | `scripts/acceptance.sh --only B16`; needs an unlocked screen (the window is driven through Accessibility); Move to Low Priority from the app is not driven (its menu items do not act in a test copy), only as set by another session |
+| B17 | Stickers, image packs, recent emoji. | `scripts/acceptance.sh --only B17`; needs an unlocked screen (the window is driven through Accessibility); sending a sticker and image packs not automated yet (the app offers no control for them) |
 | B18 | Location messages. | not automated yet |
 | B19 | Presence shown, set, switched off. | not automated yet |
 | B20 | Profile: name, picture, time zone. | not automated yet |
