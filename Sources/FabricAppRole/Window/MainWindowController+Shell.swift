@@ -583,12 +583,13 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// An account item's badge for its Dock badge value: the count, "99+" past 99, none at 0.
+    /// An account item's badge for its Dock badge value: the count, "99+" past 99, the dot for unread activity, none
+    /// when all is read.
     static func accountBadge(_ value: BadgeValue) -> NSMenuItemBadge? {
         switch value {
         case .hidden: nil
         case .count(let count): NSMenuItemBadge(count: count)
-        case .overflow: NSMenuItemBadge(string: value.label)
+        case .overflow, .activity: NSMenuItemBadge(string: value.label)
         }
     }
 
