@@ -257,6 +257,7 @@ def a4(t: Row) -> None:
                      lambda: [d for d in probe.devices() if d["device_id"] != "RUNNER"], 60)
     t.note(f"the server signs {user_id} in with the typed password; it lists the app's device "
            f"{devices[0]['device_id']} ({devices[0].get('display_name')})")
+    steps.skip_first_run(t, app)
     app.wait_for("the main window of the new account", 60, role="AXRadioButton", label="Home")
     keys = t.wait("the new account's store in the data root", lambda: account_keys(t), 30)
     t.check(any(s.endswith(".account") for s in keychain_services(t, keys[0])),

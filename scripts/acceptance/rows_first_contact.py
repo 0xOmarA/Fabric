@@ -206,7 +206,7 @@ class Connections:
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
-        return [p for p in kit.processes_under(self.t.folder) if kit.executable(p).startswith(prefix)]
+        return [p for p in kit.processes_under(self.t.app_folder) if kit.executable(p).startswith(prefix)]
 
     def _poll(self) -> None:
         pids: List[int] = []
@@ -918,11 +918,19 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
     t.wait("the Settings window", lambda: d7.settings_window(app), 30)
-    rows = t.wait("the Settings sections' rows", lambda: settings_rows(app), 30)
+    # A read of the sidebar under load can come back short (a window still drawing its list), and indexing into it
+    # failed. The list counts as complete once two reads in a row agree, and every later read waits for that many rows.
+    reads: List[int] = []
+
+    def complete_rows() -> List[Dict[str, Any]]:
+        listed = settings_rows(app)
+        reads.append(len(listed))
+        return listed if listed and len(reads) > 1 and reads[-1] == reads[-2] else []
+    rows = t.wait("the Settings sections' rows, read twice the same", complete_rows, 30)
     seen: List[str] = []
     for index in range(3, len(rows)):
         before = d7.settings_texts(app)
-        target = settings_rows(app)[index]
+        target = t.wait(f"the Settings sections' {len(rows)} rows", lambda: (lambda listed: listed[index] if len(listed) >= len(rows) else None)(settings_rows(app)), 30)
         d7.act(t, app, "select", lambda: target, f"Settings row {index}", 30)
         try:
             t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
@@ -996,6 +1004,24 @@ def a12(t: Row) -> None:
         recorder.close()
 
 
+def settle_synapse_counts(t: Row, a: Account, judge: "Judge") -> None:
+    """On Synapse (`run.py --server synapse`), waits until the account's snapshot has held for one rotation of
+    Synapse's unread counts and takes it as the baseline. Synapse applies receipts and new push actions to its unread
+    summaries in a background job every 30 s, so counts read right after the build may still change with nothing acting;
+    tuwunel computes them when asked. The row's meaning is unchanged: every stage is still judged against a snapshot."""
+    held = {"view": judge.last, "since": time.monotonic()}
+
+    def settled() -> bool:
+        now = snapshot(a)
+        if diff(held["view"], now):
+            held.update(view=now, since=time.monotonic())
+            return False
+        return time.monotonic() - held["since"] >= 31
+    t.wait("the account's snapshot to hold through one rotation of Synapse's unread counts (30 s)", settled, 240, 5)
+    judge.last = held["view"]
+    t.note("Synapse: the snapshot held for 31 s before the stages began (its unread counts rotate every 30 s)")
+
+
 def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> None:
     a = build(t, server, recorder)
     c = Context(a)
@@ -1004,6 +1030,8 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     t.note(f"outside the app: alice has {len(a.rooms)} rooms, {len(judge.last['devices'])} devices, backup "
            f"{judge.last['backup']['current']['version']} with {judge.last['backup']['current'].get('count')} sessions, "
            f"{len(judge.last['account_data'])} global account-data types; report in {judge.folder}")
+    if isinstance(server, kit.SynapseServer):
+        settle_synapse_counts(t, a, judge)
     # The snapshot must be stable: two in a row with nothing acting must not differ.
     control = diff(judge.last, snapshot(a))
     t.check(not control, f"control: two snapshots with nothing acting show {len(control)} differences"
@@ -1034,12 +1062,13 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "relaunch"
     proxy.set_stage(stage)
     links.stage = stage
-    app = t.launch()
+    app = t.launch(attention="idle")
     app.wait_for("the main window after relaunch", 90, role="AXRadioButton", label="Home")
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, f"relaunched on the same data folder, idle {waited:.0f} s")
 
-    # Stage rooms: open several rooms and scroll (the receipt gate as in a test copy: never attended).
+    # Stage rooms: open several rooms and scroll, someone looking at the window (the copy's attention stand-in attends
+    # from the first room the row opened until the stage ends, so receipts may go out only for those rooms, only here).
     stage = "rooms"
     proxy.set_stage(stage)
     links.stage = stage
@@ -1052,11 +1081,16 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
             t.note(f"could not open “{name}”: {failure}")
             continue
         c.opened.append(a.rooms[key])
+        if len(c.opened) == 1:
+            app.set_attention("attended")
         pages = scroll(t, app, 4)
         opened.append(f"{name} ({pages} pages up)")
     waited = idle(t, proxy, stage, minimum=20)
-    judge.stage(stage, f"opened and scrolled {', '.join(opened)}; idle {waited:.0f} s; receipts gated (test copy, "
-                       f"never the active app)")
+    app.set_attention("idle")
+    receipted = sorted({c.names.get(r, r) for r in c.opened for q in proxy.seen(stage)
+                        if f"/rooms/{r}/receipt/" in q["path"]})
+    judge.stage(stage, f"opened and scrolled {', '.join(opened)} with the stand-in attending; idle {waited:.0f} s; "
+                       f"receipts sent in {', '.join(receipted) or 'none of them'}")
 
     # Stage settings: every pane, nothing changed.
     stage = "settings"

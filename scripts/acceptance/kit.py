@@ -7,8 +7,11 @@ number, so runs with different numbers never meet: its folder `/private/tmp/fabr
 `app.fabric.acceptance.<n>.agent`, its bundle identifier `app.fabric.mac.acceptance.<n>`, its data root and keychain
 file inside the folder, and its signal namespace (the app scopes it by data root). That identifier holds no notification
 permission, so those rows post nothing on the owner's screen and never ask (a suite bundle never asks for permission).
-Rows that need notification permission run on the authorised identity `app.fabric.mac.dev`, one run at a time
-machine-wide, announced loudly, still on the instance's own data root and launchd job.
+Rows that need notification permission run on the notification test identity `app.fabric.mac.notifytest` ("Fabric
+Notify Test", one fixed bundle under `.tools/notify-identity/` that is never unregistered or deleted, so macOS keeps the
+permission the owner grants it once), one run at a time machine-wide, announced loudly, still on the row's own data root
+and the instance's launchd job. No bundle is ever made under the owner's identities `app.fabric.mac` and
+`app.fabric.mac.dev`.
 
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
@@ -21,6 +24,7 @@ from __future__ import annotations
 import ctypes
 import fcntl
 import json
+import mmap
 import os
 import plistlib
 import secrets
@@ -31,7 +35,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import backends
 import matrix
@@ -40,21 +44,48 @@ REPO = Path(__file__).resolve().parents[2]
 SCRATCH = Path("/private/tmp/fabric-acceptance")
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
+# Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
+# the nio peers run on too, so the clean-up accepts it only as a Synapse homeserver whose configuration lies inside the
+# instance's folder (`instance_synapse`).
+SYNAPSE_PYTHON = TOOLS / "synapse" / "venv" / "bin" / "python"
+SYNAPSE_MODULE = "synapse.app.homeserver"
+# The homeservers a run may use (`run.py --server`); a row asks for `t.server()` and gets the run's.
+HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
 AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
-NOTIFYING = "app.fabric.mac.dev"
+# The test identity that holds notification permission: one identifier at one fixed path that is never unregistered or
+# deleted, so macOS sees one app and keeps its permission (the owner grants it once). Its contents are replaced in place
+# from the shared app under the notification turn (`install_notify_identity`).
+NOTIFYING = "app.fabric.mac.notifytest"
+NOTIFY_NAME = "Fabric Notify Test"
+NOTIFY_BUNDLE = Path(os.path.realpath(Path(__file__).resolve().parents[2] / ".tools")) / "notify-identity" / f"{NOTIFY_NAME}.app"
+# The owner's identities: no bundle the runner makes or launches may ever carry one of them.
+OWNER_IDENTITIES = ("app.fabric.mac", "app.fabric.mac.dev")
+# How long the permission request waits for the owner to answer the system's prompt (`SelfTest.bound` of
+# `requestNotificationPermission` in Sources/FabricAppRole/Launch/SelfTest.swift). Long on purpose: a request whose
+# process ended before the answer left an identity decided as denied on this Mac (Tests/Platform/ManualChecks.md, "The
+# two permanent changes").
+PERMISSION_ANSWER_SECONDS = 1800
+# A text only an executable with the permission self-tests contains (`AppLaunchOptions.selfTest(in:)`).
+PERMISSION_SELF_TEST_MARK = b"request-notification-permission"
 PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
 REGISTRATION_TOKEN = "fabric-acceptance"
 MAX_INSTANCE = 3054
+# The instance the permission commands (`run.py --request-notification-permission`, `--check-notification-permission`)
+# run on unless `--instance` says otherwise: the top number, which no helper is given, so the owner's command never
+# finds its instance in use.
+PERMISSION_INSTANCE = MAX_INSTANCE
 # The places for test windows on the built-in display, one per instance number modulo this (`axdrive place`).
 WINDOW_SLOTS = 48
 # Where a row's windows get their frames: a timer of the suite bundle, refreshing whether or not a display shows the
 # window (every row unless it says otherwise), or the window's display link, which needs a display showing it.
 FRAME_SOURCES = ("timer", "display")
+# The values of a test copy's attention stand-in (`FABRIC_SUITE_ATTENTION`, `t.launch(attention=...)`).
+ATTENTION_VALUES = ("attended", "idle")
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -63,10 +94,17 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+class Skip(Exception):
+    """A row that cannot run now without something only the owner can give, or without disturbing him; the message
+    says why in one line."""
+
+
 class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
 
+STALE_HINT = ("a stale file from an older checkout of this folder: take the folder with "
+              "`git checkout --no-overlay develop -- scripts/acceptance`")
 LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
 
 
@@ -105,6 +143,80 @@ def windows_unreachable() -> bool:
     return screen_locked()
 
 
+class StoreOwnership:
+    """One reading, from outside, of who owns an account store (backbone 3.2): `owner.lock` and a writer connection.
+
+    The kernel shows no `flock` to `lsof`, and a process waiting for the lock keeps the lock file open too, so the lock
+    file's openers are the holder and its waiters. A SQLite connection that can write holds the store's write-ahead log
+    (`store.sqlite-wal`) open read-write; a read-only connection holds it read-only. A process whose store file is open
+    read-write (`u`) without a read-write log is not a writer: that is the descriptor SQLite parks when it closes a
+    writer connection beside read-only connections of the same process (closing it would drop the process's locks on
+    the file); no connection uses it, and it closes with the process's last connection on the store.
+
+    The owner is the one process with a writer connection that has `owner.lock` open. It is a violation when two
+    processes have writer connections at once, or one has a writer connection without the lock file open."""
+
+    def __init__(self, store: Path, lock_open: Dict[int, str], writers: Dict[int, str], store_writable: Dict[int, str]):
+        self.store = store
+        self.lock_open = lock_open
+        self.writers = writers
+        self.parked = {pid: name for pid, name in store_writable.items() if pid not in writers}
+
+    @property
+    def owner(self) -> Optional[int]:
+        holders = [pid for pid in self.writers if pid in self.lock_open]
+        return holders[0] if len(holders) == 1 and not self.violations else None
+
+    @property
+    def violations(self) -> List[str]:
+        found = []
+        if len(self.writers) > 1:
+            found.append("writer connections in two processes at once: " + ", ".join(f"{pid} {name}" for pid, name in sorted(self.writers.items())))
+        for pid, name in sorted(self.writers.items()):
+            if pid not in self.lock_open:
+                found.append(f"a writer connection in {pid} {name}, which does not have owner.lock open")
+        return found
+
+    def evidence(self) -> str:
+        parts = [f"owner {self.owner}" if self.owner else "no owner"]
+        if self.parked:
+            parts.append("a parked descriptor of a closed connection in " + ", ".join(f"{pid} {name}" for pid, name in sorted(self.parked.items())))
+        waiting = {pid: name for pid, name in self.lock_open.items() if pid not in self.writers}
+        if waiting:
+            parts.append("owner.lock open without a writer connection (waiting for it) in " + ", ".join(f"{pid} {name}" for pid, name in sorted(waiting.items())))
+        parts.extend(self.violations)
+        return "; ".join(parts)
+
+
+def store_ownership(stores: List[Path]) -> List[StoreOwnership]:
+    """The ownership of each of `stores` (`StoreOwnership`) from one `lsof` of their lock, store and log files."""
+    if not stores:
+        return []
+    files: Dict[str, Tuple[Path, str]] = {}
+    for store in stores:
+        files[os.path.realpath(store)] = (store, "store")
+        files[os.path.realpath(str(store) + "-wal")] = (store, "log")
+        files[os.path.realpath(store.parent / "owner.lock")] = (store, "lock")
+    out = run(["/usr/sbin/lsof", "-n", "-P", "-F", "pcan", *files.keys()], check=False).stdout
+    seen: Dict[Path, Dict[str, Dict[int, str]]] = {store: {"lock": {}, "log": {}, "store": {}} for store in stores}
+    pid, command, mode = 0, "", ""
+    for line in out.splitlines():
+        field, value = line[:1], line[1:]
+        if field == "p":
+            pid = int(value)
+        elif field == "c":
+            command = value
+        elif field == "f":
+            mode = ""
+        elif field == "a":
+            mode = value
+        elif field == "n" and value in files:
+            store, kind = files[value]
+            if kind == "lock" or mode in ("u", "w"):
+                seen[store][kind][pid] = command
+    return [StoreOwnership(store, seen[store]["lock"], seen[store]["log"], seen[store]["store"]) for store in stores]
+
+
 def run(command: List[str], check: bool = True, timeout: float = 120, env: Optional[Dict[str, str]] = None,
         cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env,
@@ -133,6 +245,8 @@ class Instance:
         self.folder = SCRATCH / str(number)
         self.label = f"app.fabric.acceptance.{number}.agent"
         self.port_base = 18600 + 10 * number
+        # The homeserver `Row.server()` starts for every row of the run (`run.py --server`, one of HOMESERVERS).
+        self.homeserver = "tuwunel"
         self._lock: Optional[int] = None
 
     def acquire(self) -> None:
@@ -156,7 +270,7 @@ class Instance:
         bootout(self.label)
         if self.folder.exists():
             stop_processes(self.folder)
-            for bundle in self.folder.glob("*/Fabric.app"):
+            for bundle in [*self.folder.glob("*/Fabric.app"), *self.folder.glob(f"{APPS}/*/Fabric.app")]:
                 run([LSREGISTER, "-u", str(bundle)], check=False)
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
@@ -169,7 +283,7 @@ class Instance:
 
 
 class NotificationLock:
-    """The machine-wide turn on the authorised identity: one run at a time posts real notifications."""
+    """The machine-wide turn on the notification test identity: one run at a time posts real notifications."""
 
     def __init__(self) -> None:
         self.fd: Optional[int] = None
@@ -232,7 +346,8 @@ class RowPlace:
             if not announced and time.monotonic() - started > 6:
                 print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
                 announced = True
-            time.sleep(1)
+            # The limiter admits a free place at once: look again soon, then once a second while the place is taken.
+            time.sleep(0.2 if time.monotonic() - started < 10 else 1)
         waited = time.monotonic() - started
         print(f"  row place {self.job} after {waited:.0f} s", flush=True)
         if waited >= 10:
@@ -278,9 +393,25 @@ def processes_under(folder: Path) -> List[int]:
         if not pid.isdigit() or not valid_pid(int(pid)):
             continue
         path = executable(int(pid))
-        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}") or instance_synapse(int(pid), prefix):
             pids.append(int(pid))
     return pids
+
+
+def command_of(pid: int) -> str:
+    """The command line of `pid` as ps shows it, or "" when it is gone or `valid_pid` refuses it."""
+    if not valid_pid(pid):
+        return ""
+    return run(["/bin/ps", "-o", "command=", "-p", str(pid)], check=False).stdout.strip()
+
+
+def instance_synapse(pid: int, prefix: str) -> bool:
+    """Whether `pid` is a Synapse the runner started for the folder `prefix` names: it runs Synapse's interpreter (the
+    tools' uv Python, resolved) as `-m synapse.app.homeserver -c <a file inside the folder>`. The same interpreter
+    running anything else (a nio peer, another instance's Synapse) is not."""
+    if not valid_pid(pid) or executable(pid) != os.path.realpath(SYNAPSE_PYTHON):
+        return False
+    return f" -m {SYNAPSE_MODULE} -c {prefix}" in f" {command_of(pid)}"
 
 
 class SignalRefused(SetupError):
@@ -376,20 +507,26 @@ def children_of(pids: Any) -> List[int]:
     return sorted(found)
 
 
-def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
+def stop_processes(folder: Any, recorded: Any = (), bundle: Optional[Path] = None) -> List[int]:
     """Stops what the runner started for `folder`: the processes it recorded (`recorded`: the apps it launched, the
     servers it started) and their descendants, plus strays an earlier run of the same folder left (`processes_under`).
     Before any signal: the folder passes `guarded_folder`; every target's executable lies inside it or is the tools'
     tuwunel; there are at most SIGNAL_CEILING targets. Otherwise nothing is signalled and SignalRefused says what was
-    found. Strays get SIGTERM only; SIGKILL goes only to recorded processes and their descendants. Returns the pids."""
+    found. Strays get SIGTERM only; SIGKILL goes only to recorded processes and their descendants. Returns the pids.
+    `bundle`: a notification row's app, which runs from the test identity's one fixed path (`NOTIFY_BUNDLE`) instead of
+    the folder; its processes count as inside, and only that exact path does."""
     resolved = guarded_folder(folder)
     prefix = resolved + "/"
+    notify = notify_prefix(bundle)
     server = os.path.realpath(TUWUNEL)
     own = sorted({p for p in recorded if valid_pid(p) and alive(p)})
     own += [p for p in children_of(own) if p not in own]
-    strays = [p for p in processes_under(Path(resolved)) if p not in own]
+    strays = [p for p in processes_under(Path(resolved)) + (processes_running(notify) if notify else []) if p not in own]
+    strays = list(dict.fromkeys(strays))
     targets = own + strays
-    outside = [(p, executable(p)) for p in targets if not (executable(p).startswith(prefix) or executable(p) == server)]
+    outside = [(p, executable(p)) for p in targets
+               if not (executable(p).startswith(prefix) or (notify and executable(p).startswith(notify))
+                       or executable(p) == server or instance_synapse(p, prefix))]
     gone = [p for p, path in outside if not alive(p)]
     outside = [(p, path) for p, path in outside if p not in gone]
     targets = [p for p in targets if p not in gone]
@@ -406,12 +543,28 @@ def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
     while time.monotonic() < deadline and any(running(p) for p in targets):
         time.sleep(0.1)
     for pid in own:
-        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server):
+        if running(pid) and (executable(pid).startswith(prefix) or (notify and executable(pid).startswith(notify))
+                             or executable(pid) == server or instance_synapse(pid, prefix)):
             try:
                 _send(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
     return targets
+
+
+def notify_prefix(bundle: Optional[Path]) -> str:
+    """The executable prefix of the test identity's fixed bundle when `bundle` is exactly it, "" otherwise."""
+    if bundle is None or os.path.realpath(bundle) != os.path.realpath(NOTIFY_BUNDLE):
+        return ""
+    return os.path.realpath(NOTIFY_BUNDLE) + "/"
+
+
+def processes_running(prefix: str) -> List[int]:
+    """Pids whose executable lies under `prefix` (the test identity's fixed bundle, of which one row at a time runs)."""
+    if not prefix:
+        return []
+    out = run(["/bin/ps", "-axo", "pid="], check=False).stdout
+    return [int(p) for p in out.split() if p.isdigit() and valid_pid(int(p)) and executable(int(p)).startswith(prefix)]
 
 
 def stop_processes_under(folder: Path) -> None:
@@ -472,6 +625,18 @@ def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
 
 
+# The folder of an instance's copies of the app, one per identity: `<instance folder>/apps/<identifier>/Fabric.app`.
+APPS = "apps"
+
+
+def app_folder(instance: "Instance", identity: str) -> Path:
+    """Where every row of `instance` runs its copy under `identity`: one path per instance and identity, the same for
+    each row and run. macOS presents its background-activity notice ("App Running in Background") once for each app path
+    it records, and it records a path when the app quits while a launchd job the app loaded keeps running for about
+    30 s (`BackgroundWatch`), so a path per row would make every new row and instance pair able to show it once more."""
+    return instance.folder / APPS / identity
+
+
 CONFIGURATIONS = ("debug", "release")
 # The identifier the shared gui-suite bundle is assembled under: never the authorised one, so the bundle every copy is
 # made from can never register the owner's login item, data folder or notification settings if something starts it.
@@ -492,11 +657,34 @@ def shared_identity_plist() -> Path:
     return path
 
 
-def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
-                  notifying: bool = True) -> Dict[str, Path]:
-    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
-    when `notifying`, its copy under the authorised identity (made only for a run that has a notification row).
-    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+def permission_step(permission: Dict[str, Any]) -> str:
+    """What the owner's permission command does with a reading (`Row.notification_permission`): "given" when the test
+    identity may post; "ask" while macOS has not had an answer (undecided, or provisional, whose request shows the
+    prompt); "settings" when an answer or a setting refuses it (denied, or alerts switched off), which only System
+    Settings can change, so asking again would show nothing; "unknown" when the self-test reported no reading."""
+    status = permission.get("status")
+    if permission_given(permission):
+        return "given"
+    if status in ("notDetermined", "provisional"):
+        return "ask"
+    if status in ("denied", "authorized", "ephemeral"):
+        return "settings"
+    return "unknown"
+
+
+def supports_permission_self_tests(bundle: Path) -> bool:
+    """Whether `bundle`'s executable has the permission self-tests. One built before them ignores `--self-test
+    notification-permission` and would start its interface instead, so the permission commands refuse it."""
+    executable = bundle / "Contents" / "MacOS" / "Fabric"
+    try:
+        with open(executable, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as content:
+            return content.find(PERMISSION_SELF_TEST_MARK) >= 0
+    except (OSError, ValueError):
+        return False
+
+
+def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
+    """The gui-suite bundle of this folder, assembled under `SHARED` unless `skip_build` and it exists."""
     if configuration not in CONFIGURATIONS:
         raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
     suffix = "" if configuration == "debug" else f"-{configuration}"
@@ -510,14 +698,75 @@ def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    return shared
+
+
+def prepare_notify_identity(skip_build: bool, configuration: str = "debug") -> Path:
+    """Assembles the shared bundle (unless `skip_build`) and installs it as the test identity's fixed bundle, under the
+    notification turn. Launches nothing and asks nothing: what is left for the owner's command is the question."""
+    shared = build_shared(skip_build, configuration)
+    if not supports_permission_self_tests(shared):
+        raise SetupError(f"{shared} has no permission self-tests; it was built from an older checkout")
+    with NotificationLock():
+        bundle = install_notify_identity(shared)
+    if not supports_permission_self_tests(bundle):
+        raise SetupError(f"{bundle} has no permission self-tests after the install")
+    return bundle
+
+
+def permission_given(permission: Dict[str, Any]) -> bool:
+    """Whether a reading of the notification permission (`Row.notification_permission`) lets the test identity post:
+    authorised with alerts on. Provisional, denied, undecided or alerts off is not given."""
+    return permission.get("status") == "authorized" and permission.get("alerts") == "enabled"
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the notification test identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    shared = build_shared(skip_build, configuration)
+    suffix = "" if configuration == "debug" else f"-{configuration}"
     build_id = plist_value(shared, "FabricBuildID")
     bundles: Dict[str, Path] = {}
-    for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
-        copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
-        if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
-            derive_identity(shared, copy, identity)
-        bundles[identity] = copy
+    identity = parallel_identity(instance)
+    copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
+    if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
+        derive_identity(shared, copy, identity)
+    bundles[identity] = copy
+    if notifying:
+        # Not a copy: the shared app a notification row installs at the test identity's fixed path, in place, once it
+        # holds the notification turn (`install_notify_identity`).
+        bundles[NOTIFYING] = shared
     return bundles
+
+
+def install_notify_identity(source: Path) -> Path:
+    """The test identity's bundle at its one fixed path, its contents replaced in place from `source` when `source` is
+    another build: signed under `NOTIFYING`, shown as `NOTIFY_NAME`, never unregistered and never deleted, so macOS keeps
+    one app and its notification permission. Called only while the notification turn is held."""
+    target = NOTIFY_BUNDLE
+    if target.exists() and plist_value(target, "FabricBuildID") == plist_value(source, "FabricBuildID") \
+            and plist_value(target, "CFBundleIdentifier") == NOTIFYING:
+        return target
+    if not supports_permission_self_tests(source):
+        # A checkout that took develop's runner folder but not its app would put an app without the permission
+        # self-tests at the fixed path: every notification row and the owner's step would then fail on it.
+        raise SetupError(f"{source} has no permission self-tests (its checkout predates them): merge develop before "
+                         f"running a notification row; {target} was left as it is")
+    staging = target.parent / ".staging" / target.name
+    derive_identity(source, staging, NOTIFYING, display_name=NOTIFY_NAME)
+    if target.exists():
+        old = target / ".replaced-Contents"
+        shutil.rmtree(old, ignore_errors=True)
+        os.rename(target / "Contents", old)
+        os.rename(staging / "Contents", target / "Contents")
+        shutil.rmtree(old, ignore_errors=True)
+    else:
+        os.rename(staging, target)
+    shutil.rmtree(staging.parent, ignore_errors=True)
+    run([LSREGISTER, "-f", str(target)], check=False)
+    return target
 
 
 def plist_value(app: Path, key: str) -> Any:
@@ -525,8 +774,11 @@ def plist_value(app: Path, key: str) -> Any:
         return plistlib.load(handle).get(key)
 
 
-def derive_identity(source: Path, target: Path, identifier: str) -> None:
-    """A copy of `source` under `identifier`, its agent plist renamed and the copy signed again by bundle.sh."""
+def derive_identity(source: Path, target: Path, identifier: str, display_name: Optional[str] = None) -> None:
+    """A copy of `source` under `identifier` (shown as `display_name` when given), its agent plist renamed and the copy
+    signed again by bundle.sh. Never under one of the owner's identities."""
+    if identifier in OWNER_IDENTITIES:
+        raise SetupError(f"refusing to make a bundle under the owner's identity {identifier}")
     if target.parent.exists():
         shutil.rmtree(target.parent)
     target.parent.mkdir(parents=True)
@@ -536,6 +788,8 @@ def derive_identity(source: Path, target: Path, identifier: str) -> None:
         values = plistlib.load(handle)
     old = values["CFBundleIdentifier"]
     values["CFBundleIdentifier"] = identifier
+    if display_name:
+        values["CFBundleDisplayName"] = display_name
     for entry in values.get("CFBundleURLTypes", []):
         entry["CFBundleURLSchemes"] = [identifier if s == old else s for s in entry.get("CFBundleURLSchemes", [])]
     with open(info, "wb") as handle:
@@ -550,11 +804,30 @@ def derive_identity(source: Path, target: Path, identifier: str) -> None:
     run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
 
 
+def driver_fresh() -> bool:
+    return AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime
+
+
 def build_driver() -> None:
-    if AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime:
+    """Compiles the driver when its source is newer than the binary. Runs of one checkout start at the same moment: one
+    compiles under a lock file beside the binary while the others wait for it, and the binary appears only whole, by a
+    rename of the compiler's output, so no run ever executes a half-written file."""
+    if driver_fresh():
         return
     AXDRIVE.parent.mkdir(parents=True, exist_ok=True)
-    run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(AXDRIVE), str(AXDRIVE_SOURCE)], timeout=300)
+    fd = os.open(AXDRIVE.parent / "axdrive.build.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if driver_fresh():
+            return
+        partial = AXDRIVE.parent / f".axdrive.{os.getpid()}.partial"
+        try:
+            run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(partial), str(AXDRIVE_SOURCE)], timeout=300)
+            os.replace(partial, AXDRIVE)
+        finally:
+            partial.unlink(missing_ok=True)
+    finally:
+        os.close(fd)
 
 
 def windows() -> List[Dict[str, Any]]:
@@ -581,9 +854,10 @@ def check_accessibility() -> None:
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
 
-    def __init__(self, folder: Path, port: int):
+    def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
         self.port = port
+        self.extra_config = list(extra_config)
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
@@ -600,7 +874,7 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ]) + "\n")
+        ] + self.extra_config) + "\n")
         log = open(self.folder / "tuwunel.log", "w")
         self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, start_new_session=True)
@@ -626,7 +900,229 @@ class Server:
                 self.process.wait(5)
 
 
+class SynapseServer(Server):
+    """A Synapse of the row's own (`run.py --server synapse`), on the instance's port, with a fresh database cloned from
+    the machine's template (`synapse_template`). Like the tuwunel server: server name `localhost`, the runner's
+    registration token accepted (`/register` asks for it, then for `m.login.dummy`, which `matrix.register` answers),
+    federation off. Unlike it: the runner's own users come through the shared secret, rate limits are raised so rows
+    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it)."""
+
+    def start(self) -> "SynapseServer":
+        if not os.access(SYNAPSE_PYTHON, os.X_OK):
+            raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
+        self.folder.mkdir(parents=True, exist_ok=True)
+        template = synapse_template()
+        shutil.copytree(template / "db", self.folder / "db")
+        self.secret = secrets.token_hex(16)
+        config = write_synapse_config(self.folder, self.port, self.secret)
+        configs = ["-c", str(config)]
+        if self.extra_config:
+            extra = self.folder / "extra.yaml"
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
+        log = open(self.folder / "synapse.log", "w")
+        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
+                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 60)
+            admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8), self.secret,
+                                                  admin=True)
+            matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
+                           {"token": REGISTRATION_TOKEN})
+        except (TimeoutError, matrix.MatrixError) as error:
+            self.stop()
+            raise SetupError(f"Synapse did not start on port {self.port} ({error}); see {self.folder / 'synapse.log'}") from None
+        return self
+
+    def register(self, localpart: str) -> matrix.User:
+        user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret)
+        self.users[localpart] = user
+        return user
+
+    def register_admin(self, localpart: str) -> matrix.User:
+        """A server admin through the shared secret, for a row's checks through Synapse's admin API."""
+        user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret, admin=True)
+        self.users[localpart] = user
+        return user
+
+    @property
+    def oidc_callback(self) -> str:
+        """Where an OpenID Connect provider sends the browser back to this Synapse: the redirect URI a stand-in accepts."""
+        return f"{self.url}/_synapse/client/oidc/callback"
+
+
+def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
+    """Writes Synapse's configuration and logging files into `folder` (whose `db/` holds the database and signing key)
+    and returns the configuration file. JSON is YAML, so nothing needs quoting."""
+    raised = {"per_second": 100000, "burst_count": 100000}
+    limits = {name: raised for name in ("rc_message", "rc_registration", "rc_registration_token_validity", "rc_admin_redaction",
+                                        "rc_joins_per_room", "rc_3pid_validation", "rc_third_party_invite", "rc_media_create",
+                                        "rc_delayed_event_mgmt", "rc_reports", "rc_room_creation", "rc_send_knock")}
+    limits.update({"rc_login": {"address": raised, "account": raised, "failed_attempts": raised},
+                   "rc_joins": {"local": raised, "remote": raised},
+                   "rc_invites": {"per_room": raised, "per_user": raised, "per_issuer": raised},
+                   "rc_presence": {"per_user": raised}})
+    logging_config = {"version": 1, "formatters": {"p": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"}},
+                      "handlers": {"c": {"class": "logging.StreamHandler", "formatter": "p", "stream": "ext://sys.stderr"}},
+                      "loggers": {"synapse.storage.SQL": {"level": "WARNING"}, "twisted": {"level": "WARNING"}},
+                      "root": {"level": "INFO", "handlers": ["c"]}, "disable_existing_loggers": False}
+    (folder / "log.json").write_text(json.dumps(logging_config))
+    (folder / "media").mkdir(exist_ok=True)
+    settings = {
+        "server_name": "localhost", "public_baseurl": f"http://127.0.0.1:{port}/", "pid_file": str(folder / "homeserver.pid"),
+        "listeners": [{"port": port, "bind_addresses": ["127.0.0.1"], "type": "http", "tls": False, "x_forwarded": False,
+                       "resources": [{"names": ["client"], "compress": False}]}],
+        "database": {"name": "sqlite3", "args": {"database": str(folder / "db" / "homeserver.db")}},
+        "log_config": str(folder / "log.json"), "media_store_path": str(folder / "media"),
+        "signing_key_path": str(folder / "db" / "signing.key"), "registration_shared_secret": secret,
+        "macaroon_secret_key": secrets.token_hex(16), "form_secret": secrets.token_hex(16), "report_stats": False,
+        "enable_metrics": False, "trusted_key_servers": [], "suppress_key_server_warning": True,
+        "federation_domain_whitelist": [], "url_preview_enabled": False, "enable_registration": True,
+        "registration_requires_token": True, "enable_registration_without_verification": True,
+        "allow_guest_access": True, "room_list_publication_rules": [{"action": "allow"}], **limits,
+        # Synapse answers a /sync the same way for two minutes when the request is the same (user, device, since,
+        # filter, timeout) and the answer moved the token; rows that read the account from outside ask the same
+        # initial /sync more than once and must see what changed in between. The app never repeats a request.
+        "caches": {"sync_response_cache_duration": "0"},
+    }
+    config = folder / "homeserver.json"
+    config.write_text(json.dumps(settings, indent=1))
+    return config
+
+
+def synapse_template() -> Path:
+    """The machine's Synapse template for server name `localhost`: a database with Synapse's schema and a signing key,
+    in `.tools/cache/synapse-templates/acceptance-localhost-<digest of the Synapse build>/`. Built once (under a lock,
+    by starting Synapse on an empty database, which creates the schema in about three seconds, and stopping it through
+    its own Popen) and copied by every start."""
+    packages = sorted((SYNAPSE_PYTHON.parent.parent / "lib").glob("python3*/site-packages/synapse/__init__.py"))
+    identity = "|".join(f"{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}" for p in packages) + "|recipe-1"
+    digest = __import__("hashlib").sha256(identity.encode()).hexdigest()[:16]
+    cache = TOOLS / "cache" / "synapse-templates"
+    folder = cache / f"acceptance-localhost-{digest}"
+    cache.mkdir(parents=True, exist_ok=True)
+    with open(cache / f"{folder.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (folder / "ready").exists():
+            return folder
+        partial = cache / f".{folder.name}-{os.getpid()}"
+        shutil.rmtree(partial, ignore_errors=True)
+        (partial / "db").mkdir(parents=True)
+        seed = __import__("base64").b64encode(os.urandom(32)).decode().rstrip("=")
+        (partial / "db" / "signing.key").write_text(f"ed25519 a_tmpl {seed}\n")
+        with socket_port() as port:
+            pass
+        config = write_synapse_config(partial, port, secrets.token_hex(16))
+        log = open(partial / "synapse.log", "w")
+        process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(f"http://127.0.0.1:{port}", 120)
+        finally:
+            process.terminate()
+            try:
+                process.wait(30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(10)
+        shutil.rmtree(folder, ignore_errors=True)
+        partial.rename(folder)
+        (folder / "ready").write_text(identity + "\n")
+        return folder
+
+
+class socket_port:
+    """A free loopback port for the template build: bound, read and released on exit (the template's Synapse binds it
+    right after)."""
+
+    def __enter__(self) -> int:
+        import socket
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        return self.socket.getsockname()[1]
+
+    def __exit__(self, *_: Any) -> None:
+        self.socket.close()
+
+
 # MARK: The app
+
+
+def first_match(nodes: List[Dict[str, Any]], role: Optional[str] = None, label: Optional[str] = None,
+                subrole: Optional[str] = None, exact: Optional[str] = None,
+                within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """`App.find` over tree lines already read."""
+    for node in nodes:
+        if within is not None and not node["path"].startswith(within + "/") and node["path"] != within:
+            continue
+        if role and node["role"] != role:
+            continue
+        if subrole and node["subrole"] != subrole:
+            continue
+        fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
+        if exact is not None and exact not in (node.get("title"), node.get("description")):
+            continue
+        if label is not None and not any(label.lower() in f.lower() for f in fields if f):
+            continue
+        return node
+    return None
+
+
+def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
+    """`App.texts` over tree lines already read."""
+    return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
+
+
+class DriverCheck:
+    """With AXDRIVE_REFERENCE=<an older axdrive>, every outside read a row makes is checked against that driver on the
+    same window: its tree before and after the read, and when the two agree (the window did not change), what the
+    read returned must be what the older driver's tree gives (the same tree, the same first match, the same texts).
+    For proving a change to the driver; the differences go into the row's evidence."""
+
+    def __init__(self, reference: str):
+        self.reference_driver = reference
+        self.reads = 0
+        self.settled = 0
+        self.differences: List[str] = []
+
+    def reference(self, app: "App") -> List[Dict[str, Any]]:
+        out = run([self.reference_driver, "tree", str(app.pid)], check=False, timeout=120).stdout
+        return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+    def bracket(self, app: "App", read: Callable[[], Any]) -> Tuple[Any, Optional[List[Dict[str, Any]]]]:
+        """Runs `read` between two reads of the reference driver's tree; returns what `read` gave and the reference
+        tree when the two agree (the window did not change across the read), else None."""
+        self.reads += 1
+        before = self.reference(app)
+        value = read()
+        after = self.reference(app)
+        if before != after:
+            return value, None
+        self.settled += 1
+        return value, before
+
+    def differ(self, what: str, got: Any, wanted: Any) -> None:
+        line = f"driver check: {what}: the new driver gave {str(got)[:200]}, the reference {str(wanted)[:200]}"
+        if line not in self.differences:
+            self.differences.append(line)
+
+    def tree(self, lines: List[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and wanted != lines:
+            self.differ("tree", f"{len(lines)} lines", f"{len(wanted)} lines")
+
+    def find(self, query: Dict[str, Any], node: Optional[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None:
+            match = first_match(wanted, **query)
+            if node != match:
+                self.differ(f"find {query}", node and node.get("path"), match and match.get("path"))
+
+    def texts(self, shown: List[str], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and tree_texts(wanted) != shown:
+            self.differ("texts", f"{len(shown)} strings", f"{len(tree_texts(wanted))} strings")
+
+    def summary(self) -> str:
+        return (f"driver check against {self.reference_driver}: {self.reads} reads, {self.settled} with the window settled, "
+                f"{len(self.differences)} differences")
 
 
 class App:
@@ -648,14 +1144,22 @@ class App:
         backend answers the command."""
         return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
 
-    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
-        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None,
+           quick: bool = False) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
+        may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
-        result = run(command, check=False, timeout=60)
+        started = time.monotonic()
+        env = dict(os.environ, AXDRIVE_TIMEOUT="1") if quick else None
+        result = run(command, check=False, timeout=60, env=env)
+        if os.environ.get("AXDRIVE_TIMING"):
+            # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
+            with open(os.environ["AXDRIVE_TIMING"], "a") as log:
+                log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
-        for _ in range(3):
+        for _ in range(0 if quick else 3):
             if result.returncode != 5:
                 break
             time.sleep(1)
@@ -667,14 +1171,33 @@ class App:
         return result
 
     def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
-        result = self.ax("tree", str(depth), check=False, backend=backend)
+        outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+        check = self.row.driver_check if outside and depth == 60 else None
+        read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
+        result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
-            # A locked session hands the outside driver no window (it then answers "no windows", status 2).
-            outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
-            if result.returncode == 2 and outside and windows_unreachable():
-                self.row.blind = True
+            self.unreachable(result, outside)
             return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        if check:
+            check.tree(lines, wanted)
+        return lines
+
+    def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
+        """A locked session hands the outside driver no window (it then answers "no windows", status 2)."""
+        if result.returncode == 2 and outside and windows_unreachable():
+            self.row.blind = True
+
+    def searches(self) -> bool:
+        """Whether a search runs in the outside driver itself (`axdrive find` and `texts`, which read only what they test
+        and stop at the match) rather than over a whole tree here: on the outside backend, outside a comparison run."""
+        return not self.in_app("tree") and self.row.comparison is None
+
+    def before_read(self) -> None:
+        """What every read of a window the row launched on the outside backend does first: puts and raises the window
+        at its place, at most once a second (`place`)."""
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
+            self.place()
 
     def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
         result = self.ax("find", query, check=False, backend=backend)
@@ -710,6 +1233,18 @@ class App:
         self.row.note(f"step done in-app: {step}")
         return result
 
+    def set_attention(self, attention: str) -> None:
+        """Switches the stand-in person of a copy launched with `attention=` (`FABRIC_SUITE_ATTENTION`) to `attention`,
+        "attended" or "idle", through the in-app driver's socket: no keystroke, no activation. Named in the evidence."""
+        if attention not in ATTENTION_VALUES:
+            raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+        if self.socket is None:
+            raise SetupError("set_attention needs a process the row launched (it has the driver's socket)")
+        result = self.ax("attention", attention, check=False, backend=backends.IN_APP)
+        if result.returncode != 0 or result.stdout.strip() != attention:
+            raise Fail(f"the app did not switch its attention stand-in to {attention}: {result.stderr.strip() or result.stdout.strip()}")
+        self.row.note(f"attention stand-in set to {attention} (in-app driver)")
+
     def compare_query(self, command: str, query: str) -> None:
         """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
         if self.row.comparison is not None and self.socket is not None:
@@ -730,14 +1265,25 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
-            self.place()
+        self.before_read()
         if self.row.comparison is not None and self.socket is not None:
             self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
         return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
+        if self.searches():
+            self.before_read()
+            check = self.row.driver_check
+            read = lambda: self.ax("texts", check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            if result.returncode != 0:
+                self.unreachable(result, True)
+                return []
+            shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+            if check:
+                check.texts(shown, wanted)
+            return shown
         found = []
         for node in self.tree():
             for key in ("title", "description", "value"):
@@ -746,21 +1292,29 @@ class App:
         return found
 
     def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
-             exact: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        for node in self.tree():
-            if role and node["role"] != role:
-                continue
-            if subrole and node["subrole"] != subrole:
-                continue
-            fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
-            if exact is not None and exact not in (node.get("title"), node.get("description")):
-                continue
-            if label is not None and not any(label.lower() in f.lower() for f in fields if f):
-                continue
+             exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
+        """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
+        is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
+        below the path `within` when given. The outside driver searches itself and stops at the match."""
+        given = [(key, value) for key, value in (("role", role), ("subrole", subrole), ("exact", exact), ("text", label),
+                                                 ("within", within)) if value is not None]
+        if self.searches() and all(value and ";" not in value for _, value in given):
+            self.before_read()
+            query = ";".join(f"{key}={value}" for key, value in given)
+            check = self.row.driver_check
+            read = lambda: self.ax("find", query, check=False, quick=quick)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+            node = json.loads(lines[0]) if result.returncode == 0 and lines else None
+            if result.returncode not in (0, 3):
+                self.unreachable(result, True)
+            if check:
+                check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
             return node
-        return None
+        return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
 
     def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
+        """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
@@ -781,6 +1335,35 @@ class App:
     def alive(self) -> bool:
         return alive(self.pid)
 
+    # Ending or stopping the app on purpose: the one way a row signals a process. A rows file never calls os.kill, a
+    # signal function, pkill or killall, or imports _send (run.py refuses such a file, `rows_rules`).
+
+    def signal(self, sig: int) -> None:
+        """Sends `sig` to this app: only a process the row launched (`t.launch`) that still runs the row's own bundle,
+        through the runner's one signal call (`_send`, which checks the pid again). Anything else raises SignalRefused
+        and sends nothing. A process that already ended is not an error."""
+        mine = any(app is self for app in getattr(self.row, "apps", []))
+        bundle = os.path.realpath(self.row.bundle) + "/"
+        if not mine or not valid_pid(self.pid) or not executable(self.pid).startswith(bundle):
+            raise SignalRefused(f"refusing to signal pid {self.pid!r}: not a running app this row launched from {bundle}")
+        try:
+            _send(self.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def kill(self, timeout: float = 30) -> None:
+        """Ends the app at once, as `kill -9` does (SIGKILL: no clean-up of its own runs), and waits until it is gone."""
+        self.signal(signal.SIGKILL)
+        self.row.wait(f"the app (pid {self.pid}) to end after kill -9", lambda: not running(self.pid), timeout)
+
+    def freeze(self) -> None:
+        """Stops the app where it is (SIGSTOP), as a hung process: it answers nothing until `resume`."""
+        self.signal(signal.SIGSTOP)
+
+    def resume(self) -> None:
+        """Lets a frozen app run on (SIGCONT)."""
+        self.signal(signal.SIGCONT)
+
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
         asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
@@ -791,7 +1374,9 @@ class App:
         deadline = time.monotonic() + timeout
         answered = False
         while self.alive():
-            if not answered and self.find(role="AXButton", exact="Quit Anyway"):
+            # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
+            # look that meets the end costs a second, not the driver's whole patience (7 s measured).
+            if not answered and self.alive() and self.find(role="AXButton", exact="Quit Anyway", quick=True):
                 tree = self.tree()
                 sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
@@ -813,13 +1398,20 @@ class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
-                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None):
+                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
+                 place: bool = True):
+        # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
+        # does; the permission commands, which only start the test identity's self-tests, do not wait for one.
+        self.uses_place = place
         # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
         # in-app backend differs from the outside one.
         self.driver = driver
         self.comparison = comparison
         # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
         self.in_app_steps: List[str] = []
+        # With AXDRIVE_REFERENCE set, every outside read is checked against that older driver (`DriverCheck`).
+        self.driver_check: Optional[DriverCheck] = (DriverCheck(os.environ["AXDRIVE_REFERENCE"])
+                                                    if os.environ.get("AXDRIVE_REFERENCE") else None)
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -829,7 +1421,14 @@ class Row:
         self.root.mkdir(exist_ok=True)
         self.keychain_run = f"acceptance-{instance.number}-{secrets.token_hex(4)}"
         self.source = bundles[identity]
-        self.bundle = self.folder / "Fabric.app"
+        # The copy lives at one path per instance and identity, the same for every row and run (`app_folder`); the
+        # notification test identity's is its one fixed bundle instead (`install_notify_identity`).
+        self.app_folder = app_folder(instance, identity)
+        self.bundle = self.app_folder / "Fabric.app"
+        # Steps that end something the row started besides the apps (a matrix-nio peer), run first by the clean-up.
+        self.cleanups: List[Callable[[], None]] = []
+        # The self-test processes the row started (`self_test`), which the clean-up stops if one still runs.
+        self.self_tests: List[int] = []
         self.evidence: List[str] = []
         self.hidden = hidden
         # Where the windows' frames come from (`row(frames=...)`): "timer" or "display".
@@ -843,6 +1442,17 @@ class Row:
         self.blind = False
         # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
         self.place: Optional[RowPlace] = None
+        # What could make macOS show its background-activity notice for this row's copy, started at the first launch.
+        self.background: Optional[BackgroundWatch] = None
+        if identity in OWNER_IDENTITIES:
+            raise SetupError(f"refusing a row under the owner's identity {identity}")
+        if identity == NOTIFYING:
+            self.bundle = install_notify_identity(self.source)
+            return
+        if self.app_folder.exists():
+            stop_processes(self.app_folder)
+            shutil.rmtree(guarded_folder(self.app_folder))
+        self.app_folder.mkdir(parents=True)
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -872,8 +1482,12 @@ class Row:
 
     # Parts
 
-    def server(self) -> Server:
-        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+    def server(self, extra_config: Sequence[str] = ()) -> Server:
+        """A new homeserver of the run's kind (`Instance.homeserver`) on the instance's next port. `extra_config`: for
+        tuwunel, lines added to its `[global]` section; for Synapse, YAML lines of a second configuration file whose
+        top-level keys replace the runner's (`password_config: {enabled: false}`)."""
+        kind = SynapseServer if self.instance.homeserver == "synapse" else Server
+        server = kind(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers), extra_config)
         self.servers.append(server.start())
         return server
 
@@ -885,18 +1499,26 @@ class Row:
         return self.root
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
-               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None,
+               attention: Optional[str] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
-        (`-AppleInterfaceStyle Dark`)."""
+        (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
+        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`).
+        `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
+        as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
+        switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
+        application, sends no receipt."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
             self.place = RowPlace(self)
             self.place.take()
+        if self.background is None:
+            self.background = BackgroundWatch(self)
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
@@ -904,6 +1526,10 @@ class Row:
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
+        if attention is not None:
+            if attention not in ATTENTION_VALUES:
+                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+            env["FABRIC_SUITE_ATTENTION"] = attention
         socket = self.root / "driver" / "socket"
         env["FABRIC_SUITE_DRIVER"] = str(socket)
         env.update(extra_env or {})
@@ -939,12 +1565,137 @@ class Row:
                 raise
         return app
 
+    def choose_files(self, *files: Path) -> Dict[str, str]:
+        """Empties the row's chooser folder and copies `files` into it; returns the launch setting
+        (`FABRIC_SUITE_CHOOSE`) under which the app shows no open or save panel: an open request answers the folder's
+        files sorted by name, a save request writes the suggested name into the folder. Calling it again while the app
+        runs changes what the next request answers."""
+        folder = self.folder / "choose"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        for file in files:
+            shutil.copy2(file, folder / file.name)
+        return {"FABRIC_SUITE_CHOOSE": str(folder)}
+
+    def self_test(self, name: str, timeout: float = 40,
+                  waiting: Optional[Callable[[float], None]] = None) -> List[Dict[str, Any]]:
+        """Runs the suite self-test `name` in a new hidden process of the row's bundle on the row's data root, waits at
+        most `timeout` seconds for it to exit and returns its report lines; `waiting` is called with the seconds waited
+        so far, every tenth of a second while it runs. The self-tests run before the app takes `app.lock`, so they run
+        beside the row's app and agent."""
+        if self.place is None and self.uses_place:
+            self.place = RowPlace(self)
+            self.place.take()
+        report = self.folder / f"self-test-{secrets.token_hex(4)}.jsonl"
+        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
+               "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
+        self.refuse_unless_contained(env)
+        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
+        for key, value in env.items():
+            command += ["--env", f"{key}={value}"]
+        answer = run(command, timeout=90).stdout.strip().splitlines()
+        # 0 when the self-test already ended (or never started): its report says which.
+        pid = launched_process(answer[-1] if answer else "", self.bundle)
+        if pid:
+            self.self_tests.append(pid)
+        started = time.monotonic()
+        deadline = started + timeout
+        while pid and alive(pid):
+            if time.monotonic() > deadline:
+                self.signal(pid, signal.SIGKILL)
+                raise Fail(f"the self-test {name} did not end within {timeout:g} s")
+            if waiting is not None:
+                waiting(time.monotonic() - started)
+            time.sleep(0.1)
+        lines = [json.loads(line) for line in report.read_text().splitlines() if line.startswith("{")] if report.exists() else []
+        report.unlink(missing_ok=True)
+        if not any(line.get("event") == "selfTest" and line.get("outcome") == "passed" for line in lines):
+            raise Fail(f"the self-test {name} did not pass: {lines}")
+        return lines
+
+    def delivered(self) -> List[Dict[str, Any]]:
+        """Every notification Notification Center holds for the row's bundle identifier, with its text, read by a
+        process of that identifier (the only kind that may list them): identifier, category, thread, title, subtitle,
+        body, activation (the x-fabric-open URL) and deliveredMilliseconds."""
+        lines = self.self_test("delivered-notifications")
+        return next((line["notifications"] for line in lines if line.get("event") == "delivered"), [])
+
+    def remove_notifications(self) -> int:
+        """Removes every delivered and pending notification of the row's identifier; returns how many the center still
+        lists afterwards (0 once the removal took)."""
+        lines = self.self_test("remove-notifications")
+        return len(next((line["notifications"] for line in lines if line.get("event") == "delivered"), []))
+
+    def notification_permission(self) -> Dict[str, Any]:
+        """The test identity's notification permission as macOS reports it to a process of it: status (authorized,
+        denied, notDetermined, provisional, ephemeral), alerts (enabled, disabled) and alertStyle (none, banner,
+        alert). Reading it never asks for it."""
+        lines = self.self_test("notification-permission")
+        return next((line for line in lines if line.get("event") == "notificationPermission"), {})
+
+    def request_notification_permission(self, waiting: Optional[Callable[[float], None]] = None) -> Dict[str, Any]:
+        """Asks macOS for the test identity's notification permission and returns it as `notification_permission` does.
+        macOS shows its prompt while the permission is undecided, and the self-test waits up to PERMISSION_ANSWER_SECONDS
+        for the answer (`SelfTest.bound`), calling `waiting` meanwhile (`self_test`). Only `scripts/acceptance.sh
+        --request-notification-permission`, the owner's one grant at the Mac, calls this; no row does."""
+        if self.identity != NOTIFYING:
+            raise SetupError(f"only the notification test identity {NOTIFYING} asks for the permission, not {self.identity}")
+        lines = self.self_test("request-notification-permission", timeout=PERMISSION_ANSWER_SECONDS + 20, waiting=waiting)
+        return next((line for line in lines if line.get("event") == "notificationPermission"), {})
+
+    def require_notification_permission(self) -> None:
+        """Skips a notification row with one line when the test identity may not post: only the owner can grant it."""
+        permission = self.notification_permission()
+        if not permission_given(permission):
+            raise Skip(f"{NOTIFYING} has no notification permission (status {permission.get('status', '?')}, alerts "
+                       f"{permission.get('alerts', '?')}); only the owner can grant it, once, at the Mac: "
+                       f"scripts/acceptance.sh --request-notification-permission")
+        self.note(f"{NOTIFYING} may post: status authorized, alert style {permission.get('alertStyle', '?')}")
+
+    def clear_notifications(self) -> None:
+        """Takes every notification of the test identity off Notification Center (banners and the list) once the row's
+        app and agent are gone, through the bundle's own removal, and says so in the evidence."""
+        deadline = time.monotonic() + 10
+        while any(running(app.pid) for app in self.apps) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        left = self.remove_notifications()
+        self.note(f"clean-up: Notification Center lists {left} notifications of {NOTIFYING} after the removal")
+        if left:
+            raise Fail(f"{left} notifications of {NOTIFYING} are still listed after the clean-up")
+
+    def adopt(self, pid: int) -> "App":
+        """The app process the row's agent started for it (a notification click launches the app), as one of the row's
+        apps: only a process running the row's bundle's own executable, not the agent role and not a self-test."""
+        command = run(["/bin/ps", "-o", "command=", "-p", str(pid)], check=False).stdout.strip() if valid_pid(pid) else ""
+        if executable(pid) != os.path.realpath(self.bundle / "Contents" / "MacOS" / "Fabric") \
+                or "--fabric-role=agent" in command or "--self-test" in command:
+            raise SignalRefused(f"refusing to adopt pid {pid!r}: not an app process of the row's bundle")
+        app = App(self, pid)
+        self.apps.append(app)
+        return app
+
+    def signal(self, pid: int, sig: int) -> None:
+        """Sends `sig` to a process of the row that is not an app (an app ends or stops through `App.kill`,
+        `App.freeze` and `App.resume`): the agent its instance's launchd job runs, or a self-test it started, and only
+        while that process runs the row's own bundle. Anything else is refused before a signal is sent (`_send`, the
+        runner's one place that signals, checks the pid again). For E8 and E10, which crash or freeze the agent."""
+        bundle = os.path.realpath(self.bundle) + "/"
+        agent = self.agent_pid()
+        own = set(self.self_tests) | ({agent} if agent else set())
+        if not valid_pid(pid) or pid not in own or not executable(pid).startswith(bundle):
+            raise SignalRefused(f"refusing to signal pid {pid!r}: not the row's agent or self-test running {bundle}")
+        _send(pid, sig)
+
     def refuse_unless_contained(self, env: Dict[str, str]) -> None:
         """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
         identifier other than the row's, or a data root, keychain run or agent label outside the instance's own."""
         problems = []
-        if self.bundle.parent != self.folder:
+        identifier = plist_value(self.bundle, "CFBundleIdentifier")
+        if identifier in OWNER_IDENTITIES or self.identity in OWNER_IDENTITIES:
+            problems.append(f"the bundle is under the owner's identity {identifier}")
+        fixed = self.identity == NOTIFYING and os.path.realpath(self.bundle) == os.path.realpath(NOTIFY_BUNDLE)
+        if self.bundle != app_folder(self.instance, self.identity) / "Fabric.app" and not fixed:
             problems.append(f"the bundle {self.bundle} is not the row's copy")
         if plist_value(self.bundle, "FabricTestSuite") != SUITE:
             problems.append("the bundle was assembled without --suite gui, so it would run as the real app")
@@ -956,6 +1707,8 @@ class Row:
             problems.append("the in-app driver's socket is not inside the data root")
         if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
+        if "FABRIC_SUITE_CHOOSE" in env and not env["FABRIC_SUITE_CHOOSE"].startswith(str(self.instance.folder) + "/"):
+            problems.append("the file chooser's folder is not inside the instance folder")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
@@ -986,22 +1739,17 @@ class Row:
         return sorted(self.root.glob("accounts/*/store.sqlite"))
 
     def store_writers(self) -> Dict[int, str]:
-        """The processes that hold an account store of the row open for writing, as the kernel lists them (lsof),
-        with their command names."""
-        files = [str(f) for f in self.stores()]
-        if not files:
-            return {}
-        out = run(["/usr/sbin/lsof", "-F", "pca", *files], check=False).stdout
+        """The processes with a writer connection on an account store of the row (`store_ownership`), with their command
+        names: who writes the store now. A read-write descriptor SQLite parked for a closed writer connection is not
+        one."""
         writers: Dict[int, str] = {}
-        pid, command = 0, ""
-        for line in out.splitlines():
-            if line.startswith("p"):
-                pid = int(line[1:])
-            elif line.startswith("c"):
-                command = line[1:]
-            elif line.startswith("a") and line[1:] in ("u", "w"):
-                writers[pid] = command
+        for reading in self.store_ownership():
+            writers.update(reading.writers)
         return writers
+
+    def store_ownership(self) -> List["StoreOwnership"]:
+        """How each account store of the row is owned now, as the kernel lists the open files (`lsof`)."""
+        return store_ownership(self.stores())
 
     def connected(self, pid: int, port: int) -> bool:
         """Whether `pid` has an established TCP connection to the server on `port` (lsof)."""
@@ -1048,14 +1796,129 @@ class Row:
     def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
+        if self.background is not None:
+            self.background.stop()
         bootout(self.instance.label)
-        recorded = [app.pid for app in self.apps] + [s.process.pid for s in self.servers if s.process]
-        stop_processes(self.folder, recorded)
+        fixed = self.identity == NOTIFYING
+        launched = [app.pid for app in self.apps] + self.self_tests
+        servers = [s.process.pid for s in self.servers if s.process]
+        if fixed:
+            # The fixed bundle lies outside the instance: its processes count as the row's only by that exact path.
+            stop_processes(self.folder, launched + servers, bundle=self.bundle)
+        else:
+            # The copy's processes are under its app folder, the servers' and peers' under the row's folder.
+            stop_processes(self.app_folder, launched)
+            stop_processes(self.folder, servers)
+        for cleanup in reversed(self.cleanups):
+            try:
+                cleanup()
+            except Exception as error:  # noqa: BLE001 - every clean-up step runs
+                print(f"  - clean-up step failed: {error}")
+        if fixed:
+            self.clear_notifications()
         for server in self.servers:
             server.stop()
-        run([LSREGISTER, "-u", str(self.bundle)], check=False)
+        if not fixed:
+            run([LSREGISTER, "-u", str(self.bundle)], check=False)
+        if self.background is not None:
+            warning = self.background.warning()
+            if warning:
+                print(f"  !! {self.id}: {warning}", flush=True)
         if not keep:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
+            # The test identity's row has no copy folder: its app is the fixed bundle, which stays.
+            if self.app_folder.exists():
+                shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
+
+
+# MARK: Background-activity notices
+
+
+# The app paths whose run met `BackgroundWatch`'s condition on this Mac, one per line: macOS has recorded each, so it
+# presents no further notice for it.
+BACKGROUND_PATHS = SCRATCH / "background-paths"
+# Seconds after an app process quits while the job it loaded runs on before macOS records the app as running in the
+# background (31.6 to 33.3 s in all 18 records of 2026-11-13 03:20 to 05:20); the watch counts from 30.
+BACKGROUND_AFTER = 30.0
+# Seconds between the watch's looks.
+BACKGROUND_POLL = 2.0
+
+
+class BackgroundWatch:
+    """Watches one row for what makes macOS present its "App Running in Background" notice for the row's copy: one of
+    the row's app processes quits while the instance's agent keeps running, and BACKGROUND_AFTER seconds later macOS
+    records the copy's path as an app with background activity, presenting the notice the first time it records that
+    path (`backgroundtaskmanagementd`: `checkTasksAllowedInBackgroundForAppURL ... shouldRegister:true`, then `should
+    post background tasks=true`). It counts only an agent process that was already running when the app process
+    quit, and only while that same process runs.
+
+    `warning()` names a run that met the condition on a path no earlier run on this Mac met it on (`BACKGROUND_PATHS`),
+    and records the path; a path met before gives no warning, since macOS presents nothing for a path it has recorded.
+    `apps`, `agent` and `now` are what it reads: the pids of the row's launched app processes, the agent's pid (None
+    when launchd runs none) and a monotonic clock."""
+
+    def __init__(self, row: Optional["Row"] = None, apps: Optional[Callable[[], List[int]]] = None,
+                 agent: Optional[Callable[[], Optional[int]]] = None, now: Callable[[], float] = time.monotonic,
+                 path: Optional[Path] = None, record: Optional[Path] = None, poll: Optional[float] = BACKGROUND_POLL):
+        self.apps = apps or (lambda: [app.pid for app in row.apps])
+        self.agent = agent or (lambda: row.agent_pid())
+        self.now = now
+        self.path = os.path.realpath(path or row.bundle)
+        self.record = record or BACKGROUND_PATHS
+        # The app processes seen ended, with when and the agent's pid then, and whether one met the condition.
+        self.ended: Dict[int, Any] = {}
+        self.met = False
+        self.lock = threading.Lock()
+        self.stopped = threading.Event()
+        self.thread: Optional[threading.Thread] = None
+        if poll is not None:
+            self.thread = threading.Thread(target=self._loop, args=(poll,), daemon=True)
+            self.thread.start()
+
+    def _loop(self, poll: float) -> None:
+        while not self.stopped.wait(poll):
+            try:
+                self.look()
+            except (OSError, subprocess.SubprocessError):
+                continue
+
+    def look(self) -> None:
+        """One look: notes app processes that ended and whether the agent running when one ended has outlived it by
+        BACKGROUND_AFTER seconds."""
+        agent = self.agent()
+        moment = self.now()
+        with self.lock:
+            for pid in self.apps():
+                if pid not in self.ended and not running(pid):
+                    self.ended[pid] = (moment, agent)
+            for ended_at, agent_then in self.ended.values():
+                if agent_then is not None and agent == agent_then and moment - ended_at >= BACKGROUND_AFTER:
+                    self.met = True
+
+    def stop(self) -> None:
+        """Ends the looks, after one last look, before the clean-up stops the agent."""
+        self.stopped.set()
+        if self.thread is not None:
+            self.thread.join(BACKGROUND_POLL + 5)
+        try:
+            self.look()
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def warning(self) -> str:
+        """The line a run prints when it may have shown the owner a background-activity notice, or ""."""
+        if not self.met:
+            return ""
+        self.record.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.record, "a+") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            handle.seek(0)
+            if self.path in handle.read().splitlines():
+                return ""
+            handle.write(self.path + "\n")
+        return (f"the app quit while the agent ran on for {BACKGROUND_AFTER:g} s or more, on {self.path}, a path no "
+                "earlier run on this Mac did that on: this run may have shown a background-activity notice "
+                "(“App Running in Background”) on the owner's screen")
 
 
 # MARK: The unified log
@@ -1121,7 +1984,7 @@ ROWS: Dict[str, RowSpec] = {}
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
         frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
-    `notifications`: it needs real notification permission (the authorised identity, one run at a time).
+    `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
     driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
     runner skips it while the screen is locked on the outside driver, and runs it on the in-app driver, which reaches
@@ -1133,7 +1996,9 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
-            raise SetupError(f"row {row_id} is declared twice")
+            files = sorted({f"{ROWS[row_id].body.__module__}.py", f"{body.__module__}.py"})
+            where = f"in {files[0]} and {files[1]}" if len(files) == 2 else f"twice in {files[0]}"
+            raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
         ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
