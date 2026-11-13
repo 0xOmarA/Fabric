@@ -78,6 +78,10 @@ struct LocalEngine: Sendable {
         let steps = StateSnapshotSteps(sender: server, account: fixture.store.account, readers: readers, paths: fixture.store.paths, ingest: RoomStateIngest(account: me))
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
+        try kinds.register(
+            UnignoreRefetchKind(
+                sender: server, account: fixture.store.account, writer: writer,
+                settlement: FetchedEventSettlement(account: me, payloads: NoStoredPayloads()), time: time.timeSource))
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
         try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))
