@@ -23,7 +23,7 @@ struct EditOpensCapabilityTests {
         case menuBar
         /// Edit message in the menu card the More actions button of the bar over the hovered message opens (C51, C65).
         case moreActions
-        /// Edit message in the menu card a right-click on the message opens (C65).
+        /// Edit message in the context menu a right-click on the message opens.
         case rightClick
 
         var testDescription: String {
@@ -79,6 +79,86 @@ struct EditOpensCapabilityTests {
             // Assert
             let edits = try await held().filter { $0.relation?.type == "m.replace" }
             #expect(edits.map(\.relation) == [CapabilityRelation(type: "m.replace", event: original)])
+            #expect(edits.map(\.newBody) == ["Lunch at one?"])
+            #expect(try app.window.pane.inlineEditor == nil)
+        }
+    }
+
+    /// The editor opened by a right-click: at the centre of where each of its controls is drawn (Save, Cancel, the text,
+    /// Aa, Emoji, and each formatting cell once Aa showed the bar), the window's own hit test finds that control, a button
+    /// there takes the first click from another app, and the frame Accessibility reports for it (the one VoiceOver's
+    /// cursor and an assistive application's click use) has its centre on the control: for Save, Cancel and the text, the
+    /// drawn frame's own centre (a button's cell reports its 1 pt bezel round it); for the symbol buttons, AppKit reports
+    /// the symbol's frame inside the 28 pt square. Measured before typing, after a short text and after a text that wraps, set as
+    /// an assistive application sets it.
+    @Test(arguments: [nil, "Lunch at one?", String(repeating: "Lunch at one, then a walk along the river and back. ", count: 6)])
+    func eachPartIsHitAndReportedWhereItIsDrawn(after typed: String?) async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let (app, original, _) = try await Self.aliceSent("Lunch at noon?", in: scenario)
+            try await Self.open(original, by: .rightClick, in: app)
+            let window = try #require(try app.window.window)
+            let editor = try #require(try app.window.pane.inlineEditor)
+            if let typed {
+                // As an assistive application sets the text area's value (row A16 sets it so).
+                await app.act { editor.composer.textView.setAccessibilityValue(typed) }
+                try await app.settle("the editor laid out") { true }
+            }
+            let view = editor.view
+            let first: [(String, NSView)] = [
+                ("Save", view.saveButton), ("Cancel", view.cancelButton), ("text", editor.composer.textView), ("Aa", view.formattingButton),
+                ("Emoji", view.emojiButton),
+            ]
+
+            // Act
+            var found = first.map { Self.measure($0.0, $0.1, in: window) }
+            if !view.formatting.shown {
+                await app.act { view.formattingButton.performClick(nil) }
+                try await app.settle("the formatting bar shown") { view.formatting.shown }
+            }
+            window.contentView?.layoutSubtreeIfNeeded()
+            found += view.formattingRow.cells.enumerated().map { Self.measure("formatting cell \($0.offset)", $0.element, in: window) }
+
+            // Assert
+            #expect(found.count > first.count, "the formatting bar shows no cells")
+            for part in found {
+                #expect(part.isHit, "\(part.name) drawn at \(part.drawn): the window's hit test finds \(part.hitName)")
+                #expect(part.takesFirstClick != false, "\(part.name) does not take the first click")
+                #expect(part.reportedCentreHits, "\(part.name) drawn at \(part.drawn), Accessibility reports \(part.reported), whose centre misses it")
+            }
+            for part in found.prefix(3) {
+                #expect(part.reportedExactly, "\(part.name) drawn at \(part.drawn), Accessibility reports \(part.reported)")
+            }
+        }
+    }
+
+    /// A click at the centre of where Save is drawn saves the edit: the window's own hit test there finds Save, which
+    /// takes a first click (a person coming from another app reaches it with one click), and the click on the view hit
+    /// sends the `m.replace` the server holds, and the editor goes.
+    @Test func aClickAtSavesDrawnCentreSaves() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let (app, original, held) = try await Self.aliceSent("Lunch at noon?", in: scenario)
+            try await Self.open(original, by: .rightClick, in: app)
+            let window = try #require(try app.window.window)
+            let editor = try #require(try app.window.pane.inlineEditor)
+            await app.act { editor.composer.textView.setDocument(CapabilityApp.document("Lunch at one?")) }
+            let save = editor.view.saveButton
+            let drawn = save.convert(save.bounds, to: nil)
+
+            // Act
+            let centre = NSPoint(x: drawn.midX, y: drawn.midY)
+            let hit = Self.hit(centre, in: window)
+            let firstClick = try hit?.acceptsFirstMouse(for: Self.mouseDown(at: centre, in: window))
+            await app.act { Self.click(hit) }
+            try await app.settle("the edited text in Alice's row") {
+                (try? app.shownMessages().contains { $0.event == original && $0.text == "Lunch at one?" }) == true
+            }
+
+            // Assert
+            let edits = try await held().filter { $0.relation?.type == "m.replace" }
+            #expect(hit === save, "the window's hit test at Save's centre \(centre) finds \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
+            #expect(firstClick == true)
             #expect(edits.map(\.newBody) == ["Lunch at one?"])
             #expect(try app.window.pane.inlineEditor == nil)
         }
@@ -155,10 +235,85 @@ struct EditOpensCapabilityTests {
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
                 windowNumber: window.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             ))
-            await app.act { _ = row.menu(for: click) }
-            try await chooseEditMessage(in: app)
+            let menu = try #require(row.menu(for: click), "the right-click on the message opens no menu")
+            let titles = menu.items.map(\.title)
+            let edit = try #require(titles.firstIndex { $0.lowercased() == "edit message" }, "the context menu lists \(titles)")
+            await app.act { menu.performActionForItem(at: edit) }
         }
         try await app.settle("the editor in the message's row") { (try? app.window.pane.inlineEditor) != nil }
+    }
+
+    /// What a click at the centre of where `part` is drawn meets in `window`, and where Accessibility says it is.
+    struct Measured {
+        let name: String
+        let drawn: NSRect
+        let reported: NSRect
+        let isHit: Bool
+        let hitName: String
+        /// For a control: whether the view hit takes the first click from another app; nil for the text.
+        let takesFirstClick: Bool?
+
+        /// Whether the window's hit test at the centre of the reported frame (where an assistive application clicks)
+        /// finds the control.
+        let reportedCentreHits: Bool
+
+        /// The reported frame has the drawn one's centre and holds it (a button's cell reports its 1 pt bezel round it).
+        var reportedExactly: Bool {
+            abs(reported.midX - drawn.midX) < 0.5 && abs(reported.midY - drawn.midY) < 0.5 && reported.insetBy(dx: -0.5, dy: -0.5).contains(drawn)
+        }
+    }
+
+    static func measure(_ name: String, _ part: NSView, in window: NSWindow) -> Measured {
+        let drawn = part.convert(part.bounds, to: nil)
+        let centre = NSPoint(x: drawn.midX, y: drawn.midY)
+        let hit = hit(centre, in: window)
+        let reported = window.convertFromScreen(accessibilityFrame(of: part))
+        let down = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: centre, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        return Measured(
+            name: name, drawn: drawn, reported: reported,
+            isHit: hit.map { $0 === part || $0.isDescendant(of: part) } == true, hitName: hit.map { String(describing: type(of: $0)) } ?? "nothing",
+            takesFirstClick: part is NSControl ? hit?.acceptsFirstMouse(for: down) : nil,
+            reportedCentreHits: Self.hit(NSPoint(x: reported.midX, y: reported.midY), in: window).map { $0 === part || $0.isDescendant(of: part) } == true
+        )
+    }
+
+    /// The view the window's hit test finds at `point`, in the window's coordinates: the frame view's, which is where
+    /// `NSWindow` looks for the view a click lands on.
+    static func hit(_ point: NSPoint, in window: NSWindow) -> NSView? {
+        guard let content = window.contentView else {
+            return nil
+        }
+        // The frame view has no superview: its coordinates are the window's. `superview` is unowned(unsafe) in AppKit;
+        // the window holds its frame view for as long as this runs.
+        let frameView = unsafe content.superview ?? content
+        return frameView.hitTest(point)
+    }
+
+    /// The frame Accessibility reports for `part`, in screen coordinates: for a control, its cell's, the element AppKit
+    /// serves an assistive application (`VoiceOverGroup.element(of:)`).
+    static func accessibilityFrame(of part: NSView) -> NSRect {
+        if let control = part as? NSControl, let cell = control.cell {
+            return cell.accessibilityFrame()
+        }
+        return part.accessibilityFrame()
+    }
+
+    /// A left mouse-down at `point` in the window's coordinates, as AppKit delivers one to `window`.
+    static func mouseDown(at point: NSPoint, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+    }
+
+    /// Clicks the view the window's hit test found, when it is a button: the click its mouse-down and mouse-up make. A
+    /// button's own mouse-down tracks the mouse until a real mouse-up, which never comes to a test (as the timeline's
+    /// table does, `SenderProfileClickTests.click`); a real click is row A16's.
+    static func click(_ hit: NSView?) {
+        (hit as? NSButton)?.performClick(nil)
     }
 
     /// Chooses Edit message in the message menu card the window shows, as a click on the item does.
