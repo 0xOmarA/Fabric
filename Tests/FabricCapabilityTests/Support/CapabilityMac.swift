@@ -52,9 +52,13 @@ final class CapabilityMac {
     let signals: MacSignals
     /// launchd, when the Mac runs an agent.
     let launchd: CapabilityLaunchd?
+    /// The Mac's time zone, which a test moves as the system does.
+    let zone: CapabilityMacZone
 
-    /// A Mac whose app registers an agent that launchd starts (`withAgent`), or one whose app skips registration.
-    init(withAgent: Bool = false) throws {
+    /// A Mac whose app registers an agent that launchd starts (`withAgent`), or one whose app skips registration, in
+    /// time zone `zone` (GMT unless a test places the Mac elsewhere).
+    init(withAgent: Bool = false, zone: TimeZone = .gmt) throws {
+        self.zone = CapabilityMacZone(zone)
         time = ManualTimeSource()
         root = try TestScratch.newFolder(named: "capability-mac")
         run = "w152-\(UUID().uuidString.prefix(8))"
@@ -212,4 +216,29 @@ private struct LaunchdState {
     var registrations = 0
     /// The agent it starts.
     var agent: CapabilityAgent?
+}
+
+/// A capability Mac's time zone: what the app reads as the system's zone, and the system's change notice on the Mac's own
+/// centre when a test moves it, as macOS posts `NSSystemTimeZoneDidChange` when the person changes zone.
+final class CapabilityMacZone: Sendable {
+    /// The centre the app's time zone follower listens on.
+    let center = NotificationCenter()
+    /// The zone now.
+    private let zone: Mutex<TimeZone>
+
+    /// A Mac in `zone`.
+    init(_ zone: TimeZone) {
+        self.zone = Mutex(zone)
+    }
+
+    /// The zone now.
+    var current: TimeZone {
+        zone.withLock { $0 }
+    }
+
+    /// The Mac moved to `zone`: the system posts its change notice.
+    func move(to zone: TimeZone) {
+        self.zone.withLock { $0 = zone }
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+    }
 }

@@ -1408,6 +1408,12 @@
 /* Button beside that line that joins the new conversation where needed and opens it. */
 "standingGoToNewRoom" = "Go to New Room";
 
+/* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
+"detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
+
+/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+"detailsGoToEarlierConversation" = "Go to Earlier Conversation";
+
 /* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
 "standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
 
@@ -4337,6 +4343,9 @@
 
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";
+
+/* VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does. */
+"actionOpen" = "Open";
 
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";

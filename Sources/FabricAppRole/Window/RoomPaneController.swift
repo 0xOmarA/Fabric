@@ -369,6 +369,9 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .open:
+            openRow(item, in: timeline)
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
                 Log.ui.notice("Cancel Upload chosen")
@@ -415,7 +418,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice:
+            .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
     }
@@ -452,7 +455,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             break
         }
     }

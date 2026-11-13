@@ -90,7 +90,73 @@ extension MainWindowController {
                 self.statistics.profilePhotos.append(photo)
                 self.requestProfilePhoto(photo, in: session)
             }
+            self.watchPerson(user, in: nil, session: session) { [weak self, weak session] _, profile in
+                guard let self, let session else {
+                    return
+                }
+                self.panelPersonChanged(profile, of: user, in: session)
+            }
         }
+    }
+
+    /// Follows `user` while their panel or pushed page is open (`PersonProfileWatch`): `changed` shows each new read, and
+    /// the app's activations reach the watch through the session.
+    func watchPerson(
+        _ user: UserId, in room: RoomId?, session: AccountSession, changed: @escaping @MainActor (StoredMemberProfile, ServerProfile) -> Void
+    ) {
+        let watch = PersonProfileWatch(of: user, in: room, session: session, changed: changed)
+        details.personWatch = watch
+        session.personActivated = { [weak watch] in
+            watch?.activated()
+        }
+    }
+
+    /// A new read of the panel's person: their name (kept when the lookup failed), photo and time zone as their profile
+    /// now holds them; the panel is drawn again and a new photo asked for.
+    func panelPersonChanged(_ profile: ServerProfile, of user: UserId, in session: AccountSession) {
+        guard details.panel != nil, let shown = details.panelPerson, shown.user == user else {
+            return
+        }
+        let name: String =
+            switch profile.lookup {
+            case .found: RoomCopy.profileName(profile.lookup) ?? user.rawValue
+            case .notFound, .failed, .cancelled: shown.name
+            }
+        details.panelPerson = PanelPerson(user: user, name: name, photo: profile.photo)
+        details.timeZones[user] = profile.timeZone
+        if let photo = profile.photo, photo != shown.photo {
+            statistics.profilePhotos.append(photo)
+            requestProfilePhoto(photo, in: session)
+        }
+        redrawDetails(in: session)
+        followLocalTime(in: session)
+    }
+
+    /// A new read of the pushed page's person: the name and photo the conversation's member event states for them and
+    /// the time zone their profile shares; the page is drawn again and a new photo asked for.
+    func pushedPersonChanged(_ stored: StoredMemberProfile, _ profile: ServerProfile, of user: UserId, in session: AccountSession) {
+        guard let page = details.personPage, page.content.userID == user.rawValue else {
+            return
+        }
+        if case .found = profile.lookup {
+            details.timeZones[user] = profile.timeZone
+        }
+        var next = page.content
+        if case .named(let name) = stored.name {
+            next = next.with(name: MenuText.name(name))
+        }
+        if let uri = stored.photo.uri {
+            requestProfilePhoto(uri, in: session)
+            if let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
+                next = next.with(photo: .photo(image))
+            }
+        }
+        let presence = Self.profilePresence(of: user, in: session)
+        next = next.with(presence: presence.line, status: presence.status, localTime: localTime(of: user))
+        if next != page.content {
+            page.show(next)
+        }
+        followLocalTime(in: session)
     }
 
     /// What a control of the person panel asks: Message, Verify and the panel's close and back act on the person here;

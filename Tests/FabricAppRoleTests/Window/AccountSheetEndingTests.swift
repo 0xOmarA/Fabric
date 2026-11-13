@@ -113,6 +113,59 @@ struct AccountSheetEndingTests {
         #expect(after.1)
     }
 
+    /// At a quit, what loses nothing goes and what holds work stays until the person chose to quit over it (DESIGN.md
+    /// 3.30.4, `FabricApplication`): the first-run pages (shown, the sheet after every sign-in, whose close is the one
+    /// that ends a wait for another device) and the details sheet queued behind them end as Cancel ends them, each heard
+    /// once, while a question queued behind both stays; quitting over the question ends it too, answering cancelled
+    /// once; the call surfaces, a window of
+    /// their own, stay; the scope stays live; and a quit sheet begun next is the one shown, not queued.
+    @Test func closingForQuitEndsWhatLosesNothingFirstAndTheRestOnlyWhenQuittingOverIt() {
+        // Arrange
+        let window = Self.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let scope = AccountUIScope(
+            account: Self.account, prompts: prompts, presentation: .onScreen, tasks: ModelTasks(), sheets: sheets,
+            screen: WindowScreenPlacement(environment: [:], screens: { [] }), windows: .unrequested)
+        let pages = Self.sheet()
+        var pagesEnded = 0
+        scope.attach(pages, to: window, as: .firstRun) { pagesEnded += 1 }
+        let details = Self.sheet()
+        var detailsEnded = 0
+        scope.attach(details, to: window, as: .detailsSheet) { detailsEnded += 1 }
+        var answers: [PromptAnswer] = []
+        scope.confirm(Self.question, on: window) { answers.append($0) }
+        var callClosed = 0
+        scope.own(.callSurfaces) { callClosed += 1 }
+        let before = (sheets.attachedSheet === pages, sheets.sheets.count)
+
+        // Act
+        scope.closeForQuit(everything: false)
+        let losesNothing = (sheets.sheets.count, scope.presented, detailsEnded, answers, pagesEnded)
+        scope.closeForQuit(everything: true)
+        let after = (sheets.sheets.isEmpty, scope.presented, scope.isLive)
+        let quitSheet = Self.sheet()
+        sheets.begin(quitSheet, on: window)
+        let shown = sheets.attachedSheet === quitSheet
+
+        // Assert
+        #expect(before.0)
+        #expect(before.1 == 3)
+        #expect(losesNothing.0 == 1)
+        #expect(Set(losesNothing.1) == [.question, .callSurfaces])
+        #expect(losesNothing.2 == 1)
+        #expect(losesNothing.3.isEmpty)
+        #expect(losesNothing.4 == 1)
+        #expect(after.0)
+        #expect(after.1 == [.callSurfaces])
+        #expect(after.2)
+        #expect(detailsEnded == 1)
+        #expect(pagesEnded == 1)
+        #expect(answers == [.cancelled])
+        #expect(callClosed == 0)
+        #expect(shown)
+    }
+
     /// With a run that asks for no display, a prompt asked on a window that is not on screen (closed, miniaturised,
     /// hidden with the app, or never shown) begins its sheet on that window as it is, as it always did: a question, a
     /// question with an option, a message, New Message's and Forward…'s prompts each wait on their sheet, none is
@@ -156,8 +209,8 @@ struct AccountSheetEndingTests {
     }
 
     /// A plain sheet window.
-    static func sheet() -> NSWindow {
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    static func sheet() -> SheetWindow {
+        let sheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.isReleasedWhenClosed = false
         return sheet
     }
@@ -186,12 +239,12 @@ final class QueuedSheets: WindowSheets, SheetHolding {
     }
 
     /// Queues `sheet`.
-    func begin(_ sheet: NSWindow, on window: NSWindow) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow) {
         sheets.append(sheet)
     }
 
     /// Queues `sheet`, `ended` answering it.
-    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         sheets.append(sheet)
         handlers[ObjectIdentifier(sheet)] = ended
     }

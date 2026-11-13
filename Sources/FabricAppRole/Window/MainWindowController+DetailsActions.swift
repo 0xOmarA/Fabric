@@ -99,6 +99,9 @@ extension MainWindowController {
             addConversation(child, to: room, in: session)
         case .openLink(let text):
             open(DestinationParser.resolve(text, in: session.surface.key))
+        case .goToEarlierConversation:
+            closeDetails()
+            goToEarlierConversation(from: room, in: session)
         case .removeFromList, .serverAdministration:
             // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
             Log.ui.notice("a details control no row offers was chosen")
@@ -263,6 +266,12 @@ extension MainWindowController {
         readMembership(of: user, in: room, session: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
+        }
+        watchPerson(user, in: room, session: session) { [weak self, weak session] stored, profile in
+            guard let self, let session else {
+                return
+            }
+            self.pushedPersonChanged(stored, profile, of: user, in: session)
         }
     }
 

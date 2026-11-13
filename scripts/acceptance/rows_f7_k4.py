@@ -800,9 +800,82 @@ def inspect_cargo(lock: Path, synapse_lock: bool) -> Tuple[List[str], List[str]]
     return problems, facts
 
 
+PATH_FUNCTIONS = {"dirname": __import__("os").path.dirname, "abspath": __import__("os").path.abspath,
+                  "realpath": __import__("os").path.realpath, "normpath": __import__("os").path.normpath}
+
+
+def path_value(node: ast.AST, names: Dict[str, str], program: Path) -> Optional[str]:
+    """The folder an expression of a program's own source names, read without running it: string constants,
+    `__file__`, names assigned earlier, `os.path.join/dirname/abspath/realpath/normpath`, `str(...)`, `Path(...)`,
+    `.parent`, `.resolve()` and `/`. `None` for anything else."""
+    import os.path as osp
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return str(program) if node.id == "__file__" else names.get(node.id)
+    if isinstance(node, ast.Attribute) and node.attr == "parent":
+        inner = path_value(node.value, names, program)
+        return osp.dirname(inner) if inner is not None else None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left, right = path_value(node.left, names, program), path_value(node.right, names, program)
+        return osp.join(left, right) if left is not None and right is not None else None
+    if isinstance(node, ast.Call):
+        function = node.func
+        name = function.attr if isinstance(function, ast.Attribute) else function.id if isinstance(function, ast.Name) else ""
+        if name in ("resolve", "absolute") and isinstance(function, ast.Attribute):
+            inner = path_value(function.value, names, program)
+            return osp.abspath(inner) if inner is not None else None
+        parts = [path_value(a, names, program) for a in node.args]
+        if any(p is None for p in parts):
+            return None
+        if name == "join" or (name in ("Path", "PurePath") and parts):
+            return osp.join(*parts)
+        if name in PATH_FUNCTIONS and len(parts) == 1:
+            return PATH_FUNCTIONS[name](parts[0])
+        if name == "str" and len(parts) == 1:
+            return parts[0]
+    return None
+
+
+def search_folders(tree: ast.Module, program: Path) -> Tuple[List[Path], List[str]]:
+    """The folders a program puts on its import path (`sys.path.insert(_, X)`, `sys.path.append(X)`), with its own
+    folder first, as Python searches them; and the entries it adds that cannot be read without running it."""
+    names: Dict[str, str] = {}
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name):
+            value = path_value(statement.value, names, program)
+            if value is not None:
+                names[statement.targets[0].id] = value
+    folders, unread = [program.parent], []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("insert", "append")
+                and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == "path"
+                and isinstance(node.func.value.value, ast.Name) and node.func.value.value.id == "sys"):
+            continue
+        argument = node.args[-1] if node.args else None
+        value = path_value(argument, names, program) if argument is not None else None
+        if value is None:
+            unread.append(ast.unparse(argument) if argument is not None else "?")
+        else:
+            folders.append(Path(__import__("os").path.normpath(value)))
+    return folders, unread
+
+
+def local_module(name: str, folders: List[Path], root: Path) -> Optional[Path]:
+    """The repository file a top-level import resolves to in `folders` (a module or a package), or `None`."""
+    for folder in folders:
+        for candidate in (folder / f"{name}.py", folder / name / "__init__.py"):
+            if candidate.is_file() and str(candidate.resolve()).startswith(str(root.resolve()) + "/"):
+                return candidate
+    return None
+
+
 def python_imports(root: Path, venv: Optional[Path]) -> Tuple[List[str], List[str]]:
-    """The modules the tests' Python programs import, each from the standard library, the program's own folder or an
-    allowed distribution of the peers' environment."""
+    """The modules the tests' Python programs import, each from the standard library, the repository or an allowed
+    distribution of the peers' environment. An import is the repository's own when it resolves to a file in the
+    program's folder or in a folder the program puts on its path, as Python resolves it; such a module is no
+    dependency, and its own imports are checked the same way, so a repository module that pulls in a missing package
+    still fails. Only what resolves nowhere in the repository is asked of the pinned environment."""
     if venv is None:
         return ["no peers' environment .tools/venv"], []
     dists = distributions(venv)
@@ -810,34 +883,62 @@ def python_imports(root: Path, venv: Optional[Path]) -> Tuple[List[str], List[st
     owner = {m: k for k, d in dists.items() for m in d.modules}
     stdlib = set(kit.run([str(venv / "bin" / "python"), "-I", "-c",
                           "import sys; print('\\n'.join(sorted(sys.stdlib_module_names)))"]).stdout.split())
-    problems, used = [], {}
+    problems: List[str] = []
+    used: Dict[str, Set[str]] = {}
+    repository: Dict[str, Set[str]] = {}
     programs = [p for p in sorted((root / "Tests").rglob("*.py")) if "/Fixtures/" not in str(p)]
-    # The tests' own Python modules: a peer extension imports the peer it is loaded into from another folder.
-    own_modules = {p.stem for p in programs} | {p.parent.name for p in programs if (p.parent / "__init__.py").exists()}
-    for path in programs:
+    # A peer extension is loaded into the peer that imports it and imports that peer back from another folder.
+    peer_modules = {p.stem for p in programs if "/Tests/Peers/" in str(p)}
+    seen: Set[Tuple[str, Tuple[str, ...]]] = set()
+    queue: List[Tuple[Path, List[Path], str]] = []
+    for program in programs:
+        queue.append((program, [], str(program.relative_to(root))))
+    while queue:
+        path, inherited, by = queue.pop(0)
+        key = (str(path.resolve()), tuple(str(f) for f in inherited))
+        if key in seen:
+            continue
+        seen.add(key)
+        rel = str(path.relative_to(root)) if str(path.resolve()).startswith(str(root.resolve())) else str(path)
         try:
             tree = ast.parse(path.read_text())
         except SyntaxError as error:
-            problems.append(f"{path.relative_to(root)} does not parse: {error}")
+            problems.append(f"{rel} does not parse: {error}")
             continue
-        local = own_modules | {p.name for p in path.parent.iterdir() if (p / "__init__.py").exists()}
+        own, unread = search_folders(tree, path)
+        # The program's own folder heads the path only for the program Python started; a module it imports searches
+        # the path the program set up.
+        folders = own if not inherited else inherited + own[1:]
+        if unread:
+            problems.append(f"{rel} puts on its import path what cannot be read without running it: {unread}")
         for node in ast.walk(tree):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
                 [node.module] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
             for name in names:
                 top = name.split(".")[0]
-                if top in stdlib or top in local or top == "__future__":
+                if top in stdlib or top == "__future__":
+                    continue
+                found = local_module(top, folders, root)
+                if found is not None:
+                    repository.setdefault(f"{top} ({found.relative_to(root)})", set()).add(by)
+                    queue.append((found, folders, by))
+                    continue
+                if top in peer_modules and "/Tests/Peers/" in str(path):
                     continue
                 dist = owner.get(top)
-                rel = str(path.relative_to(root))
+                via = "" if rel == by else f" (imported by {by})"
                 if dist is None:
-                    problems.append(f"{rel} imports {top}, which the peers' environment does not provide")
+                    problems.append(f"{rel}{via} imports {top}, which is neither a file of the repository on its path nor "
+                                    f"provided by the peers' environment")
                 elif dist not in reached:
-                    problems.append(f"{rel} imports {top} from {dist}, which no allowed counterpart requires")
+                    problems.append(f"{rel}{via} imports {top} from {dist}, which no allowed counterpart requires")
                 else:
                     used.setdefault(dists[dist].name, set()).add(top)
-    facts = [f"{len(programs)} Python programs under Tests/ import, beyond the standard library and their own files: "
-             + ", ".join(f"{d} ({', '.join(sorted(m))})" for d, m in sorted(used.items()))]
+    outside = {m: b for m, b in repository.items() if "(Tests/" not in m}
+    facts = [f"{len(programs)} Python programs under Tests/ import, beyond the standard library and the repository's "
+             f"own files: " + ", ".join(f"{d} ({', '.join(sorted(m))})" for d, m in sorted(used.items())),
+             "repository modules outside Tests/ that test programs import, each checked like a program: "
+             + ("; ".join(f"{m} by {', '.join(sorted(b))}" for m, b in sorted(outside.items())) or "none")]
     return problems, facts
 
 
@@ -1009,6 +1110,55 @@ def k4(t: Row) -> None:
         raise Fail("the tests pull in software outside the owner's list: " + "; ".join(problems))
 
 
+SEED = "Tests/Peers/seed/seed_rows_i_account.py"
+# A seed script that reaches into the acceptance runner and a rows file, as the seed of I1 to I3 once did: both are
+# files of the repository on the path it sets up, so neither is a dependency.
+SEED_REACHING_IN = (
+    "import os\nimport sys\n\nACCEPTANCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\", \"..\", \"..\", "
+    "\"scripts\", \"acceptance\")\nsys.path.insert(0, os.path.abspath(ACCEPTANCE))\n\nimport kit  # noqa: E402\n"
+    "import rows_i1_i3  # noqa: E402\n")
+
+
+def planted_imports(t: Row) -> None:
+    """Imports of the repository's own modules pass and a missing package fails: on copies of the seed folder and of
+    scripts/acceptance, the seed rewritten to import the runner and a rows file must give no finding, the seed
+    importing a package nothing provides must fail, and so must a repository module it imports that does."""
+    parts = ["Tests/Peers/seed", "scripts/acceptance"]
+
+    def findings(name: str, change: Callable[[Path], None]) -> List[str]:
+        root = scratch_tree(t, f"planted-imports-{name}", kit.REPO, parts)
+        change(root)
+        venv = TOOLS_HOME / "venv" if (TOOLS_HOME / "venv" / "pyvenv.cfg").exists() else None
+        problems, _ = python_imports(root, venv)
+        shutil.rmtree(root, ignore_errors=True)
+        return problems
+
+    def reaching_in(root: Path) -> None:
+        (root / SEED).write_text(SEED_REACHING_IN)
+
+    def missing_package(root: Path) -> None:
+        path = root / SEED
+        path.write_text(path.read_text().replace("import large_account", "import large_account\nimport requests_toolbelt", 1))
+
+    def missing_below(root: Path) -> None:
+        path = root / "scripts" / "acceptance" / "large_account.py"
+        path.write_text(path.read_text().replace("import matrix\n", "import matrix\nimport treq_ws_planted\n", 1))
+
+    problems = findings("local", reaching_in)
+    t.check(not [p for p in problems if "seed_rows_i_account" in p or "scripts/acceptance" in p],
+            "a copy of the seed importing kit and rows_i1_i3 from scripts/acceptance, the folder it puts on its path: no "
+            "finding, both are the repository's own modules" + (f" (found: {'; '.join(problems)})" if problems else ""))
+    problems = findings("missing", missing_package)
+    t.check(any("imports requests_toolbelt, which is neither" in p for p in problems),
+            "planted `import requests_toolbelt` in a copy of the seed: the same inspection fails with: "
+            + "; ".join(p for p in problems if "requests_toolbelt" in p))
+    problems = findings("below", missing_below)
+    t.check(any("large_account.py (imported by Tests/Peers/seed/seed_rows_i_account.py) imports treq_ws_planted" in p
+                for p in problems),
+            "planted `import treq_ws_planted` in a copy of scripts/acceptance/large_account.py, which the seed imports: "
+            "the same inspection fails with: " + "; ".join(p for p in problems if "treq_ws_planted" in p))
+
+
 def planted_k4(t: Row) -> None:
     """The same inspection must fail on a copy of the Synapse lock with Element's crypto SDK pinned in it, on a copy of
     the peers' lock that no longer pins a package the environment holds, on a copy of the peers' environment holding a
@@ -1045,6 +1195,8 @@ def planted_k4(t: Row) -> None:
             "planted a distribution published by New Vector in a copy of .tools/venv: the same inspection fails with: "
             + "; ".join(problems))
     shutil.rmtree(env.parent, ignore_errors=True)
+
+    planted_imports(t)
 
     harness = scratch_tree(t, "planted-launch", kit.REPO, ["Sources/FabricTestHarness"])
     (harness / "Tests").mkdir()

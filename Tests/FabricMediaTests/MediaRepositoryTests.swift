@@ -75,6 +75,43 @@ struct MediaRepositoryTests {
         }
     }
 
+    /// A thumbnail the server's rate limit refuses with twelve seconds to wait is shown as queued, never failed, is not
+    /// requested again before the twelve seconds have passed (the media backoff alone would ask again after two), and is
+    /// requested once more when they have, then shown.
+    @Test
+    func rateLimitedThumbnailWaitsAsToldShownQueuedAndThenLoads() async throws {
+        try await RepositoryHarness.with { harness in
+            // Arrange
+            let uri = try RepositoryHarness.uri("limited")
+            let path = RepositoryHarness.thumbnailPath("limited", .scale320x240)
+            harness.transfers.answer(path, with: .failure(.rateLimited(retryAfter: .seconds(12))))
+            let request = MediaRequest(
+                key: try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.scale320x240, .still)), role: .content,
+                target: .image(try TargetPixels(320)), priority: .visible, demand: .automatic)
+            let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let states = harness.record(subscription)
+            await harness.time.settle()
+
+            // Act
+            await harness.time.advance(by: .seconds(12) - .milliseconds(1))
+            let beforeTheWaitEnds = harness.transfers.requests.count
+            let whileWaiting = states.latest
+            harness.transfers.answer(path, with: .bytes(ImageFixtures.png(width: 64, height: 48)))
+            await harness.time.advance(by: .milliseconds(1))
+            await harness.time.settle()
+
+            // Assert
+            #expect(beforeTheWaitEnds == 1)
+            #expect(whileWaiting == .queued(.visible))
+            #expect(harness.transfers.requests.count == 2)
+            #expect(!states.all.contains { if case .failed = $0 { true } else { false } })
+            guard case .ready = states.latest else {
+                Issue.record("expected the thumbnail shown after the wait, got \(String(describing: states.latest))")
+                return
+            }
+        }
+    }
+
     /// A thumbnail that answers 500 is requested at most five times in an hour of awake time; a network epoch
     /// forgets the budget and requests it again at once (C75, MEDIA-03).
     @Test

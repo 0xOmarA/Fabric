@@ -57,6 +57,12 @@ package nonisolated final class PressableElement: NSAccessibilityElement {
         }
         return true
     }
+
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
+    /// around controls that work.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
+    }
 }
 
 /// The element an assistive application reads and presses for a table row: a view filling the row (or the cell it is

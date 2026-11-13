@@ -323,6 +323,26 @@ struct Tuning {
         stays = "\n".join(symbols.splitlines()[3:])
         self.assertEqual(check.debug_only_findings("Fabric\nFABRIC_WINDOW_SCREEN\n", stays), [])
 
+    def test_the_compiled_channel_is_read_from_the_getter_and_a_tests_copy_fails(self) -> None:
+        cases = check.channel_cases(REPO)
+        self.assertEqual(cases, ["release", "development", "tests"])
+        getter = "{0}:\n(__TEXT,__text) section\n_$s10FabricCore13BuildIdentityO7channelAA7ChannelOvgZ:\n"
+        release = getter + "000000010006f470\tmov\tw0, #0x0\n000000010006f474\tret\n"
+        tests = getter + "00000001000e1860\tmov\tw0, #0x2\n00000001000e1864\tret\n"
+        other = getter + "00000001000e1860\tadrp\tx8, 1 ; 0x1\n00000001000e1864\tldrb\tw0, [x8]\n"
+        self.assertEqual([check.compiled_index(t) for t in (release, tests, other)], [0, 2, None])
+        names = ("app.fabric.mac.tests", "Fabric Tests")
+        real = {"CFBundleIdentifier": "app.fabric.mac", "CFBundleDisplayName": "Fabric"}
+        self.assertEqual(check.channel_problems(real, 0, cases, "release", names), [])
+        copy = {"CFBundleIdentifier": "app.fabric.mac.acceptance.shared", "CFBundleDisplayName": "Fabric Tests",
+                "FabricBuildChannel": "tests"}
+        problems = check.channel_problems(copy, 2, cases, "release", names)
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("compiled as the tests channel", problems[0])
+        self.assertEqual(check.channel_problems(real, 1, cases, "release", names),
+                         ["the executable was compiled as the development channel"])
+        self.assertIn("cannot be read", check.channel_problems(real, None, cases, "release", names)[0])
+
     def test_an_executable_that_cannot_be_read_fails_the_check(self) -> None:
         before = len(check.failures)
         printed = io.StringIO()

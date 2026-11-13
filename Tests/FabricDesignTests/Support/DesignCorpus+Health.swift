@@ -156,12 +156,21 @@ extension DesignCorpus {
         }
         try await before(try mainWindow())
         storage.arm([SQLiteFaultRule(at: next, .fullUntilReleased)])
+        guard let board = scene.composition.process?.environment.board else {
+            throw CorpusFailure.fabric("no process for the storage banner")
+        }
+        let key = session.surface.key
         _ = try await rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": "Disk check started."])
+        try await scene.settle("the storage problem on the board", untilAsync: { await board.accountProblem(of: key) == .storageUnavailable(.full) })
+        await scene.advance(by: DeliveryNoticeHold.settle)
         try await scene.settle("the storage banner") { health.selection == full }
         return try mainWindowEntry(selection: .storageBanner, drawn: .banner) {
             storage.releaseFull()
             await self.scene.advance(by: .seconds(2))
             _ = try await self.rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": "Disk check finished."])
+            // The engine retried while the banner was held on a full disk, so its next retry may be further than 2 s away.
+            try await self.scene.settleOnClock("the storage problem cleared", within: .seconds(30), untilAsync: { await board.accountProblem(of: key) == nil })
+            await self.scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await self.scene.settle("the storage banner gone") { health.selection != full }
         }
     }

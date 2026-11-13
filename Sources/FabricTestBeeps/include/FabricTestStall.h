@@ -1,13 +1,15 @@
 // The stall stack dump of every test process: when no test has ended for the stall bound, the process writes its main
-// thread's stack and the tests it started and has not ended into its own log, so a hang names its cause without any
-// tool that attaches to the process (each attach raises the Developer Tools prompt on the owner's Mac).
+// thread's stack, every thread's stack with its run state, and the tests it started and has not ended into its own log,
+// so a hang names its cause, and the thread it waits for, without any tool that attaches to the process (each attach
+// raises the Developer Tools prompt on the owner's Mac).
 //
 // Part of FabricTestBeeps, the C test support linked into every test bundle (through FabricTestScratchTesting, which
 // Package.swift's everyTestSupport gives every test target), it installs itself as the bundle loads, before any test
 // runs: it notes the main thread, installs a SIGUSR2 handler and starts a thread of its own that runs
 // `fabric_test_stall_watch`. FabricTestScratchTesting defines that (`StallWatch`): it follows the process's event
 // stream and, when no test ends for the bound, writes a header, asks for the main thread's stack
-// (`fabric_test_stall_dump`) and lists the tests started and not ended after it.
+// (`fabric_test_stall_dump`), reads every thread's (`fabric_test_stall_dump_threads`) and lists the tests started and
+// not ended after them.
 //
 // The handler runs on the signalled thread and calls only async-signal-safe functions: `backtrace` and
 // `backtrace_symbols_fd`, which walk the thread's frames and print them (symbols through `dladdr`) to the descriptor
@@ -26,6 +28,8 @@
 #ifndef FABRIC_TEST_STALL_H
 #define FABRIC_TEST_STALL_H
 
+#include <stdint.h>
+
 /// Follows the process's test events and dumps the stacks of a stall; called once, on a thread of its own, as the
 /// bundle loads. FabricTestScratchTesting defines it; the weak default, used when nothing else does, returns at once.
 void fabric_test_stall_watch(void);
@@ -41,10 +45,30 @@ int fabric_test_stall_register_current_thread(void);
 /// Registering a thread unblocks SIGUSR2 on it.
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds);
 
+/// Writes to `descriptor` every thread of the process but the caller: its identifier, name, run state and share of a
+/// processor (a thread that spins reads running, near 100 percent; one blocked in a wait reads waiting), then its stack.
+/// The caller reads each thread itself: it suspends the thread only while it reads the thread's registers and walks its
+/// frame records with `vm_read_overwrite`, and names the frames once every thread runs again, so a thread that blocks
+/// SIGUSR2 (a worker of the cooperative pool) is shown too and none is stopped while a lock is taken. Returns how many
+/// threads it showed, or -1 when the threads could not be listed. Nothing attaches to the process.
+int fabric_test_stall_dump_threads(int descriptor);
+
 /// Writes to `descriptor`, once each, the images that hold frames of the last stack written whose symbols `dladdr`
 /// cannot name (a stripped image, such as SwiftPM's testing helper), with their load addresses, so
 /// `atos -o <image> -l <address> <frame addresses>` names them later without attaching to anything.
 void fabric_test_stall_write_images(int descriptor);
+
+/// How many threads the last `fabric_test_stall_dump_threads` found running or ready to run, -1 before any.
+int fabric_test_stall_last_running_threads(void);
+
+/// The processor time the process used so far, user and system, in microseconds (`getrusage`).
+uint64_t fabric_test_process_processor_microseconds(void);
+
+/// The machine's load average over the last minute (`getloadavg`), or -1 when it cannot be read.
+double fabric_test_machine_load(void);
+
+/// The machine's logical processors (`hw.logicalcpu`), or 0 when it cannot be read.
+int fabric_test_machine_processors(void);
 
 /// 1 once the process's font warm-up finished, 0 before.
 int fabric_test_fonts_warmed(void);

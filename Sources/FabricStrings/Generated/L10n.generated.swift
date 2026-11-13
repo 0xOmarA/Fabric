@@ -1325,6 +1325,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button beside that line that joins the new conversation where needed and opens it.
     case standingGoToNewRoom
 
+    /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
+    case detailsContinuesEarlier
+
+    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    case detailsGoToEarlierConversation
+
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
     case standingReplacedInviteOnly
 
@@ -4004,6 +4010,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    case actionOpen
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
@@ -5896,6 +5905,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .standingGoToNewRoom:
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
+            ])
+        case .detailsContinuesEarlier:
+            L10nTemplate(segments: [
+                .literal("This conversation continues an earlier one, which still holds the messages from before."),
+            ])
+        case .detailsGoToEarlierConversation:
+            L10nTemplate(segments: [
+                .literal("Go to Earlier Conversation"),
             ])
         case .standingReplacedInviteOnly:
             L10nTemplate(segments: [
@@ -9858,6 +9875,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Save to File…"),
             ])
+        case .actionOpen:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
         case .mediaNotSaved:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save the file there. Choose another place and try again."),
@@ -13810,6 +13831,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsContinuesEarlier(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsContinuesEarlier, arguments: [])
+    }
+
+    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsGoToEarlierConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsGoToEarlierConversation, arguments: [])
     }
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
@@ -21255,6 +21292,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpen, arguments: [])
     }
 
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.

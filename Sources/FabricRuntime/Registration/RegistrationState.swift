@@ -9,7 +9,9 @@ package enum RegistrationState: Sendable, Equatable {
     case notWanted(NotWantedReason)
     /// `register()` or the unregister-register pair is in progress.
     case registering
-    /// Registered; waiting up to 10 s of awake time for a live agent of this build.
+    /// Registered; waiting for a live agent of this build: up to 30 s of awake time after a registration this pass made,
+    /// 10 s for an item found registered (`VerificationTiming`). The window and the quit question never call it "not
+    /// running": a start that is merely slow reads as starting.
     case verifying(attempt: RegistrationAttempt)
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
@@ -18,7 +20,8 @@ package enum RegistrationState: Sendable, Equatable {
     case serving(AgentInstance, ServingReason)
     /// The user must enable the item in System Settings (`.requiresApproval`).
     case needsApproval
-    /// Registered but no live agent of this build after two attempts.
+    /// Registered but no live agent of this build within the bound: after a registration this pass made, or after one
+    /// more unregister-register pair for an item found registered without a live agent.
     case notRunning(RegistrationFailure)
 
     /// What the settings form and `EffectiveNotificationState` show for this state (PN 1.10.1): the agent is available
@@ -70,9 +73,9 @@ package enum ServingReason: Sendable, Equatable {
 
 /// Which verification attempt is running.
 package enum RegistrationAttempt: Int, Sendable, Equatable {
-    /// After the first `register()` or re-registration.
+    /// The first look: after this pass's own `register()`, or at an item found registered.
     case first = 1
-    /// After one more unregister-register pair.
+    /// After one more unregister-register pair, for an item found registered with no live agent.
     case second = 2
 }
 
@@ -91,18 +94,28 @@ package struct AgentInstance: Sendable, Equatable {
 }
 
 /// How long and how often the registrar looks for a live agent (PN 1.2.3 step 6).
+///
+/// After a registration the registrar made itself it waits `afterRegistration`, 30 s of awake time: launchd starts a
+/// newly loaded job when it gets to it, about 10 s late on a loaded Mac (row F2's sightings, 2026-11-13); a job whose
+/// agent ended less than 10 s before is held by launchd's throttle for 10 s (F-PN28: 10.15 to 10.28 s), as after an
+/// unregister-register pair or an in-place update; and the agent then reaches `running` in about half a second, a few
+/// seconds while its stores open on a loaded Mac. 30 s covers a late start and one throttled restart with room to spare.
+/// An item found registered, whose agent launchd started long before, is looked for `bound`, 10 s.
 package struct VerificationTiming: Sendable, Equatable {
-    /// The production timing: 10 s of awake time, read every 250 ms.
-    package static let production = VerificationTiming(bound: .seconds(10), poll: .milliseconds(250))
+    /// The production timing: 10 s for an item found registered, 30 s after a registration, read every 250 ms.
+    package static let production = VerificationTiming(bound: .seconds(10), afterRegistration: .seconds(30), poll: .milliseconds(250))
 
-    /// Awake time an attempt waits for a live agent.
+    /// Awake time the registrar looks for a live agent of an item it found registered.
     package let bound: Duration
+    /// Awake time the registrar waits for the agent of a registration it made itself.
+    package let afterRegistration: Duration
     /// Awake time between two reads of `agent.sqlite`.
     package let poll: Duration
 
     /// A timing from its parts.
-    package init(bound: Duration, poll: Duration) {
+    package init(bound: Duration, afterRegistration: Duration, poll: Duration) {
         self.bound = bound
+        self.afterRegistration = afterRegistration
         self.poll = poll
     }
 }

@@ -81,6 +81,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let attention: SuiteAttentionChoice
     /// Whether the app may activate itself to show a destination.
     package let activation: AppActivationChoice
+    /// Where opened web links go: the default browser, or a test copy's recorder in its data root, so a test copy never
+    /// opens this Mac's browser.
+    package let links: AppLinkOpening
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -94,8 +97,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
-        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates
+        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system
     ) {
+        self.links = links
         self.attention = attention
         self.files = files
         self.activation = activation
@@ -182,7 +186,16 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
             files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
-            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp)
+            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root))
+    }
+
+    /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's
+    /// default browser.
+    static func links(in root: AppDataRoot) -> AppLinkOpening {
+        switch root {
+        case .folder(let folder): .recorded(folder.appending(path: AppLinkOpening.recordFileName, directoryHint: .notDirectory))
+        case .channel: .system
+        }
     }
 
     /// The data root's paths.

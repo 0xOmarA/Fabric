@@ -112,4 +112,50 @@ struct TimelineMessageElementTests {
         #expect(interactions.map(\.row) == [Self.row("$linked"), Self.row("$root")])
         #expect(performed == [PerformedAction(action: .replyInThread, row: Self.row("$root"))])
     }
+    /// A received file's message offers Open first among its actions and a press, and both open it in its viewer, as a
+    /// double click does, once they have answered; its message menu, as Slack's, has no Open (Save to File… stays); a text message offers no Open and no press (a press that did nothing
+    /// would read as broken).
+    @Test func aFilesMessageOpensFromItsActionAndItsPressAndATextHasNoPress() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Parts", members: [ListsStore.alice])
+        try await store.sync([
+            Self.event("$file", content: #"{"msgtype":"m.file","body":"report.txt","url":"mxc:\/\/example.org\/report","info":{"size":12}}"#, at: 1),
+            Self.event("$text", content: #"{"msgtype":"m.text","body":"plain words"}"#, at: 2),
+        ])
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        window.layout()
+        let fileRow = try #require(Self.element(of: Self.row("$file"), in: window))
+        let file = try #require(fileRow.cell?.element)
+        let text = try #require(Self.element(of: Self.row("$text"), in: window)?.cell?.element)
+        let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
+
+        // Act
+        let fileActions = (file.accessibilityCustomActions() ?? []).map(\.name)
+        let menuTitles = (fileRow.row.messageMenu()?.items ?? []).map(\.title)
+        let textActions = (text.accessibilityCustomActions() ?? []).map(\.name)
+        let filePressOffered = file.isAccessibilitySelectorAllowed(press)
+        let textPressOffered = text.isAccessibilitySelectorAllowed(press)
+        let pressed = file.accessibilityPerformPress()
+        let openedBeforeAnswering = window.actions.performed.count
+        await Task.yield()
+        let opened = file.accessibilityCustomActions()?.first { $0.name == "Open" }?.handler?() ?? false
+        await Task.yield()
+        let textPressed = text.accessibilityPerformPress()
+        await Task.yield()
+        let performed = window.actions.performed
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(fileActions.first == "Open")
+        #expect(!menuTitles.isEmpty && !menuTitles.contains("Open") && menuTitles.contains("Save to File…"))
+        #expect(!textActions.contains("Open"))
+        #expect(filePressOffered && !textPressOffered)
+        #expect(pressed && opened && !textPressed)
+        #expect(openedBeforeAnswering == 0)
+        #expect(performed == [PerformedAction(action: .open, row: Self.row("$file")), PerformedAction(action: .open, row: Self.row("$file"))])
+    }
 }

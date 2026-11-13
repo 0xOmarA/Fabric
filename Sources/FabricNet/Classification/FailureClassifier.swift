@@ -157,6 +157,10 @@ package enum FailureClassifier {
             return .authentication(.tokenRejected(generation: generation, softLogout: .hard))
         case (404, .none, _), (405, .none, _):
             return .rejected(.unrecognized, status: status)
+        case (413, .none, _):
+            /* A proxy in front of the server (nginx's `client_max_body_size`, 1 MB by default) refused the body before
+               the server saw it: too large, with no limit named. */
+            return .rejected(.tooLarge, status: status)
         case (_, .some(let kind), _):
             return .rejected(kind, status: status)
         case (_, .none, _):

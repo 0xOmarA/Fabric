@@ -49,6 +49,13 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         members = DetailsMembersView(command: relay.handle)
         super.init(nibName: nil, bundle: nil)
         relay.sheet = self
+        nameSheet()
+    }
+
+    /// Titles the controller, and so the sheet's window, by what the sheet shows: the page pushed on top (a person,
+    /// Encryption…), else the room or person the sheet is about. The title names the sheet for VoiceOver (`SheetWindow`).
+    private func nameSheet() {
+        title = pages.last?.title ?? content.title
     }
 
     /// Controllers are built in code only.
@@ -87,8 +94,8 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     }
 
     /// The sheet's window, sized for a window `windowHeight` tall: what `beginSheet` attaches, and what renders draw.
-    package func makeWindow(windowHeight: CGFloat) -> NSWindow {
-        let window = NSWindow(
+    package func makeWindow(windowHeight: CGFloat) -> SheetWindow {
+        let window = SheetWindow(
             contentRect: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: windowHeight)),
             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         window.titleVisibility = .hidden
@@ -105,6 +112,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// Shows `content`, keeping the selected tab where it remains.
     package func show(_ content: DetailsSheetContent) {
         self.content = content
+        nameSheet()
         if !content.tabs.contains(selectedTab) {
             selectedTab = .about
         }
@@ -142,6 +150,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         pages.append(page)
         view.addSubview(page.body, positioned: .below, relativeTo: header)
         header.apply(.page(title: page.title))
+        nameSheet()
         showTab()
     }
 
@@ -151,6 +160,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
             return
         }
         page.body.removeFromSuperview()
+        nameSheet()
         if let previous = pages.last {
             previous.body.isHidden = false
             header.apply(.page(title: previous.title))

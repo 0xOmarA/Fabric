@@ -84,6 +84,14 @@ struct MarkerHarness {
         await engine.stop()
     }
 
+    /// Starts an intent engine on the harness's clock and returns it once everything it set in motion waits (a retry's
+    /// delay); the caller stops it.
+    func startEngine() async throws -> IntentEngine {
+        let engine = engine()
+        _ = try await engine.runUntilQuiescent()
+        return engine
+    }
+
     /// A new intent engine over the store on the harness's clock.
     private func engine() -> IntentEngine {
         IntentEngine(
@@ -109,6 +117,11 @@ final class ScriptedMarkerServer: RequestSender {
 
     /// An empty script: every request succeeds.
     init() {}
+
+    /// Makes the next request fail with a 429 asking to wait `retryAfter`, as a server's rate limit does.
+    func rateLimitNext(retryAfter: Duration) {
+        state.withLock { $0.answers.append(.rateLimit(retryAfter)) }
+    }
 
     /// Makes the next request fail with a definitive rejection.
     func rejectNext(_ kind: MatrixErrorKind, status: Int) {
@@ -143,6 +156,8 @@ final class ScriptedMarkerServer: RequestSender {
         switch answer {
         case .reject(let kind, let status):
             throw .rejected(kind, status: status)
+        case .rateLimit(let wait):
+            throw .rateLimited(retryAfter: wait)
         case .succeed:
             let value: E.Response
             do throws(ResponseDecodingError) {
@@ -202,6 +217,8 @@ private enum ScriptedAnswer {
     case succeed
     /// A definitive rejection.
     case reject(MatrixErrorKind, status: Int)
+    /// A 429 asking to wait this long.
+    case rateLimit(Duration)
 }
 
 /// The network is always up and credentials never change.
