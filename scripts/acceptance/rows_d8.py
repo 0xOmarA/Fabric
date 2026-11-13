@@ -733,6 +733,11 @@ def classify(event: Dict[str, Any], opened: Dict[str, Any]) -> Tuple[str, Option
     """What `event` is and, when it breaks the rule, why."""
     kind = event.get("type")
     content = event.get("content", {}) or {}
+    if (event.get("unsigned") or {}).get("redacted_because"):
+        # The server strips a redacted event's content; what it was when sent is checked by the delete case and by
+        # the proxy's record of every send.
+        return f"redacted {kind}", None if kind == "m.room.encrypted" else (
+            f"the deleted {event['event_id']} was sent as {kind}, not m.room.encrypted")
     if "state_key" in event:
         if kind == "m.room.member":
             return f"state {kind} ({content.get('membership')})", None
@@ -1120,9 +1125,18 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         if not current.alive():
             raise Fail("no running app to approve the agent client in")
         bridge = t.bundle / "Contents" / "Helpers" / "fabric-mcp"
+        agent = t.wait("the agent's launchd job to run", t.agent_pid, 60)
         client = McpClient(t)
-        version = client.call("connect", command=str(bridge), args=[], era="auto",
-                              client_info={"name": "acceptance-d8", "version": "1.0"})
+        try:
+            version = client.call("connect", command=str(bridge), args=[], era="auto",
+                                  client_info={"name": "acceptance-d8", "version": "1.0"})
+        except Fail as failure:
+            probe = subprocess.run([str(bridge)], input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
+                                   '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"d8",'
+                                   '"version":"1"}}}\n', capture_output=True, text=True, timeout=30)
+            raise Fail(f"{failure}; with the agent job running (pid {agent}), the bridge alone exited "
+                       f"{probe.returncode}, stdout “{probe.stdout[:200]}”, stderr “{probe.stderr.strip()[-300:]}”") \
+                from None
         first_try = client.tool("list_conversations")
         approval = ""
         if first_try.get("is_error"):
