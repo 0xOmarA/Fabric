@@ -6,24 +6,26 @@ import FabricTestTime
 import Foundation
 import Testing
 
-/// The proactive token refresh of the app and its agent as they ship (EI 1.10, PN 1.3.5), against tuwunel issuing 40 s
-/// access tokens with refresh tokens, through a listener that stands for an intermediary stamping its own `Date` before
-/// the server's (`ProxyProfile.repeatedDate`), as the recording proxy of acceptance row A10 does. Each answer then reaches
-/// the app with a `Date` value holding two dates; read as one date it is none, every token would be stored without a
+/// The proactive token refresh of the app and its agent as they ship (EI 1.10, PN 1.3.5), with 40 s access tokens and
+/// refresh tokens from tuwunel, through a listener that stands for an intermediary stamping its own `Date` before the
+/// server's (`ProxyProfile.repeatedDate`), as the recording proxy of acceptance row A10 does. Each answer then reaches the
+/// app with a `Date` value holding two dates; read as one date it is none, every token would be stored without a
 /// schedule, and nothing would refresh until a request was refused.
 ///
-/// tuwunel's lifetimes run on real time, so the listener expires each access token on its virtual clock instead
-/// (`FaultProxy.expireAccessToken`), at the latest instant the token can have been issued plus its lifetime: a request
-/// carrying it from then on is answered 401 `M_UNKNOWN_TOKEN` with `soft_logout`, as tuwunel answers an expired token.
-/// The answers' `Date` comes from the same virtual clock, which the time line moves with the compositions' clocks.
+/// tuwunel's lifetimes run on real time, and a loaded Mac can spend more than 40 real seconds on the test, so tuwunel
+/// issues hour-long access tokens with refresh tokens and the listener states 40 s in every login and refresh answer
+/// (`expires_in_ms`). It also expires each access token on its virtual clock (`FaultProxy.expireAccessToken`), at the
+/// latest instant the token can have been issued plus 40 s: a request carrying it from then on is answered 401
+/// `M_UNKNOWN_TOKEN` with `soft_logout`, as tuwunel answers an expired token. The answers' `Date` comes from the same
+/// virtual clock, which the time line moves with the compositions' clocks, so nothing depends on real time.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TokenRefreshCapabilityTests {
     /// The access tokens' lifetime.
     static let lifetime = Duration.seconds(40)
-    /// tuwunel issuing 40 s access tokens with hour-long refresh tokens, no reuse grace.
+    /// tuwunel issuing refresh tokens with hour-long access tokens (the listener states `lifetime`), no reuse grace.
     static let configuration = ServerConfiguration(
-        tokens: .shortLived(access: lifetime, refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout))
+        tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(7_200), grace: .zero, expiredRefresh: .softLogout))
     /// The refresh endpoint.
     static let refreshPath = "/_matrix/client/v3/refresh"
 
@@ -41,6 +43,9 @@ struct TokenRefreshCapabilityTests {
             try await listener.setServerTime(age: .asServed, date: .fromVirtualClock)
             try await listener.setProfiles([.repeatedDate])
             _ = try await listener.addRule(.exactPath(Self.refreshPath), .record)
+            _ = try await listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/(login|refresh)$"),
+                .rewrite([.set(path: "expires_in_ms", value: .number(JSONNumber(Self.lifetime.components.seconds * 1_000)))]))
             let signInStarted = app.time.continuous.now.offset
             _ = try await app.signIn(alice)
             let login = try #require(try await listener.log().compactMap(\.accessToken).first)
