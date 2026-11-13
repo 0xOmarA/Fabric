@@ -258,18 +258,41 @@ def press_in_sheet(t: Row, app: kit.App, title: str, timeout: float = 60) -> Non
     t.wait(f"the sheet's “{title}” button to be pressed", press, timeout, interval=0.5)
 
 
-def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
-    """The (emoji, name) pairs the sheet shows, in order: each name of nio's table and the text just before it."""
+def sheet_emoji(app: kit.App, table: List[Tuple[str, str]]) -> Optional[Tuple[List[str], List[str]]]:
+    """The emoji the sheet shows after its comparison sentence, in order, and the seven names it shows with them
+    (whatever their language), once all seven of each are there."""
     texts = sheet_texts(sheet_nodes(app))
-    names = {name.lower() for _, name in table}
-    return [(texts[i - 1] if i else "", s) for i, s in enumerate(texts) if s.lower() in names]
+    start = next((i for i, s in enumerate(texts) if EMOJI_SENTENCE in s), None)
+    if start is None:
+        return None
+    glyphs = {plain(e) for e, _ in table}
+    after = [bare(s) for s in texts[start + 1:]]
+    emoji = [s for s in after if plain(s) in glyphs]
+    names = [s for s in after if plain(s) not in glyphs and s != SHEET_TITLE][:7]
+    return (emoji, names) if len(emoji) == 7 and len(names) == 7 else None
+
+
+def close_sheet(t: Row, app: kit.App) -> None:
+    """Ends whatever the Verify window shows (They Don't Match or Cancel, then Done) until it is gone, so the next
+    flow gets a sheet (the app shows one at a time)."""
+    def step() -> bool:
+        nodes = sheet_nodes(app)
+        if not nodes:
+            return True
+        for title in ("They Don't Match", "Cancel", "Done"):
+            button = sheet_button(nodes, title)
+            if button:
+                app.ax("press", f"path={button['path']};role=AXButton;exact={title}", check=False)
+                break
+        return False
+    t.wait("the Verify window to close", step, 90, interval=1.0)
 
 
 def plain(emoji: str) -> str:
     return emoji.replace("️", "")
 
 
-# MARK: The app's side: direct chats, the Verify menu, the person's profile
+# MARK: The app's side: direct chats, Details' Verify row, the person's profile
 
 
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
@@ -291,40 +314,58 @@ def open_chat(t: Row, app: kit.App, name: str) -> None:
     app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
 
 
-def press_verify_menu(t: Row, app: kit.App, person: str) -> str:
-    """Conversation > “Verify <person>…”; returns the item's title. The title is set as the menu opens, so the base
-    title “Verify…” is tried too, and any item starting with “Verify” the menu lists."""
-    tried: List[str] = []
-    candidates = [f"Verify {person}…", "Verify…"]
-    while candidates:
-        title = candidates.pop(0)
-        if title in tried:
-            continue
-        tried.append(title)
-        result = app.ax("menu", f"Conversation/{title}", check=False)
-        if result.returncode == 0:
-            return title
-        listed = re.findall(r'"([^"]*)"', result.stderr)
-        candidates += [item for item in listed if item.startswith("Verify") and item not in tried]
-    raise Fail(f"the Conversation menu offers no Verify item for {person} (tried {tried})")
+MARKS = dict.fromkeys(map(ord, "\u2068\u2069\u200e\u200f\u2066\u2067"))
+
+
+def bare(text: Optional[str]) -> str:
+    """`text` without the invisible direction marks the app wraps names and numbers in."""
+    return (text or "").translate(MARKS)
+
+
+def labels_of(node: Dict[str, Any]) -> List[str]:
+    return [bare(node.get(k)) for k in ("title", "description", "value") if node.get(k)]
+
+
+def verify_row(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The Details card's action row “Verify <name>…” (a button with a fixed target), outside the Verify window."""
+    sheet = {n["path"] for n in sheet_nodes(app)}
+    return next((n for n in app.tree() if n["role"] == "AXButton" and n["path"] not in sheet
+                 and any(l.startswith("Verify ") and l.endswith("…") for l in labels_of(n))), None)
+
+
+def open_details(t: Row, app: kit.App, name: str) -> None:
+    """Opens the shown conversation's Details by pressing the header's title (a button labelled with the conversation's
+    name and a fixed target; View > Show Details is dropped by a test copy that is never frontmost)."""
+    def press() -> bool:
+        title = next((n for n in app.tree() if n["role"] == "AXButton" and name in labels_of(n)), None)
+        return bool(title) and app.ax("press", f"path={title['path']};role=AXButton", check=False).returncode == 0
+    t.wait(f"the header title of “{name}” to be pressed", press, 60, interval=0.5)
+
+
+def press_verify(t: Row, app: kit.App, name: str) -> str:
+    """Details > “Verify <person>…” of the shown direct chat `name`; returns the row's label."""
+    if verify_row(app) is None:
+        open_details(t, app, name)
+    row_node = t.wait(f"the Details row “Verify …” of “{name}”", lambda: verify_row(app), 60)
+    label = next(l for l in labels_of(row_node) if l.startswith("Verify "))
+    app.ax("press", f"path={row_node['path']};role=AXButton")
+    return label
 
 
 def profile_label(app: kit.App, user_id: str) -> Optional[str]:
     """The accessibility label of the person profile that names `user_id` (ProfileViews: "name[, Verified], id, …")."""
     for node in app.tree():
-        for key in ("description", "title"):
-            text = node.get(key) or ""
+        for text in labels_of(node):
             if user_id in [part.strip() for part in text.split(",")]:
                 return text
     return None
 
 
 def person_shown_verified(t: Row, app: kit.App, name: str, user_id: str) -> Tuple[bool, str]:
-    """Opens the direct chat `name`, shows its details, and reads whether the person's profile says Verified."""
+    """Opens the direct chat `name` and its Details, and reads whether the person's profile says Verified."""
     open_chat(t, app, name)
-    if app.ax("menu", "View/Show Details", check=False).returncode != 0:
-        app.ax("menu", "View/Hide Details", check=False)
-        app.ax("menu", "View/Show Details", check=False)
+    if profile_label(app, user_id) is None:
+        open_details(t, app, name)
     label = t.wait(f"the details of “{name}” to show {user_id}'s profile", lambda: profile_label(app, user_id), 60)
     return "Verified" in [part.strip() for part in label.split(",")], label
 
@@ -465,11 +506,11 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
     seen: Dict[str, Any] = {}
     if starter == "app":
         open_chat(t, app, person.name)
-        seen["menu"] = press_verify_menu(t, app, person.name)
-        t.note(f"{person.name}: pressed Conversation > “{seen['menu']}”")
+        seen["menu"] = press_verify(t, app, person.name)
+        t.note(f"{person.name}: pressed Details > “{seen['menu']}”")
         flow, request = find_app_request(t, peer, me, mac, person.room)
         t.check(request.get("from_device") == mac and "m.sas.v1" in request.get("methods", []),
-                f"{person.name}: Conversation > “{seen['menu']}” sent m.key.verification.request {flow.transport} "
+                f"{person.name}: Details > “{seen['menu']}” sent m.key.verification.request {flow.transport} "
                 f"(flow {flow.id[:14]}…) from the Mac {mac} offering {request.get('methods')}"
                 + (f", to {request.get('to')}" if flow.room else ""))
         if flow.room and flow.room != person.room:
@@ -537,14 +578,13 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
     seen["flow"] = flow
     expected = [table[i] for i in codes["emoji"]]
     t.wait(f"{person.name}: the sheet's emoji", lambda: sheet_says(app, EMOJI_SENTENCE), 90)
-    shown = t.wait(f"{person.name}: seven emoji in the sheet", lambda: (lambda e: e if len(e) == 7 else None)(
-        sheet_emoji(app, table)), 30)
-    t.check([n.lower() for _, n in shown] == [n.lower() for _, n in expected]
-            and [plain(e) for e, _ in shown] == [plain(e) for e, _ in expected],
-            f"{person.name}: the sheet shows {' '.join(e + ' ' + n for e, n in shown)}; vodozemac on "
-            f"{other.user_id}'s side computes indices {codes['emoji']} = {' '.join(e + ' ' + n for e, n in expected)} "
-            f"(nio's table)")
+    shown, names = t.wait(f"{person.name}: seven emoji and their names in the sheet", lambda: sheet_emoji(app, table), 60)
+    t.check([plain(e) for e in shown] == [plain(e) for e, _ in expected],
+            f"{person.name}: the sheet shows {' '.join(shown)}; vodozemac on {other.user_id}'s side computes indices "
+            f"{codes['emoji']} = {' '.join(e for e, _ in expected)} (nio's table)")
     seen["emoji"] = shown
+    seen["names"] = names
+    seen["expected_names"] = [n for _, n in expected]
 
     peer_mac = peer.call("ext_ei_sas_mac", txn=flow.id, sender=[other.user_id, peer.device_id], receiver=[me.user_id, mac],
                          keys=[[f"ed25519:{peer.device_id}", person.identity["device_key"]],
@@ -694,20 +734,32 @@ def d3(t: Row) -> None:
             problems.append(f"{what}: {failure}")
             t.note(f"{what} FAILED: {failure}; sheet: {sheet_texts(sheet_nodes(app))}")
             keep_evidence(t, app, what)
-            for title in ("Cancel", "Done"):
-                button = sheet_button(sheet_nodes(app), title)
-                if button:
-                    app.ax("press", f"path={button['path']};role=AXButton;exact={title}", check=False)
-                    break
+            try:
+                close_sheet(t, app)
+            except Fail as stuck:
+                problems.append(f"after {what}: {stuck}")
+
+    languages = json.loads(kit.run(["/usr/bin/defaults", "read", "-g", "AppleLanguages"], check=False).stdout
+                           .replace("(", "[").replace(")", "]") or "[]")
+    first_english = bool(languages) and languages[0].split("-")[0] == "en"
+
+    def names_checked(person: Person, seen: Dict[str, Any]) -> None:
+        """The emoji's names in the user's first language: English when it is first (nio's table is English)."""
+        shown, expected = seen.get("names", []), seen.get("expected_names", [])
+        if first_english and [n.lower() for n in shown] != [n.lower() for n in expected]:
+            problems.append(f"{person.name}: the sheet names the emoji {shown}, not {expected}, although this Mac's "
+                            f"languages are {languages} (English first)")
+        else:
+            t.note(f"{person.name}: the sheet names the emoji {shown} (languages {languages})")
 
     # 1. A mismatch, started by the other side, whose MAC arrives before the user says the emoji differ.
     def mismatch() -> None:
-        run_sas(t, app, alice, mac, dave, "peer", "mismatch", table, alice_keys)
+        names_checked(dave, run_sas(t, app, alice, mac, dave, "peer", "mismatch", table, alice_keys))
     attempt("mismatch with dave (dave starts)", mismatch)
 
     # 2. The app starts with bob; the QR choices are read on the way.
     def app_starts() -> None:
-        run_sas(t, app, alice, mac, bob, "app", "match", table, alice_keys, qr_report=qr)
+        names_checked(bob, run_sas(t, app, alice, mac, bob, "app", "match", table, alice_keys, qr_report=qr))
         t.wait("alice's signature on bob's master key on the server", lambda: signature_on(bob) != "absent", 90)
         t.check(signature_on(bob) == "valid", f"after: the server lists bob's master key signed by alice's "
                                               f"user-signing key {own['user_signing_key'][:8]}…, and vodozemac accepts "
@@ -716,7 +768,7 @@ def d3(t: Row) -> None:
 
     # 3. carol starts.
     def peer_starts() -> None:
-        run_sas(t, app, alice, mac, carol, "peer", "match", table, alice_keys)
+        names_checked(carol, run_sas(t, app, alice, mac, carol, "peer", "match", table, alice_keys))
         t.wait("alice's signature on carol's master key on the server", lambda: signature_on(carol) != "absent", 90)
         t.check(signature_on(carol) == "valid", f"after: the server lists carol's master key signed by alice's "
                                                 f"user-signing key, and vodozemac accepts the signature")
