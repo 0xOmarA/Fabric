@@ -165,6 +165,7 @@ package actor AccessServer: MCPHandler {
         // Step 3: the base scope and the consented classes.
         let holding = Self.holding(tool.descriptor, among: client.grants)
         guard !holding.isEmpty else {
+            Self.noteNamed(call.arguments, among: client.grants, audit: audit)
             return await refuse(.scopeInsufficient(tool.descriptor.baseScope), tool: tool, client: client.key, audit: audit)
         }
         // Step 4: the in-flight bounds. A wait takes no execution slot (8.5, 12.2: pending waits are not counted), so
@@ -172,6 +173,7 @@ package actor AccessServer: MCPHandler {
         let slot = ExecutionSlot.of(tool.descriptor.effect)
         if case .taken = slot {
             guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
+                Self.noteNamed(call.arguments, among: client.grants, audit: audit)
                 return await refuse(.busy(retryAfter: .seconds(1)), tool: tool, client: client.key, audit: audit)
             }
             // The call counts from here, before the first suspension, so concurrent calls cannot pass the bound together.
@@ -189,6 +191,7 @@ package actor AccessServer: MCPHandler {
         }
         // Step 5: the rate bucket (the daily quotas are charged with the account, at submission).
         if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
+            Self.noteNamed(call.arguments, among: client.grants, audit: audit)
             return await refuse(.rateLimited(retryAfter: delay), tool: tool, client: client.key, audit: audit)
         }
         // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
@@ -232,6 +235,23 @@ package actor AccessServer: MCPHandler {
             return .clientDenied
         case .approved:
             return .accountNotFound
+        }
+    }
+
+    /// What a call refused at steps 3 to 5 names, for its activity row (11), so the person sees what the program tried to
+    /// touch: the account its `account` argument names among the client's grants, or the client's only account when it
+    /// holds one; and the conversation its `conversation` argument names, when that is a room ID. Nothing is read: the
+    /// account is the grant's, and the conversation is named as the call named it.
+    private static func noteNamed(_ arguments: JSONView?, among grants: [AccessGrant], audit: CallAudit) {
+        if let named = arguments?["account"], !named.isNull {
+            if let reference = try? AccountRef(schemaJSON: named), let grant = grants.first(where: { $0.user == reference.user }) {
+                audit.resolved(grant.account)
+            }
+        } else if grants.count == 1 {
+            audit.resolved(grants.first?.account)
+        }
+        if let text = try? arguments?["conversation"]?.string(), let room = try? RoomId(text) {
+            audit.conversation(room)
         }
     }
 
