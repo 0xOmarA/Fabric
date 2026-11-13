@@ -229,6 +229,11 @@ package final class SystemActivation: ApplicationActivating {
     /// The activator.
     package init() {}
 
+    /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
+    package func requestQuit() {
+        NSApplication.shared.terminate(nil)
+    }
+
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
     package func activateForDestination() {
         NSApplication.shared.activate()

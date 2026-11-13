@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricNotify
+import FabricPlatform
 import FabricPresentation
 import FabricRuntime
 import FabricSQLite
@@ -156,13 +157,12 @@ struct HealthCompositionTests {
         #expect(open.window.settings != nil)
     }
 
-    /// Quitting while an account's notifications are degraded shows the quit sheet; Fix keeps the app running and opens
-    /// the fix, Quit Anyway quits.
+    /// Quitting while an account's notifications arrive only while Fabric is open (its background item needs approval)
+    /// shows the quit sheet; Fix keeps the app running and opens the fix, Quit Anyway quits.
     @Test func quitWithADeliveryProblemAsksAndFixKeepsTheAppRunning() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        let board = try #require(open.composition.process?.environment.board)
-        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        try #require(open.composition.agentStatus).record(.needsApproval)
         let actions = try #require(open.composition.bannerActions)
 
         // Act
@@ -180,9 +180,79 @@ struct HealthCompositionTests {
 
         // Assert
         #expect(fixed == .stay)
-        #expect(performed == [.reauthenticate])
+        #expect(performed == [.openLoginItems])
         #expect(quit == .quit)
         #expect(sheets == 2)
+    }
+
+    /// Quitting asks nothing when it makes nothing worse that the user could fix: an account whose notifications do not
+    /// arrive while Fabric is open either (its session ended; no permission to notify reads the same way), and an agent
+    /// the registrar is still checking, which may well be running and is not yet known not to.
+    @Test func quitThatMakesNothingWorseAsksNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        let agent = try #require(open.composition.agentStatus)
+
+        // Act
+        let sessionEnded = await open.scene.settled { await open.composition.confirmQuit() }
+        await board.report(.clear, from: .session, account: open.account.key)
+        agent.record(.verifying(attempt: .first))
+        let whileChecking = await open.scene.settled { await open.composition.confirmQuit() }
+        agent.record(.notRunning(.noLiveAgent))
+        let notRunning = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { open.window.quitSheet != nil }
+        open.window.quitSheet?.cancel()
+        let found = await open.scene.result(of: notRunning)
+        let sheets = open.window.statistics.quitSheets
+        await open.close()
+
+        // Assert
+        #expect(sessionEnded == .quit)
+        #expect(whileChecking == .quit)
+        #expect(found == .stay)
+        #expect(sheets == 1)
+    }
+
+    /// The end of the session (log out, restart, shut down) quits without asking even when quitting would stop an
+    /// account's notifications: nobody could answer in time, and a sheet would hold the session's end up. A request to
+    /// quit Fabric asks as before.
+    @Test func theEndOfTheSessionQuitsWithoutAsking() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        try #require(open.composition.agentStatus).record(.needsApproval)
+
+        // Act
+        let sessionEnds = await open.scene.settled { await open.composition.confirmQuit(.sessionEnds) }
+        let sheetsAtTheSessionsEnd = open.window.statistics.quitSheets
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit(.quitFabric) }
+        await open.scene.settle { open.window.quitSheet != nil }
+        open.window.quitSheet?.cancel()
+        let asked = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(sessionEnds == .quit)
+        #expect(sheetsAtTheSessionsEnd == 0)
+        #expect(asked == .stay)
+    }
+
+    /// A request to quit Fabric that reached the agent (a script's or the Dock's `quit`: both roles share the bundle
+    /// identifier) arrives as `quitRequested`: the app asks AppKit to quit, as its Quit menu item does.
+    @Test func aQuitPassedOnByTheAgentQuitsTheApp() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let signals = try #require(open.composition.process?.signals)
+
+        // Act
+        signals.post(.quitRequested)
+        await open.scene.settle { open.scene.activations.quitRequests == 1 }
+        let requests = open.scene.activations.quitRequests
+        await open.close()
+
+        // Assert
+        #expect(requests == 1)
     }
 
     /// With every account's notifications on, quitting asks nothing.
