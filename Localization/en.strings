@@ -342,6 +342,9 @@
 /* Agent activity: events pushed into the app's session. */
 "agentsToolPush" = "Push events";
 
+/* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
+"agentsToolPushWithText" = "Push events with names and text";
+
 /* Agent activity: a tool this build has no words for, named by its catalog name. */
 /* @args tool:text */
 "agentsToolOther" = "Use %1$@";

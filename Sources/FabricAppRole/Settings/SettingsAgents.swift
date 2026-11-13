@@ -30,6 +30,8 @@ package struct SettingsAgentParts {
     package let agentStarted: () async -> Bool
     /// The Access pop-up of an approved app, by its key: whether its grants were rewritten at that scope.
     package let setScope: (String, AgentScope) async -> Bool
+    /// The push options of an approved Claude Code app, by its key: whether its grants were rewritten so.
+    package let setPushes: (String, AgentPushes) async -> Bool
     /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
     /// agent asked to delete its request.
     package let remove: (String, [AccountKey]) async -> Bool
@@ -48,6 +50,7 @@ package struct SettingsAgentParts {
         allow: @escaping (String, AgentApprovalChoice, [AccountKey]) async -> AgentAnswerOutcome = { _, _, _ in .failed },
         deny: @escaping (String, [AccountKey]) async -> AgentAnswerOutcome = { _, _ in .failed },
         agentStarted: @escaping () async -> Bool = { false }, setScope: @escaping (String, AgentScope) async -> Bool = { _, _ in false },
+        setPushes: @escaping (String, AgentPushes) async -> Bool = { _, _ in false },
         remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
@@ -61,6 +64,7 @@ package struct SettingsAgentParts {
         self.deny = deny
         self.agentStarted = agentStarted
         self.setScope = setScope
+        self.setPushes = setPushes
         self.remove = remove
         self.forgetAll = forgetAll
         self.clearActivity = clearActivity
@@ -103,6 +107,7 @@ package struct SettingsAgentParts {
             deny: { code, accounts in await approvals?.deny(code, accounts: accounts) ?? .failed },
             agentStarted: { await approvals?.agentStarted() ?? false },
             setScope: { client, scope in await approvals?.setScope(of: client, to: scope) ?? false },
+            setPushes: { client, pushes in await approvals?.setPushes(of: client, to: pushes) ?? false },
             remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
@@ -234,7 +239,8 @@ nonisolated package struct AgentAppsReader: Sendable {
 
     /// What a decided client's section shows (DESIGN.md 3.24.13): its measured signer; while it holds verified grants,
     /// their scope (Read and Send when one has it), the accounts they cover by user ID (in `names`, or "Removed account")
-    /// and the earliest time one was granted; and when it last acted.
+    /// and the earliest time one was granted, and for Claude Code what its channel is pushed (AA 16: the push options only
+    /// for a Claude Code identity; the most any of its grants pushes); and when it last acted.
     static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant?) -> AgentAppDetail {
         var held: [VerifiedGrant] = []
         if case .approved = client.decision, case .verified(let set) = grants {
@@ -243,8 +249,14 @@ nonisolated package struct AgentAppsReader: Sendable {
         let scope: AgentScope? = held.isEmpty ? nil : held.contains { $0.body.scope == .readAndSend } ? .readAndSend : .readOnly
         let accounts = held.map { names[$0.account] ?? AgentActivityCopy.removedAccount }.sorted()
         let approved = held.compactMap(\.body.grantedAt).min()
+        var pushes: AgentPushes?
+        if !held.isEmpty, ClientHostKinds.isClaudeCode(client.identity.code) {
+            let options = held.map(\.body.options.pushes)
+            pushes = options.contains(.withNamesAndText) ? .withNamesAndText : options.contains(.referencesOnly) ? .referencesOnly : .off
+        }
         return AgentAppDetail(
-            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date))
+            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date),
+            pushes: pushes)
     }
 
     /// The signer line of `code`, each value from outside Fabric escaped and capped (`SheetText`).
@@ -461,6 +473,33 @@ nonisolated package struct AgentApprovals: Sendable {
         for grant in held.grants {
             grants[grant.account] = GrantBody(
                 scope: access, options: grant.body.options, consentedClasses: summary.offeredClasses(at: access), grantedAt: grant.body.grantedAt)
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+    }
+
+    /// The push options of the approved Claude Code app whose key is `client` (AA 4.2, 8.7): every grant it holds is
+    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time, so the
+    /// agent decides the next push from it, in a running session too. Nothing is written for an app that is not Claude
+    /// Code (the pane offers it no push option) or holds no verified grant.
+    package func setPushes(of client: String, to pushes: AgentPushes) async -> Bool {
+        guard let held = await verifiedGrants(of: client), !held.grants.isEmpty, ClientHostKinds.isClaudeCode(held.record.identity.code) else {
+            return false
+        }
+        let wanted: PushEvents =
+            switch pushes {
+            case .off: .off
+            case .referencesOnly: .referencesOnly
+            case .withNamesAndText: .withNamesAndText
+            }
+        var grants: [AccountKey: GrantBody] = [:]
+        for grant in held.grants {
+            let options = grant.body.options
+            grants[grant.account] = GrantBody(
+                scope: grant.body.scope,
+                options: GrantOptions(
+                    encrypted: options.encrypted, newPeople: options.newPeople, joining: options.joining, files: options.files, sends: options.sends,
+                    pushes: wanted),
+                consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
         }
         return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
     }

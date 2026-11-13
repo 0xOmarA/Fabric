@@ -67,6 +67,13 @@ nonisolated package enum AgentsCopy {
     package static let askNewPeople = "Ask before messaging someone new"
     /// The confirmation before a join (AA 4.2), shown under Read and Send.
     package static let askJoining = "Ask before joining conversations"
+    /// The Claude Code channel's option (AA 4.2, 8.7), off by default and shown only for Claude Code.
+    package static let pushEvents = "Push events into Claude Code sessions"
+    /// What the channel option needs and when it takes effect (AA 3.9, 16).
+    package static let pushEventsHelp =
+        "Claude Code shows them only when it was started with the live-events entry and its channel flag; a change takes effect at once in such a session."
+    /// The channel's names-and-text option (AA 4.2, 8.7), off by default; it needs the previous one.
+    package static let pushNames = "Include names and message text in pushes"
     /// The confirmation before a file from this Mac is sent (AA 4.2, 7.7), on by default and shown only while the
     /// running agent's catalog offers a tool that takes files at the chosen scope.
     package static let askFiles = "Ask before sending files from this Mac"
@@ -225,6 +232,17 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     }
 }
 
+/// What an approved Claude Code app is pushed on its channel (AA 4.2, 8.7), as the selected app's two push options show
+/// it.
+nonisolated package enum AgentPushes: Sendable, Hashable {
+    /// Nothing ("Push events into Claude Code sessions" off).
+    case off
+    /// Fabric's lines and identifiers only.
+    case referencesOnly
+    /// With "Include names and message text in pushes".
+    case withNamesAndText
+}
+
 /// The access an approved app holds, as the selected app's Access pop-up shows it (AA 4.2).
 nonisolated package enum AgentScope: Sendable, Hashable {
     /// Read Only.
@@ -247,14 +265,18 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
     package let approved: Date?
     /// When it last acted through Fabric; `nil` before its first action.
     package let lastUsed: Date?
+    /// What its channel is pushed, for Claude Code holding a verified grant; `nil` for any other app, which shows no
+    /// push option (owner decision 15).
+    package let pushes: AgentPushes?
 
     /// A detail of its parts.
-    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?) {
+    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil) {
         self.signer = signer
         self.scope = scope
         self.accounts = accounts
         self.approved = approved
         self.lastUsed = lastUsed
+        self.pushes = pushes
     }
 }
 
@@ -387,6 +409,8 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     /// The Access pop-up of the approved app with this id: its grants rewritten at once at that scope (DESIGN.md
     /// 3.24.13: Settings has no Apply; widening needs no new approval because the person makes it here).
     case setScope(String, AgentScope)
+    /// The push options of an approved Claude Code app, by its key (AA 4.2, 8.7): every grant it holds pushes so.
+    case setPushes(String, AgentPushes)
     /// Shows the alert of a destructive change (Remove…, Clear History…, Forget All Apps…).
     case ask(AgentsConfirmation)
     /// The alert's destructive button: writes the change, only while that alert is the one shown.

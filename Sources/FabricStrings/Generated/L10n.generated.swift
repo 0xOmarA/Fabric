@@ -305,6 +305,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: events pushed into the app's session.
     case agentsToolPush
 
+    /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
+    case agentsToolPushWithText
+
     /// Agent activity: a tool this build has no words for, named by its catalog name.
     case agentsToolOther
 
@@ -3844,6 +3847,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsToolPush:
             L10nTemplate(segments: [
                 .literal("Push events"),
+            ])
+        case .agentsToolPushWithText:
+            L10nTemplate(segments: [
+                .literal("Push events with names and text"),
             ])
         case .agentsToolOther:
             L10nTemplate(segments: [
@@ -9203,6 +9210,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsToolPush(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsToolPush, arguments: [])
+    }
+
+    /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolPushWithText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolPushWithText, arguments: [])
     }
 
     /// Agent activity: a tool this build has no words for, named by its catalog name.
