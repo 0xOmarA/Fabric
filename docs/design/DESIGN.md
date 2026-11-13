@@ -5580,10 +5580,18 @@ of the message's More actions menu [C65].
   sends them in; there is no delay. Leaving the bar onto another row hovers
   that row at once; leaving it onto its own row changes nothing; leaving it
   where no row is takes it away.
-  Every other view that shows a hover (the list's rows, section headers and
-  buttons, the header's buttons, the details panel's pills, content buttons
-  and members list) follows the same rule through `PointerHover`: hovered
-  only where the pointer is over it and a click there would reach it.
+  The sidebar's room list keeps one hover for the whole list
+  (`HoverTracker`): on every move, exit, scroll and reload, and when the
+  window's key state, its sheets or the app's activity change, it reads where
+  the pointer is from the window and lights the one row the layout puts
+  there, or none where something lying over the list takes the click (the
+  Unread mentions capsule, a modal's scrim, a card's layer). At most one row
+  shows the hover at any moment, and after a scroll it is the row now under
+  the pointer. Each change is traced in the `hover` log category by kind and
+  class name only, at most four lines a second. The list's buttons, the
+  header's buttons, the details panel's pills, content buttons and members
+  list follow the same rule through `PointerHover`: hovered only where the
+  pointer is over them and a click there would reach them.
 - Rows moving under a still pointer (a scroll, the list following new
   messages) are decided again from where the pointer is: the bar moves with
   its message while the pointer stays on it, and the row now under the
