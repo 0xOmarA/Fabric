@@ -1,7 +1,8 @@
 package import Foundation
 
-/// The shared tuwunel servers of a test process: one per `ServerConfiguration`, started on first use and running
-/// until the process exits (ES 1.13.1).
+/// The shared servers of a test process: one per homeserver kind and `ServerConfiguration`, started on first use and
+/// running until the process exits (ES 1.13.1). tuwunel is the default; a test that runs against Synapse as well asks
+/// for `HomeserverKind.synapse`, whose servers take the options `SynapseOptions(sharing:)` makes of the configuration.
 ///
 /// A test that only needs tuwunel to answer asks for a tenant (`tenant(_:test:file:)`): a namespace of its own on the
 /// configuration's server, whose users, names and rooms no other test touches (`TestTenant`). The first caller of a
@@ -26,9 +27,9 @@ package actor ServerFarm {
     /// Where tuwunel and the run folder are.
     private let environment: HarnessEnvironment
     /// The start, running or finished, of each configuration's server.
-    private var servers: [ServerConfiguration: Task<Result<FarmServer, HarnessFailure>, Never>] = [:]
+    private var servers: [FarmKey: Task<Result<FarmServer, HarnessFailure>, Never>] = [:]
     /// How many times a server of each configuration was launched, for the farm's self-tests.
-    private var launchCounts: [ServerConfiguration: Int] = [:]
+    private var launchCounts: [FarmKey: Int] = [:]
     /// How many tenants the farm handed out, the ordinal of the next tenant's tag.
     private var tenantCount = 0
 
@@ -42,7 +43,8 @@ package actor ServerFarm {
     /// `test` and `file` name the calling test in the tenant's tag (`TenantNaming`), so a user or room seen in a shared
     /// server's log leads back to the test that made it; the defaults are the caller's own function and file.
     package func tenant(
-        _ configuration: ServerConfiguration = .standard, test: String = #function, file: String = #fileID
+        _ configuration: ServerConfiguration = .standard, on homeserver: HomeserverKind = .tuwunel, test: String = #function,
+        file: String = #fileID
     ) async throws(HarnessFailure) -> TestTenant {
         switch configuration.sharing {
         case .shared: break
@@ -50,43 +52,66 @@ package actor ServerFarm {
         }
         tenantCount &+= 1
         let naming = TenantNaming(test: "\(file)/\(test)", ordinal: tenantCount)
-        let server = try await server(for: configuration)
+        let server = try await server(for: FarmKey(homeserver: homeserver, configuration: configuration))
         return TestTenant(server: server, naming: naming)
     }
 
     /// How many times this farm launched a server of `configuration`: one once it runs, whatever the number of
     /// tenants.
-    package func launches(of configuration: ServerConfiguration) -> Int {
-        launchCounts[configuration, default: 0]
+    package func launches(of configuration: ServerConfiguration, on homeserver: HomeserverKind = .tuwunel) -> Int {
+        launchCounts[FarmKey(homeserver: homeserver, configuration: configuration), default: 0]
     }
 
     /// The running server of `configuration`, after the one start every concurrent caller shares.
-    private func server(for configuration: ServerConfiguration) async throws(HarnessFailure) -> FarmServer {
+    private func server(for key: FarmKey) async throws(HarnessFailure) -> FarmServer {
         let start: Task<Result<FarmServer, HarnessFailure>, Never>
-        if let existing = servers[configuration] {
+        if let existing = servers[key] {
             start = existing
         } else {
-            launchCounts[configuration, default: 0] &+= 1
+            launchCounts[key, default: 0] &+= 1
             let environment = environment
             start = Task { () async -> Result<FarmServer, HarnessFailure> in
                 do throws(HarnessFailure) {
-                    return .success(try await FarmServer.start(configuration, environment: environment))
+                    switch key.homeserver {
+                    case .tuwunel: return .success(try await FarmServer.start(key.configuration, environment: environment))
+                    case .synapse: return .success(try await FarmServer.startSynapse(key.configuration, environment: environment))
+                    }
                 } catch {
                     return .failure(error)
                 }
             }
-            servers[configuration] = start
+            servers[key] = start
         }
         let outcome = await start.value
-        if case .failure = outcome, servers[configuration] == start {
-            servers[configuration] = nil
+        if case .failure = outcome, servers[key] == start {
+            servers[key] = nil
         }
         return try outcome.get()
     }
 }
 
+/// What the farm keeps one server of.
+private struct FarmKey: Hashable, Sendable {
+    /// The implementation.
+    let homeserver: HomeserverKind
+    /// The configuration.
+    let configuration: ServerConfiguration
+}
+
+/// How a farm server's tenants register their users.
+enum FarmRegistrar: Sendable {
+    /// Two-step UIA with the server's registration token (tuwunel).
+    case registrationToken
+    /// Synapse's shared-secret registration with this secret.
+    case sharedSecret(String)
+}
+
 /// One running shared server and what its tenants need of it.
 struct FarmServer: Sendable {
+    /// The implementation.
+    let homeserver: HomeserverKind
+    /// How tenants register users.
+    let registrar: FarmRegistrar
     /// The configuration it runs.
     let configuration: ServerConfiguration
     /// The server process, under its lifeline.
@@ -110,6 +135,7 @@ struct FarmServer: Sendable {
             switch configuration.sso {
             case .none: nil
             case .upstream(let issuer): try await SSOBroker.prepare(issuer: issuer)
+            case .standIn: nil
             }
         do throws(HarnessFailure) {
             let running = try await TuwunelLauncher(environment: environment).start(
@@ -121,11 +147,27 @@ struct FarmServer: Sendable {
                 throw error
             }
             return FarmServer(
-                configuration: configuration, process: running.process, serverURL: running.baseURL, registrationToken: token,
-                operatorAccount: template.operatorAccount, broker: broker)
+                homeserver: .tuwunel, registrar: .registrationToken, configuration: configuration, process: running.process,
+                serverURL: running.baseURL, registrationToken: token, operatorAccount: template.operatorAccount, broker: broker)
         } catch {
             await broker?.stop()
             throw error
         }
+    }
+
+    /// Starts a Synapse with the options of `configuration` (`SynapseOptions(sharing:)`) in a numbered `farm-synapse`
+    /// folder of the run, from its template.
+    static func startSynapse(_ configuration: ServerConfiguration, environment: HarnessEnvironment) async throws(HarnessFailure) -> FarmServer {
+        let options = try SynapseOptions(sharing: configuration)
+        let directory = try await HarnessPool.shared.allocateDirectory(suite: "farm-synapse")
+        let started = try await SynapseLauncher(environment: environment).startFromTemplate(options: options, directory: directory)
+        guard let token = started.registrationToken else {
+            await SynapseLauncher.terminate(started.running.process)
+            throw .invalidVariant(reason: "a shared Synapse takes registration tokens, as a shared tuwunel does")
+        }
+        return FarmServer(
+            homeserver: .synapse, registrar: .sharedSecret(started.running.configuration.sharedSecret), configuration: configuration,
+            process: started.running.process, serverURL: started.running.configuration.baseURL, registrationToken: token,
+            operatorAccount: started.operatorAccount, broker: nil)
     }
 }

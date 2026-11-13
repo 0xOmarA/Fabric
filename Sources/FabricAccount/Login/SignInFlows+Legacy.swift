@@ -69,7 +69,9 @@ extension SignInFlows {
         let result: WebAuthResult
         do throws(WebAuthFailure) {
             result = try await authenticator.authenticate(
-                WebAuthRequest(url: url, completion: .callback(scheme: channel.bundleIdentifier)))
+                WebAuthRequest(
+                    url: url,
+                    completion: .callback(scheme: channel.bundleIdentifier, claim: CallbackClaim(name: SSOCallbackQuery.attempt, value: attempt.text))))
         } catch {
             switch error {
             case .cancelledByUser: throw .cancelled

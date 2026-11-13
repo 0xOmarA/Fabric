@@ -12,7 +12,7 @@ enum CorruptionRecovery {
     /// Whether the file at `url` passes `PRAGMA quick_check`, read on a connection that cannot write it.
     static func inspect(_ url: URL, kind: StoreFileKind, profile: ConnectionProfile) -> FileCondition {
         do {
-            let connection = try ConnectionOpener(kind: kind, profile: profile).open(url, as: .inspection, mode: .existingOnly)
+            let connection = try ConnectionOpener(kind: kind, profile: profile).open(url, as: .inspection)
             defer { connection.close() }
             guard try StatementRunner.scalar("PRAGMA quick_check(1)", on: connection) == .text("ok") else {
                 return .damaged

@@ -49,6 +49,11 @@ package actor TestTenant {
         configuration.serverName
     }
 
+    /// The implementation of the shared server.
+    package nonisolated var homeserver: HomeserverKind {
+        server.homeserver
+    }
+
     /// The token users register with (a guest upgrade's emulated UIA stage asks for it too).
     package nonisolated var registrationToken: String {
         server.registrationToken
@@ -70,8 +75,14 @@ package actor TestTenant {
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
         let localpart = naming.localpart(prefix: prefix, number: registered.count &+ 1)
         requestCount &+= 2
-        let account = try await RawUIARegistration(http: http, registrationToken: server.registrationToken)
-            .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
+        let password = "pw-\(UUID().uuidString.lowercased())"
+        let account =
+            switch server.registrar {
+            case .registrationToken:
+                try await RawUIARegistration(http: http, registrationToken: server.registrationToken).register(localpart: localpart, password: password)
+            case .sharedSecret(let secret):
+                try await SharedSecretRegistration(http: http, sharedSecret: secret).register(localpart: localpart, password: password)
+            }
         registered.append(account)
         for host in proxyHosts {
             try await host.claim(tokens: [account.accessToken], forTenant: naming.tag)
@@ -136,6 +147,9 @@ package actor TestTenant {
     /// `!admin`. Every user and room it names must be the tenant's (registered or claimed), else it is refused with
     /// `HarnessFailure.outsideTenant` before anything is sent.
     package func operatorCommand(_ command: OperatorCommand) async throws(HarnessFailure) {
+        guard server.homeserver == .tuwunel else {
+            throw .invalidVariant(reason: "Synapse has no admin room; act as operatorAccount() through its admin API")
+        }
         let owned = Set(registered.map(\.userID.rawValue)).union(claimed)
         if let foreign = command.subjects.first(where: { !owned.contains($0) }) {
             throw .outsideTenant(identifier: foreign)
