@@ -197,6 +197,9 @@ final class ScriptedPrompts: WindowPrompting {
     var alertAnswer = RestrictionAlertButton.ok
     /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
     var reaction: String?
+    /// Whether a reaction is asked with the app's own emoji picker, shown in the window from the control the request
+    /// came from, for the test to choose in as a person does (`reaction` is not used then).
+    var showsRealPicker = false
     /// The reactions each choice offered, in order.
     private(set) var reactionChoices: [[String]] = []
     /// The conversation the user picks when Forward… asks, when the chooser offers it; nil cancels the choice.
@@ -228,6 +231,19 @@ final class ScriptedPrompts: WindowPrompting {
         confirmations.append(question)
         answer(confirmation)
         return .gone
+    }
+
+    /// With `showsRealPicker`, shows the app's own emoji picker from `anchor` (the window's content when nil), whose
+    /// choice answers; otherwise as `chooseReaction(from:on:answer:)`.
+    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+        guard showsRealPicker, let from = anchor ?? window?.contentView else {
+            return chooseReaction(from: choices, on: window, answer: answer)
+        }
+        reactionChoices.append(choices)
+        let picker = EmojiPicker.show(from: from, frequentlyUsed: choices) { key in
+            answer(key.map(ReactionChoice.chosen) ?? .cancelled)
+        }
+        return picker == nil ? .gone : ShownPrompt(takeDown: { [weak picker] in picker?.close(choosing: nil) })
     }
 
     /// Records the choices and picks `reaction` among them, or cancels.

@@ -220,10 +220,14 @@ nonisolated package struct SetupField: Sendable, Equatable {
     /// The text drawn straight after what the field holds or its placeholder, in Bold (":example.org" on the Create
     /// Account page, as Slack's ".slack.com", `states/004`).
     package let suffix: String?
+    /// The most characters a secure field takes (`AccessibleSecureField.entryLimit`); nil takes any length. A larger
+    /// entry never reaches the field and is reported to the page (`SetupPageView.onRefused`).
+    package let limit: Int?
 
     /// A field.
-    package init(_ id: SetupFieldID, placeholder: String, kind: SetupFieldKind = .text, suffix: String? = nil) {
+    package init(_ id: SetupFieldID, placeholder: String, kind: SetupFieldKind = .text, suffix: String? = nil, limit: Int? = nil) {
         self.id = id
+        self.limit = limit
         self.placeholder = placeholder
         self.kind = kind
         self.suffix = suffix

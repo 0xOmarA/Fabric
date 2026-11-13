@@ -44,6 +44,10 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
     package private(set) var displayed: [SpaceRailItem] = []
+    /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3).
+    package private(set) var mentionedRooms = 0
+    /// Hears that the Mentions tab's count changed.
+    package var mentionedRoomsChanged: (Int) -> Void = { _ in }
     /// The chosen space, if one is the list's scope.
     package private(set) var chosen: RoomId?
     /// Whether the tiles take clicks: false while the window's account is locked (3.3.4), when they are drawn disabled,
@@ -228,6 +232,10 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
             return
         }
         target = output.items
+        if output.mentionedRooms != mentionedRooms {
+            mentionedRooms = output.mentionedRooms
+            mentionedRoomsChanged(mentionedRooms)
+        }
         guard case .idle = frameRequest else {
             return
         }

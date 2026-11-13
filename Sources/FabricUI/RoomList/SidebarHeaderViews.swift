@@ -8,7 +8,7 @@ internal import FabricStrings
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
 /// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
 /// and a collapsed section's caret points left, toward the name.
-package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
+package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
     /// The name.
@@ -20,7 +20,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
     /// The list size.
     private var listSize = ListSize.medium
     /// Whether the pointer is over the header.
-    private var hovered = false
+    package private(set) var hovered = false
     /// Whether the header holds the list's keyboard cursor (C33: the focus ring on the pill).
     package var keyboardFocused = false {
         didSet {
@@ -29,10 +29,11 @@ package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
             }
         }
     }
-    /// The hover: only where the pointer is over the view and a click there would reach it.
-    private let pointerHover = PointerHover()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
+    /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
+    package func showHover(_ hovered: Bool) {
+        guard hovered != self.hovered else {
+            return
+        }
         self.hovered = hovered
         restyle()
     }
@@ -205,12 +206,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
         restyle()
     }
 
-    /// Tracks the pointer for the hover pill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        pointerHover.install(on: self)
-    }
-
     /// VoiceOver's press collapses or expands the section, as a click does.
     package func toggle() -> Bool {
         guard let header else {
@@ -225,7 +220,6 @@ package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
         super.prepareForReuse()
         header = nil
         hovered = false
-        pointerHover.reset()
         keyboardFocused = false
         onToggle = { _ in }
     }
@@ -645,7 +639,15 @@ package final class ListScopeButton: NSView, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         needsDisplay = true
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A button with no menu.
     package override init(frame frameRect: NSRect) {
@@ -874,7 +876,15 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         restyle()
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A plain button.
     package init() {

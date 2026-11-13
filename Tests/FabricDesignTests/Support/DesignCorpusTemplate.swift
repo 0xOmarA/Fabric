@@ -6,6 +6,7 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestServer
 import FabricTestTime
+import FabricUI
 import Foundation
 import Testing
 
@@ -74,6 +75,10 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
     /// Noor signed in through the window's form with her password, nothing seeded: the scenes whose surfaces read only
     /// her account (Settings, the scene's own checks).
     case signedIn
+    /// Noor signed in through the window's form, then her recovery set up through the app's own action (Set Up Recovery
+    /// with a random key, as the first-run page and the security pane start it), nothing else: the healthy account, whose
+    /// window shows no health line or banner.
+    case recoverySetUp
     /// Noor signed in through the window's form and the recipe's corpus parts seeded (`DesignCorpus.seed(parts:)`).
     case seeded(CorpusRecipe)
     /// Row 24's guest signed in through "Continue as Guest" and in Sam's Open Lounge (`DesignCorpus.seedGuest()`).
@@ -100,6 +105,7 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
     var name: String {
         switch self {
         case .signedIn: "signed-in"
+        case .recoverySetUp: "recovery-set-up"
         case .seeded: "corpus"
         case .guest: "guest"
         case .unverifiedMac: "unverified-mac"
@@ -132,6 +138,19 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
         switch self {
         case .signedIn:
             let session = try await scene.signIn()
+            return (DesignCorpus(scene: scene, session: session).snapshot(), nil)
+        case .recoverySetUp:
+            let session = try await scene.signIn()
+            let actions = session.settings.securityActions
+            await scene.operate("template.setUpRecovery") {
+                actions.begin(.setUpRecovery(.randomKey))
+            }
+            try await scene.settle("the recovery set up") {
+                if case .finished = actions.state { true } else { false }
+            }
+            guard case .finished(_, .completed) = actions.state else {
+                throw CorpusFailure.fabric("Set Up Recovery ended \(actions.state), not completed")
+            }
             return (DesignCorpus(scene: scene, session: session).snapshot(), nil)
         case .seeded(let recipe):
             let session = try await scene.signIn()

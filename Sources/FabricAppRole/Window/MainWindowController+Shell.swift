@@ -846,6 +846,13 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
+        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms
+        spaces.mentionedRoomsChanged = { [weak self, weak session] count in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.mentionsTile?.tabCount = count
+        }
         spaces.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
@@ -883,6 +890,7 @@ extension MainWindowController: MenuBarFacts {
             split.showListView(.home)
             return
         }
+        showMentionsList(session.listView.tab == .mentions)
         switch (session.listView.tab, session.listModel.filter) {
         case (.mentions, _): shell.rail.choose(.mentions)
         case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
@@ -920,8 +928,7 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
-    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are. The Home tab gives back the scope Home had
+    /// A rail tab was clicked: it chooses the list's view as its View menu item does. The Home tab gives back the scope Home had
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     private func chooseRailTab(_ tab: RailTab) {
         if tab == .home, let session {

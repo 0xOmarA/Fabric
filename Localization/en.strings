@@ -1091,6 +1091,22 @@
 /* View menu item that shows only conversations with one person. */
 "menuPeopleFilter" = "People";
 
+/* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
+"mentionsHeader" = "Mentions";
+
+/* The Mentions view's empty state title (DESIGN.md 3.5.6). */
+"mentionsEmptyTitle" = "No Mentions";
+
+/* The Mentions view's empty state line (DESIGN.md 3.5.6). */
+"mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* VoiceOver's name for the Mentions view's list. */
+"mentionsListLabel" = "Mentions";
+
+/* A Mentions row's context line: the conversation's name and the message's time. */
+/* @args room:text, time:text */
+"mentionsContext" = "%1$@ · %2$@";
+
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
 /* View menu item that shows each message's time in the transcript. */
@@ -2053,8 +2069,15 @@
 /* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
-/* First run's recovery key page: what to type. */
-"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+/* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+
+/* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+
+/* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
+/* @args count:int */
+"recoveryEntryTooLong" = "That paste was %1$d characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four.";
 
 /* First run's recovery key field placeholder, also its VoiceOver label. */
 "firstRunRecoveryField" = "Recovery key or passphrase";
@@ -4342,6 +4365,12 @@
 
 /* VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does. */
 "actionOpen" = "Open";
+
+/* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
+"actionOpenLink" = "Open Link";
+
+/* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
+"actionCopyLinkAddress" = "Copy Link Address";
 
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";

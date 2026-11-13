@@ -1019,6 +1019,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// View menu item that shows only conversations with one person.
     case menuPeopleFilter
 
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    case mentionsHeader
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    case mentionsEmptyTitle
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    case mentionsEmptyLine
+
+    /// VoiceOver's name for the Mentions view's list.
+    case mentionsListLabel
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    case mentionsContext
+
     /// View menu item that shows the list of mentions.
     case menuMentionsFilter
 
@@ -1928,8 +1943,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
     case firstRunRecoveryTitle
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     case firstRunRecoveryBody
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    case recoveryEntryExportedKeys
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    case recoveryEntryTooLong
 
     /// First run's recovery key field placeholder, also its VoiceOver label.
     case firstRunRecoveryField
@@ -4010,6 +4031,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
     case actionOpen
 
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    case actionOpenLink
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    case actionCopyLinkAddress
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
@@ -5472,6 +5499,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("People"),
             ])
+        case .mentionsHeader:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsEmptyTitle:
+            L10nTemplate(segments: [
+                .literal("No Mentions"),
+            ])
+        case .mentionsEmptyLine:
+            L10nTemplate(segments: [
+                .literal("Messages that mention you appear here."),
+            ])
+        case .mentionsListLabel:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsContext:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .menuMentionsFilter:
             L10nTemplate(segments: [
                 .literal("Mentions"),
@@ -6766,7 +6815,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             L10nTemplate(segments: [
-                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys."),
+            ])
+        case .recoveryEntryExportedKeys:
+            L10nTemplate(segments: [
+                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."),
+            ])
+        case .recoveryEntryTooLong:
+            L10nTemplate(segments: [
+                .literal("That paste was "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four."),
             ])
         case .firstRunRecoveryField:
             L10nTemplate(segments: [
@@ -9870,6 +9929,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionOpen:
             L10nTemplate(segments: [
                 .literal("Open"),
+            ])
+        case .actionOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link"),
+            ])
+        case .actionCopyLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Copy Link Address"),
             ])
         case .mediaNotSaved:
             L10nTemplate(segments: [
@@ -12988,6 +13055,48 @@ package enum L10n {
         resolver.render(.menuPeopleFilter, arguments: [])
     }
 
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsHeader, arguments: [])
+    }
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyTitle, arguments: [])
+    }
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyLine, arguments: [])
+    }
+
+    /// VoiceOver's name for the Mentions view's list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsListLabel, arguments: [])
+    }
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsContext(room: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsContext, arguments: [.plain(room), .plain(time)])
+    }
+
     /// View menu item that shows the list of mentions.
     ///
     /// - Parameters:
@@ -15469,12 +15578,29 @@ package enum L10n {
         resolver.render(.firstRunRecoveryTitle, arguments: [])
     }
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryExportedKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryExportedKeys, arguments: [])
+    }
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryTooLong(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryTooLong, arguments: [.integer(count)])
     }
 
     /// First run's recovery key field placeholder, also its VoiceOver label.
@@ -21274,6 +21400,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionOpen(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionOpen, arguments: [])
+    }
+
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenLink, arguments: [])
+    }
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCopyLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCopyLinkAddress, arguments: [])
     }
 
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.

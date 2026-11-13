@@ -1964,31 +1964,56 @@ class App:
         """Lets a frozen app run on (SIGCONT)."""
         self.signal(signal.SIGCONT)
 
+    # The questions the app may ask on the way out, in the order it asks them, each with the button that quits: "Quit
+    # Fabric?" over a box that holds typed work or a choice (DESIGN.md 3.30.4, `FabricApplication`), found by the name
+    # the app gives its sheet; then the notifications dialog, when quitting would stop notifications that arrive while
+    # it is open, found by its button.
+    QUIT_QUESTIONS = (("Quit Fabric?", "Quit"), (None, "Quit Anyway"))
+
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
-        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
+        asks whether to quit (`QUIT_QUESTIONS`), the step answers each question once with its quitting button, keeps
+        the app's words in `asked` (both questions' words, in order, when it asked both) and quotes them in the
+        evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
         deadline = time.monotonic() + timeout
-        answered = False
+        answered: List[str] = []
         while self.alive():
             # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
             # look that meets the end costs a second, not the driver's whole patience (7 s measured).
-            if not answered and self.alive() and self.find(role="AXButton", exact="Quit Anyway", quick=True):
-                tree = self.tree()
-                sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
-                words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
-                         and n.get("value")]
-                self.press("role=AXButton;exact=Quit Anyway")
-                self.asked = ' '.join(words)
-                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
-                answered = True
+            for title, button in self.QUIT_QUESTIONS:
+                if button in answered or not self.alive():
+                    continue
+                if title is not None:
+                    sheet = self.find(role="AXSheet", exact=title, quick=True)
+                    if not sheet:
+                        continue
+                    words = self.sheet_words(sheet["path"])
+                    self.press(f"role=AXButton;exact={button};within={sheet['path']}")
+                else:
+                    found = self.find(role="AXButton", exact=button, quick=True)
+                    if not found:
+                        continue
+                    # The words of the sheet that holds the button: another box may still be open behind it.
+                    tree = self.tree()
+                    holders = [n["path"] for n in tree if n["role"] == "AXSheet" and found["path"].startswith(n["path"] + "/")]
+                    words = self.sheet_words(max(holders, key=len, default="-"), tree)
+                    self.press(f"role=AXButton;exact={button}")
+                answered.append(button)
+                said = ' '.join(words)
+                self.asked = said if self.asked is None else f"{self.asked} {said}"
+                self.row.note(f"Quit {'first ' if len(answered) == 1 else 'then '}asked: \u201c{said}\u201d; answered {button}")
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
             time.sleep(0.2)
         return time.monotonic() - started
+
+    def sheet_words(self, sheet: str, tree: Optional[List[Dict[str, Any]]] = None) -> List[str]:
+        """The texts the sheet at the path `sheet` shows, in the tree's order (read now unless `tree` is given)."""
+        nodes = self.tree() if tree is None else tree
+        return [n["value"] for n in nodes if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText" and n.get("value")]
 
 
 # MARK: A row's scope
