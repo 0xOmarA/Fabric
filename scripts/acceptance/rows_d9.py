@@ -128,9 +128,8 @@ def d9(t: Row) -> None:
         raise Fail(f"bob's nio decrypted {event['event_id']} to “{body[:200]}”, not “{words}”")
     with proxy.lock:
         answers, doubled = proxy.answers, proxy.doubled
-    if answers == 0 or doubled != answers:
-        raise Fail(f"the proxy doubled the Date of {doubled} of its {answers} answers, not of every one")
-    t.check(f"the proxy on {proxy.url} gave every one of its {answers} answers two Date headers (its own and tuwunel's), "
+    t.check(answers > 0 and doubled == answers,
+            f"the proxy on {proxy.url} gave {doubled} of its {answers} answers two Date headers (its own and tuwunel's), "
             f"which the app reads as one value with two dates")
-    t.check(f"alice's message reached tuwunel {took:.1f} s after Send, as m.room.encrypted ({event['event_id']}), "
-            f"and bob's nio decrypted it to the text alice typed")
+    t.check(took <= 30, f"alice's message reached tuwunel {took:.1f} s after Send, as m.room.encrypted ({event['event_id']}), "
+                        f"and bob's nio decrypted it to the text alice typed")
