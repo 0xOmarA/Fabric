@@ -578,12 +578,13 @@ def d5_steps(t: Row) -> None:
     t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
-    choose = node_titled(app, "Choose File…", "AXButton", within="sheet")
-    proceed = node_titled(app, "Continue", "AXButton", within="sheet")
-    t.check(steps.shows(app, "Export message keys") and choose is not None and proceed is not None
-            and not proceed.get("enabled"),
-            "Export Keys… opens “Export message keys” with a passphrase field and “Choose File…”; with the passphrase "
-            "typed and no file chosen, Continue stays disabled")
+    choose = t.wait("“Choose File…” in the export sheet", lambda: node_titled(app, "Choose File…", "AXButton", within="sheet"), 30)
+    proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
+    title = steps.shows(app, "Export message keys")
+    t.check(title and choose is not None and not proceed.get("enabled"),
+            f"Export Keys… opens “Export message keys” (title shown: {title}) with a passphrase field and "
+            f"“Choose File…”; with the passphrase typed and no file chosen, Continue is "
+            f"{'enabled' if proceed.get('enabled') else 'disabled'}")
     press_titled(t, app, "Cancel", 30, role="AXButton", within="sheet")
     t.wait("the export sheet to close", lambda: sheet_path(app) is None, 30)
     close_settings(t, app)
