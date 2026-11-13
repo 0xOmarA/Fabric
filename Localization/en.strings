@@ -1635,6 +1635,22 @@
 /* The add menu's item that attaches files. */
 "composerAddFiles" = "Files…";
 
+/* The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen". */
+/* @args name:user */
+"composerDropTitle" = "Upload to %1$@";
+
+/* The drop highlight's title over a conversation that has no name yet. */
+"composerDropTitleUnnamed" = "Upload to this conversation";
+
+/* The drop highlight's second line: where dropped files go. */
+"composerDropDetail" = "Files are added to your message, ready to send.";
+
+/* The drop highlight's title over a conversation where the account can't send. */
+"composerDropRefusedTitle" = "You can't share files here";
+
+/* The drop highlight's second line over a conversation where the account can't send. */
+"composerDropRefusedDetail" = "You can't send messages in this conversation.";
+
 /* The reply row inside the composer; the argument is the name of the person replied to. */
 /* @args name:user */
 "composerReplyingTo" = "Replying to %1$@";

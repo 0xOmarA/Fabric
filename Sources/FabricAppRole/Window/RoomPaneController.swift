@@ -33,8 +33,9 @@ package final class RoomPaneController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "")
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
-    /// the lock holds stays out of sight, and the pane never hides it itself.
-    package let body = NSView()
+    /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
+    /// shown room's message box (`ConversationDropView`).
+    package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
@@ -155,6 +156,7 @@ package final class RoomPaneController: NSViewController {
         }
         body.addSubview(composerSurface)
         composerSurface.overlayHost = body
+        body.dropSurface = composerSurface
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)

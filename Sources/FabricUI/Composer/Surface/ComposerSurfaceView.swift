@@ -133,6 +133,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             needsLayout = true
         }
     }
+    /// The conversation card that takes files dropped on it, whose drags the bound message box passes on.
+    package weak var dropCard: ConversationDropView? {
+        didSet {
+            composer?.textView.dropCard = dropCard
+        }
+    }
     /// The reply row.
     package let replyRow = ComposerReplyRow()
     /// The formatting row.
@@ -286,6 +292,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             previous.textView.focusChanged = { _ in }
             previous.textView.contentChanged = {}
+            if previous.textView.dropCard === dropCard {
+                previous.textView.dropCard = nil
+            }
         }
         self.composer = composer
         textObservers.forEach { $0.cancel() }
@@ -310,6 +319,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.insertionPointColor = FabricColor.color(.composerText)
         textScroll.documentView = view
+        view.dropCard = dropCard
         observeKeyState(of: composer.window)
         observeText(of: view)
         refresh()
