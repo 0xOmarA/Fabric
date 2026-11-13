@@ -9,6 +9,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -140,6 +141,57 @@ struct LifecycleSystemTests {
             #expect(outcome.killedBeforeDeletion == logout.killsBeforeDeletion)
             #expect(outcome.listed == logout.keepsTheRegistryRow)
             #expect(outcome.restartEnds == logout.expectedRestartEnds)
+        }
+    }
+
+    /// An agent told to stop while its teardown is still writing its status (here held at that commit, as a busy
+    /// machine leaves it) quits before its stop bound: the advance by the bound that follows the stop moves no clock
+    /// until the rig is at rest, so the teardown's local work ends at the instant of the stop, as it does in a few
+    /// milliseconds of a real machine's five seconds. The rig's advance took its first step at once instead: the
+    /// stop path had armed its bound, the step went straight to it, and the agent ended `.bounded` with its leases
+    /// still ending (PN-S41's soft logout, whose restarts ended `.bounded` on a loaded machine).
+    @Test func anAgentStoppedWhileItsTeardownStillWritesQuitsBeforeItsBound() async throws {
+        try await HostRig.with(named: "stop-mid-teardown") { rig in
+            // Arrange
+            let catchUp = try await CatchUpRig.make(in: rig, role: .agent)
+            let agent = catchUp.owner
+            try await catchUp.settlePresented()
+            let patterns = RigSoftLogout.begin(catchUp)
+            try await rig.time.advance(by: RigSoftLogout.longPoll)
+            try await catchUp.settlePresented()
+            let statusCommit = "shared.agentStatus.beforeCommit"
+            let reached = agent.scope.boundaries.filter { $0.point.name == statusCommit }.count
+            let held = CrashPause(listedAs: Self.heldCommit)
+            agent.scope.arm(CrashScopeRule(name: statusCommit, match: .occurrence(reached + 1), action: .pause(held)))
+
+            // Act
+            agent.signalTerminate()
+            _ = await held.arrival()
+            await Self.untilTheStopBoundIsArmed(on: agent)
+            let settlesBegun = rig.time.settlesBegun.count
+            let advancing = Task { try await rig.time.advance(by: HostMember.agentStopBound) }
+            await rig.time.settlesBegun.wait(atLeast: settlesBegun + 1)
+            held.release()
+            try await advancing.value
+            let end = await agent.runEnd()
+            for pattern in patterns {
+                rig.server.stopAnswering(pattern)
+            }
+
+            // Assert
+            #expect(end == .quit)
+        }
+    }
+
+    /// The external wait the held status commit's task is listed under.
+    private static let heldCommit = "test.heldStatusCommit"
+
+    /// Returns once `agent`'s stop bound sleeps on its continuous clock: read at each new sleeper of the clock, never
+    /// polled.
+    private static func untilTheStopBoundIsArmed(on agent: RigHost) async {
+        let clock = agent.time.continuous
+        while !clock.sleepers.contains(where: { $0.label == "host.stopBound" }) {
+            await clock.sleepers(atLeast: clock.sleeperCount + 1)
         }
     }
 
