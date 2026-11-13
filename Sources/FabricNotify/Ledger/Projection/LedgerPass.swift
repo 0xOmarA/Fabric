@@ -274,16 +274,6 @@ enum LedgerOrigin: Sendable, Equatable {
         }
     }
 
-    /// Whether this transaction is a segment of an incremental sync response, the live stream: the one way a message an
-    /// unignored user sent while ignored can never arrive (it is older than `since`), so `UnignoredSenders` is asked of
-    /// every other placement.
-    var isIncrementalStream: Bool {
-        if case .stream(_, _, _, .incremental) = self {
-            return true
-        }
-        return false
-    }
-
     /// Whether this transaction advances the sync position (`BatchSegment.final`).
     var isFinalSegment: Bool {
         if case .stream(_, .final, _, _) = self {

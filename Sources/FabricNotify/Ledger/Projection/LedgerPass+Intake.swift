@@ -63,7 +63,7 @@ extension LedgerPass {
             seen = .viewedInTimeline
         } else if case .unignoreRefetch = origin {
             seen = .missedWhileIgnored
-        } else if !origin.isIncrementalStream, try UnignoredSenders.withheld(sender: event.sender, sentAt: event.originTimestamp, in: txn) {
+        } else if try UnignoredSenders.withheld(sender: event.sender, sentAt: event.originTimestamp, in: txn) {
             seen = .missedWhileIgnored
         } else {
             seen = nil

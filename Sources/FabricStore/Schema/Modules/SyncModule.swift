@@ -154,8 +154,8 @@ package enum SyncModule: SchemaModule {
 
     /// What version 10 adds: one row per user the account stopped ignoring, with the server time of the sync response
     /// that brought the list without them (`before_ts`, milliseconds; the newest stored event's when the response had no
-    /// `Date`): what they sent before it was withheld from the account, so its first placement by anything but the live
-    /// stream is old news and never presented (DC 9.9, `LedgerPass`). Removed when the user is ignored again.
+    /// `Date`): what they sent before it was withheld from the account, so whatever places it later (the live stream
+    /// included) places old news, never presented (DC 9.9, `LedgerPass`). Removed when the user is ignored again.
     private static let versionTen: [StaticString] = [
         "CREATE TABLE unignored_user (user_nid INTEGER PRIMARY KEY, before_ts INTEGER NOT NULL) STRICT",
     ]

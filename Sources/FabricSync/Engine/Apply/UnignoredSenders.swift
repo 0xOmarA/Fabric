@@ -4,11 +4,12 @@ package import FabricStore
 /// The users the account stopped ignoring, with the server time before which what they sent was withheld (DC 9.9,
 /// `unignored_user`).
 ///
-/// The server leaves an ignored user's messages out of `/sync` and `/messages` and never sends them later; after the
-/// unignore they reach the store by other ways than the live stream: `sync.unignoreRefetch`, and also a bootstrap
-/// snapshot (a `/sync` without `since`, answered with the list as it is then), a page of history, a notification gap
-/// fill or a skeleton after a continuity loss. None of those may present such a message as news: it was sent before the
-/// user could see it. The boundary is the `Date` of the sync response that brought the list without them, the server's
+/// The server leaves an ignored user's messages out of `/sync` and `/messages`; after the unignore they reach the store
+/// by many ways: `sync.unignoreRefetch`, a bootstrap snapshot (a `/sync` without `since`, answered with the list as it is
+/// then), a page of history, a notification gap fill, a skeleton after a continuity loss, and the live stream itself:
+/// the server does not wake a long poll for an event it filters out, so the client's `since` can stay behind the user's
+/// messages, and the first incremental sync computed after the unignore carries every one sent since that `since` as
+/// news. None of those may present such a message: it was sent before the user could see it. The boundary is the `Date` of the sync response that brought the list without them, the server's
 /// own clock, so no local clock is compared with the server's; a response without `Date` takes the newest stored event's
 /// `origin_server_ts` instead.
 ///

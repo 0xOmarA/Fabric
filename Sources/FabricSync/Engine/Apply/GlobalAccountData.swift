@@ -145,8 +145,9 @@ enum IgnoredUserList {
     /// the user was ignored, plus the room's newest page; a room with no main event has nothing to refetch.
     ///
     /// Each removed user is also recorded in `unignored_user` with `serverTime` (else the newest stored event's
-    /// timestamp): what they sent before it was withheld, so wherever such a message is placed later (this refetch, a
-    /// bootstrap snapshot, a page, a skeleton after a continuity loss) it is never presented (`UnignoredSenders`, DC 9.9).
+    /// timestamp): what they sent before it was withheld, so wherever such a message is placed later (this refetch, the
+    /// first incremental sync after the unignore, a bootstrap snapshot, a page, a skeleton after a continuity loss) it is
+    /// never presented (`UnignoredSenders`, DC 9.9).
     /// An added user's record is removed: while ignored, nothing of theirs is presented anyway.
     static func replace(
         with content: EventContentView, creator: IntentCreator, trace: TraceID, serverTime: Knowledge<ServerInstant>,

@@ -36,9 +36,9 @@ struct UnignoreRefetchLedgerTests {
         await fixture.release()
     }
 
-    /// Bob is unignored as of a server time: a young message of his sent before it and first placed by a page or a
-    /// bootstrap snapshot is never presented; one sent after it is; and the live stream is never asked (nothing it places
-    /// was sent before `since`).
+    /// Bob is unignored as of a server time: a young message of his sent before it is never presented, whether a page, a
+    /// bootstrap snapshot or the live stream places it first (the server did not wake the client's long poll for it while
+    /// he was ignored, so the first sync after the unignore carries it as news); one sent after it is presented.
     @Test func aMessageSentBeforeTheUnignoreIsNeverPresentedWhateverPlacesIt() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
@@ -51,14 +51,16 @@ struct UnignoreRefetchLedgerTests {
         let snapshot = Self.message("$snapshot", sentAt: unignoredAt)
         let after = Self.message("$after", sentAt: unignoredAt + 1_000)
         let live = Self.message("$live", sentAt: unignoredAt - 500)
+        let liveAfter = Self.message("$liveAfter", sentAt: unignoredAt + 2_000)
 
         // Act
         try await fixture.sync(Self.room, [paged], origin: .pagination(.random(), .focus))
         try await fixture.sync(Self.room, [snapshot], origin: .job(JobName("bootstrap"), .random()))
         try await fixture.sync(Self.room, [after], origin: .pagination(.random(), .focus))
         try await fixture.sync(Self.room, [live], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.room, [liveAfter], origin: LedgerOrigins.live(since: "s2"))
         var states: [String: CandidateState?] = [:]
-        for id in ["$paged", "$snapshot", "$after", "$live"] {
+        for id in ["$paged", "$snapshot", "$after", "$live", "$liveAfter"] {
             states[id] = try await fixture.candidate(Self.room, try EventId(id))?.state
         }
 
@@ -66,7 +68,8 @@ struct UnignoreRefetchLedgerTests {
         #expect(states["$paged"] == .some(.suppressed(.missedWhileIgnored)))
         #expect(states["$snapshot"] == .some(.suppressed(.missedWhileIgnored)))
         #expect(states["$after"] != .some(.suppressed(.missedWhileIgnored)))
-        #expect(states["$live"] == .some(.shown(.individual)))
+        #expect(states["$live"] == .some(.suppressed(.missedWhileIgnored)))
+        #expect(states["$liveAfter"] == .some(.shown(.individual)))
         await fixture.release()
     }
 
