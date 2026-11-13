@@ -2193,7 +2193,10 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True, measures: bool = False):
+                 place: bool = True, measures: bool = False, pictures: bool = False):
+        # Whether the run lets the row take a picture of a window (`--pictures`): without it no row calls
+        # screencapture, whatever this Mac allows, since macOS can still ask the person at the Mac to confirm it.
+        self.pictures = pictures
         # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
         self.measures = measures
         # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
