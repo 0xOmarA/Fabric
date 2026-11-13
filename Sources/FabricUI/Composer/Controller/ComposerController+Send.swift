@@ -1,7 +1,7 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricPresentation
-internal import FabricRichText
+package import FabricPresentation
+package import FabricRichText
 internal import FabricSync
 internal import os
 
@@ -26,7 +26,12 @@ extension ComposerController {
             return
         }
         guard model.room != nil else {
-            startConversation()
+            if startingConversation {
+                // The conversation is being started: this press waits for it, as a press waits for a send in progress.
+                queue(textView.document)
+            } else {
+                startConversation()
+            }
             return
         }
         let document = textView.document
@@ -303,10 +308,10 @@ extension ComposerController {
             case .started:
                 self.onSent?()
             case .notRecorded(let failure):
-                self.putBack(document, chips)
+                self.putBack(document, chips, waiting: self.takeWaitingSends())
                 self.setNotice(.sendFailed(failure))
             case .notStarted(let sentence):
-                self.putBack(document, chips)
+                self.putBack(document, chips, waiting: self.takeWaitingSends())
                 self.setNotice(.conversationNotStarted(sentence))
             }
             self.stateChanged()
@@ -315,13 +320,38 @@ extension ComposerController {
     }
 
     /// Puts back what a conversation that could not be started took: the text, before anything typed since, and the
-    /// chips.
-    private func putBack(_ document: RichDocument, _ chips: [ComposerAttachment]) {
-        if !document.blocks.isEmpty {
-            restore(document)
+    /// chips; then the sends pressed while it was being started, in order, each text after the one before.
+    private func putBack(_ document: RichDocument, _ chips: [ComposerAttachment], waiting: [QueuedComposerSend] = []) {
+        let text = RichDocument(blocks: document.blocks + waiting.flatMap(\.document.blocks))
+        let allChips = chips + waiting.flatMap(\.attachments)
+        if !text.blocks.isEmpty {
+            restore(text)
         }
-        if !chips.isEmpty {
-            attach(chips)
+        if !allChips.isEmpty {
+            attach(allChips)
+        }
+    }
+
+    /// The sends pressed while this composer's send or its conversation's start was in progress and not sent yet,
+    /// oldest first; the composer forgets them. New Message's window takes them once the conversation is started and
+    /// hands them to the conversation's own composer (`sendWaiting(_:)`).
+    package func takeWaitingSends() -> [QueuedComposerSend] {
+        let waiting = queuedSends
+        queuedSends = []
+        return waiting
+    }
+
+    /// Sends `sends`, oldest first, after anything this composer is sending or holds already, each in this composer's
+    /// resting mode (the conversation's own timeline): New Message's waiting sends, carried into the conversation it
+    /// started.
+    package func sendWaiting(_ sends: [QueuedComposerSend]) {
+        guard !sends.isEmpty else {
+            return
+        }
+        let idle = sendsInFlight == 0 && queuedSends.isEmpty
+        queuedSends += sends.map { QueuedComposerSend(document: $0.document, attachments: $0.attachments, mode: model.restingMode) }
+        if idle {
+            sendNextQueued()
         }
     }
 
@@ -351,15 +381,22 @@ extension ComposerController {
     }
 }
 
-/// A send pressed while an earlier one of the same composer was still being prepared or recorded: what the box held at
-/// the press, waiting its turn.
-struct QueuedComposerSend {
+/// A send pressed while an earlier one of the same composer was still being prepared or recorded, or while its
+/// conversation was being started: what the box held at the press, waiting its turn.
+package struct QueuedComposerSend: Equatable {
     /// The text.
-    let document: RichDocument
+    package let document: RichDocument
     /// The attachment chips.
-    let attachments: [ComposerAttachment]
+    package let attachments: [ComposerAttachment]
     /// The mode it was pressed in (the reply or thread it belongs to).
-    let mode: ComposerMode
+    package let mode: ComposerMode
+
+    /// A waiting send from its parts.
+    package init(document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode) {
+        self.document = document
+        self.attachments = attachments
+        self.mode = mode
+    }
 }
 
 /// What becomes of a composer's saved draft after a send.
