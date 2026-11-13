@@ -72,9 +72,33 @@ nonisolated package struct RailAccount: Sendable, Hashable {
 /// workspace switcher tile (shell/020, sidebar/001): 36 pt at `railSpaceTileRadius`, flat, the space's photo or, with
 /// none, Slack's workspace initials in dark `accountTileText` on the flat grey `accountTile`, as the account tile draws
 /// its letter; while chosen a 2 pt ring 2 pt outside it.
-package final class RailTileButton: KeyStopButton {
+package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// What the tile is.
     package let kind: RailTileKind
+    /// The hover, by the rule of `receivesClick(at:)`, active while the app is (C31's hover looks).
+    package let hover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand while hovered (the lead's decision of 2026-11-13: a hand over everything a click acts on).
+    package let pointerCursor = PointerCursor()
+    /// Whether the pointer is over the tile where a click would reach it, while the tile is enabled.
+    package private(set) var isHovered = false
+    /// Whether AppKit tracks a click on the tile with the pointer inside it.
+    package private(set) var isPressed = false
+    /// Whether the menu the tile opens shows (the account tile's, the + circle's and the own avatar's): the rail sets it
+    /// around the menu. The account tile and the own avatar keep their hover ring while it shows, and the + turns into
+    /// a close mark (C31).
+    package var isMenuOpen = false {
+        didSet {
+            guard isMenuOpen != oldValue else {
+                return
+            }
+            refresh()
+            turnPlus()
+        }
+    }
+    /// The window's motion setting: under Reduce Motion the + becomes a close mark without turning (C31, 2.10).
+    package var motion = MotionSetting.standard
+    /// Whether the tile shows its keyboard focus ring (`keyboardFocusChanged(_:)`).
+    package private(set) var showsFocusRing = false
     /// Whether the tile shows the chosen view or space.
     package var isChosen = false {
         didSet {
@@ -94,6 +118,13 @@ package final class RailTileButton: KeyStopButton {
     private let letter = NSTextField(labelWithString: "")
     /// The chosen space's ring, its inner edge 2 pt outside the tile.
     private let ring = CAShapeLayer()
+    /// `railTileHover` over the tile: the + circle's hover and a space tile's press (C31).
+    private let cover = CAShapeLayer()
+    /// The ring of keyboard focus: 2 pt in `railGlyph` along the tile's shape, its inner edge 2 pt outside it, in place
+    /// of the system's accent ring, which gives 1.84:1 on the light field (3.32.5).
+    private let focusRing = CAShapeLayer()
+    /// The + circle's plus, which turns 45 degrees into a close mark while the create menu shows.
+    private let plus = CALayer()
     /// A space tile's unread dot, Slack's workspace dot over its top trailing corner.
     private let markDot = CAShapeLayer()
     /// A space tile's mention count, at its top trailing corner.
@@ -184,6 +215,22 @@ package final class RailTileButton: KeyStopButton {
         }
         markDot.isHidden = true
         layer?.addSublayer(markDot)
+        cover.isHidden = true
+        layer?.addSublayer(cover)
+        if case .create = kind {
+            plus.contentsGravity = .center
+            layer?.addSublayer(plus)
+        }
+        focusRing.fillColor = nil
+        focusRing.lineWidth = Self.focusRingWidth
+        focusRing.isHidden = true
+        layer?.addSublayer(focusRing)
+        // The tile draws its own ring (3.32.5), so AppKit's accent ring must not draw as well.
+        focusRingType = .none
+        (cell as? SetupPointerButtonCell)?.highlightChanged = { [weak self] pressed in
+            self?.pressChanged(pressed)
+        }
+        hover.install(on: self)
         switch kind {
         case .tab: identifier = ShellIdentifier.railTab
         case .space: identifier = ShellIdentifier.railSpace
@@ -196,6 +243,162 @@ package final class RailTileButton: KeyStopButton {
     /// Tiles are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The cell that reports AppKit's highlight while it tracks a click (`SetupPointerButtonCell`).
+    override package class var cellClass: AnyClass? {
+        get { SetupPointerButtonCell.self }
+        set {}
+    }
+
+    /// The focus ring's width (3.32.5: Fabric's own rings are 2 pt).
+    static let focusRingWidth: CGFloat = 2
+
+    /// A disabled tile drops its hover and its hand.
+    override package var isEnabled: Bool {
+        didSet {
+            if !isEnabled {
+                pointerHoverChanged(false)
+            }
+        }
+    }
+
+    /// The pointer came over the tile where a click would reach it, or left it: the hover look of the tile's kind and the
+    /// pointing hand while it is enabled.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        let shown = hovered && isEnabled
+        if shown {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
+        guard shown != isHovered else {
+            return
+        }
+        isHovered = shown
+        refresh()
+    }
+
+    /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.
+    private func pressChanged(_ pressed: Bool) {
+        guard pressed != isPressed else {
+            return
+        }
+        isPressed = pressed
+        refresh()
+    }
+
+    /// The tile gained or lost keyboard focus where it shows: as the key window's first responder while Keyboard
+    /// Navigation draws focus. The ring hides in an inactive window (3.32.5, 3.0).
+    package func keyboardFocusChanged(_ focused: Bool) {
+        guard focused != showsFocusRing else {
+            return
+        }
+        showsFocusRing = focused
+        refresh()
+    }
+
+    /// Whether the tile holds the keyboard focus of its key window now.
+    private var holdsKeyboardFocus: Bool {
+        guard let window = FormKit.window(of: self), window.isKeyWindow, window.firstResponder === self else {
+            return false
+        }
+        return ShellWindow.keyboardNavigation(for: self)
+    }
+
+    /// The tile took the focus.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        keyboardFocusChanged(holdsKeyboardFocus)
+        return became
+    }
+
+    /// The tile gave the focus up.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            keyboardFocusChanged(false)
+        }
+        return resigned
+    }
+
+    /// The tile follows its window becoming key or not, so its ring hides while the window is inactive.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        keyObservers = []
+        guard let window = FormKit.window(of: self) else {
+            keyboardFocusChanged(false)
+            return
+        }
+        keyObservers = [
+            NotificationObservation(
+                center: .default, names: [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification], object: window, delivery: .duringPost
+            ) { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.keyboardFocusChanged(self.holdsKeyboardFocus)
+            }
+        ]
+        keyboardFocusChanged(holdsKeyboardFocus)
+    }
+
+    /// The window observations of `viewDidMoveToWindow()`, which end with them.
+    private var keyObservers: [NotificationObservation] = []
+
+    /// Turns the + into a close mark while its menu shows and back after: 45 degrees over `quick`, or at once under
+    /// Reduce Motion (C31; `sidebar/013`).
+    private func turnPlus() {
+        guard case .create = kind else {
+            return
+        }
+        let angle: CGFloat = isMenuOpen ? -.pi / 4 : 0
+        let from = plus.affineTransform()
+        plus.removeAnimation(forKey: Self.turnKey)
+        plus.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+        guard motion == .standard else {
+            return
+        }
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = atan2(from.b, from.a)
+        turn.toValue = angle
+        turn.duration = MotionToken.quick.seconds
+        turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        plus.add(turn, forKey: Self.turnKey)
+    }
+
+    /// The key of the plus's turn.
+    static let turnKey = "turn"
+
+    /// The plus's turn while it runs (tests read it), nil once it ended or under Reduce Motion.
+    package var plusTurn: CAAnimation? {
+        plus.animation(forKey: Self.turnKey)
+    }
+
+    /// The plus's angle in radians, 0 at rest (tests read it).
+    package var plusAngle: CGFloat {
+        let transform = plus.affineTransform()
+        return atan2(transform.b, transform.a)
+    }
+
+    /// The cover's fill as drawn, nil while it shows nothing (tests read it).
+    package var coverFill: CGColor? {
+        cover.isHidden ? nil : cover.fillColor
+    }
+
+    /// The ring around the tile as drawn: the account tile's and own avatar's hover ring, nil while it shows nothing
+    /// (tests read it).
+    package var ringStroke: CGColor? {
+        ring.strokeColor
+    }
+
+    /// The keyboard focus ring as drawn: its colour and outline, nil while hidden (tests read it).
+    package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? {
+        guard !focusRing.isHidden, let path = focusRing.path else {
+            return nil
+        }
+        let outer = path.boundingBoxOfPath.insetBy(dx: -focusRing.lineWidth / 2, dy: -focusRing.lineWidth / 2)
+        return (focusRing.strokeColor, outer)
     }
 
     /// Shows the account's letter and tooltip.
@@ -404,6 +607,14 @@ package final class RailTileButton: KeyStopButton {
         letter.sizeToFit()
         letter.frame = CGRect(x: 0, y: ((bounds.height - letter.frame.height) / 2).rounded(), width: bounds.width, height: letter.frame.height)
         face.frame = bounds
+        cover.frame = bounds
+        cover.path = Self.shape(of: kind, in: bounds)
+        plus.bounds = bounds
+        plus.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        // The focus ring along the tile's shape, its inner edge 2 pt outside the tile and concentric with it.
+        let focusOutset = 2 + Self.focusRingWidth / 2
+        focusRing.frame = bounds
+        focusRing.path = Self.shape(of: kind, in: bounds.insetBy(dx: -focusOutset, dy: -focusOutset), outset: focusOutset)
         if case .space = kind {
             // The chosen space's plate: the chosen tab's `railTileSelected` square, `railTile` (36 pt) and its radius,
             // centred behind the 32 pt tile.
@@ -415,6 +626,15 @@ package final class RailTileButton: KeyStopButton {
             let outset = 2 + width / 2
             ring.lineWidth = width
             ring.path = Shapes.roundedRect(bounds.insetBy(dx: -outset, dy: -outset), radius: FabricMetric[.railRingRadius] - width / 2)
+        }
+    }
+
+    /// The outline of a tile of `kind` filling `rect`, its corners grown by `outset` so an outline drawn around a tile
+    /// stays concentric with it: the + circle's circle, every other tile's rounded square.
+    static func shape(of kind: RailTileKind, in rect: CGRect, outset: CGFloat = 0) -> CGPath {
+        switch kind {
+        case .create: Shapes.ellipse(rect)
+        case .tab, .account, .space, .profile: Shapes.roundedRect(rect, radius: radius(of: kind) + outset)
         }
     }
 
@@ -444,13 +664,16 @@ package final class RailTileButton: KeyStopButton {
             case .tab(let tab):
                 image = tab.glyph(selected: isChosen)
                 contentTintColor = roleColour(.railGlyph)
-                layer?.backgroundColor = isChosen ? roleColour(.railTileSelected).cgColor : nil
+                // C31's table: selected and pressed `railTileSelected`, hover `railTileHover`, none at rest.
+                let fill: ThemeColourRole? = isChosen || isPressed ? .railTileSelected : isHovered ? .railTileHover : nil
+                layer?.backgroundColor = fill.map { roleColour($0).cgColor }
                 ring.strokeColor = nil
             case .account:
                 image = nil
                 layer?.backgroundColor = roleColour(.accountTile).cgColor
                 letter.textColor = roleColour(.accountTileText)
-                ring.strokeColor = nil
+                // Hover, and while its menu is open: a 2 pt `railTileHover` ring 2 pt outside the tile (C31).
+                ring.strokeColor = isHovered || isMenuOpen ? roleColour(.railTileHover).cgColor : nil
             case .space:
                 image = nil
                 layer?.backgroundColor = nil
@@ -461,17 +684,44 @@ package final class RailTileButton: KeyStopButton {
                 markDot.fillColor = roleColour(.railDot).cgColor
                 markDot.isHidden = markDotFrame == nil
             case .create:
-                image = FabricSymbol.image(SymbolUse(.plus, 16))
-                contentTintColor = roleColour(.railGlyph)
+                // The plus is a layer of its own, so it can turn while the circle stays (`turnPlus()`).
+                image = nil
+                plus.contents = Self.tinted(FabricSymbol.image(SymbolUse(.plus, 16)), roleColour(.railGlyph))
+                plus.contentsScale = layer?.contentsScale ?? 2
                 layer?.backgroundColor = roleColour(.railCreateFill).cgColor
                 ring.strokeColor = nil
             case .profile:
                 image = nil
                 layer?.backgroundColor = nil
-                ring.strokeColor = nil
+                // Hover, and while its menu is open: the account tile's ring (C31).
+                ring.strokeColor = isHovered || isMenuOpen ? roleColour(.railTileHover).cgColor : nil
             }
+            // `railTileHover` over the tile: the + circle's hover, a space tile's press (C31).
+            let covered: Bool
+            switch kind {
+            case .create: covered = isHovered
+            case .space: covered = isPressed
+            case .tab, .account, .profile: covered = false
+            }
+            cover.fillColor = roleColour(.railTileHover).cgColor
+            cover.isHidden = !covered
+            focusRing.strokeColor = roleColour(.railGlyph).cgColor
+            focusRing.isHidden = !showsFocusRing
         }
         applySelectedEdge()
+    }
+
+    /// `image`, a template symbol, drawn in `colour`, for a layer's contents.
+    private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
+        guard let image else {
+            return nil
+        }
+        return NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            colour.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
     }
 
     /// The selected tab tile's 1 pt inner edge under Increase Contrast (C31: `railTileSelected` and a 1 pt `railGlyph`
@@ -658,8 +908,17 @@ package final class RailView: NSView {
         optionsRegistration?.cancel()
         optionsRegistration = options.observe { [weak self] changed in
             self?.contrast = changed.contrast
+            self?.motion = changed.motion
         }
         contrast = options.options.contrast
+        motion = options.options.motion
+    }
+
+    /// The window's motion setting, which the + circle turns by.
+    private var motion = MotionSetting.standard {
+        didSet {
+            createTile.motion = motion
+        }
     }
 
     /// Rails are built in code only.
@@ -853,17 +1112,28 @@ package final class RailView: NSView {
 
     /// Opens the account menu under the account tile, leading edges aligned.
     @objc private func accountClicked(_ sender: RailTileButton) {
-        accountMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+        Self.open(accountMenu(), from: sender, at: CGPoint(x: 0, y: sender.bounds.maxY + 4))
     }
 
     /// Opens the create menu beside the + circle, top edges aligned.
     @objc private func createClicked(_ sender: RailTileButton) {
-        createMenu()?.popUp(positioning: nil, at: CGPoint(x: sender.bounds.maxX + 4, y: 0), in: sender)
+        Self.open(createMenu(), from: sender, at: CGPoint(x: sender.bounds.maxX + 4, y: 0))
     }
 
     /// Opens the profile menu beside the own avatar, bottom edges aligned.
     @objc private func profileClicked(_ sender: RailTileButton) {
-        profileMenu()?.popUp(positioning: nil, at: CGPoint(x: sender.bounds.maxX + 4, y: sender.bounds.maxY), in: sender)
+        Self.open(profileMenu(), from: sender, at: CGPoint(x: sender.bounds.maxX + 4, y: sender.bounds.maxY))
+    }
+
+    /// Pops `menu` up at `point` in `tile`, the tile showing its open menu while it does: `popUp` returns once the menu
+    /// closed.
+    static func open(_ menu: NSMenu?, from tile: RailTileButton, at point: CGPoint) {
+        guard let menu else {
+            return
+        }
+        tile.isMenuOpen = true
+        menu.popUp(positioning: nil, at: point, in: tile)
+        tile.isMenuOpen = false
     }
 }
 

@@ -3458,9 +3458,13 @@ every tile is centred on x 36. Its layout is 3.3.4's table, kept here so the com
   └───────────────────────┘
 ```
 
-Every tile is 36 pt with radius 10 and continuous corners, takes the system focus ring along its shape
-(`focusRingMaskBounds`, `drawFocusRingMask()`), has a tooltip, and carries its marks [C29] at its top trailing corner
-with a 2 pt cut-out. Five kinds:
+Every tile is 36 pt with radius 10 and continuous corners, draws its keyboard focus ring itself: 2 pt in `railGlyph`
+along its shape, its inner edge 2 pt outside the tile, in place of the system's accent ring (3.32.5), only while it holds
+the key window's focus. Every tile has a tooltip, shows the pointing hand while hovered and enabled, and carries its
+marks [C29] at its top trailing corner with a 2 pt cut-out. The rail marks the account tile, the + circle and the own
+avatar as open while their menu shows, so their open looks below hold for exactly as long. Check:
+`RailTilePointerTests` (each kind's hover and pressed look, the open looks, the turn and its Reduce Motion swap, the
+hand, the ring). Five kinds:
 
 - Tab tile (Home, DMs, Mentions; [Rail tile]). The glyph 17 x 17 pt in `railGlyph`: Slack's house and speech bubbles
   as vectors (2.8; outlined at rest, filled when selected) and `at` at 16.5 pt, Regular, Semibold when selected. The label in

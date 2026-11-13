@@ -1,0 +1,186 @@
+import AppKit
+import FabricCore
+import FabricUI
+import Testing
+
+/// The rail tiles answer the pointer and the keyboard as DESIGN.md C31 and 3.32.5 say (hover audit batch B4): each kind's
+/// hover and pressed look, the account tile's and own avatar's ring while hovered or while their menu shows, the +
+/// turning into a close mark while its menu shows (at once under Reduce Motion), the pointing hand over every enabled
+/// tile, and a 2 pt `railGlyph` focus ring along the tile's shape in place of the system's. The tiles stand alone in the
+/// dark appearance: a hover is told to the tile as its `PointerHover` tells it, a press as AppKit's highlight of its cell.
+@MainActor
+@Suite(.serialized)
+struct RailTilePointerTests {
+    /// A tile of `kind` in the dark appearance, laid out at its side.
+    static func tile(_ kind: RailTileKind) -> RailTileButton {
+        let tile = RailTileButton(kind: kind)
+        tile.appearance = NSAppearance(named: .darkAqua)
+        tile.layoutSubtreeIfNeeded()
+        tile.layout()
+        return tile
+    }
+
+    /// `role`'s value in the dark appearance.
+    static func dark(_ role: ThemeColourRole) -> SRGBValue {
+        FabricColor.resolved(role, in: .dark)
+    }
+
+    /// Whether `colour` is `role`'s dark value.
+    static func shows(_ colour: CGColor?, _ role: ThemeColourRole) -> Bool {
+        ShellIncreaseContrastTests.same(ShellIncreaseContrastTests.value(of: colour), dark(role))
+    }
+
+    /// A tab tile: no fill at rest, `railTileHover` hovered, `railTileSelected` pressed and chosen, the chosen fill kept
+    /// under the pointer.
+    @Test func aTabTileFillsOnHoverAndPressAsC31sTableSays() {
+        // Arrange
+        let tile = Self.tile(.tab(.home))
+
+        // Act
+        let rest = tile.layer?.backgroundColor
+        tile.pointerHoverChanged(true)
+        let hovered = tile.layer?.backgroundColor
+        tile.cell?.isHighlighted = true
+        let pressed = tile.layer?.backgroundColor
+        tile.cell?.isHighlighted = false
+        tile.pointerHoverChanged(false)
+        tile.isChosen = true
+        tile.pointerHoverChanged(true)
+        let chosenHovered = tile.layer?.backgroundColor
+
+        // Assert
+        #expect(rest == nil)
+        #expect(Self.shows(hovered, .railTileHover))
+        #expect(Self.shows(pressed, .railTileSelected))
+        #expect(Self.shows(chosenHovered, .railTileSelected))
+    }
+
+    /// The account tile and the own avatar: the 2 pt `railTileHover` ring while hovered and while their menu shows,
+    /// none otherwise.
+    @Test(arguments: [RailTileKind.account, .profile])
+    func theAccountTileAndOwnAvatarRingWhileHoveredOrTheirMenuShows(_ kind: RailTileKind) {
+        // Arrange
+        let tile = Self.tile(kind)
+
+        // Act
+        let rest = tile.ringStroke
+        tile.pointerHoverChanged(true)
+        let hovered = tile.ringStroke
+        tile.pointerHoverChanged(false)
+        tile.isMenuOpen = true
+        let menuOpen = tile.ringStroke
+        tile.isMenuOpen = false
+        let closed = tile.ringStroke
+
+        // Assert
+        #expect(rest == nil)
+        #expect(Self.shows(hovered, .railTileHover))
+        #expect(Self.shows(menuOpen, .railTileHover))
+        #expect(closed == nil)
+    }
+
+    /// A space tile shows its tooltip alone on hover and `railTileHover` over the tile while pressed.
+    @Test func aSpaceTileCoversOnlyWhilePressed() throws {
+        // Arrange
+        let tile = Self.tile(.space(try RoomId("!design:example.org")))
+
+        // Act
+        tile.pointerHoverChanged(true)
+        let hovered = tile.coverFill
+        tile.cell?.isHighlighted = true
+        let pressed = tile.coverFill
+        tile.cell?.isHighlighted = false
+        let released = tile.coverFill
+
+        // Assert
+        #expect(hovered == nil)
+        #expect(Self.shows(pressed, .railTileHover))
+        #expect(released == nil)
+    }
+
+    /// The + circle: `railTileHover` over it while hovered; while its menu shows the plus turns 45 degrees over `quick`
+    /// into a close mark, and back once the menu closes.
+    @Test func thePlusCoversOnHoverAndTurnsIntoACloseMarkWhileItsMenuShows() {
+        // Arrange
+        let tile = Self.tile(.create)
+
+        // Act
+        let rest = (tile.coverFill, tile.plusAngle)
+        tile.pointerHoverChanged(true)
+        let hovered = tile.coverFill
+        tile.isMenuOpen = true
+        let open = (tile.plusAngle, tile.plusTurn?.duration)
+        tile.isMenuOpen = false
+        let closed = (tile.plusAngle, tile.plusTurn?.duration)
+
+        // Assert
+        #expect(rest.0 == nil)
+        #expect(rest.1 == 0)
+        #expect(Self.shows(hovered, .railTileHover))
+        #expect(abs(abs(open.0) - .pi / 4) < 0.0001)
+        #expect(open.1 == MotionToken.quick.seconds)
+        #expect(abs(closed.0) < 0.0001)
+        #expect(closed.1 == MotionToken.quick.seconds)
+    }
+
+    /// Under Reduce Motion the plus becomes the close mark at once: the same angle, no turn.
+    @Test func underReduceMotionThePlusBecomesTheCloseMarkWithoutTurning() {
+        // Arrange
+        let tile = Self.tile(.create)
+        tile.motion = .reduced
+
+        // Act
+        tile.isMenuOpen = true
+        let open = (tile.plusAngle, tile.plusTurn)
+
+        // Assert
+        #expect(abs(abs(open.0) - .pi / 4) < 0.0001)
+        #expect(open.1 == nil)
+    }
+
+    /// Every enabled tile shows the pointing hand while hovered and gives the arrow back when the pointer leaves; a
+    /// disabled tile is never hovered and keeps the arrow.
+    @Test(arguments: [RailTileKind.tab(.mentions), .account, .create, .profile])
+    func everyEnabledTileShowsTheHandWhileHovered(_ kind: RailTileKind) {
+        // Arrange
+        let tile = Self.tile(kind)
+        let disabled = Self.tile(kind)
+        disabled.isEnabled = false
+        var shapes: [PointerShape] = []
+        var disabledShapes: [PointerShape] = []
+        tile.pointerCursor.show = { shapes.append($0) }
+        disabled.pointerCursor.show = { disabledShapes.append($0) }
+
+        // Act
+        tile.pointerHoverChanged(true)
+        tile.pointerHoverChanged(false)
+        disabled.pointerHoverChanged(true)
+
+        // Assert
+        #expect(shapes == [.pointingHand, .arrow])
+        #expect(disabledShapes.isEmpty)
+        #expect(!disabled.isHovered)
+    }
+
+    /// The keyboard focus ring: 2 pt in `railGlyph` along the tile's shape, its inner edge 2 pt outside the tile, shown
+    /// only while the tile holds keyboard focus; AppKit's own ring is off.
+    @Test(arguments: [RailTileKind.tab(.home), .account, .create, .profile])
+    func theFocusRingIsTheRailGlyphAlongTheTilesShape(_ kind: RailTileKind) {
+        // Arrange
+        let tile = Self.tile(kind)
+
+        // Act
+        let rest = tile.drawnFocusRing
+        tile.keyboardFocusChanged(true)
+        let focused = tile.drawnFocusRing
+        tile.keyboardFocusChanged(false)
+        let unfocused = tile.drawnFocusRing
+
+        // Assert
+        #expect(rest == nil)
+        #expect(Self.shows(focused?.colour, .railGlyph))
+        #expect(focused?.bounds == tile.bounds.insetBy(dx: -4, dy: -4))
+        #expect(unfocused == nil)
+        #expect(tile.focusRingType == .none)
+    }
+}
