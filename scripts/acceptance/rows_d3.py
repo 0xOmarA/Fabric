@@ -314,7 +314,7 @@ def profile_label(app: kit.App, user_id: str) -> Optional[str]:
     for node in app.tree():
         for key in ("description", "title"):
             text = node.get(key) or ""
-            if user_id in text and ", " in text:
+            if user_id in [part.strip() for part in text.split(",")]:
                 return text
     return None
 
@@ -466,6 +466,7 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
     if starter == "app":
         open_chat(t, app, person.name)
         seen["menu"] = press_verify_menu(t, app, person.name)
+        t.note(f"{person.name}: pressed Conversation > “{seen['menu']}”")
         flow, request = find_app_request(t, peer, me, mac, person.room)
         t.check(request.get("from_device") == mac and "m.sas.v1" in request.get("methods", []),
                 f"{person.name}: Conversation > “{seen['menu']}” sent m.key.verification.request {flow.transport} "
@@ -516,9 +517,12 @@ def run_sas(t: Row, app: kit.App, me: matrix.User, mac: str, person: Person, sta
         start_sent = dict(start, **{"m.relates_to": {"rel_type": "m.reference", "event_id": flow.id}})
         flow.send("m.key.verification.start", start)
         accept = flow.take("m.key.verification.accept")
-        t.check(accept.get("method") == "m.sas.v1" and "emoji" in accept.get("short_authentication_string", []),
+        # nio's own accept carries no `method`, so none is required here.
+        t.check(accept.get("key_agreement_protocol") == "curve25519-hkdf-sha256" and accept.get("hash") == "sha256"
+                and accept.get("message_authentication_code") == "hkdf-hmac-sha256.v2"
+                and "emoji" in accept.get("short_authentication_string", []) and accept.get("commitment"),
                 f"{person.name}: the Mac answered {person.name}'s start with m.key.verification.accept "
-                f"{accept.get('short_authentication_string')} {accept.get('message_authentication_code')}")
+                f"{ {k: v for k, v in accept.items() if k not in ('commitment', 'm.relates_to')} }")
         peer_key = peer.call("ext_ei_sas_create", txn=flow.id)["key"]
         flow.send("m.key.verification.key", {"key": peer_key})
         app_key = flow.take("m.key.verification.key")["key"]
@@ -620,6 +624,17 @@ def steps_events_of(viewer: matrix.User, room: str, sender: str) -> List[Dict[st
     return [e for e in chunk if e.get("sender") == sender and "state_key" not in e]
 
 
+def keep_evidence(t: Row, app: kit.App, what: str) -> None:
+    """Writes the window's tree and the app process's log lines of its verification, ui and intents categories into
+    the row's folder (kept with --keep), for the defect file."""
+    stem = re.sub(r"[^a-z0-9]+", "-", what.lower()).strip("-")
+    (t.folder / f"tree-{stem}.jsonl").write_text("\n".join(json.dumps(n, ensure_ascii=False) for n in app.tree()))
+    lines = [f"{e.get('timestamp', '')} [{e.get('category')}] {e.get('eventMessage', '')}"
+             for e in t.log(f"processID == {app.pid} AND category IN {{\"verification\", \"ui\", \"intents\"}}")]
+    (t.folder / f"log-{stem}.txt").write_text("\n".join(lines))
+    t.note(f"kept the window's tree and {len(lines)} log lines in {t.folder}/*-{stem}.*")
+
+
 def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
     entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
     return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
@@ -677,7 +692,8 @@ def d3(t: Row) -> None:
             body()
         except Fail as failure:
             problems.append(f"{what}: {failure}")
-            t.note(f"{what} FAILED: {failure}")
+            t.note(f"{what} FAILED: {failure}; sheet: {sheet_texts(sheet_nodes(app))}")
+            keep_evidence(t, app, what)
             for title in ("Cancel", "Done"):
                 button = sheet_button(sheet_nodes(app), title)
                 if button:
@@ -722,6 +738,7 @@ def d3(t: Row) -> None:
             says, label = person_shown_verified(t, app, person.name, person.user.user_id)
         except Fail as failure:
             problems.append(f"{person.user.user_id}'s profile could not be read: {failure}")
+            keep_evidence(t, app, f"profile {person.user.localpart}")
             continue
         t.note(f"{person.user.user_id}'s profile in the details of “{person.name}” reads “{label}”")
         if says != verified:
