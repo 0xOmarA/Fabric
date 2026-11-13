@@ -56,7 +56,7 @@ struct UndecryptableRowTests {
         #expect(UndecryptableText.sentence(of: .withheld(.historyNotShared), remedies: Self.everyRemedy) == "Sent before you joined, and this conversation doesn't share earlier messages.")
         #expect(
             UndecryptableText.sentence(of: .askingOtherDevices(.sentBeforeThisDevice), remedies: Self.everyRemedy)
-                == "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & Security.")
+                == "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.")
     }
 
     /// With every remedy there is, the rows whose key another verified device or the key backup could bring draw
@@ -127,7 +127,7 @@ struct UndecryptableRowTests {
         }
         #expect(
             UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: UndecryptableRemedies(thisMac: .verified, keyStorage: true))
-                == "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & Security to read it.")
+                == "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.")
         #expect(
             UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: false))
                 == "Sent before you signed in on this Mac. Verify this Mac to read it.")
