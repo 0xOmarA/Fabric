@@ -744,9 +744,15 @@ def add_account(t: Row, app: kit.App, shown: matrix.User) -> str:
     # The row opens sign-in when pressed, never when selected (SettingsPaneList.swift, `accessibilityPerformPress`).
     # By its label; while the rows carry none, by place: the account rows (one here), then Add Account….
     named = next((n for n in found if "Add Account" in (n.get("title", "") + n.get("description", ""))), None)
-    app.press(f"path={(named or found[1])['path']}")
-    return ("Settings › section list › Add Account…, pressed "
-            + ("by its label" if named else "as the second row (the rows carry no names)"))
+    target = f"path={(named or found[1])['path']}"
+    how = "by its label" if named else "as the second row (the rows carry no names)"
+    if app.ax("press", target, check=False).returncode == 0:
+        return f"Settings › section list › Add Account…, pressed {how}"
+    # From outside the row answers no AXPress: AppKit's table exposes its own empty rows, not the row view that
+    # implements the press (accessibility defect accounts-rooms.md 1). The app's own tree reaches the row view.
+    app.in_app_step("press", target, "press Settings › Add Account… (outside refused: accessibility defect "
+                                     "accounts-rooms.md 1)")
+    return f"Settings › section list › Add Account…, pressed {how} through the in-app backend"
 
 
 def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alice: matrix.User) -> List[str]:
