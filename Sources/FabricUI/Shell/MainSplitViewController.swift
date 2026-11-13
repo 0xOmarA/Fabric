@@ -25,6 +25,9 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
     /// Search's results took its place, as Slack's results replace the sidebar (DESIGN.md 3.6.3); it comes back when
     /// search closes.
     case search
+    /// The window narrowed until the list pane at its 200 pt and the conversation card at its 400 pt no longer fit; it
+    /// comes back when the window is wide enough again.
+    case narrowWindow
 }
 
 /// The main window's three split items (DESIGN.md 3.3.3, ES 1.8.2 as CR-W14-1 revises it): the list pane, the
@@ -69,6 +72,9 @@ package final class MainSplitViewController: NSSplitViewController {
     package var windowWidth: CGFloat = 0
     /// The observation of the split view's item resizes.
     private var resizes: NotificationObservation?
+    /// Whether the window narrowed the right card away (it holds its thread or profile and comes back when the window is
+    /// wide enough again).
+    package private(set) var rightCardNarrowedAway = false
     /// The view of the list the pane shows, which picks its width.
     package private(set) var listView = ListPaneWidthKind.home
     /// The width each view of the list was last given, by dragging or by default.
@@ -181,10 +187,41 @@ package final class MainSplitViewController: NSSplitViewController {
         min(max(proposed, listMinimum), listMaximum)
     }
 
+    /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
+    /// squeezed below its minimum: narrowing closes the right card first, while the list pane, the conversation card
+    /// and the right card no longer fit at 200, 400 and 320 pt, then collapses the list pane, while it and the
+    /// conversation card no longer fit; widening brings the list pane back first, then the right card. Only the panes
+    /// the window took away come back. The shell calls it before it sizes the split view.
+    package func fitPanes(width: CGFloat) {
+        guard width > 0 else {
+            return
+        }
+        let card = Self.rightCardRange.lowerBound
+        let content = Self.contentMinimum
+        let list = Self.listMinimum
+        if !rightCardItem.isCollapsed, width < (listItem.isCollapsed ? 0 : list) + content + card {
+            rightCardNarrowedAway = true
+            rightCardItem.isCollapsed = true
+        }
+        if !listItem.isCollapsed, width < list + content {
+            listCollapse = .narrowWindow
+            listItem.isCollapsed = true
+        }
+        if listCollapse == .narrowWindow, width >= list + content + (rightCardItem.isCollapsed ? 0 : card) {
+            listCollapse = .shown
+            listItem.isCollapsed = false
+        }
+        if rightCardNarrowedAway, width >= (listItem.isCollapsed ? 0 : list) + content + card {
+            rightCardNarrowedAway = false
+            rightCardItem.isCollapsed = false
+        }
+    }
+
     /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
     /// the conversation card keeps its 400 pt; closing it brings the pane back only when that collapse was the
     /// shell's.
     package func showRightCard(_ shown: Bool) {
+        rightCardNarrowedAway = false
         guard shown else {
             rightCardItem.isCollapsed = true
             if listCollapse == .automatic {

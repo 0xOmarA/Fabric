@@ -213,7 +213,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case selfViewRadius
     /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
     case windowDefault
-    /// 2.5: the rail, the list pane, the conversation card and the right card at their minimums (3.3.3); the height 480
+    /// 2.5: the space column (64), the rail (72) and the conversation card at its minimum (400): narrower windows close the right card, then collapse the list pane (3.3.3); the height 480
     case windowMinimum
     /// 2.5: below it the shell goes edge to edge (2.9.12) and search results replace the conversation
     case narrowWidth
@@ -512,7 +512,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .focusRadius: [6]
         case .selfViewRadius: [10]
         case .windowDefault: [1280, 800]
-        case .windowMinimum: [992, 480]
+        case .windowMinimum: [536, 480]
         case .narrowWidth: [980]
         case .listCollapseWidth: [1100]
         case .toolbarBand: [40]

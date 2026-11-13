@@ -16,7 +16,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct WindowShellTests {
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
-    /// unified toolbar with no separator, the 992 x 480 minimum (the rail and every pane at its minimum), and "Fabric" as the title with no conversation shown.
+    /// unified toolbar with no separator, the 536 x 480 minimum (the space column, the rail and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
         // Arrange
         let scene = try AppScene()
@@ -32,7 +32,7 @@ struct WindowShellTests {
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect(window.titlebarSeparatorStyle == .none)
-        #expect(window.contentMinSize == NSSize(width: 992, height: 480))
+        #expect(window.contentMinSize == NSSize(width: 536, height: 480))
         #expect(window.title == "Fabric")
     }
 

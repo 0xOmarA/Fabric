@@ -9,7 +9,7 @@ import Foundation
 import Testing
 
 /// The list pane's rows at every width a person can give the pane (DESIGN.md 3.3.3, C34): from the narrowest the split
-/// view allows to the view's default width, in 10 pt steps, the Home list's compact rows and the DMs view's standard
+/// view allows to the widest a drag gives (each view's default among them), in 10 pt steps, the Home list's compact rows and the DMs view's standard
 /// rows with real-shaped content (long names, a group of five, a two-line preview, a time, a count, a mention, a
 /// presence dot, a photo, the selected and hovered pills). At each width no two parts of a row overlap and every part
 /// lies inside its row; only text gives way, with an ellipsis. With `FABRIC_SIDEBAR_RENDERS` naming a folder, each
@@ -19,10 +19,10 @@ import Testing
     /// The narrowest list pane the split view allows: its list item's minimum thickness.
     static let narrowest = MainSplitViewController(list: NSViewController(), conversation: NSViewController(), right: NSViewController())
         .listItem.minimumThickness
-    /// The Home list's widths: the narrowest to the default, 10 pt apart.
-    static let homeWidths = Array(stride(from: narrowest, through: MainSplitViewController.listWidth, by: 10))
-    /// The DMs view's widths: the narrowest to its default, 10 pt apart.
-    static let directMessagesWidths = Array(stride(from: narrowest, through: MainSplitViewController.directMessagesListWidth, by: 10))
+    /// The Home list's widths: the narrowest to the widest a drag gives, 10 pt apart.
+    static let homeWidths = Array(stride(from: narrowest, through: MainSplitViewController.listMaximum, by: 10))
+    /// The DMs view's widths: the narrowest to the widest a drag gives, 10 pt apart.
+    static let directMessagesWidths = Array(stride(from: narrowest, through: MainSplitViewController.listMaximum, by: 10))
 
     /// At every Home width, each compact row's parts neither overlap nor leave the row, and each name keeps room for at
     /// least its first letters and the ellipsis.
@@ -91,7 +91,7 @@ import Testing
         sample.avatars.deliverToAll(SidebarSamples.photo)
         row.isSelected = sample.selected
         if sample.hovered {
-            row.pointerHoverChanged(true)
+            row.showHover(true)
         }
         row.layoutSubtreeIfNeeded()
         if density == .standard {

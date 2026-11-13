@@ -9,9 +9,10 @@ import Testing
 /// The resizable panes of the main window keep their limits on the paths AppKit takes (DESIGN.md 3.3.3): a divider drag
 /// goes through the split view's delegate (`constrainSplitPosition`) and then the items' own limits as the split view
 /// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 200 pt
-/// in either view (Slack's sidebar stops shrinking; a pane that cannot fit collapses instead), the right card (a thread
-/// or a profile) stays within 320 to 520 pt, the conversation card keeps 400 pt, and the window's own minimum holds the
-/// rail, the list pane, the conversation card and the right card at their minimums.
+/// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays within 320 to 520 pt
+/// and the conversation card keeps 400 pt. As the window narrows the right card closes first, then the list pane
+/// collapses, and widening brings them back in the other order; the window's own minimum is the space column, the rail
+/// and the conversation card at its minimum, narrow enough to share a 14-inch screen side by side (756 pt).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShellPaneLimitsTests {
@@ -37,9 +38,10 @@ struct ShellPaneLimitsTests {
         #expect(split.listItem.isCollapsed == false)
     }
 
-    /// Narrowing the window from 1440 pt to its minimum, 10 pt at a time, with the list pane shown in either view and with
-    /// the right card open, never leaves the list pane shown narrower than 200 pt, the conversation card narrower than
-    /// 400 pt or the right card outside 320 to 520 pt.
+    /// Narrowing the window from 1440 pt to its minimum, 10 pt at a time, and widening it back, with the list pane shown
+    /// in either view and with the right card open, never leaves the list pane shown narrower than 200 pt, the
+    /// conversation card narrower than 400 pt or the right card outside 320 to 520 pt; the right card closes before the
+    /// list pane collapses, and both are back at 1440 pt.
     @Test(arguments: [(ListPaneWidthKind.home, false), (.home, true), (.directMessages, false), (.directMessages, true)])
     func windowResizeNeverSqueezesAPane(view: ListPaneWidthKind, rightCard: Bool) throws {
         // Arrange
@@ -55,14 +57,21 @@ struct ShellPaneLimitsTests {
 
         // Act
         var faults: [String] = []
-        for width in stride(from: 1440, through: narrowest, by: -10) {
+        let widths = Array(stride(from: 1440, through: narrowest, by: -10)) + Array(stride(from: narrowest, through: 1440, by: 10))
+        for width in widths {
             window.setContentSize(NSSize(width: width, height: 800))
             window.layoutIfNeeded()
             faults += Self.faults(of: split, at: width)
+            if split.listCollapse == .narrowWindow, !split.rightCardItem.isCollapsed {
+                faults.append("\(Int(width)): the list pane collapsed while the right card stayed open")
+            }
         }
+        let back = (list: !split.listItem.isCollapsed, right: !split.rightCardItem.isCollapsed)
 
         // Assert
         #expect(faults == [])
+        #expect(back.list)
+        #expect(back.right == rightCard)
     }
 
     /// Drags of the right card's divider that would make the card 250 or 600 pt wide leave it at 320 and 520 pt, for a
@@ -89,9 +98,9 @@ struct ShellPaneLimitsTests {
         #expect(split.conversationItem.viewController.view.frame.width >= 400)
     }
 
-    /// The window's minimum content width holds the rail, the list pane at 200 pt, the conversation card at 400 pt and the
-    /// right card at 320 pt.
-    @Test func windowMinimumHoldsEveryPaneAtItsMinimum() throws {
+    /// The window's minimum content width is the space column, the rail and the conversation card at its 400 pt, which
+    /// leaves Fabric room to share a 14-inch MacBook's screen side by side with another app (756 pt).
+    @Test func windowMinimumIsTheRailAndTheConversation() throws {
         // Arrange
         let (scene, _, window) = try Self.window(width: 1440)
         defer { withExtendedLifetime(scene) {} }
@@ -100,7 +109,8 @@ struct ShellPaneLimitsTests {
         let minimum = window.contentMinSize.width
 
         // Assert
-        #expect(minimum >= FabricMetric[.railWidth] + 200 + 400 + 320)
+        #expect(minimum == FabricMetric[.railSwitcherWidth] + FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
+        #expect(minimum <= 756)
     }
 
     /// A divider drag as AppKit makes one: the split view's delegate constrains the proposed position, then the split
