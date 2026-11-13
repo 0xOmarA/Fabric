@@ -937,7 +937,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 
 | # | Decision | Rationale | Status |
 |---|----------|-----------|--------|
-| D1 | The list pane is the sidebar split item (`NSSplitViewItem(sidebarWithViewController:)`), 260 pt wide (200 to 420; below 200 its rows become icon-only with names in tooltips). Fabric draws its fill over the item's whole area, so the system sidebar material never shows. The rail is not in the item: it is content drawn on the field in the window's root view [C31 Rail tiles], [C30 Field and floating cards]. | The band and the rail read as one frame with no seam at the split divider, and hiding the list leaves the rail, as in Slack (DIR §15). | Revised 2026-10-28 (was: the macOS 27 edge-to-edge sidebar). [P] for the rail outside the split item. |
+| D1 | The list pane is the sidebar split item (`NSSplitViewItem(sidebarWithViewController:)`), 260 pt wide (200 to 420; it stops at 200, as Slack's sidebar does, and a window too narrow to keep it at 200 beside the conversation collapses it; revised 2026-11-13, was: below 200 its rows become icon-only). Fabric draws its fill over the item's whole area, so the system sidebar material never shows. The rail is not in the item: it is content drawn on the field in the window's root view [C31 Rail tiles], [C30 Field and floating cards]. | The band and the rail read as one frame with no seam at the split divider, and hiding the list leaves the rail, as in Slack (DIR §15). | Revised 2026-10-28 (was: the macOS 27 edge-to-edge sidebar). [P] for the rail outside the split item. |
 | D2 | Retired: no bubbles, so no sent-bubble gradient. | Slack's rows have no bubbles. | Retired 2026-10-28, with owner decision 5. |
 | D3 | Your own messages in an unencrypted room look like any other row. The room says it is not encrypted in three places: the "Not encrypted" badge (a 20 pt capsule, 11.5 pt Semibold, `shield.slash`) after the name, the intro line "Messages here are not encrypted." at the start of history, and "(not encrypted)" at the end of the composer placeholder. | There are no bubbles to colour. The placeholder says it every time the person types, which is when it matters. | Revised 2026-10-28 by the product owner (owner decision 24; replaces owner decision 9's green bubbles). |
 | D4 | Composer placeholders: "Message #design-review" in a room, "Message Ava Chen" in a DM, "Message #glass-experiments (not encrypted)" in an unencrypted room, "Reply…" in a thread card. | Slack's placeholder names the destination; Fabric adds the one fact that differs. | Revised 2026-10-28 (was: "Message", "Unencrypted Message", "Reply"). |
@@ -1547,7 +1547,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
-| `windowDefault` / `windowMinimum` | 1280 × 800 / 760 × 480 | the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480` | [R]; 3.3.1 |
+| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window closes the right card, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
@@ -1565,7 +1565,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `railBadge` | 17 high, at least 17 wide, 5 pt padding | its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out | [C29]; [SM10] |
 | `railDot` | 10 | at the same place as the badge | [C29] |
 | `railRing` | 2 | the chosen space's ring, its inner edge 2 outside the tile | [C31] |
-| `listWidth` | 260 default, 200 to 420; 56 icon-only; 380 in the DMs view | a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`); the DMs view is Slack's wider list with previews (sidebar/009 against 008: 289 px against 198 px in one window), and each view keeps the width it was last dragged to (`listPaneTakesEachViewsWidth`) | 3.3.3; [SM11] |
+| `listWidth` | 260 default, 200 to 420; 380 in the DMs view | a drag stops at 200 and 420, in either view, as Slack's sidebar stops at its minimum (3.3.3's `listPaneStopsAtItsLimits`, `listPaneCannotBeDraggedNarrowerThanItsMinimum`; revised 2026-11-13, was: a drag ending below 200 snapped to a 56 pt icon-only list, which was never drawn); the DMs view is Slack's wider list with previews (sidebar/009 against 008: 289 px against 198 px in one window), and each view keeps the width it was last dragged to (`listPaneTakesEachViewsWidth`) | 3.3.3; [SM11] |
 | `listHeader` | 66 with a topic line, 50 without | | [C32] |
 | `listHeaderButton` | 26 × 24 | Filter (a 15 pt symbol) and New Message (18.5 pt) | [C32] |
 | `listRowPitch` | 28 (24 small, 32 large) | compact rows, section headers, the "N more" row | [C33], [C34]; [SM12] |
@@ -2989,7 +2989,7 @@ corners and card separation differ.
 
 Rules that hold in both layouts, from 3.3 and 3.6: below 1100 pt, opening the
 thread card collapses the list pane; below 980 pt, search results replace the
-conversation and Back returns; the minimum window is 760 x 480. The switch at
+conversation and Back returns; the minimum window is 536 x 480. The switch at
 980 pt is instant during live resize, with no animation.
 
 Fabric's shell reads one constant, `ShellLayout.floatingAllowed`, in
@@ -3711,7 +3711,10 @@ Standard row (64 pt), the DMs view's rows (the Home list never draws them, D5):
   the trailing edge (`RelativeTimeStyle.listTime`: the time today, "Yesterday", the weekday within six days, then a
   short numeric date), and up to two preview lines in 13/17 pt `listText` (`maximumNumberOfLines = 2`,
   `lineBreakMode = .byWordWrapping` with `truncatesLastVisibleLine`; a truncating break mode would force one line).
-  The trailing slot sits at the end of the first preview line, which wraps short of it.
+  The trailing slot (the count last) sits on the name's line after the time, as Slack's DMs list puts the count pill
+  beside the time (sidebar/009); the count and the slot's glyphs keep their place and the name truncates. The time
+  keeps its place while the name keeps its whole text or 64 pt; below that the time is left out rather than lie over
+  the name (a narrow DMs view). Revised 2026-11-13 (was: the slot at the end of the first preview line).
 - Group previews start with the sender's first name and a colon; the account's own latest message starts with
   "You:". A room in exactly one top-level space, in the whole-account scope, shows that space's 14 pt avatar as a
   corner badge [C28].
@@ -3722,7 +3725,8 @@ Standard row (64 pt), the DMs view's rows (the Home list never draws them, D5):
   from this conversation" or "You were banned from this conversation", the reason on the second line in quotation
   marks, tail-truncated).
 
-Icon-only row (the 56 pt pane, 3.3.3):
+Icon-only row (retired 2026-11-13: the list pane stops at 200 pt, 3.3.3, so no row is drawn this narrow; kept for
+the record):
 
 - The pill is 40 pt wide at x 8 and as tall as the compact pill. It holds a 20 pt avatar for every kind: a person's,
   the count tile, a space's, and for rooms their photo or room monogram [C28], so rooms stay distinguishable without
@@ -7127,7 +7131,10 @@ Additions of CR-W14-22:
 
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
-  returns). Content layer; nothing in it is glass.
+  returns; it also does so while a list pane the person showed leaves too
+  little room for the results card and the conversation card at their 400 pt
+  minimums beside it, since the list pane keeps its 200 pt, 3.3.3; revised
+  2026-11-13). Content layer; nothing in it is glass.
 - Header, 131 pt: the title row (50 pt, 18 pt leading inset) with 'Results
   for "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`); the tab row (36
   pt, tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt
@@ -7958,7 +7965,14 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
 - In full screen the window has square corners, so the cards' bottom corners
   keep the fixed 12 pt. Check: `fullScreenCardsKeepTwelvePointCorners`
   (render with the full-screen style mask).
-- Minimum window: 760 x 480. Check: `minimumWindowIs760By480`.
+- Minimum window: 536 x 480, the space column (64), the rail (72) and the conversation card at its 400 pt, so Fabric
+  can share a 14-inch MacBook's screen side by side with another app (756 pt). No pane is squeezed below its minimum
+  at any width: as the window narrows, the right card closes first (when the list pane, the conversation card and the
+  right card no longer fit at 200, 400 and 320 pt), then the list pane collapses (when it and the conversation card no
+  longer fit); widening brings the list pane back first, then the right card, and only what the window took away comes
+  back. Checks: `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the
+  minimum and back in 10 pt steps, in the Home list and the DMs view, with and without the right card). Revised
+  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt).
 
 #### 3.3.2 Toolbar
 
@@ -8080,12 +8094,21 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   `splitView(_:constrainSplitPosition:ofSubviewAt:)`) never call `super`.
   Check: `dividersAreInvisibleAndDraggable` (a divider drag of 40 pt resizes
   the list pane and the right card; no divider pixels in the render).
-- List pane width: 260 pt by default, 200 to 420 pt by dragging. A drag that
-  ends below 200 pt snaps to the 56 pt icon-only list [C34 Sidebar row]; a drag of the
-  icon-only list that ends above 128 pt snaps to 200 pt. The snap uses
-  `standard`. Check: `listPaneSnapsToIconOnlyBelow200` (drags ending at 150,
-  199, 200 and 230 pt end at 56, 56, 200 and 230; from 56, drags ending at
-  120 and 130 end at 56 and 200).
+- List pane width: 260 pt by default (380 pt in the DMs view), 200 to 420 pt by
+  dragging, in either view. As Slack's sidebar, the pane stops at 200 pt however
+  far a drag goes (the split item's minimum and the delegate's constraint agree),
+  and a window resize that cannot keep it at 200 pt collapses it
+  rather than squeezing its rows (3.3.1's narrowing order). At every width
+  from 200 pt up no part of a row overlaps another or leaves the row; names and
+  previews end in an ellipsis. Checks: `listPaneStopsAtItsLimits`,
+  `listPaneCannotBeDraggedNarrowerThanItsMinimum` (drags ending at 199, 150,
+  120 and 60 pt end at 200; at 230 at 230, in both views, through the
+  delegate and `setPosition`), `rightCardStaysWithinItsRange`,
+  `homeRowsKeepTheirPartsApartAtEveryWidth` and
+  `directMessagesRowsKeepTheirPartsApartAtEveryWidth` (200 pt to each view's
+  default in 10 pt steps). Revised 2026-11-13: the 56 pt icon-only list and its
+  snap are retired; its rows were never drawn, so a pane below 200 pt showed
+  the full rows squeezed over one another.
 - Below 1100 pt of window width, opening the right card collapses the list
   pane so the conversation card keeps 400 pt; closing it brings the list pane
   back only if the collapse was automatic. Show Sidebar reflects the state.
@@ -8168,7 +8191,6 @@ Every item is centred on x 36.
 | Narrow window (below 980 pt) | no gutters (3.3.1); search results replace the conversation and Back returns [S6] |
 | Wide window (1680 x 1050) | message text stops at its 820 pt measure [S8]; extra width is margin on the trailing side of the card |
 | List pane collapsed | the rail stays; the conversation card starts 8 pt after the rail (x 80) |
-| List pane icon-only | 56 pt list [C34 Sidebar row] |
 | Inactive window | 3.0 |
 
 Check: `lockedAccountDisablesShellActions` (production composition with the
@@ -8204,9 +8226,9 @@ the field never moves. Check: 2.10's checks.
 `toolbarGeometryMatchesSpec`; `fieldIsStatic`; `fieldShowsOnlyInItsRegions`;
 `cardsFloatWithEightPointGutters`; `shellGoesEdgeToEdgeBelowTheThreshold`;
 `edgeToEdgeAppliesAtEveryWidthWhenFloatingIsNotAllowed`;
-`fullScreenCardsKeepTwelvePointCorners`; `minimumWindowIs760By480`;
+`fullScreenCardsKeepTwelvePointCorners`; `windowMinimumHoldsEveryPaneAtItsMinimum`;
 `railStaysWhenListPaneCollapses`; `splitItemsAreListConversationRightCard`;
-`dividersAreInvisibleAndDraggable`; `listPaneSnapsToIconOnlyBelow200`;
+`dividersAreInvisibleAndDraggable`; `listPaneStopsAtItsLimits`;
 `rightCardCollapsesListPaneBelow1100`; `contentPaneSlotsHostRegisteredViews`;
 `railGeometryMatchesSpec`; `createMenuMirrorsTheFileMenu`;
 `profileMenuMirrorsAccountSettings`; `backAndForwardWalkTheHistory`;

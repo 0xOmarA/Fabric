@@ -167,4 +167,42 @@ import Testing
         #expect(kept == .still(images[4]))
         #expect(await cache.cost(of: .content) == 0)
     }
+
+    /// After many uses, which leave the pool's order with far more stale records than entries, an insert over the cap
+    /// still evicts exactly the least recently used image.
+    @Test func decodedCacheEvictsTheLeastRecentlyUsedAfterManyUses() async throws {
+        // Arrange
+        let images = try (0..<5).map { index in
+            try #require(ImageFixtures.image(width: 64, height: 64, shade: index).flatMap { DecodedImage(image: $0) })
+        }
+        let cost = images[0].cost
+        let cache = DecodedImageCache(caps: DecodedCacheCaps(content: 4 * cost, avatars: cost))
+        let entries = try (0..<5).map { index in
+            DecodedEntry(
+                key: try MediaResourceKey(source: .plain(try RepositoryHarness.uri("u\(index)")), variant: .original),
+                target: try TargetPixels(64), role: .content)
+        }
+        for (image, entry) in zip(images.prefix(4), entries) {
+            await cache.insert(.still(image), cost: image.cost, for: entry)
+        }
+        for _ in 0..<50 {
+            for entry in entries.prefix(4) {
+                _ = await cache.image(for: entry)
+            }
+        }
+        for index in [0, 1, 3] {
+            _ = await cache.image(for: entries[index])
+        }
+
+        // Act
+        await cache.insert(.still(images[4]), cost: cost, for: entries[4])
+        var held: [Bool] = []
+        for entry in entries {
+            held.append(await cache.image(for: entry) != nil)
+        }
+
+        // Assert
+        #expect(held == [true, true, false, true, true])
+        #expect(await cache.cost(of: .content) == 4 * cost)
+    }
 }

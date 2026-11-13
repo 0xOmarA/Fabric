@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <execinfo.h>
 #include <fcntl.h>
+#include <libproc.h>
 #include <mach/mach.h>
 #include <poll.h>
 #include <pthread.h>
@@ -295,6 +296,55 @@ int fabric_test_machine_processors(void) {
     int processors = 0;
     size_t size = sizeof(processors);
     return sysctlbyname("hw.logicalcpu", &processors, &size, NULL, 0) == 0 ? processors : 0;
+}
+
+/// The band of `priority` in `FabricRunnableThreads.bands`.
+static int priorityBand(int priority) {
+    if (priority <= 4) {
+        return 0;
+    }
+    if (priority <= 19) {
+        return 1;
+    }
+    if (priority <= 30) {
+        return 2;
+    }
+    return priority <= 36 ? 3 : 4;
+}
+
+FabricRunnableThreads fabric_test_machine_runnable_threads(void) {
+    FabricRunnableThreads found = {{0, 0, 0, 0, 0}, 0, 0};
+    int listed = proc_listallpids(NULL, 0);
+    if (listed <= 0) {
+        return found;
+    }
+    int capacity = listed + 256;
+    pid_t *pids = calloc((size_t)capacity, sizeof(pid_t));
+    uint64_t *threadIDs = calloc(8192, sizeof(uint64_t));
+    if (pids == NULL || threadIDs == NULL) {
+        free(pids);
+        free(threadIDs);
+        return found;
+    }
+    int count = proc_listallpids(pids, capacity * (int)sizeof(pid_t));
+    found.processes = count > 0 ? count : 0;
+    for (int index = 0; index < found.processes; index++) {
+        int bytes = proc_pidinfo(pids[index], PROC_PIDLISTTHREADS, 0, threadIDs, 8192 * (int)sizeof(uint64_t));
+        if (bytes <= 0) {
+            continue;
+        }
+        found.read += 1;
+        for (int thread = 0; thread < bytes / (int)sizeof(uint64_t); thread++) {
+            struct proc_threadinfo info;
+            if (proc_pidinfo(pids[index], PROC_PIDTHREADINFO, threadIDs[thread], &info, sizeof(info)) == (int)sizeof(info)
+                && info.pth_run_state == TH_STATE_RUNNING) {
+                found.bands[priorityBand(info.pth_curpri)] += 1;
+            }
+        }
+    }
+    free(pids);
+    free(threadIDs);
+    return found;
 }
 
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) {

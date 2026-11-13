@@ -223,6 +223,36 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         muteMark.isHidden ? nil : muteMark.frame
     }
 
+    /// Every part the row shows, by name, with its frame as laid out in the row's coordinates: the avatar or count tile,
+    /// the glyph, the name, its suffix and mute mark, the time, the count pill or dot, the trailing glyphs and the preview
+    /// lines; a hidden part or an empty label is left out (tests check that no two overlap and each lies in the row).
+    package var shownParts: [(part: String, frame: NSRect)] {
+        var parts: [(String, NSView)] = [("avatar", avatar), ("glyph", glyph), ("mute", muteMark)]
+        if let countTile {
+            parts.append(("countTile", countTile))
+        }
+        if let pill {
+            parts.append(("pill", pill))
+        }
+        if let dot {
+            parts.append(("dot", dot))
+        }
+        parts += [("name", name), ("suffix", suffix), ("time", time), ("preview", preview), ("previewTail", previewTail)]
+        parts += trailingViews.enumerated().map { ("trailing\($0.offset)", $0.element) }
+        return parts.compactMap { part, view in
+            if view.isHidden || view.frame.isEmpty {
+                return nil
+            }
+            if let label = view as? NSTextField, label.stringValue.isEmpty {
+                return nil
+            }
+            if let image = view as? NSImageView, image.image == nil {
+                return nil
+            }
+            return (part, view.frame)
+        }
+    }
+
     /// The frames of the parts as laid out, in the row's coordinates (tests read them back).
     package var partFrames: RowPartFrames {
         RowPartFrames(
@@ -720,10 +750,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre)
         let timeEnd = slotStart < edge ? slotStart - 2 : edge + Self.labelPadding
-        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
-        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
+        // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
+        // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
+        let nameWithTime = timeEnd - time.frame.width - 6 - labelX - suffixWidth - muteWidth
+        time.isHidden = time.stringValue.isEmpty || nameWithTime < min(name.frame.width, Self.standardNameFloor)
+        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
+        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5), size: suffix.frame.size))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
@@ -739,6 +773,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The padding a label's cell keeps on each side of its text.
     private static let labelPadding: CGFloat = 2
+
+    /// The least a standard row's name keeps beside the time: about six letters and the ellipsis at 15 pt. Below it the
+    /// time is left out, so it never lies over the name in a narrow DMs view.
+    static let standardNameFloor: CGFloat = 64
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.

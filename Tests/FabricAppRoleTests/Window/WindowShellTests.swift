@@ -16,7 +16,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct WindowShellTests {
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
-    /// unified toolbar with no separator, the 760 x 480 minimum, and "Fabric" as the title with no conversation shown.
+    /// unified toolbar with no separator, the 536 x 480 minimum (the space column, the rail and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
         // Arrange
         let scene = try AppScene()
@@ -32,7 +32,7 @@ struct WindowShellTests {
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect(window.titlebarSeparatorStyle == .none)
-        #expect(window.contentMinSize == NSSize(width: 760, height: 480))
+        #expect(window.contentMinSize == NSSize(width: 536, height: 480))
         #expect(window.title == "Fabric")
     }
 
@@ -62,7 +62,7 @@ struct WindowShellTests {
     }
 
     /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
-    /// (a plain item, never the system's sidebar, 260 pt by default, 56 to 420), the conversation card (at least 400 pt)
+    /// (a plain item, never the system's sidebar, 260 pt by default, 200 to 420), the conversation card (at least 400 pt)
     /// and the right card (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no
     /// width. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the list pane, as Slack's list
     /// pane is its own panel (2.9.3).
@@ -87,7 +87,7 @@ struct WindowShellTests {
         let listPane = split.listItem.viewController.view
         let glassAround = Self.views(in: split.splitView).contains { $0 is NSGlassEffectView && listPane.isDescendant(of: $0) }
         #expect(!glassAround)
-        #expect(split.listItem.minimumThickness == 56)
+        #expect(split.listItem.minimumThickness == 200)
         #expect(split.listItem.maximumThickness == 420)
         #expect(split.conversationItem.minimumThickness == 400)
         #expect(split.rightCardItem.minimumThickness == 320)
@@ -240,20 +240,17 @@ struct WindowShellTests {
         #expect(abs(leading - (72 + 330)) < 1)
     }
 
-    /// A drag of the list pane's divider ending below 200 pt snaps to the 56 pt icon-only list; from the icon-only list
-    /// a drag ending above 128 pt snaps to 200 pt (3.3.3's cases).
-    @Test func listPaneSnapsToIconOnlyBelow200() {
+    /// A drag of the list pane's divider stops at 200 and 420 pt (3.3.3's cases; the drags themselves are
+    /// `ShellPaneLimitsTests`').
+    @Test func listPaneStopsAtItsLimits() {
         // Arrange
-        let fromWide: [CGFloat] = [150, 199, 200, 230]
-        let fromIconOnly: [CGFloat] = [120, 130]
+        let proposed: [CGFloat] = [56, 150, 199, 200, 230, 420, 500]
 
         // Act
-        let wide = fromWide.map { MainSplitViewController.snappedListWidth($0, from: 260) }
-        let iconOnly = fromIconOnly.map { MainSplitViewController.snappedListWidth($0, from: 56) }
+        let widths = proposed.map(MainSplitViewController.constrainedListWidth)
 
         // Assert
-        #expect(wide == [56, 56, 200, 230])
-        #expect(iconOnly == [56, 200])
+        #expect(widths == [200, 200, 200, 200, 230, 420, 420])
     }
 
     /// Below 1100 pt, opening the right card collapses the list pane and closing it brings the pane back; at 1100 pt the

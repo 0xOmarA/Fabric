@@ -5195,7 +5195,13 @@ token another tenant claimed is answered 500 without being forwarded and
 counted in `foreign_token` (`ProxyCounters.foreignToken`), so a test that leaks
 another test's credentials fails itself. `freeze()` parks every request of the
 listener before it is forwarded and before its answer is written until
-`thaw()`, the listener's stand-in for a stopped server.
+`thaw()`, the listener's stand-in for a stopped server. A connection the server
+refuses or resets at its connect (a live shared server whose queue of
+connections not yet accepted filled on a loaded Mac) is never answered 500: the
+request never left the listener, so it sends it again once another exchange with
+that server ends, and lets the refusal stand only when no other exchange with it
+is underway (a server that is down); a virtual long poll's long ask does not
+count as underway (`upstream.py`).
 
 The server's timers run on the listener's clock too (CR-W13-66), so no test
 waits for one of tuwunel's. **Long polls**: a listener's `LongPollMode` is
@@ -5950,8 +5956,10 @@ one fault-proxy profile.
    retry is a starved call's: when the stall watch's verdict file
    (`<run>/stall-<label>.txt`, named in `FABRIC_STALL_VERDICT`: the verdict's
    word, its line, the line of tests not ended and their IDs) says the process
-   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until the load
-   is below the processors (at most `FABRIC_STARVED_WAIT_SECONDS`, 600), runs
+   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until at least
+   10% of the processor time is idle over a 5 s reading of the host's tick
+   counters (not the load average, which on this Mac counts background-tier
+   threads that never compete), at most `FABRIC_STARVED_WAIT_SECONDS` (180), runs
    the call's unfinished tests once more as `<label>-rerun`
    (`scripts/lib/starved-rerun.py`), and the report judges them by that rerun
    and says STARVED on its first line; a rerun that starves too fails the run,

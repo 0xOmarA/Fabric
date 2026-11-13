@@ -215,9 +215,11 @@ package final class AccountSession {
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale, account: surface.account.userId,
             avatars: avatars, choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(list: list)
+        let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
-            sends: surface.sends, owner: surface.owner)
+            sends: surface.sends, owner: surface.owner,
+            conversationReceipts: { room in receiptSwitches.value(.readReceipts, of: room, account: receiptAccount) })
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)

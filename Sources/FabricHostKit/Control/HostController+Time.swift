@@ -50,15 +50,14 @@ extension HostController {
     }
 
     /// Answers once the host is quiescent after an outside stimulus (a response, a relayed signal, a line), and with
-    /// `{"untilExchanges": n}` once the coordinator also has exactly `n` exchanges on the wire (`HostQuiescence`).
+    /// `{"untilExchanges": n}` once the coordinator also has exactly `n` exchanges on the wire (`HostQuiescence`); the
+    /// answer's `exchangesInFlight` is the count read while the host stayed settled.
     func settle(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let target = try arguments.optional(Int64.self, "untilExchanges", of: "settle")
         if let target, target < 0 {
             throw .badRequest("settle's untilExchanges is a count of exchanges")
         }
-        let quiescence = try manualClock(for: "settle")
-        try await quiescence.settle(untilExchanges: target.map { Int(clamping: $0) })
-        return quiescence.reading
+        return try await manualClock(for: "settle").settledReading(untilExchanges: target.map { Int(clamping: $0) })
     }
 
     /// Delivers `{"signal": "storeCommitted", "account": "…"}`, which another host of the root posted as a `signal`
