@@ -337,14 +337,20 @@ package final class ConversationHeaderView: NSView {
     /// The member count on the facepile.
     private let memberCount = NSTextField(labelWithString: "")
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
-    package let facepileButton = KeyStopButton()
+    package let facepileButton = HeaderShapedButton()
     /// The call split button's outlined box [D26]; the in-call button and the Join pill fill it with their own colour.
     package let callBox = HeaderButtonBox()
     /// The call segment: Voice Call, Join, or the call under way.
-    package let callButton = KeyStopButton()
+    package let callButton = HeaderShapedButton()
     /// The call button's fill: Slack's green while the conversation's call is under way (`huddles/038`), the glyph and the
     /// chevron white on it; Slack's mint Join pill with its green edge while the call rings for the user (`huddles/039`).
     package let callFill = NSView()
+    /// `rowHover` over the call fill while the pointer is over the call box (`refreshCallFillHover()`).
+    private let callFillHover = CALayer()
+    /// Whether `rowHover` shows over the Join pill's or the in-call button's fill now (tests read it).
+    package var callFillHoverShown: Bool {
+        !callFillHover.isHidden
+    }
     /// The caller's avatar at the Join pill's leading end while the call rings for the user (`huddles/039`).
     package let callAvatar = AvatarView(side: ConversationHeaderView.joinAvatar, surface: .card)
     /// The Join pill's headphones, 20 pt, in the pill's green ink (`huddles/039`); under the call segment, which takes
@@ -356,7 +362,7 @@ package final class ConversationHeaderView: NSView {
     /// hairline between the in-call button's headphones and its chevron.
     package let callDivider = NSView()
     /// The chevron segment, which opens the call menu.
-    package let callChevron = KeyStopButton()
+    package let callChevron = HeaderShapedButton()
     /// The notification level's button: a bare glyph, as Slack's.
     package let bell = HeaderGlyphButton()
     /// Find in Conversation: a bare glyph, as Slack's.
@@ -394,7 +400,17 @@ package final class ConversationHeaderView: NSView {
     private func readSelection() {
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
             button.setVoiceOverValue(tab == selectedTab)
+            // The chosen tab is the tab row's one stop in the key-view loop (3.7.3).
+            (button as? HeaderTabButton)?.isChosenTab = tab == selectedTab
         }
+    }
+
+    /// Shows `rowHover` over the Join pill's or the in-call button's fill while the pointer is over the call box.
+    private func refreshCallFillHover() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            callFillHover.backgroundColor = roleColour(.rowHover).cgColor
+        }
+        callFillHover.isHidden = !callBox.isHovered || callFill.isHidden
     }
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
@@ -480,6 +496,14 @@ package final class ConversationHeaderView: NSView {
         callFill.wantsLayer = true
         callFill.layer?.cornerCurve = .continuous
         callFill.isHidden = true
+        // C35: a hovered button shows `rowHover`; over the Join pill and the green in-call button the box's own hover is
+        // under their fill, so the fill carries it, under the glyphs.
+        callFillHover.isHidden = true
+        callFillHover.cornerCurve = .continuous
+        callFill.layer?.addSublayer(callFillHover)
+        callBox.onHoverChanged = { [weak self] _ in
+            self?.refreshCallFillHover()
+        }
         titleHover.wantsLayer = true
         titleHover.layer?.cornerRadius = 6
         titleHover.isHidden = true
@@ -995,6 +1019,9 @@ package final class ConversationHeaderView: NSView {
             callFill.isHidden = false
             callFill.frame = CGRect(x: 0, y: 0, width: buttonWidth, height: tall)
             callFill.layer?.cornerRadius = Self.inCallRadius
+            callFillHover.frame = callFill.bounds
+            callFillHover.cornerRadius = Self.inCallRadius
+            callButton.ringRadius = Self.inCallRadius
             let pill: [NSView] = join.purpose == .answer ? [callAvatar, joinGlyph, joinCount] : []
             LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: pill + [callButton, callDivider, callChevron, callFill])
             return (callBox, buttonWidth, tall)
@@ -1004,6 +1031,7 @@ package final class ConversationHeaderView: NSView {
             callChevron.isHidden = false
             callBox.cornerRadius = Self.buttonRadius
             callBox.drawsEdge = true
+            callButton.ringRadius = Self.buttonRadius
             callButton.frame = CGRect(x: 0, y: 0, width: Self.callMain, height: side)
             callDivider.isHidden = false
             callDivider.frame = CGRect(x: Self.callMain, y: 5, width: 1, height: side - 10)
@@ -1100,6 +1128,10 @@ package final class ConversationHeaderView: NSView {
                 callButton.contentTintColor = roleColour(.headerGlyph)
                 callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
             }
+            // An unselected tab draws in the selected ink while hovered (C35: `metaText`, `bodyText` on hover).
+            for button in tabs {
+                (button as? HeaderTabButton)?.hoverInk = roleColour(.nameText)
+            }
             for (button, tab) in zip(tabs, HeaderTab.allCases) {
                 let selected = tab == selectedTab
                 let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
@@ -1129,6 +1161,17 @@ package final class ConversationHeaderView: NSView {
         name.setVoiceOverLabel(heading ? content?.name : nil)
         name.setAccessibilityElement(heading)
         name.cell?.setAccessibilityElement(false)
+        // A click from another app on the call controls only brings Fabric forward; the next one acts, so a click meant
+        // to bring the window forward never places, joins or answers a call that everyone in the room sees.
+        callButton.refusesFirstClick = true
+        callChevron.refusesFirstClick = true
+        callChevron.drawsShapedRing = false
+        for tab in tabs {
+            (tab as? HeaderTabButton)?.row = { [weak self] in
+                self?.tabs.compactMap { $0 as? HeaderTabButton } ?? []
+            }
+        }
+        readSelection()
     }
 
     /// Opens the header menu under `more`.
@@ -1246,9 +1289,12 @@ package final class HeaderButtonBox: NSView, PointerHoverable {
     }
     /// The hover: only where the pointer is over the view and a click there would reach it.
     private let pointerHover = PointerHover()
+    /// Hears each change of the hover: the header shows it over the call fill, which covers the box's own.
+    package var onHoverChanged: (Bool) -> Void = { _ in }
     /// Shows or drops the hover look as the pointer hover changed.
     package func pointerHoverChanged(_ hovered: Bool) {
         self.isHovered = hovered
+        onHoverChanged(hovered)
     }
 
     /// An empty box.
@@ -1387,6 +1433,53 @@ package final class HeaderTitleButton: KeyStopButton, PointerHoverable {
         pointerHover.install(on: self)
     }
 
+    /// The keyboard focus ring's shape: the button's bounds, which its 6 pt hover fills. A transparent button draws
+    /// nothing, so without it the ring has no shape and Full Keyboard Access shows none (3.32.5).
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// Fills the ring's mask: the button's rounded rectangle at the hover's 6 pt corners.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+    }
+}
+
+/// A header button over a drawn shape (the facepile's and the call split button's box, the Join pill, the in-call
+/// button): its keyboard focus ring follows that shape, `ringRadius` at the corners, since a transparent button, or one
+/// with neither image nor title, gives AppKit no shape to ring (3.32.5). The call controls refuse the first click from
+/// another app (`refusesFirstClick`).
+package final class HeaderShapedButton: KeyStopButton {
+    /// The corner radius of the shape the ring follows.
+    package var ringRadius: CGFloat = 8 {
+        didSet { noteFocusRingMaskChanged() }
+    }
+    /// Whether the ring follows the shape; off, AppKit's own ring of the button's image draws (the call chevron).
+    package var drawsShapedRing = true {
+        didSet { noteFocusRingMaskChanged() }
+    }
+    /// Whether a click from another app only brings the window forward instead of acting: the call controls (the lead's
+    /// decision of 2026-11-13), whose press everyone in the room sees.
+    package var refusesFirstClick = false
+
+    /// The keyboard focus ring's shape: the button's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        drawsShapedRing ? bounds : super.focusRingMaskBounds
+    }
+
+    /// Fills the ring's mask: the button's rounded rectangle at `ringRadius`.
+    override package func drawFocusRingMask() {
+        guard drawsShapedRing else {
+            super.drawFocusRingMask()
+            return
+        }
+        NSBezierPath(roundedRect: bounds, xRadius: ringRadius, yRadius: ringRadius).fill()
+    }
+
+    /// A call control takes no first click from another app; every other header control keeps AppKit's.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        refusesFirstClick ? false : super.acceptsFirstMouse(for: event)
+    }
 }
 
 /// The "Not encrypted" badge (C35): a 20 pt capsule in `notEncryptedBadge` with `shield.slash` and the words, and under
@@ -1459,9 +1552,84 @@ final class NotEncryptedBadge: NSView {
 /// A header tab as Slack draws it: the glyph, 6 pt, then the label, the button exactly as wide as their ink, so the
 /// header places each tab's ink where Slack's is. The cell draws the glyph in the tab's tint and the title through
 /// AppKit, so the title stays the button's own text.
-package final class HeaderTabButton: KeyStopButton {
+package final class HeaderTabButton: KeyStopButton, PointerHoverable {
     /// The ink of each glyph a tab has shown, measured once.
     private static var inks: [TabGlyph: InkSpan] = [:]
+    /// The hover, by the rule of `receivesClick(at:)` (C35: an unselected tab's ink brightens on hover).
+    private let pointerHover = PointerHover()
+    /// Whether the pointer is over the tab where a click would reach it.
+    package private(set) var isHovered = false {
+        didSet {
+            if isHovered != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+    /// The ink the tab draws in while hovered: the selected tab's, which the header gives.
+    package var hoverInk: NSColor? {
+        didSet { needsDisplay = true }
+    }
+    /// Whether this is the selected tab, the tab row's one stop in the key-view loop (3.7.3); the header sets it.
+    package var isChosenTab = false
+
+    /// The ink the tab draws its symbol and label in now: the hover ink while hovered, its own tint otherwise.
+    package var drawnInk: NSColor? {
+        isHovered ? hoverInk ?? contentTintColor : contentTintColor
+    }
+
+    /// The pointer came over the tab where a click would reach it, or left it.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// Follows the pointer over the tab's bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        pointerHover.install(on: self)
+    }
+
+    /// The tabs are one stop of the key-view loop (3.7.3): only the selected tab takes the focus from Tab and ⇧Tab; ← and
+    /// → move it along the row.
+    override package var canBecomeKeyView: Bool {
+        super.canBecomeKeyView && isChosenTab
+    }
+
+    /// ← and → move the focus to the tab beside this one as the row reads on screen; Return and Enter choose the tab, as
+    /// Space does.
+    override package func keyDown(with event: NSEvent) {
+        switch event.specialKey {
+        case .leftArrow?: focusNeighbour(towardsLeft: true)
+        case .rightArrow?: focusNeighbour(towardsLeft: false)
+        case .carriageReturn?, .enter?: performClick(nil)
+        default: super.keyDown(with: event)
+        }
+    }
+
+    /// The tabs of this tab's row, which the header gives.
+    package var row: () -> [HeaderTabButton] = { [] }
+
+    /// The tabs of the row that show, left to right on screen.
+    package var rowTabs: [HeaderTabButton] {
+        row().filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    /// The tab beside this one on screen, towards the left or the right; nil at the row's end.
+    package func neighbour(towardsLeft left: Bool) -> HeaderTabButton? {
+        let row = rowTabs
+        guard let index = row.firstIndex(where: { $0 === self }) else {
+            return nil
+        }
+        let next = left ? index - 1 : index + 1
+        return row.indices.contains(next) ? row[next] : nil
+    }
+
+    /// Moves the keyboard focus to the tab beside this one, if any.
+    private func focusNeighbour(towardsLeft left: Bool) {
+        guard let next = neighbour(towardsLeft: left), let window = FormKit.window(of: self) else {
+            return
+        }
+        window.makeFirstResponder(next)
+    }
 
     /// The tab's glyph: setting it sets the image and the ink the cell lays out by.
     package internal(set) var glyph: TabGlyph? {
@@ -1575,13 +1743,20 @@ final class HeaderTabCell: NSButtonCell {
             height: size.height)
     }
 
-    /// The symbol in the button's tint and the title.
+    /// The symbol and the title in the tab's ink: its tint, or the hover ink while the pointer is over it.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
+        let tab = controlView as? HeaderTabButton
         if let image {
-            let tint = (controlView as? NSButton)?.contentTintColor ?? FabricColor.color(.nameText)
+            let tint = tab?.drawnInk ?? (controlView as? NSButton)?.contentTintColor ?? FabricColor.color(.nameText)
             BandSearchField.tinted(image, tint).draw(in: imageRect(forBounds: cellFrame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        attributedTitle.draw(in: titleRect(forBounds: cellFrame))
+        var title = attributedTitle
+        if let tab, tab.isHovered, let ink = tab.hoverInk {
+            let recoloured = NSMutableAttributedString(attributedString: title)
+            recoloured.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: recoloured.length))
+            title = recoloured
+        }
+        title.draw(in: titleRect(forBounds: cellFrame))
     }
 }
 
