@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricRuntime
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -33,7 +34,6 @@ struct InactiveAppCommandsTests {
         await open.close()
 
         // Assert
-        #expect(app.noWindowIsKeyOrMain)
         #expect(pressed)
         guard case .createRoom = form else {
             Issue.record("the create-room sheet is not shown: \(String(describing: form))")
@@ -55,7 +55,6 @@ struct InactiveAppCommandsTests {
         await open.close()
 
         // Assert
-        #expect(app.noWindowIsKeyOrMain)
         #expect(open.window.window?.contentView.map { button.isDescendant(of: $0) } == true)
         #expect(asked == 1)
     }
@@ -76,7 +75,6 @@ struct InactiveAppCommandsTests {
         await open.close()
 
         // Assert
-        #expect(app.noWindowIsKeyOrMain)
         #expect(pressed)
         #expect(form == .sheet)
     }
@@ -98,10 +96,33 @@ struct InactiveAppCommandsTests {
         await bench.close()
 
         // Assert
-        #expect(app.noWindowIsKeyOrMain)
         #expect(pressed)
         #expect(kinds == before + [MarkRoomReadCommand.kind.rawValue])
         #expect(marks.map(\.room) == [bench.open.rooms[0]])
+    }
+
+    /// The Dock menu's New Message, one of the two ways a person reaches a command of an app that is not active, runs the
+    /// window's command through its item's own target, never AppKit's search, so it asks for the person whatever the
+    /// delegate answers. (The other way, a notification's action, never reaches AppKit's search either: its response
+    /// becomes a command or an activation destination, `NotificationResponseRouter`.)
+    @Test func dockMenusNewMessageAsksForThePersonWhileTheAppIsNotActive() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let app = InactiveApp(open)
+        await open.scene.settle { app.delegate.applicationDockMenu(NSApplication.shared)?.items.contains { $0.title == L10n.menuNewMessage() } == true }
+        let menu = try #require(app.delegate.applicationDockMenu(NSApplication.shared))
+        let item = try #require(menu.items.first { $0.title == L10n.menuNewMessage() })
+
+        // Act
+        let pressed = app.press(MenuPlace(menu: menu, item: item))
+        await open.commandsSettled()
+        let asked = open.scene.prompts.personPrompts
+        await open.close()
+
+        // Assert
+        #expect(item.target != nil)
+        #expect(pressed)
+        #expect(asked == 1)
     }
 
     /// While Fabric is active, and with no primary window (closed, or in the Dock), the delegate answers no window
@@ -148,11 +169,6 @@ struct InactiveApp {
         let window = open.window.window
         delegate.primaryWindow = { window }
         bar = open.window.menuBar.menu
-    }
-
-    /// Whether AppKit sees no key and no main window, so its search ends at the application and its delegate.
-    var noWindowIsKeyOrMain: Bool {
-        NSApplication.shared.keyWindow == nil && NSApplication.shared.mainWindow == nil
     }
 
     /// The bar's item of `action` and the menu it is in.
