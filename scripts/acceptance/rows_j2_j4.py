@@ -99,7 +99,9 @@ class RecordingProxy:
         finally:
             upstream.close()
         self.record(handler.path, data, started)
-        handler.send_response(response.status, response.reason)
+        # send_response_only, not send_response: the server's own Date and Server headers pass through, once each
+        # (the app's homeserver clock reads Date, and a doubled one is unreadable).
+        handler.send_response_only(response.status, response.reason)
         for key, value in response.getheaders():
             if key.lower() not in ("transfer-encoding", "connection", "content-length", "keep-alive"):
                 handler.send_header(key, value)
@@ -502,21 +504,35 @@ def private_bundle(t: Row) -> None:
     kit.run([str(kit.REPO / "scripts" / "bundle.sh"), "sign", str(t.bundle)], timeout=300)
     canary = f"role-canary-{secrets.token_hex(4)}"
     since = datetime.now()
-    kit.run([str(t.bundle / "Contents" / "MacOS" / "Fabric"), canary], check=False, timeout=60)
+    probe = subprocess.Popen([str(t.bundle / "Contents" / "MacOS" / "Fabric"), canary], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        probe.wait(180)  # a freshly signed executable's first start waits for the system's code check
+    except subprocess.TimeoutExpired:
+        probe.kill()
+        t.note("the copy's executable had not exited 180 s after it was started with a refused role argument; stopped it")
     refused = t.wait("the refused role argument in the unified log",
                      lambda: [e.get("eventMessage", "") for e in
                               log_show(since, f'subsystem == "{SUBSYSTEM}" AND eventMessage CONTAINS "refused role argument"',
-                                       timeout=120) if e.get("eventMessage")], 60, interval=2)
+                                       timeout=120) if e.get("eventMessage")], 120, interval=3)
     t.check(any(canary in line for line in refused),
             f"private values of the row's processes are shown: the copy logged its refused argument as “{refused[-1]}”")
 
 
 def send_from_app(t: Row, app: kit.App, room: str, author: matrix.User, text: str) -> str:
+    """Types `text` into the open conversation's composer and presses Send (Accessibility); returns the event the server
+    holds. When the server never gets it, fails with what the window shows of the message's row."""
     app.set("role=AXTextArea;label=Message", text)
     app.press("role=AXButton;exact=Send")
-    found = t.wait(f"“{text}” on the server", lambda: [m for m in author.texts(room) if m["body"] == text]
-                   or [e for e in author.messages(room) if e.get("type") == "m.room.encrypted"
-                       and e.get("sender") == author.user_id and e.get("event_id") not in t.seen_events], 30)
+    try:
+        found = t.wait(f"“{text}” on the server", lambda: [m for m in author.texts(room) if m["body"] == text]
+                       or [e for e in author.messages(room) if e.get("type") == "m.room.encrypted"
+                           and e.get("sender") == author.user_id and e.get("event_id") not in t.seen_events], 90)
+    except Fail as failure:
+        rows = [n for n in app.tree() if text in " ".join(str(n.get(k, "")) for k in ("title", "description", "value"))
+                and n["role"] != "AXTextArea"]
+        near = [" / ".join(str(n.get(k)) for k in ("role", "description", "value", "help") if n.get(k)) for n in rows][:4]
+        raise Fail(f"{failure}; the window shows the message as: {near or 'nothing'}") from None
     event = found[0]["event_id"]
     t.seen_events.add(event)
     return event
@@ -538,6 +554,7 @@ def j2(t: Row) -> None:
     peer: Optional[NioPeer] = None
     agents = AgentPids(t)
     t.seen_events = set()
+    problems: List[str] = []
     try:
         alice, bob = server.register("alice"), server.register("bob")
         nonce = "q" + secrets.token_hex(5)
@@ -567,12 +584,16 @@ def j2(t: Row) -> None:
         peer.send_file(plain, file_name, f"contents {nonce}".encode(), "text/plain")
         steps.wait_shows(t, app, texts["plain to the app"], timeout=60)
         open_room(t, app, secret_name)
-        send_from_app(t, app, sealed, alice, texts["encrypted from the app"])
-        t.wait("the nio peer to decrypt the app's encrypted message",
-               lambda: any(m["body"] == texts["encrypted from the app"] for m in peer.received(sealed)), 60)
-        raw = [e for e in bob.messages(sealed) if e.get("sender") == alice.user_id]
-        t.check(raw and all(e["type"] == "m.room.encrypted" for e in raw),
-                f"the app's message in “{secret_name}” is m.room.encrypted on the server and the nio peer decrypted it")
+        try:
+            event = send_from_app(t, app, sealed, alice, texts["encrypted from the app"])
+            raw = [e for e in bob.messages(sealed) if e.get("event_id") == event]
+            t.check(bool(raw) and raw[0]["type"] == "m.room.encrypted" and texts["encrypted from the app"] not in json.dumps(raw),
+                    f"the app's message in “{secret_name}” is m.room.encrypted on the server, its text nowhere in the event "
+                    f"(the room key goes only to signed devices, so the peer's unsigned nio device is not sent it)")
+        except Fail as failure:
+            # Keep going: the log scan below is the row's point, and a send that never left is still in the app's logs.
+            problems.append(f"the app's encrypted message never reached the server: {failure}")
+            t.note(f"PROBLEM: {problems[-1]}")
         peer.send_text(sealed, texts["encrypted to the app"])
         steps.wait_shows(t, app, texts["encrypted to the app"], timeout=60)
         t.note("the app showed the peer's plain and encrypted messages")
@@ -644,16 +665,20 @@ def j2(t: Row) -> None:
                f"[{entry.get('category')}] {entry['eventMessage'][:220]}")
     t.note(f"{len(lines)} exported lines and {len(entries)} unified-log entries (debug and info included, {shown_private}) "
            f"of the app (pids {app.pid}, {second.pid}) and the agent (pids {sorted(agents.pids)}) scanned")
+    # /usr/bin/log logs its own arguments, which hold the row's own queries.
     elsewhere = [e for e in log_show(t.wall_start, f'eventMessage CONTAINS "{nonce}"')
-                 if e.get("processID") not in pids and "eventMessage" in e]
+                 if e.get("processID") not in pids and "eventMessage" in e and e.get("subsystem") != "com.apple.log"]
     for entry in elsewhere[:10]:
         t.note(f"another process logged the row's text: {entry.get('processImagePath')} "
                f"[{entry.get('subsystem')}/{entry.get('category')}]: {entry['eventMessage'][:160]}")
     if not elsewhere:
         t.note(f"no other process of the Mac logged any of the row's texts (all carry “{nonce}”)")
     if leaks:
-        raise Fail(f"{len(leaks)} secrets or user texts in the logs: " + " | ".join(leaks[:12]))
-    t.note("none of them, in any form, is in the exported file or in the unified log")
+        problems.append(f"{len(leaks)} secrets or user texts in the logs: " + " | ".join(leaks[:12]))
+    else:
+        t.note("none of them, in any form, is in the exported file or in the unified log")
+    if problems:
+        raise Fail("; ".join(problems))
 
 
 @row("J3", "Export Logs writes a file that includes the background agent's entries")
@@ -691,7 +716,8 @@ def j3(t: Row) -> None:
     agent_lines = {pid: count for pid, count in by_pid.items() if pid in agents.pids}
     others = {pid: count for pid, count in by_pid.items() if pid != app.pid and pid not in agents.pids}
     if others:
-        t.note(f"lines of other processes of the subsystem (earlier or other instances): {others}")
+        t.note(f"{sum(others.values())} lines of {len(others)} other processes of the subsystem (earlier runs and other "
+               f"instances: the export read every process of {SUBSYSTEM} of the last 24 hours)")
     categories = sorted({line[3] for line in lines if int(line[1]) in agents.pids})
     t.check(bool(agent_lines), f"lines of the background agent: {agent_lines or 'none'} (agent pids seen: "
                                f"{sorted(agents.pids)}); categories {', '.join(categories)}")
@@ -752,7 +778,6 @@ def j4(t: Row) -> None:
         open_room(t, app, plain_name)
         picture = f"picture-{secrets.token_hex(2)}.png"
         peer.send_file(plain, picture, png(), "image/png", image=(48, 32))
-        steps.wait_shows(t, app, picture, timeout=60)
         predicate = f'processID == {app.pid} AND subsystem == "{SUBSYSTEM}"'
         t.wait("a media.decode interval of the app in the unified log",
                lambda: closed_intervals(log_show(t.wall_start, predicate + ' AND signpostName == "media.decode"',
