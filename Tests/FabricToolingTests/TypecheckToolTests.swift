@@ -9,11 +9,11 @@ import Testing
 /// The check runs the tool on copies of real test targets against the modules of the build folder this bundle was built
 /// in, with `--no-build` (the outer `swift test` holds that folder's lock, so the child may run no SwiftPM there):
 /// FabricCoreTests with both breaks appended to one of its files and FabricJSONTests unchanged, with the flags the tool
-/// picks, which are a library's when the folder's kept build descriptions hold no test target's compile task (after
-/// `scripts/test.sh unit`, whose last builds are not test targets); and a broken copy of FabricJSONTests with a library's
-/// flags taken on purpose, so that path is checked after `scripts/test-target.sh` too. Both targets depend only on modules
-/// this bundle depends on, so the folder holds them whenever this test runs. A folder with no usable description fails
-/// the test with the tool's reason in the issue, never passes it.
+/// picks (any test target's compile task SwiftPM still keeps, which need not be either copied target's: after
+/// `scripts/test.sh unit` it is whichever test target was built last); and a broken copy of FabricJSONTests with a
+/// library's flags taken on purpose, the tool's path when SwiftPM keeps no test target's task. Both targets depend only
+/// on modules this bundle depends on, so the folder holds them whenever this test runs, whatever else was built there.
+/// A folder with no usable description fails the test with the tool's reason in the issue, never passes it.
 @Suite(.scratchDirectory)
 struct TypecheckToolTests {
     /// Gives the bundle this test runs from, whose build folder the tool checks against.

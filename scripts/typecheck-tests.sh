@@ -11,6 +11,10 @@
 # generators, then `swift build`, which builds every library and program of the package and none of the tests), and
 # builds one small test target that reaches every C module of the package (chosen from the package description), so
 # the folder's newest build description holds a test target's compile task planned from the current Package.swift.
+# It also builds each test target that imports a program target (FabricBenchTests, FabricTestDriverTests): a program's
+# module exists only in its testable form, which SwiftPM compiles only for a test target that imports it, so
+# `swift build`, or `swift build --target FabricBench`, leaves no FabricBench module to type-check against. Those test
+# targets are small and are compiled and linked whole. Nothing has to be built in the folder beforehand.
 # Then scripts/lib/typecheck-tests.py takes the driver arguments of that compile task from the description, drops
 # every output, and runs `swiftc -typecheck` for each test target over the sources `swift package describe` lists for
 # it, against the modules the build made. SwiftPM keeps only its last four build descriptions; when none of them holds
@@ -99,12 +103,18 @@ def reach(name, seen):
             reach(dependency, seen)
     return seen
 tests = [t for t in targets.values() if t["type"] == "test" and c_modules <= reach(t["name"], set())]
-print(min(tests, key=lambda t: len(t["sources"]))["name"] if tests else "")
+programs = {n for n, t in targets.items() if t["type"] == "executable"}
+importing = sorted(n for n, t in targets.items() if t["type"] == "test" and programs & set(t.get("target_dependencies", [])))
+print(" ".join([min(tests, key=lambda t: len(t["sources"]))["name"]] + importing) if tests else "")
 PY
 )" || fail "cannot read the package description"
     [[ -n "$probe" ]] || fail "no test target reaches every C module of the package"
     swift build "${SWIFT_FLAGS[@]}" || fail "swift build failed"
-    swift build "${SWIFT_FLAGS[@]}" --target "$probe" || fail "swift build --target $probe failed"
+    # The test targets that import a program, then the probe last, so its description is the newest.
+    read -r -a probes <<<"$probe"
+    for target in "${probes[@]:1}" "${probes[0]}"; do
+        swift build "${SWIFT_FLAGS[@]}" --target "$target" || fail "swift build --target $target failed"
+    done
     echo "typecheck-tests: generators and libraries up to date in $SECONDS s"
 fi
 
