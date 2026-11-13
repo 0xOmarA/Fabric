@@ -346,17 +346,29 @@ final class RigHost: HostEndpoint {
         let activity = time.activity
         let server = timeline.server.time.activity
         let settled = ActivityCondition.quiescentWaitingOnlyOn(sources)
+        let book = OwnerLockBook.process
+        let identity = identity
         try await PendingWaits.shared.awaiting(what) { () async throws in
             while true {
+                let locks = book.changes.generation
                 guard case .reached = await activity.quiescent(waitingOnlyOn: sources) else {
                     throw HarnessFailure.cancelled(what: what)
+                }
+                // A wait for an owner lock is the member's own while no other identity holds the lock (RigMemberSettling).
+                if sources.contains(FileLeaseAcquirer.holderWaitSource), !RigMemberSettling.onlyOthersHold(book.waits(of: identity)) {
+                    await book.changes.wait(since: locks)
+                    if Task.isCancelled {
+                        throw HarnessFailure.cancelled(what: what)
+                    }
+                    continue
                 }
                 await server.quiescent()
                 let before = RigSettleReading(activity.reading(settled))
                 let exchanges = self.exchanges
                 let after = RigSettleReading(activity.reading(settled))
-                guard before == after, after.state == .settled else {
-                    // The member ran while the counts were read: settle it again.
+                let lockWaitsOutside = !sources.contains(FileLeaseAcquirer.holderWaitSource) || RigMemberSettling.onlyOthersHold(book.waits(of: identity))
+                guard before == after, after.state == .settled, lockWaitsOutside else {
+                    // The member ran, or a lock it waits for was let go, while the counts were read: settle it again.
                     continue
                 }
                 guard exchanges.onTheWire <= exchanges.heldByServer else {

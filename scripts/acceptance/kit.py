@@ -18,6 +18,7 @@ anything else before launching.
 
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import json
 import os
@@ -32,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
@@ -70,6 +72,31 @@ LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an o
 
 class WindowsUnreachable(Exception):
     """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
+
+
+class LaunchRefused(Exception):
+    """macOS refused to start the app (its security policy check timed out on an overloaded Mac): the row is skipped
+    and retried once after the load drops, never failed."""
+
+
+REFUSED_SKIP = "skipped: macOS refused to start the app (system overloaded)"
+
+
+def launch_refusal(bundle: Path, since: datetime) -> str:
+    """The kernel's refusal to start a process of `bundle` since `since` ("ASP: Security policy would not allow
+    process: <pid>, <path>"), or "". The log is read by time window and a fixed phrase; the path is matched here, so no
+    path or secret goes into a `log` command's arguments."""
+    result = run(["/usr/bin/log", "show", "--start", since.strftime("%Y-%m-%d %H:%M:%S"), "--style", "ndjson",
+                  "--predicate", 'eventMessage CONTAINS "Security policy would not allow process"'], check=False,
+                 timeout=120)
+    executable_path = os.path.realpath(bundle) + "/Contents/MacOS/"
+    for line in result.stdout.splitlines():
+        if executable_path in line and line.startswith("{"):
+            try:
+                return json.loads(line).get("eventMessage", "")
+            except json.JSONDecodeError:
+                return "ASP: Security policy would not allow process"
+    return ""
 
 
 def windows_unreachable() -> bool:
@@ -126,12 +153,12 @@ class Instance:
 
     def sweep(self) -> None:
         """Removes what an earlier run of this number left behind (killed before its clean-up)."""
-        stop_processes_under(self.folder)
         bootout(self.label)
         if self.folder.exists():
+            stop_processes(self.folder)
             for bundle in self.folder.glob("*/Fabric.app"):
                 run([LSREGISTER, "-u", str(bundle)], check=False)
-            shutil.rmtree(self.folder, ignore_errors=True)
+            shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
         if not keep:
@@ -173,23 +200,119 @@ class NotificationLock:
             os.close(self.fd)
 
 
+class RowPlace:
+    """A row's place among the acceptance rows running on this Mac: a job of the machine limiter's `row` class, whose cap
+    (`classes.row.max_running` in .tools/testq/config.json, 8 to start) is counted apart from builds and tests. The job
+    is a holder that ends when the place is given back or this runner process dies, so a killed run never keeps one."""
+
+    def __init__(self, row: "Row") -> None:
+        self.row = row
+        self.token = SCRATCH / f"place-{row.instance.number}-{row.id}-{os.getpid()}"
+        self.job: Optional[str] = None
+
+    def take(self) -> None:
+        q = ["/usr/bin/python3", str(QUEUE)]
+        self.token.write_text(f"{self.row.id} of instance {self.row.instance.number}\n")
+        holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
+                  str(self.token), str(os.getpid())]
+        started = time.monotonic()
+        submitted = run(q + ["submit", "--class", "row", "--label", f"acceptance {self.row.id} instance {self.row.instance.number}",
+                             "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
+        if submitted.returncode != 0:
+            self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
+            return
+        self.job = submitted.stdout.strip().splitlines()[-1].split()[0]
+        announced = False
+        while True:
+            status = run(q + ["status", self.job], check=False).stdout
+            if " running " in status:
+                break
+            if not any(word in status for word in (" waiting ", " running ")):
+                raise SetupError(f"the row place {self.job} ended before it started: {status.strip()}")
+            if not announced and time.monotonic() - started > 6:
+                print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
+                announced = True
+            time.sleep(1)
+        waited = time.monotonic() - started
+        print(f"  row place {self.job} after {waited:.0f} s", flush=True)
+        if waited >= 10:
+            self.row.note(f"waited {waited:.0f} s for a row place ({self.job}) before launching the app")
+
+    def give_back(self) -> None:
+        self.token.unlink(missing_ok=True)
+
+
+def row_cap() -> Any:
+    """The row class's cap as the limiter's config.json sets it."""
+    try:
+        home = Path(os.environ.get("TESTQ_HOME") or os.path.dirname(os.path.realpath(QUEUE)))
+        return json.loads((home / "config.json").read_text())["classes"]["row"]["max_running"]
+    except (OSError, ValueError, KeyError):
+        return "?"
+
+
 # MARK: Processes and launchd
 
 
+_LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+
+
+def executable(pid: int) -> str:
+    """The path of the file `pid` runs (proc_pidpath), or "" when the process is gone or not this user's."""
+    buffer = ctypes.create_string_buffer(4096)
+    length = _LIBPROC.proc_pidpath(pid, buffer, ctypes.c_uint32(len(buffer)))
+    return buffer.value.decode(errors="replace") if length > 0 else ""
+
+
 def processes_under(folder: Path) -> List[int]:
-    """Pids whose command line names a path inside `folder`: the bundle copies' roles and the servers' configs."""
+    """Pids of what the runner started for `folder`: processes whose executable lies inside it (the bundle copies'
+    roles, the agent launchd runs from the copy, their helper tools) and tuwunel servers whose configuration lies inside
+    it. Never a process matched only by a path in its arguments: a shell, `tail` or wrapper that names a file of the
+    folder is someone else's and is left running."""
+    prefix = guarded_folder(folder) + "/"
     out = run(["/bin/ps", "-axo", "pid=,command="], check=False).stdout
-    prefix = str(folder) + "/"
+    server = os.path.realpath(TUWUNEL)
     pids = []
     for line in out.splitlines():
-        line = line.strip()
-        pid, _, command = line.partition(" ")
-        if prefix in command and pid.isdigit() and int(pid) != os.getpid():
+        pid, _, command = line.strip().partition(" ")
+        if not pid.isdigit() or not valid_pid(int(pid)):
+            continue
+        path = executable(int(pid))
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
             pids.append(int(pid))
     return pids
 
 
+class SignalRefused(SetupError):
+    """A clean-up refused to signal anything: its folder or its targets failed a guard (`stop_processes`)."""
+
+
+# The most processes one clean-up may signal: an app, its agent and helper tools, a few servers and peers. More means
+# the selection is wrong, so it signals nothing and fails the run.
+SIGNAL_CEILING = 16
+# Seconds a clean-up waits after SIGTERM before it sends SIGKILL to the runner's own processes that still run.
+STOP_GRACE = 5
+
+
+def valid_pid(pid: Any) -> bool:
+    """Whether `pid` can name one other process: an int above 1 that is not this runner or its parent. 0, -1 and every
+    negative number name process groups or every process of the user to `kill`, so nothing here ever passes them on
+    (on 2026-11-13 a launch macOS refused reported pid -1, and `os.kill(-1, SIGTERM)` ended the owner's session)."""
+    return type(pid) is int and pid > 1 and pid not in (os.getpid(), os.getppid())
+
+
+def _send(pid: int, sig: int) -> None:
+    """The one place the runner signals a process. Every caller has passed `stop_processes`' guards; this checks the pid
+    once more."""
+    if not valid_pid(pid):
+        raise SignalRefused(f"refusing to signal pid {pid!r}")
+    os.kill(pid, sig)
+
+
 def alive(pid: int) -> bool:
+    """Whether the process `pid` exists; False for anything `valid_pid` refuses (never a broadcast check)."""
+    if not valid_pid(pid):
+        return False
     try:
         os.kill(pid, 0)
         return True
@@ -199,22 +322,101 @@ def alive(pid: int) -> bool:
         return True
 
 
-def stop_processes_under(folder: Path) -> None:
-    pids = processes_under(folder)
-    for pid in pids:
+def running(pid: int) -> bool:
+    """Whether `pid` exists and has not ended: a process that ended but whose parent has not yet collected it (a zombie,
+    as a server this runner started is until `Server.stop` waits for it) counts as ended."""
+    if not alive(pid):
+        return False
+    state = run(["/bin/ps", "-o", "stat=", "-p", str(pid)], check=False).stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
+
+def guarded_folder(folder: Any) -> str:
+    """`folder` resolved, when the runner may stop processes for it: a real, existing directory strictly inside the
+    runner's root, in an instance's folder (`<root>/<number>[/...]`), and not the root, `/`, a home folder or the working
+    directory, once every symlink is resolved. Anything else raises SignalRefused."""
+    raw = "" if folder is None else str(folder)
+    if not raw.strip():
+        raise SignalRefused("refusing to clean up an empty folder path")
+    resolved = os.path.realpath(raw)
+    root = os.path.realpath(SCRATCH)
+    forbidden = {"", "/", root, os.path.realpath(Path.home()), os.path.realpath(os.getcwd()), os.path.realpath(REPO)}
+    if resolved in forbidden:
+        raise SignalRefused(f"refusing to clean up {raw!r} (resolves to {resolved!r})")
+    if not resolved.startswith(root + "/") or not resolved[len(root) + 1:].split("/")[0].isdigit():
+        raise SignalRefused(f"refusing to clean up {raw!r}: {resolved!r} is not inside an instance folder of {root}")
+    if not os.path.isdir(resolved):
+        raise SignalRefused(f"refusing to clean up {raw!r}: not an existing directory")
+    return resolved
+
+
+def launched_process(answer: str, bundle: Path) -> int:
+    """The pid the driver's `launch` printed, when it names a running process of `bundle`; 0 otherwise (the driver
+    prints -1 when the process ended at once, as when macOS refuses to start it)."""
+    text = answer.strip()
+    pid = int(text) if text.isdigit() else 0
+    if not valid_pid(pid) or not executable(pid).startswith(os.path.realpath(bundle) + "/"):
+        return 0
+    return pid
+
+
+def children_of(pids: Any) -> List[int]:
+    """Every descendant of `pids`, found by walking parent ids in one process listing."""
+    out = run(["/bin/ps", "-axo", "pid=,ppid="], check=False).stdout
+    parents: Dict[int, int] = {}
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0].isdigit() and fields[1].isdigit():
+            parents[int(fields[0])] = int(fields[1])
+    found: set = set()
+    frontier = {p for p in pids if valid_pid(p)}
+    while frontier:
+        frontier = {child for child, parent in parents.items() if parent in frontier and child not in found} - set(pids)
+        found |= frontier
+    return sorted(found)
+
+
+def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
+    """Stops what the runner started for `folder`: the processes it recorded (`recorded`: the apps it launched, the
+    servers it started) and their descendants, plus strays an earlier run of the same folder left (`processes_under`).
+    Before any signal: the folder passes `guarded_folder`; every target's executable lies inside it or is the tools'
+    tuwunel; there are at most SIGNAL_CEILING targets. Otherwise nothing is signalled and SignalRefused says what was
+    found. Strays get SIGTERM only; SIGKILL goes only to recorded processes and their descendants. Returns the pids."""
+    resolved = guarded_folder(folder)
+    prefix = resolved + "/"
+    server = os.path.realpath(TUWUNEL)
+    own = sorted({p for p in recorded if valid_pid(p) and alive(p)})
+    own += [p for p in children_of(own) if p not in own]
+    strays = [p for p in processes_under(Path(resolved)) if p not in own]
+    targets = own + strays
+    outside = [(p, executable(p)) for p in targets if not (executable(p).startswith(prefix) or executable(p) == server)]
+    gone = [p for p, path in outside if not alive(p)]
+    outside = [(p, path) for p, path in outside if p not in gone]
+    targets = [p for p in targets if p not in gone]
+    if outside or len(targets) > SIGNAL_CEILING:
+        listed = ", ".join(f"{p} {path or '?'}" for p, path in outside) or ", ".join(map(str, targets))
+        raise SignalRefused(f"the clean-up of {resolved} signalled nothing: it found {len(targets)} processes (ceiling "
+                            f"{SIGNAL_CEILING}), {len(outside)} of them running something outside the folder: {listed}")
+    for pid in targets:
         try:
-            os.kill(pid, signal.SIGTERM)
+            _send(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and any(alive(p) for p in pids):
+    deadline = time.monotonic() + STOP_GRACE
+    while time.monotonic() < deadline and any(running(p) for p in targets):
         time.sleep(0.1)
-    for pid in pids:
-        if alive(pid):
+    for pid in own:
+        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server):
             try:
-                os.kill(pid, signal.SIGKILL)
+                _send(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+    return targets
+
+
+def stop_processes_under(folder: Path) -> None:
+    """Stops the strays of `folder` (`stop_processes` with nothing recorded); kept for rows that call it."""
+    stop_processes(folder)
 
 
 def channel_state() -> List[Optional[float]]:
@@ -268,21 +470,52 @@ def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
 
 
-def build_bundles(skip_build: bool, instance: "Instance") -> Dict[str, Path]:
-    """The gui-suite bundle of this folder (authorised identity) and its copy under the instance's own identity."""
-    output = WORK / "bundle"
-    notifying = output / "Fabric.app"
-    if not skip_build or not notifying.exists():
-        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", "debug",
-               "--scratch-path", str(REPO / ".build" / "b"), "--output", str(output)], "acceptance-bundle")
-    if plist_value(notifying, "FabricTestSuite") != SUITE:
-        raise SetupError(f"{notifying} was not assembled with --suite {SUITE}; refusing it")
-    build_id = plist_value(notifying, "FabricBuildID")
-    identity = parallel_identity(instance)
-    parallel = WORK / f"bundle-{identity}" / "Fabric.app"
-    if not parallel.exists() or plist_value(parallel, "FabricBuildID") != build_id:
-        derive_identity(notifying, parallel, identity)
-    return {NOTIFYING: notifying, identity: parallel}
+CONFIGURATIONS = ("debug", "release")
+# The identifier the shared gui-suite bundle is assembled under: never the authorised one, so the bundle every copy is
+# made from can never register the owner's login item, data folder or notification settings if something starts it.
+SHARED = f"{PARALLEL_PREFIX}shared"
+
+
+def shared_identity_plist() -> Path:
+    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
+    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
+        values = plistlib.load(handle)
+    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "shared-identity.plist"
+    with open(path, "wb") as handle:
+        plistlib.dump(values, handle, fmt=plistlib.FMT_XML)
+    return path
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the authorised identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    if configuration not in CONFIGURATIONS:
+        raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
+    suffix = "" if configuration == "debug" else f"-{configuration}"
+    output = WORK / f"bundle{suffix}"
+    shared = output / "Fabric.app"
+    if not skip_build or not shared.exists():
+        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
+               "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
+               "--output", str(output)], f"acceptance-bundle{suffix}")
+    if plist_value(shared, "FabricTestSuite") != SUITE:
+        raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
+    if plist_value(shared, "CFBundleIdentifier") != SHARED:
+        raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    build_id = plist_value(shared, "FabricBuildID")
+    bundles: Dict[str, Path] = {}
+    for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
+        copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
+        if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
+            derive_identity(shared, copy, identity)
+        bundles[identity] = copy
+    return bundles
 
 
 def plist_value(app: Path, key: str) -> Any:
@@ -397,18 +630,89 @@ class Server:
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
-    def __init__(self, row: "Row", pid: int, launched: bool = False):
+    def __init__(self, row: "Row", pid: int, launched: bool = False, socket: Optional[Path] = None):
         self.row = row
         self.pid = pid
         self.launched = launched
         self.placed = 0.0
         self.shown = ""
+        # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
+        # program started, such as a browser sheet, which only the outside backend drives.
+        self.socket = socket
+        self.asked: Optional[str] = None
 
-    def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
-        result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
+    def in_app(self, command: str) -> bool:
+        """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
+        backend answers the command."""
+        return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
+
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+        inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
+        prefix = ["--in-app", str(self.socket)] if inside else []
+        command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        result = run(command, check=False, timeout=60)
+        # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
+        for _ in range(3):
+            if result.returncode != 5:
+                break
+            time.sleep(1)
+            result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
-            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+            state = "still running" if alive(self.pid) else "no longer running"
+            raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
+                       f"(pid {self.pid} {state})")
         return result
+
+    def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
+        result = self.ax("tree", str(depth), check=False, backend=backend)
+        if result.returncode != 0:
+            # A locked session hands the outside driver no window (it then answers "no windows", status 2).
+            outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+            if result.returncode == 2 and outside and windows_unreachable():
+                self.row.blind = True
+            return []
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
+        result = self.ax("find", query, check=False, backend=backend)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        return json.loads(lines[0]) if result.returncode == 0 and lines else None
+
+    # In-app steps: the one way a run on the outside driver may use the in-app backend. A test copy is never the
+    # frontmost application, and in that state macOS closes a pop-up or context menu by itself or never shows its items
+    # to an outside client, so a row reads and picks a control's menu here. Each call is named in the row's evidence
+    # and on its result line ("step done in-app: Space menu › Browse Conversations").
+
+    def in_app_menu_items(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The items of the menu the element `query` matches carries, read in the app without showing it, after the
+        app's own validation: one dict per item with path, title, enabled, state ("on", "off", "mixed"), separator,
+        submenu, hidden and alternate. `what` names the menu in the evidence, such as "Space menu". An in-app step."""
+        result = self.in_app_step("popup-items", query, f"read {what}")
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def in_app_menu(self, query: str, item: str, what: str) -> None:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the element `query` matches
+        carries, as a person's pick does, without showing the menu; refuses a disabled item. `what` names the menu in
+        the evidence. An in-app step."""
+        shown = " \u203a ".join(item.split("/"))
+        self.in_app_step("popup-pick", query, f"{what} \u203a {shown}", item)
+
+    def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
+        if self.socket is None:
+            raise SetupError(f"{step}: an in-app step needs a process the row launched (it has the driver's socket)")
+        result = self.ax(command, query, *rest, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+        self.row.in_app_steps.append(step)
+        self.row.note(f"step done in-app: {step}")
+        return result
+
+    def compare_query(self, command: str, query: str) -> None:
+        """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.query(command, query, self.found(query, backends.OUTSIDE),
+                                      self.found(query, backends.IN_APP))
 
     def place(self) -> str:
         """Puts the windows at the instance's slot on the built-in display and raises them over the other test windows
@@ -424,16 +728,11 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and time.monotonic() - self.placed > 1.0:
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
             self.place()
-        result = self.ax("tree", str(depth), check=False)
-        if result.returncode != 0:
-            return []
-        nodes = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-        # A locked session answers with the application element in place of every window.
-        if nodes and nodes[0].get("role") == "AXApplication" and windows_unreachable():
-            self.row.blind = True
-        return nodes
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
+        return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
@@ -463,12 +762,15 @@ class App:
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
+        self.compare_query("press", query)
         self.ax("press", query)
 
     def set(self, query: str, value: str) -> None:
+        self.compare_query("set", query)
         self.ax("set", query, value)
 
     def select(self, query: str) -> None:
+        self.compare_query("select", query)
         self.ax("select", query)
 
     def menu(self, path: str) -> None:
@@ -479,8 +781,8 @@ class App:
 
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit although it cannot notify while closed (always on the identity without notification
-        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
+        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
@@ -493,7 +795,8 @@ class App:
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
                          and n.get("value")]
                 self.press("role=AXButton;exact=Quit Anyway")
-                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                self.asked = ' '.join(words)
+                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
                 answered = True
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
@@ -508,7 +811,13 @@ class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
-                 frames: str = "timer"):
+                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None):
+        # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
+        # in-app backend differs from the outside one.
+        self.driver = driver
+        self.comparison = comparison
+        # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
+        self.in_app_steps: List[str] = []
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -530,6 +839,8 @@ class Row:
         self.watches: List[LogWatch] = []
         # Whether a read found the windows unreachable (`windows_unreachable`) during the row.
         self.blind = False
+        # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
+        self.place: Optional[RowPlace] = None
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -572,13 +883,18 @@ class Row:
         return self.root
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
-               frames: Optional[str] = None) -> App:
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
-        the window's display link, whose window is then placed and raised on the built-in display before each read."""
-        if windows_unreachable():
+        the window's display link, whose window is then placed and raised on the built-in display before each read.
+        `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
+        (`-AppleInterfaceStyle Dark`)."""
+        if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
+        if self.place is None:
+            self.place = RowPlace(self)
+            self.place.take()
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
@@ -586,6 +902,8 @@ class Row:
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
+        socket = self.root / "driver" / "socket"
+        env["FABRIC_SUITE_DRIVER"] = str(socket)
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
@@ -594,11 +912,29 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
-        pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        app = App(self, pid, launched=not hidden and frames == "display")
+        for argument in arguments or []:
+            command += ["--arg", argument]
+        launched_at = datetime.now()
+        launch = run(command, check=False, timeout=90)
+        answer = (launch.stdout.strip().splitlines() or [""])[-1] if launch.returncode == 0 else launch.stderr.strip()
+        pid = launched_process(answer, self.bundle)
+        if not pid:
+            # No process of the row's bundle came of it (the driver prints -1 then): never record it as the app.
+            refusal = launch_refusal(self.bundle, launched_at)
+            if refusal:
+                raise LaunchRefused(refusal)
+            raise Fail(f"the launch of {self.bundle.name} reported no running process of it ({answer[-200:]})")
+        app = App(self, pid, launched=not hidden and frames == "display",
+                  socket=Path(env["FABRIC_SUITE_DRIVER"]) if env.get("FABRIC_SUITE_DRIVER") else None)
         self.apps.append(app)
         if not hidden:
-            self.wait("the app's first window", lambda: app.tree(1), 30)
+            try:
+                self.wait("the app's first window", lambda: app.tree(1), 30)
+            except Fail:
+                refusal = launch_refusal(self.bundle, launched_at)
+                if refusal:
+                    raise LaunchRefused(refusal) from None
+                raise
         return app
 
     def refuse_unless_contained(self, env: Dict[str, str]) -> None:
@@ -614,12 +950,32 @@ class Row:
             problems.append(f"the bundle's identifier is not {self.identity}")
         if not env.get("FABRIC_DATA_ROOT", "").startswith(str(self.instance.folder) + "/"):
             problems.append("the data root is not inside the instance folder")
+        if env.get("FABRIC_SUITE_DRIVER") and not env["FABRIC_SUITE_DRIVER"].startswith(env.get("FABRIC_DATA_ROOT", "") + "/"):
+            problems.append("the in-app driver's socket is not inside the data root")
         if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
+    def quit_event(self, pid: int, logout: bool = False) -> None:
+        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
+        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
+        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        if not valid_pid(pid):
+            raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
+        if result.returncode == 5:
+            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
+                             "nothing was sent or prompted")
+        if result.returncode != 0:
+            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
+
     def onscreen_windows(self, pid: int) -> int:
+        """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from
+        the app itself (the window server lists no window of the app while the screen is locked)."""
+        mine = next((app for app in self.apps if app.pid == pid), None)
+        if mine is not None and mine.in_app("onscreen"):
+            return int(mine.ax("onscreen").stdout.strip() or "0")
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
@@ -681,21 +1037,23 @@ class Row:
         return [e for e in entries if "eventMessage" in e]
 
     def clean(self, keep: bool) -> None:
+        try:
+            self._clean(keep)
+        finally:
+            if self.place:
+                self.place.give_back()
+
+    def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
-        for app in self.apps:
-            if app.alive():
-                try:
-                    os.kill(app.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
         bootout(self.instance.label)
-        stop_processes_under(self.folder)
+        recorded = [app.pid for app in self.apps] + [s.process.pid for s in self.servers if s.process]
+        stop_processes(self.folder, recorded)
         for server in self.servers:
             server.stop()
         run([LSREGISTER, "-u", str(self.bundle)], check=False)
         if not keep:
-            shutil.rmtree(self.folder, ignore_errors=True)
+            shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
 
 # MARK: The unified log
@@ -745,8 +1103,9 @@ class LogWatch:
 
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer"):
+                 frames: str = "timer", pixels: bool = False):
         self.frames = frames
+        self.pixels = pixels
         self.id = row_id
         self.title = title
         self.body = body
@@ -758,12 +1117,15 @@ ROWS: Dict[str, RowSpec] = {}
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the authorised identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
     driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
-    runner skips it while the screen is locked and says so.
+    runner skips it while the screen is locked on the outside driver, and runs it on the in-app driver, which reaches
+    the windows while the screen is locked.
+    `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
+    window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
     keeps the real display link, for the few rows that prove the display path."""
 
@@ -772,7 +1134,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared twice")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
         return body
 
     return register

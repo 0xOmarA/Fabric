@@ -24,6 +24,9 @@ package actor FencedWriter {
     nonisolated let queue: StoreQueue
     /// The writer connection.
     private let connection: SQLiteConnection
+    /// The lease's lock as a grant to write the store: the checkpoint connections open under it, so none opens once the
+    /// lease is released.
+    package nonisolated let grant: WriteGrant
     /// Checkpoints the writer's log between its transactions, never inside a commit (DC 2.1).
     package nonisolated let checkpointer: BackgroundCheckpointer
     /// The lease, held until the writer is released or deinitialised.
@@ -40,6 +43,8 @@ package actor FencedWriter {
     /// transactions, `deferred` only around a deferred commit, or after one whose restore failed until the next
     /// durable write sets the file's level again before it begins.
     private var connectionFlush = CommitFlush.durable
+    /// Whether the writer's connection makes its file's syncs (`StoreSyncs`): declared everywhere but in the test host.
+    private let syncs: StoreSyncs
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
@@ -70,10 +75,13 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
+        self.grant = WriteGrant.owner(store.paths, lease.lock)
+        syncs = profile.syncs
         connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .writer, mode: .existingOnly)
+            .open(store.paths.store, as: .writer(self.grant))
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints, census: census)
+            to: connection, file: store.paths.store, kind: .accountStore, grant: self.grant, profile: profile, policy: checkpoints,
+            census: census)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
@@ -223,7 +231,7 @@ package actor FencedWriter {
         guard connectionFlush != flush else {
             return
         }
-        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability), on: connection)
+        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability, syncs: syncs), on: connection)
         connectionFlush = flush
     }
 

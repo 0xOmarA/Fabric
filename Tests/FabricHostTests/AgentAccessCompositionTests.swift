@@ -63,8 +63,8 @@ struct AgentAccessCompositionTests {
 
     /// An unapproved call answers `client_not_approved`, records the client's request (MAC'd for the account) and posts
     /// one `fab1.a.request`; `approveAgentClient` approves it through `AccessGrantWriter`, after which the change of
-    /// access logs `approved` on the account at a time of its homeserver's clock, and the client's next call is no
-    /// longer refused for approval.
+    /// access logs `approved` at Read Only (`approval:approved:read`) on the account at a time of its homeserver's
+    /// clock, and the client's next call is no longer refused for approval.
     @Test func unapprovedCallIsRequestedAndApprovalThroughTheWriterIsLoggedOnTheAccountsClock() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "composition-approve")
@@ -91,7 +91,7 @@ struct AgentAccessCompositionTests {
         #expect(listed == [["client": approved[member: "result"][member: "client"], "name": .string(Self.client), "code": listed[0][member: "code"],
             "accounts": [.string(world.account.rawValue)], "damaged": false, "declaredName": "test"]])
         #expect(world.host.lines.events(named: "presenter").filter { $0[member: "category"] == "fab1.a.request" }.count == 1)
-        let approval = Self.rows(afterApproval).filter { $0[member: "outcome"] == "approval:approved" }
+        let approval = Self.rows(afterApproval).filter { $0[member: "outcome"] == "approval:approved:read" }
         #expect(approval.count == 1)
         #expect(approval.first?[member: "account"] == .string(world.account.rawValue))
         #expect(approval.first?[member: "at"] != .null)
@@ -267,7 +267,7 @@ struct AgentAccessCompositionTests {
                     signals.post(.agentAccessChanged)
                 }, signals: signals)
         }
-        let logged = Self.rows(await world.send("probe", ["probe": "agentActivity"])).filter { $0[member: "outcome"] == "approval:approved" }
+        let logged = Self.rows(await world.send("probe", ["probe": "agentActivity"])).filter { $0[member: "outcome"] == "approval:approved:read" }
         await world.stop(serving)
 
         // Assert

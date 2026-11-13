@@ -64,7 +64,7 @@ package final class AppComposition {
     /// What stops each opened account's helpers, by key: notified once its session is dropped (`dropSession(of:)`).
     private var helperStops: [AccountKey: WakeSignal] = [:]
     /// The work of the accounts that left: their calls ending, their helpers stopping and their surfaces closing.
-    private let departures = ModelTasks()
+    private let departures: ModelTasks
     /// How long the launch waits for the display refresh that shows its content before the runtime starts without it. A
     /// window that is hidden, minimized, covered or on another Space gets no refresh, and the engine never waits on the
     /// window being visible.
@@ -72,7 +72,7 @@ package final class AppComposition {
     /// The launch's first-frame gate while the launch waits at it: a quit during the launch fires it.
     private var launchGate: FirstFrameGate?
     /// The launch's deadline for its first frame, cancelled once the gate fired.
-    private let launchDeadline = ModelTasks()
+    private let launchDeadline: ModelTasks
     /// Reads of the registry that failed while deciding whether an account is signed in (for tests and diagnostics):
     /// none of them dropped a session or said an account was signed out.
     package private(set) var unreadableRegistryReads = 0
@@ -116,7 +116,7 @@ package final class AppComposition {
     /// The benchmark scenario a bench bundle drives (ES-S4).
     private let scenario: PerfScenarioRun
     /// The suite's own work (its call).
-    private let suiteTasks = ModelTasks()
+    private let suiteTasks: ModelTasks
     /// Whether the first frame was drawn: sessions opened from then on start watching at once.
     private var firstFrameDrawn = false
     /// Whether the app became active while the runtime did not run yet, which the runtime hears once it starts.
@@ -138,6 +138,14 @@ package final class AppComposition {
     ) {
         self.parts = parts
         self.interval = interval
+        /* The composition's own work counts in its activity, whatever task built the composition: built from a task
+           outside it (the app's launch, a test), the roots would take that task's activity and run uncounted, so a
+           manual clock's rest would not wait for a departure still closing its surface, nor for the first-frame
+           deadline to park its sleep. Production's activity is untracked, as before. */
+        let census = ResourceCensus(activity: parts.time.activity)
+        departures = ModelTasks(census: census)
+        launchDeadline = ModelTasks(census: census)
+        suiteTasks = ModelTasks(census: census)
         suiteSignIn = signIn
         suiteCall = call
         self.scenario = scenario
@@ -781,6 +789,8 @@ package final class AppComposition {
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
+                    case .quitRequested:
+                        await self.quitPassedOn()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
@@ -809,6 +819,13 @@ package final class AppComposition {
             helperStarts.finish()
             group.cancelAll()
         }
+    }
+
+    /// The agent passed on a request to quit Fabric that reached it (`quitRequested`): AppKit is asked to quit as the
+    /// Quit menu item asks it, so the delegate and the quit sheet decide as for any quit.
+    private func quitPassedOn() {
+        Log.launch.notice("the agent passed on a request to quit Fabric")
+        parts.activator.requestQuit()
     }
 
     /// The agent's status, its activity or its requests changed (`agentStatusChanged`): an open Settings window reads
@@ -1148,6 +1165,8 @@ extension AgentRegistrar {
         do {
             let state = try await reconcile()
             Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+        } catch .cancelled {
+            Log.platform.notice("agent registration stopped with its task; the background item stays as it was")
         } catch {
             Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
         }
