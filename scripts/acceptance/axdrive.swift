@@ -42,6 +42,8 @@
 //   axdrive drag <pid> <query> --from X,Y --to X,Y [--modifiers ...]
 //                                           left down at --from, dragged events, left up at --to, within the match
 //   axdrive pointer                         prints where the real pointer is (x y, top-left global coordinates)
+//   axdrive focused <pid>                   the element that has the keyboard in the app as a tree line (path "-"), with
+//                                           its selected text range; status 3 when nothing has it
 //   axdrive sounding <pid>                  prints yes or no: whether the process plays audio output now (CoreAudio)
 //   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
 //                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
@@ -1121,6 +1123,24 @@ case "sounding":
         fail(4, "CoreAudio did not say whether pid \(pid) plays")
     }
     print(running != 0 ? "yes" : "no")
+case "focused":
+    // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
+    // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive focused <pid>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    guard let focused = attribute(application, kAXFocusedUIElementAttribute).map({ $0 as! AXUIElement }) else {
+        fail(3, "nothing in the app has the keyboard")
+    }
+    var line = fullEntry(of: Node(element: focused, path: "-", depth: 0, values: Values(focused, treeAttributes)))
+    var range = CFRange()
+    if let selected = attribute(focused, kAXSelectedTextRangeAttribute), CFGetTypeID(selected) == AXValueGetTypeID(),
+       AXValueGetValue(selected as! AXValue, .cfRange, &range) {
+        line["selectedRange"] = [range.location, range.length]
+    }
+    print(json(line))
 case "pointer":
     // Where the real pointer is (top-left global coordinates): a read, for checking that a real click did not move it.
     let location = CGEvent(source: nil)?.location ?? .zero
