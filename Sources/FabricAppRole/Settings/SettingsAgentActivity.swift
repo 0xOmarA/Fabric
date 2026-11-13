@@ -1,0 +1,235 @@
+package import FabricCore
+package import FabricAccount
+package import FabricRuntime
+internal import FabricStore
+internal import FabricJSON
+internal import FabricStrings
+package import FabricUI
+internal import Foundation
+internal import os
+
+/// Which page of the activity log the activity sheet asks for (AA 11, DESIGN.md 3.24.13).
+nonisolated package struct AgentActivityRequest: Sendable, Hashable {
+    /// The app shown, by its key (`AgentAppRow.id`); `nil` for every app.
+    package let filter: String?
+    /// The page holds rows older than this seq; `Int64.max` for the newest page.
+    package let before: Int64
+
+    /// A request of its parts.
+    package init(filter: String?, before: Int64) {
+        self.filter = filter
+        self.before = before
+    }
+}
+
+/// One page of the activity log as the sheet shows it.
+nonisolated package struct AgentActivityPage: Sendable, Hashable {
+    /// The rows, newest first.
+    package let entries: [AgentActivityEntry]
+    /// Whether older rows remain.
+    package let more: Bool
+    /// The apps the sheet's pop-up offers: the apps the person decided on, by name.
+    package let apps: [AgentActivityApp]
+}
+
+/// The activity log of Settings › Agents (AA 11, 16): reads `access_activity` in `agent.sqlite` newest first, a page at a
+/// time, and turns each row into words at display time: the app's measured name from the registry or a waiting
+/// request, the account's user ID, the action and result in Fabric's own words, and the conversation's name from the
+/// account's store, opened from the row's sealed detail under the account's key. The log holds references only and
+/// this reader copies no message text, so the sheet never shows one; a row whose detail cannot be opened shows no
+/// conversation.
+///
+/// ```swift
+/// let page = await reader.page(AgentActivityRequest(filter: nil, before: .max), accounts: listed)
+/// ```
+nonisolated package struct AgentActivityReader: Sendable {
+    /// How many rows a page holds.
+    package static let pageSize = 50
+
+    /// `agent.sqlite`.
+    let agentStore: AgentStatusStore
+    /// The data root, whose registry names the decided apps.
+    let paths: FabricPaths
+    /// The accounts' sealing keys, which open each row's detail and verify the waiting requests.
+    let sealing: any AccountSealingSource
+    /// The name the room list shows for a conversation of an account, `nil` when the account's store cannot say.
+    let conversationName: @Sendable (AccountKey, RoomId) async -> String?
+
+    /// A reader of its parts.
+    package init(
+        agentStore: AgentStatusStore, paths: FabricPaths, sealing: any AccountSealingSource,
+        conversationName: @escaping @Sendable (AccountKey, RoomId) async -> String?
+    ) {
+        self.agentStore = agentStore
+        self.paths = paths
+        self.sealing = sealing
+        self.conversationName = conversationName
+    }
+
+    /// The page `request` names for the signed-in `accounts`; `nil` when the log cannot be read.
+    package func page(_ request: AgentActivityRequest, accounts: [RegisteredAccount]) async -> AgentActivityPage? {
+        let client: ClientKey?
+        if let filter = request.filter {
+            guard let bytes = GrantHex.bytes(of: filter), let key = try? ClientKey(bytes: bytes) else {
+                return nil
+            }
+            client = key
+        } else {
+            client = nil
+        }
+        let rows: [StoredActivity]
+        do throws(StoreFailure) {
+            rows = try await agentStore.activity(before: request.before, client: client, limit: Self.pageSize + 1)
+        } catch {
+            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        let names = await appNames(accounts: accounts)
+        let users = AgentAppsReader.names(of: accounts)
+        var entries: [AgentActivityEntry] = []
+        for row in rows.prefix(Self.pageSize) {
+            entries.append(await entry(of: row, apps: names.all, users: users))
+        }
+        let apps = names.decided.map { AgentActivityApp(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        return AgentActivityPage(entries: entries, more: rows.count > Self.pageSize, apps: apps)
+    }
+
+    /// One row in words.
+    func entry(of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String]) async -> AgentActivityEntry {
+        if row.outcome == .historyReset {
+            return .reset(id: row.seq)
+        }
+        let app: String
+        switch (row.client, row.outcome) {
+        case (.none, .historyCleared), (.none, .appsForgotten): app = AgentActivityCopy.allApps
+        default: app = row.client.flatMap { apps[$0] } ?? AgentActivityCopy.removedApp
+        }
+        let account = row.account.map { users[$0] ?? AgentActivityCopy.removedAccount } ?? AgentActivityCopy.noAccount
+        var conversation = AgentActivityCopy.noConversation
+        if let account = row.account, let room = room(of: row, account: account) {
+            conversation = await conversationName(account, room) ?? AgentActivityCopy.noConversation
+        }
+        return AgentActivityEntry(
+            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome),
+            conversation: conversation, result: AgentActivityWords.result(row.outcome, count: row.count))
+    }
+
+    /// The conversation the row's sealed detail names, opened under `account`'s key for the row's own seq; `nil` when
+    /// it names none or cannot be opened.
+    func room(of row: StoredActivity, account: AccountKey) -> RoomId? {
+        guard let detail = row.detail else {
+            return nil
+        }
+        let keys = AccessKeyring(account: account, source: sealing)
+        guard let opened = try? keys.unseal(detail, column: .activityDetail, rowKey: Array(String(row.seq).utf8)),
+            let document = try? JSONDocument.parse(opened), let text = try? document.root.decode(String.self, at: "conversation")
+        else {
+            return nil
+        }
+        return try? RoomId(text)
+    }
+
+    /// The names of the apps: every decided app from the registry and every waiting request verified under the
+    /// accounts' keys (`all`), and the decided ones alone (`decided`, by key), which the pop-up offers.
+    func appNames(accounts: [RegisteredAccount]) async -> (all: [ClientKey: String], decided: [String: String]) {
+        var all: [ClientKey: String] = [:]
+        var decided: [String: String] = [:]
+        if let requests = try? await agentStore.accessRequests() {
+            let keyrings = accounts.map { AccessKeyring(account: $0.key, source: sealing) }
+            for listing in AccessRequestReader.listing(of: requests, accounts: keyrings) {
+                if case .verified(let request) = listing {
+                    all[request.identity.key] = request.identity.displayName
+                }
+            }
+        }
+        if let snapshot = try? await AgentAccessRegistry.open(paths, profile: .app).snapshot() {
+            for client in snapshot.clients {
+                all[client.identity.key] = client.identity.displayName
+                decided[AgentAppsReader.hex(client.identity.key)] = client.identity.displayName
+            }
+        }
+        return (all, decided)
+    }
+}
+
+/// The activity log's actions and results in Fabric's own words (AA 11): built from the catalog's tool name and the
+/// row's outcome only, never from anything a request carried.
+nonisolated package enum AgentActivityWords {
+    /// What the app did, or what the person did to it: an approval event's words with the access it left, a clear's
+    /// or a forget's, or the tool's.
+    package static func action(tool: String?, outcome: ActivityOutcome?) -> String {
+        switch outcome {
+        case .approval(let event, let scope): return Self.event(event, scope: scope)
+        case .historyCleared: return L10n.agentsEventHistoryCleared()
+        case .appsForgotten: return L10n.agentsEventAppsForgotten()
+        default: break
+        }
+        switch tool {
+        case "list_accounts": return L10n.agentsToolListAccounts()
+        case "list_conversations": return L10n.agentsToolListConversations()
+        case "get_conversation": return L10n.agentsToolGetConversation()
+        case "read_messages": return L10n.agentsToolReadMessages()
+        case "wait_for_events": return L10n.agentsToolWaitForEvents()
+        case "send_message": return L10n.agentsToolSendMessage()
+        case "search_people": return L10n.agentsToolSearchPeople()
+        case "message_person": return L10n.agentsToolMessagePerson()
+        case "search_public_rooms": return L10n.agentsToolSearchPublicRooms()
+        case "join_conversation": return L10n.agentsToolJoinConversation()
+        case "respond_to_invite": return L10n.agentsToolRespondToInvite()
+        case "get_my_profile": return L10n.agentsToolGetMyProfile()
+        case "set_display_name": return L10n.agentsToolSetDisplayName()
+        case "rename_conversation": return L10n.agentsToolRenameConversation()
+        case "get_operation": return L10n.agentsToolGetOperation()
+        case "cancel_operation": return L10n.agentsToolCancelOperation()
+        case "push": return L10n.agentsToolPush()
+        case .some(let other): return L10n.agentsToolOther(tool: other)
+        case .none: return L10n.agentsEventOther()
+        }
+    }
+
+    /// How it ended; a counted row says how many times.
+    package static func result(_ outcome: ActivityOutcome?, count: Int64) -> String {
+        let times = Int(clamping: count)
+        let words: String
+        switch outcome {
+        case .succeeded: words = L10n.agentsResultDone()
+        case .pending: words = L10n.agentsResultWaiting()
+        case .failed(let code): words = L10n.agentsResultFailed(code: code)
+        case .refused(let code): words = refusal(code)
+        case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
+        case .approval, .historyCleared, .appsForgotten: return L10n.agentsResultByYou()
+        case .historyReset, .none: words = L10n.agentsEventOther()
+        }
+        return times > 1 ? L10n.agentsResultRepeated(result: words, count: times) : words
+    }
+
+    /// A refusal's words.
+    static func refusal(_ code: String) -> String {
+        switch code {
+        case "client_not_approved": L10n.agentsResultNotApproved()
+        case "client_denied": L10n.agentsResultDenied()
+        case "scope_insufficient": L10n.agentsResultReadOnly()
+        case "rate_limited", "busy", "too_many_waits": L10n.agentsResultRateLimited()
+        default: L10n.agentsResultRefused(code: code)
+        }
+    }
+
+    /// An approval event's words, naming the access it left when the event carries it.
+    static func event(_ event: String, scope: AccessScope?) -> String {
+        let level = scope.map { $0 == .readAndSend ? AgentsCopy.scopes[1] : AgentsCopy.scopes[0] }
+        switch (event, level) {
+        case ("approved", .some(let level)): return L10n.agentsEventApprovedAt(scope: level)
+        case ("widened", .some(let level)), ("narrowed", .some(let level)): return L10n.agentsEventChangedTo(scope: level)
+        default: break
+        }
+        return switch event {
+        case "approved": L10n.agentsEventApproved()
+        case "widened": L10n.agentsEventWidened()
+        case "narrowed": L10n.agentsEventNarrowed()
+        case "accounts_changed": L10n.agentsEventAccountsChanged()
+        case "revoked": L10n.agentsEventRevoked()
+        case "denied": L10n.agentsEventDenied()
+        default: L10n.agentsEventOther()
+        }
+    }
+}

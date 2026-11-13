@@ -32,8 +32,14 @@ resume (``direction`` set on every transceiver, WebRTC's hold), or an upgrade (`
 ``deliver`` like any event. ``state`` reports the negotiations answered and the directions of the remote description's
 media sections, so a test sees Fabric's hold, upgrade or share arrive.
 
+Telephone tones (v1.19 "DTMF": clients "can send DTMF as specified by WebRTC"): aiortc as shipped negotiates no
+``telephone-event`` codec, so WebRTC cannot send it a tone. ``configure`` with ``accept_tones`` adds RFC 4733's
+``telephone-event`` at 48 and 8 kHz to the audio codecs this process offers and answers with, and reads every RTP packet
+of that payload type itself (aiortc has no decoder for it): each event that ends (the E bit) is one tone, counted once
+for its three end packets by its RTP timestamp. ``expect_tones`` answers once the current call received that many.
+
 Call commands: configure, call, glare_invite, answer, reject, hangup, negotiate, deliver, state,
-expect_video_frames, stats, shutdown.
+expect_video_frames, expect_tones, stats, shutdown.
 """
 
 import argparse
@@ -52,7 +58,10 @@ import time
 from pathlib import Path
 
 from aiortc import MediaStreamTrack, RTCConfiguration, RTCPeerConnection, RTCSessionDescription, VideoStreamTrack
+from aiortc import codecs as aiortc_codecs
 from aiortc.mediastreams import MediaStreamError
+from aiortc.rtcrtpparameters import RTCRtpCodecParameters
+from aiortc.rtcrtpreceiver import RTCRtpReceiver
 from aiortc.sdp import candidate_from_sdp
 from av import AudioFrame, VideoFrame
 
@@ -67,6 +76,46 @@ VIDEO_HEIGHT = 240
 INVITE_LIFETIME_MS = 90000
 # The audio frames after which a call's remote audio counts as heard: one second of 20 ms frames.
 AUDIO_HEARD_FRAMES = 50
+
+
+# RFC 4733 event codes of the keypad: 0-9 are the digits, 10 is * and 11 is #.
+TONE_EVENTS = {**{code: str(code) for code in range(10)}, 10: "*", 11: "#", 12: "A", 13: "B", 14: "C", 15: "D"}
+# The payload types offered for telephone-event, clear of aiortc's audio types and of its video types from 97 upwards.
+TONE_PAYLOAD_TYPES = {48000: 126, 8000: 127}
+
+
+class ToneReader:
+    """Accepts and decodes RFC 4733 telephone events, which aiortc as shipped neither negotiates nor reads.
+
+    ``install`` is once per process: it adds ``telephone-event`` to ``aiortc.codecs.CODECS["audio"]``, which aiortc's
+    offers and answers draw on, and wraps ``RTCRtpReceiver._handle_rtp_packet`` so that a packet whose negotiated codec
+    is ``telephone-event`` is decoded here and never reaches aiortc's decoders."""
+
+    sink = None
+    installed = False
+
+    @classmethod
+    def install(cls, sink):
+        cls.sink = sink
+        if cls.installed:
+            return
+        cls.installed = True
+        for clock_rate, payload_type in TONE_PAYLOAD_TYPES.items():
+            aiortc_codecs.CODECS["audio"].append(
+                RTCRtpCodecParameters(mimeType="audio/telephone-event", clockRate=clock_rate, channels=1, payloadType=payload_type)
+            )
+        original = RTCRtpReceiver._handle_rtp_packet
+
+        async def handle(receiver, packet, arrival_time_ms):
+            codecs = getattr(receiver, "_RTCRtpReceiver__codecs", {})
+            codec = codecs.get(packet.payload_type)
+            if codec is not None and codec.mimeType.lower() == "audio/telephone-event":
+                if cls.sink is not None and receiver._enabled:
+                    cls.sink(packet.ssrc, packet.timestamp, bytes(packet.payload))
+                return
+            await original(receiver, packet, arrival_time_ms)
+
+        RTCRtpReceiver._handle_rtp_packet = handle
 
 
 class PeerError(Exception):
@@ -158,6 +207,9 @@ class Call:
         self.last_stats = None
         self.negotiations_answered = 0
         self.remote_directions = []
+        self.tones = []
+        self.tone_ends = set()
+        self.tone_waiters = []
 
     def describe(self):
         return {
@@ -203,6 +255,7 @@ class CallPeer:
         self.auto_answer = True
         self.send_video = True
         self.describe_streams = False
+        self.accept_tones = False
         self.commands = {name[4:]: getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
 
     # Commands
@@ -228,7 +281,15 @@ class CallPeer:
         self.auto_answer = bool(args.get("auto_answer", self.auto_answer))
         self.send_video = bool(args.get("send_video", self.send_video))
         self.describe_streams = bool(args.get("describe_streams", self.describe_streams))
-        return {"auto_answer": self.auto_answer, "send_video": self.send_video, "describe_streams": self.describe_streams}
+        if args.get("accept_tones") and not self.accept_tones:
+            self.accept_tones = True
+            ToneReader.install(self._tone_packet)
+        return {
+            "auto_answer": self.auto_answer,
+            "send_video": self.send_video,
+            "describe_streams": self.describe_streams,
+            "accept_tones": self.accept_tones,
+        }
 
     async def cmd_call(self, args):
         async with self.lock:
@@ -327,6 +388,34 @@ class CallPeer:
             "width": call.video_size[0],
             "height": call.video_size[1],
         }
+
+    async def cmd_expect_tones(self, args):
+        """Answers with the tones the current call received once there are ``count`` of them, or fails when the call
+        ends first. There is no deadline, as for ``expect_video_frames``."""
+        call = self._current(args)
+        count = int(args.get("count", 1))
+        if len(call.tones) < count:
+            waiter = asyncio.get_running_loop().create_future()
+            call.tone_waiters.append((count, waiter))
+            await waiter
+        return {"tones": "".join(call.tones)}
+
+    def _tone_packet(self, ssrc, timestamp, payload):
+        """One RFC 4733 packet: event code, then the E bit, then the duration. A tone counts at its first end packet;
+        the repeats of that end, with the same RTP timestamp, count no more."""
+        call = self.call
+        if call is None or call.phase == "ended" or len(payload) < 4:
+            return
+        event, flags = payload[0], payload[1]
+        if not flags & 0x80 or (ssrc, timestamp) in call.tone_ends:
+            return
+        call.tone_ends.add((ssrc, timestamp))
+        call.tones.append(TONE_EVENTS.get(event, "?"))
+        emit({"event": "tone_heard", "data": {"call_id": call.call_id, "count": len(call.tones)}})
+        for count, waiter in list(call.tone_waiters):
+            if len(call.tones) >= count and not waiter.done():
+                waiter.set_result(True)
+                call.tone_waiters.remove((count, waiter))
 
     async def cmd_stats(self, args):
         call = self._current(args)
@@ -604,10 +693,11 @@ class CallPeer:
             await call.pc.close()
         for consumer in call.consumers:
             consumer.cancel()
-        for _, waiter in call.frame_waiters:
+        for _, waiter in call.frame_waiters + call.tone_waiters:
             if not waiter.done():
                 waiter.set_exception(PeerError("ended", f"call ended: {reason}"))
         call.frame_waiters = []
+        call.tone_waiters = []
         self.history.append(call)
         self._phase(call, "ended")
 

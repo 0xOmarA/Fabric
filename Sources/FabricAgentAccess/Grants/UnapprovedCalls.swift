@@ -131,6 +131,11 @@ package actor UnapprovedCalls {
         requests[client] = nil
     }
 
+    /// Forgets every client's request (Forget All Apps…), so each one's next unapproved call records a new one.
+    package func forgetAll() {
+        requests = [:]
+    }
+
     /// How many clients and connections are remembered, for the bounds' tests.
     package var remembered: RememberedCounts {
         RememberedCounts(clients: requests.count, connections: connections.count, refusingClients: refusals.count)

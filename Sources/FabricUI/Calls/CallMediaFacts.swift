@@ -30,11 +30,15 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
     /// Whether the invite ringing for the user was placed by sharing the peer's screen (its streams' placement,
     /// 3.25.7): the ring mirror reads "Screen Sharing".
     package var ringsBySharing: Bool
+    /// Whether a keypad tone can be sent now (spec "DTMF"): the call is connected, neither side holds it, and the engine
+    /// reports that its audio carries tones because the peer negotiated a `telephone-event` codec.
+    package var keypad: KeypadAvailability
 
     /// Facts from their parts.
     package init(
         hold: HoldState = .none, negotiated: NegotiatedControls = .none, placedBySharing: Bool = false, sharing: Bool = false,
-        cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false, ringsBySharing: Bool = false
+        cameraTrack: Bool = false, remoteCamera: Bool = false, remoteScreen: Bool = false, ringsBySharing: Bool = false,
+        keypad: KeypadAvailability = .unavailable
     ) {
         self.hold = hold
         self.negotiated = negotiated
@@ -44,6 +48,7 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
         self.remoteCamera = remoteCamera
         self.remoteScreen = remoteScreen
         self.ringsBySharing = ringsBySharing
+        self.keypad = keypad
     }
 
     /// No hold, no negotiated control, no share, no camera and nothing from the peer.
@@ -61,11 +66,11 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
         case .answering(_, _, let setup):
             self.init(local: setup.stream, screen: setup.mute.screen)
         case .connecting(let party, _):
-            self.init(party: party, drawn: nil, negotiated: phase.controls)
+            self.init(party: party, drawn: nil, negotiated: phase.controls, keypad: .unavailable)
         case .connected(let party, let media):
-            self.init(party: party, drawn: media.drawn, negotiated: phase.controls)
+            self.init(party: party, drawn: media.drawn, negotiated: phase.controls, keypad: party.hold == .none ? media.keypad : .unavailable)
         case .renegotiating(let party, let negotiation):
-            self.init(party: party, drawn: negotiation.media.drawn, negotiated: phase.controls)
+            self.init(party: party, drawn: negotiation.media.drawn, negotiated: phase.controls, keypad: .unavailable)
         case .incoming(let invite):
             self.init(ringsBySharing: invite.streams.placement == .bySharing)
         case .ended:
@@ -82,14 +87,14 @@ nonisolated package struct CallMediaFacts: Sendable, Equatable {
     }
 
     /// The facts of a connected party, with what the engine draws of the peer's streams.
-    private init(party: ConnectedParty, drawn: RemoteMedia?, negotiated: NegotiatedControls) {
+    private init(party: ConnectedParty, drawn: RemoteMedia?, negotiated: NegotiatedControls, keypad: KeypadAvailability) {
         let bySharing = party.stream.purpose == .screenShare
         let camera =
             (party.stream.purpose == .userMedia && party.stream.video == .sent) || (party.added?.purpose == .userMedia && party.added?.video == .sent)
         self.init(
             hold: party.hold, negotiated: negotiated, placedBySharing: bySharing,
             sharing: (bySharing && party.mute.screen == .unmuted) || party.sharesDuringCall, cameraTrack: camera,
-            remoteCamera: Self.drawsVideo(drawn?.userMedia), remoteScreen: Self.drawsVideo(drawn?.screenShare))
+            remoteCamera: Self.drawsVideo(drawn?.userMedia), remoteScreen: Self.drawsVideo(drawn?.screenShare), keypad: keypad)
     }
 
     /// Whether a remote stream's video is drawn.

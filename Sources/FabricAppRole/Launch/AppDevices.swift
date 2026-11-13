@@ -10,7 +10,7 @@ package import FabricUI
 /// parts are those of a Mac without cameras, which asks nothing.
 ///
 /// ```swift
-/// let parts = InterfaceParts.production(recording: recording, frames: frames, time: time, devices: options.devices)
+/// let parts = InterfaceParts.production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths)
 /// ```
 nonisolated package enum AppDevices: Sendable, Equatable {
     /// The Mac's own devices: the shipping app.

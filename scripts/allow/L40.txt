@@ -28,6 +28,7 @@ Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the que
 Sources/FabricAppRole/Window/Prompts/PromptWindows.swift:bringForward  # scope: the window a prompt of the window's prompts or an account's sheet begins on, placed on the display the run asks for and brought forward before the sheet begins while it is ordered out; reached only through the prompts and AccountUIScope's attach above
 Sources/FabricAppRole/Window/Prompts/WindowSheets.swift:begin  # scope: AppKit's sheets, which only the scope's attach and the window's prompts begin through (each a finding of this rule)
 Sources/FabricUI/Calls/CallAlerts.swift:screenAccessRefused  # owned: an alert on the call window, which the account's call coordinator shuts down for good when its scope tears down
+Sources/FabricUI/Calls/CallViewController.swift:showKeypad  # owned: the keypad popover on the call window, closed when the window disappears or the call stops carrying tones, and the account's call coordinator shuts the window down for good when its scope tears down
 Sources/FabricUI/Calls/CallWindowController.swift:present  # owned: the call window, which the account's call coordinator shuts down for good when its scope tears down (AccountSession.ownWindows)
 Sources/FabricUI/Calls/CallWindowController.swift:bringBack  # owned: the call window, as above
 Sources/FabricUI/Calls/RingMirrorPanel.swift:present  # owned: the ring mirror, which the account's call coordinator shuts down for good when its scope tears down

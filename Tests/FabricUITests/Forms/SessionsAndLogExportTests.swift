@@ -130,6 +130,8 @@ struct FixedFileChooser: FileChoosing {
     let destination: URL?
     /// The file to read, or `nil` for a cancelled panel.
     let source: URL?
+    /// The picture to read, or `nil` for a cancelled panel.
+    var picture: URL?
 
     /// The fixed destination, at once.
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
@@ -139,6 +141,11 @@ struct FixedFileChooser: FileChoosing {
     /// The fixed source, at once.
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         chosen(source)
+    }
+
+    /// The fixed picture, at once.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(picture)
     }
 }
 

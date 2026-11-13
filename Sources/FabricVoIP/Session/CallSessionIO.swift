@@ -45,6 +45,9 @@ package enum CallUserAction: Sendable, Equatable {
     /// sharing starts again through `CallSessionRegistry.shareScreen(_:in:)`, which reports whether the capture
     /// started, so unmuting it here is ignored.
     case setMute(LocalTrackKind, MuteState)
+    /// Sends one keypad tone as DTMF in a connected call's audio (spec "DTMF"); ignored in every other phase and
+    /// while the engine reports that the audio cannot carry tones.
+    case sendTone(DialTone)
 }
 
 /// A change of a connected call that renegotiates it through `m.call.negotiate` (CR-W14-17 (1) to (3), decision 4).
@@ -181,6 +184,8 @@ enum CallSessionEffect: Sendable, Equatable {
     case addRemote(MediaSessionID, SignallingPayload<[IceCandidate]>)
     /// Mute or unmute a local track.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// Send one keypad tone as DTMF.
+    case sendTone(MediaSessionID, DialTone)
     /// Hand the peer's stream description to the engine, before the description it came with is applied.
     case describeRemote(MediaSessionID, RemoteStreamDescription)
     /// Share a picked screen again in a call placed by sharing; its outcome goes to the ticket's waiter.

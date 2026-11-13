@@ -6,6 +6,9 @@ internal import Security
 ///
 /// This is the unsafe island of backbone 1.6 for the bridge: `SecCodeCopySelf`, `SecCodeCopyStaticCode` and
 /// `SecCodeCopySigningInformation` take out-pointers; nothing else is here.
+///
+/// Safety: each out-pointer is a local optional that outlives its call, and Swift owns the object Security returns
+/// through it.
 enum OwnSignature {
     /// The bridge's team identifier, when it is signed with one.
     static func team() -> String? {

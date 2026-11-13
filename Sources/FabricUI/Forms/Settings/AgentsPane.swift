@@ -1,4 +1,6 @@
 internal import AppKit
+internal import FabricStrings
+package import Foundation
 package import SwiftUI
 
 /// The sentences of Settings › Agents (3.24.13).
@@ -86,6 +88,76 @@ nonisolated package enum AgentsCopy {
     /// Opens the selected request's approval sheet.
     package static let review = "Review\u{2026}"
 
+    /// The selected app's signer row (DESIGN.md 3.24.13).
+    package static var signedBy: String { L10n.agentsSignedBy() }
+    /// The selected app's accounts row.
+    package static var accounts: String { L10n.agentsAccounts() }
+    /// The selected app's approval time row.
+    package static var approved: String { L10n.agentsApproved() }
+    /// The selected app's last-used row.
+    package static var lastUsed: String { L10n.agentsLastUsed() }
+    /// Last used for an app that has done nothing yet.
+    package static var notUsedYet: String { L10n.agentsNotUsedYet() }
+    /// A time Fabric does not know.
+    package static var timeNotKnown: String { L10n.agentsTimeNotKnown() }
+    /// The selected app's activity row.
+    package static var activity: String { L10n.agentsActivity() }
+    /// Opens the activity sheet.
+    package static var showActivity: String { L10n.agentsShowActivity() }
+    /// Takes an app's access away, after the alert.
+    package static var remove: String { L10n.agentsRemove() }
+    /// The removal alert's message.
+    package static var removeMessage: String { L10n.agentsRemoveMessage() }
+    /// The removal alert's destructive button.
+    package static var removeConfirm: String { L10n.agentsRemoveConfirm() }
+    /// The alerts' Cancel.
+    package static var cancel: String { L10n.agentsCancel() }
+    /// The Forget section.
+    package static var forget: String { L10n.agentsForget() }
+    /// Forgets every app, after the alert.
+    package static var forgetAll: String { L10n.agentsForgetAll() }
+    /// The forget alert's title.
+    package static var forgetAllTitle: String { L10n.agentsForgetAllTitle() }
+    /// The forget alert's message.
+    package static var forgetAllMessage: String { L10n.agentsForgetAllMessage() }
+    /// The forget alert's destructive button.
+    package static var forgetAllConfirm: String { L10n.agentsForgetAllConfirm() }
+    /// Clears the activity log, after the alert.
+    package static var clearHistory: String { L10n.agentsClearHistory() }
+    /// The clear alert's title.
+    package static var clearTitle: String { L10n.agentsClearTitle() }
+    /// The clear alert's message.
+    package static var clearMessage: String { L10n.agentsClearMessage() }
+    /// The clear alert's destructive button.
+    package static var clearConfirm: String { L10n.agentsClearConfirm() }
+    /// A change to an app's access, a removal, a clear or a forget could not be written.
+    package static var changeFailed: String { L10n.agentsChangeFailed() }
+
+    /// The removal alert's title, naming the app.
+    package static func removeTitle(_ name: String) -> String {
+        L10n.agentsRemoveTitle(client: name)
+    }
+
+    /// The selected app's signer: a developer's team and the code's identifier.
+    package static func signer(team: String, identifier: String) -> String {
+        L10n.agentsSignerTeam(team: team, identifier: identifier)
+    }
+
+    /// The signer of code that is part of macOS.
+    package static func signer(macOS identifier: String) -> String {
+        L10n.agentsSignerMacOS(identifier: identifier)
+    }
+
+    /// The signer of an unsigned program, with its path.
+    package static func signer(unsigned path: String) -> String {
+        L10n.agentsSignerUnsigned(path: path)
+    }
+
+    /// A time of the pane or the activity sheet, in the person's locale and this Mac's time zone.
+    package static func time(_ date: Date, locale: Locale) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: .current))
+    }
+
     /// The approval's title (AA 4.5), naming the measured app.
     package static func approvalTitle(_ name: String) -> String {
         "Allow \u{201C}\(name)\u{201D} to use Fabric?"
@@ -130,14 +202,17 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     /// Whether the app's grants have not consented to a class the running agent's catalog offers now, so Review… on
     /// it extends its consent ("New abilities to review", AA 4.2).
     package let newAbilities: Bool
+    /// What the selected app's section shows of an app the person decided on; `nil` for a request or a damaged one.
+    package let detail: AgentAppDetail?
 
     /// A row of its parts.
-    package init(id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false) {
+    package init(id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil) {
         self.id = id
         self.name = name
         self.status = status
         self.request = request
         self.newAbilities = newAbilities
+        self.detail = detail
     }
 
     /// What Review… does on this row once it is chosen: a pending request's approval sheet, or an approved app's review
@@ -148,6 +223,49 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
         }
         return newAbilities ? .reviewAbilities(id) : nil
     }
+}
+
+/// The access an approved app holds, as the selected app's Access pop-up shows it (AA 4.2).
+nonisolated package enum AgentScope: Sendable, Hashable {
+    /// Read Only.
+    case readOnly
+    /// Read and Send.
+    case readAndSend
+}
+
+/// What the selected app's section says of an app the person decided on (DESIGN.md 3.24.13): who signed it, what it may
+/// do and on which accounts, since when, and when it last acted.
+nonisolated package struct AgentAppDetail: Sendable, Hashable {
+    /// The signer line, from the code Fabric measured.
+    package let signer: String
+    /// Its access while it holds a verified grant; `nil` for a refused app or one whose grants do not verify, which
+    /// shows no Access pop-up.
+    package let scope: AgentScope?
+    /// The user IDs of the accounts its grants cover.
+    package let accounts: [String]
+    /// When it was approved, on the account's homeserver clock; `nil` when not known or not approved.
+    package let approved: Date?
+    /// When it last acted through Fabric; `nil` before its first action.
+    package let lastUsed: Date?
+
+    /// A detail of its parts.
+    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?) {
+        self.signer = signer
+        self.scope = scope
+        self.accounts = accounts
+        self.approved = approved
+        self.lastUsed = lastUsed
+    }
+}
+
+/// A destructive change of Settings › Agents waiting for the person's answer in its alert ([C68]).
+nonisolated package enum AgentsConfirmation: Sendable, Hashable {
+    /// Remove… on the app with this id (`AgentAppRow.id`) and name.
+    case remove(String, name: String)
+    /// Clear History… in the activity sheet.
+    case clearHistory
+    /// Forget All Apps….
+    case forgetAll
 }
 
 /// Whether agent access is on, as this Mac's preference reads.
@@ -190,11 +308,18 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     /// Whether the last Review… found the request waiting with no catalog published by the agent, so no approval is
     /// offered (AA 4.3).
     package var agentNotStarted: Bool
+    /// The alert shown now, `nil` while none is.
+    package var confirming: AgentsConfirmation?
+    /// Whether the last scope change, removal, clear or forget could not be written.
+    package var changeFailed: Bool
+    /// The activity sheet shown now, `nil` while none is.
+    package var activity: AgentActivityFacts?
 
     /// Facts of their parts.
     package init(
         access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
-        approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false
+        approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
+        changeFailed: Bool = false, activity: AgentActivityFacts? = nil
     ) {
         self.access = access
         self.accessWriteFailed = accessWriteFailed
@@ -204,6 +329,9 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
         self.approval = approval
         self.approvalFailed = approvalFailed
         self.agentNotStarted = agentNotStarted
+        self.confirming = confirming
+        self.changeFailed = changeFailed
+        self.activity = activity
     }
 
     /// Whether the sections under the checkbox are live: only while access is known to be on.
@@ -217,6 +345,22 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
             return 0
         }
         return rows.filter { $0.request != nil }.count
+    }
+
+    /// The chosen row when it is an app the person decided on, with what its section shows.
+    package var chosenApp: (row: AgentAppRow, detail: AgentAppDetail)? {
+        guard case .listed(let rows) = apps, let chosen = selectedRequest, let row = rows.first(where: { $0.id == chosen }), let detail = row.detail else {
+            return nil
+        }
+        return (row, detail)
+    }
+
+    /// Whether Forget All Apps… has anything to forget: an app or a request is listed.
+    package var hasApps: Bool {
+        guard case .listed(let rows) = apps else {
+            return false
+        }
+        return !rows.isEmpty
     }
 }
 
@@ -240,6 +384,23 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case allow(String, AgentApprovalChoice)
     /// Don't Allow (also Escape) on the approval sheet with this code.
     case deny(String)
+    /// The Access pop-up of the approved app with this id: its grants rewritten at once at that scope (DESIGN.md
+    /// 3.24.13: Settings has no Apply; widening needs no new approval because the person makes it here).
+    case setScope(String, AgentScope)
+    /// Shows the alert of a destructive change (Remove…, Clear History…, Forget All Apps…).
+    case ask(AgentsConfirmation)
+    /// The alert's destructive button: writes the change, only while that alert is the one shown.
+    case confirm(AgentsConfirmation)
+    /// The alert's Cancel (also Escape): nothing is written.
+    case cancelConfirmation
+    /// Show Activity…: opens the activity sheet on the app with this id, or on every app.
+    case showActivity(String?)
+    /// The activity sheet's App pop-up: the app with this id, or every app.
+    case filterActivity(String?)
+    /// Show More: reads the next older page.
+    case moreActivity
+    /// Done (also Escape) on the activity sheet.
+    case closeActivity
 }
 
 /// The icon an approval sheet draws for the measured app (AA 4.5): the app's own, read from the bundle Fabric measured,
@@ -477,6 +638,19 @@ struct AgentsPane: View {
                 PrefsSection(AgentsCopy.apps) {
                     apps(facts)
                 }
+                if let chosen = facts.chosenApp {
+                    PrefsSectionDivider()
+                    AgentAppSection(app: chosen.row, detail: chosen.detail, failed: facts.changeFailed, perform: model.perform)
+                }
+                if facts.hasApps {
+                    PrefsSectionDivider()
+                    PrefsSection(AgentsCopy.forget) {
+                        PrefsButtonRow([PrefsButton(AgentsCopy.forgetAll) { model.perform(.ask(.forgetAll)) }])
+                        if facts.changeFailed && facts.chosenApp == nil {
+                            PrefsStatusLine(AgentsCopy.changeFailed).padding(.bottom, 10)
+                        }
+                    }
+                }
             }
             .opacity(facts.enabled ? 1 : 0.5)
             .disabled(!facts.enabled)
@@ -487,6 +661,19 @@ struct AgentsPane: View {
             }
         })) { approval in
             AgentApprovalSheet(approval: approval, failed: model.facts.approvalFailed, perform: model.perform)
+        }
+        .background {
+            // The activity sheet and the alerts hang off a view no section dims or disables, so neither inherits a
+            // switched-off pane's inertness.
+            Color.clear
+                .sheet(isPresented: Binding(get: { model.facts.activity != nil }, set: { shown in
+                    if !shown, model.facts.activity != nil {
+                        model.perform(.closeActivity)
+                    }
+                })) {
+                    AgentActivitySheet(model: model)
+                }
+                .agentsConfirmation(model) { $0 != .clearHistory }
         }
     }
 
@@ -558,7 +745,7 @@ struct AgentAppIconView: NSViewRepresentable {
     func makeNSView(context: Context) -> AgentAppIconImageView {
         let view = AgentAppIconImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
-        view.setAccessibilityElement(false)
+        view.hideFromVoiceOver()
         view.show(icon, side: side)
         return view
     }

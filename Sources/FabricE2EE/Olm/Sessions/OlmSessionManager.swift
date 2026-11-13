@@ -31,6 +31,8 @@ package enum OlmSessionManager {
         _ ciphertext: FabricCrypto.OlmCiphertext, from peer: Curve25519PublicKey, account: StoredOlmAccount,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> OlmInboundResult {
+        let interval = Signposts.begin(.cryptoOlm)
+        defer { interval.end() }
         let sessions = try OlmSessionStore.sessions(with: peer, in: txn)
         switch ciphertext {
         case .preKey(let message):
@@ -54,6 +56,8 @@ package enum OlmSessionManager {
     package static func encrypt(
         _ plaintext: [UInt8], to peer: Curve25519PublicKey, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> OlmOutboundResult {
+        let interval = Signposts.begin(.cryptoOlm)
+        defer { interval.end() }
         guard let session = try OlmSessionStore.sessions(with: peer, in: txn).first else {
             return .noSession
         }
@@ -74,6 +78,8 @@ package enum OlmSessionManager {
         with peer: Curve25519PublicKey, oneTimeKey: Curve25519PublicKey, account: StoredOlmAccount,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> OlmEstablishment {
+        let interval = Signposts.begin(.cryptoOlm)
+        defer { interval.end() }
         let session: OlmSessionState
         do {
             session = try Olm.createOutbound(account.secrets, peerIdentity: peer, peerOneTimeKey: oneTimeKey)

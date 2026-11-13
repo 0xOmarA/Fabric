@@ -9,6 +9,9 @@ internal import AVKit
 /// ```swift
 /// guard let loudest = RenderedPeakIsland.peak(of: buffer) else { return .refused("...") }
 /// ```
+///
+/// Safety: the channel pointers are read only inside `peak(of:)`, while its caller holds the buffer, and never past the
+/// `frameLength` × `stride` samples `renderOffline` filled.
 nonisolated enum RenderedPeakIsland {
     /// The magnitude of the loudest of the `frameLength` frames in `buffer`, every channel read; absent when the buffer
     /// holds no 32-bit float samples.
