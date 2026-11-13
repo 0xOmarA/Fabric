@@ -47,6 +47,37 @@ struct VerificationCompositionTests {
         #expect(sheets == 1)
     }
 
+    /// Quit with a flow's sheet open closes the sheet through its own close, as its Cancel does (the owner's ⌘Q with Verify
+    /// This Mac's flow in front, row A15): the window shows no sheet, and once the owner imported the cancel the flow is no
+    /// longer open, so the other device stops waiting. Before, the quit left the sheet to AppKit and no cancel was sent.
+    @Test func aQuitClosesTheFlowsSheetThroughItsOwnCloseAndCancelsTheFlow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await Self.placeRequest(in: scene, account: account)
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.window.verificationSheet.model != nil }
+        let verifications = open.session.verifications
+        let flow = try FlowID("flow-from-alice")
+        let openBefore = verifications.flows[flow]?.phase.isOpen
+
+        // Act
+        open.composition.takeDownForQuit(everything: false)
+        let sheetAfter = open.window.verificationSheet.model == nil
+        let shownAfter = verifications.shown == nil
+        await verifications.cancelsRecorded()
+        try await open.untilEveryRecordedCommandIsImported()
+        await open.scene.settle { verifications.flows[flow]?.phase.isOpen != true }
+        let openAfter = verifications.flows[flow]?.phase.isOpen
+        await open.close()
+
+        // Assert
+        #expect(openBefore == true)
+        #expect(sheetAfter)
+        #expect(shownAfter)
+        #expect(openAfter != true)
+    }
+
     /// Scan Their Code in the window's sheet of a ready flow whose other device shows a code (the button calls
     /// `openCamera()` on the sheet's model) opens the scan view on the window's verification camera
     /// (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts, shown in the sheet, so no test

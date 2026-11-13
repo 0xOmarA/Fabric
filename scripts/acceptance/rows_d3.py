@@ -216,7 +216,7 @@ def signed_by(oracle: Oracle, obj: Optional[Dict[str, Any]], signer: str, public
     return "valid" if answer.get("accepted") else "invalid"
 
 
-# MARK: The verification sheet (a window of its own titled "Verify")
+# MARK: The verification sheet (a sheet titled "Verify" on the main window; a window of its own before develop 9d9d0b389)
 
 SHEET_TITLE = "Verify"
 EMOJI_SENTENCE = "Check that these symbols are the same"
@@ -226,7 +226,7 @@ CAMERA_PROBLEM = "The camera cannot be used."
 
 def sheet_nodes(app: kit.App) -> List[Dict[str, Any]]:
     tree = app.tree()
-    window = next((n for n in tree if n["role"] == "AXWindow" and n.get("title") == SHEET_TITLE), None)
+    window = steps.verification_surface(tree)
     if window is None:
         return []
     return [n for n in tree if n["path"].startswith(window["path"] + "/")]

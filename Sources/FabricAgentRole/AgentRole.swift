@@ -47,6 +47,7 @@ package enum AgentRole {
     /// Runs the headless role until the process exits.
     @MainActor
     package static func run() -> Never {
+        TestCrashFile.installInTestsChannel()
         let options: AgentLaunchOptions
         do {
             options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)

@@ -104,8 +104,9 @@ struct RunnerScratchPathTests {
         #expect(calls.first?.hasSuffix(release) == true, "\(calls)")
         #expect(calls.dropFirst().first?.hasSuffix("\(release) --show-bin-path") == true, "\(calls)")
         #expect(calls.last?.hasPrefix("test --skip-build ") == true, "\(calls)")
-        #expect(calls.last?.hasSuffix("\(release) --no-parallel "
-            + "--filter ^FabricAlphaTests\\.AlphaReportTests(/|$) --filter ^FabricBetaTests\\.BetaGuiReportTests(/|$)") == true, "\(calls)")
+        #expect(calls.last?.contains("\(release) --no-parallel "
+            + "--filter ^FabricAlphaTests\\.AlphaReportTests(/|$) --filter ^FabricBetaTests\\.BetaGuiReportTests(/|$) "
+            + "--event-stream-output-path ") == true, "\(calls)")
         let given = variables.first ?? []
         let figures = try #require(given.first { $0.hasPrefix("FABRIC_REPORT_DIR=") }?.dropFirst("FABRIC_REPORT_DIR=".count))
         #expect(given.contains("FABRIC_REPORT=1"))
@@ -133,13 +134,38 @@ struct RunnerScratchPathTests {
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(test.hasSuffix(
+        #expect(test.contains(
             "--no-parallel --filter ^(?=.*(?:^FabricAlphaTests\\.AlphaReportTests(/|$)))(?=.*(?:Gui)) "
-                + "--filter ^(?=.*(?:^FabricBetaTests\\.BetaGuiReportTests(/|$)))(?=.*(?:Gui))"), "\(test)")
+                + "--filter ^(?=.*(?:^FabricBetaTests\\.BetaGuiReportTests(/|$)))(?=.*(?:Gui)) --event-stream-output-path "), "\(test)")
         #expect(variables.map { $0.filter { $0.hasPrefix("FABRIC_OPT_IN_SUITE=") } } == [["FABRIC_OPT_IN_SUITE=gui"]])
         #expect(bench.count == 1)
         #expect(bench.first?.hasSuffix(" --runs 2") == true)
         #expect(bench.first?.contains("Gui") == false)
+    }
+
+    /// A report run whose `swift test` exits 0 with a run that never ended (a report suite started and the process
+    /// ended partway, as one that calls `exit(0)` does) fails, naming the test.
+    @Test func reportRunWhoseProcessEndedBeforeTheRunFinishedFails() async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        try ReportSuiteFiles.write(into: repository.repositoryRoot)
+        let stream = repository.scratch.appending(path: "cut-report-stream.jsonl")
+        try [
+            #"{"kind":"event","payload":{"instant":{"absolute":1},"kind":"runStarted","messages":[]},"version":"6.4.0"}"#,
+            #"{"kind":"event","payload":{"instant":{"absolute":2},"kind":"testStarted","messages":[],"testID":"FabricAlphaTests.AlphaReportTests/figure()/AlphaReportTests.swift:3:5"},"version":"6.4.0"}"#,
+        ].joined(separator: "\n").appending("\n").write(to: stream, atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try await Tooling.run(
+            repository.runner, arguments: ["report"],
+            environment: repository.environment.merging(["FAKE_SWIFT_SERIAL_EVENTS": stream.path(percentEncoded: false)]) { _, new in new })
+
+        // Assert
+        #expect(result.status != 0, "\(result.standardError)")
+        #expect(result.standardError.contains(
+            "test.sh: report: the test process ended before the run finished: 1 tests started and not ended: "
+                + "FabricAlphaTests.AlphaReportTests/figure(); the run started and never ended (no runEnded event)"), "\(result.standardError)")
     }
 
     /// Without a `.reportRun` suite under Tests/ the report run fails before it builds, naming why, and bench.sh

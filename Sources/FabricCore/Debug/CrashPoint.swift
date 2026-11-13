@@ -1,3 +1,6 @@
+#if DEBUG
+    internal import FabricCrashFile
+#endif
 package import Foundation
 internal import os
 internal import Synchronization
@@ -105,6 +108,8 @@ package struct CrashPoint: Sendable, Hashable {
         case .terminate:
             kill(getpid(), SIGKILL)
             _exit(EXIT_FAILURE)
+        case .trap:
+            CrashPoints.trap(at: text)
         case .refuseMalformedEnvironment(let error):
             Log.launch.fault(
                 "exiting at crash point \(text, privacy: .public): \(CrashPoints.environmentVariable, privacy: .public) is malformed (\(error.entry, privacy: .public))"
@@ -221,6 +226,17 @@ package enum CrashPoints {
     static func decision(for point: CrashPoint) -> CrashPointDecision {
         arming.withLock { $0.decision(for: point) }
     }
+
+    /// Stops the process at the point named `text` (a `trap` rule) with the trap instruction a Swift runtime trap
+    /// executes (`fabric_crash_file_trap`), so it dies of `SIGTRAP` as of a real crash on whatever thread reached the
+    /// point: the frame a crash report or a test copy's crash file names, kept out of line so it is always on the
+    /// stack. Like `terminate`'s `SIGKILL`, a crash on purpose, never an error path. Debug builds only.
+    @inline(never)
+    static func trap(at text: String) -> Never {
+        Log.launch.fault("crash point \(text, privacy: .public) traps the process on purpose")
+        fabric_crash_file_trap()
+        _exit(EXIT_FAILURE)
+    }
     #endif
 
     /// Parses the environment format.
@@ -288,6 +304,7 @@ package enum CrashPointArming: Sendable, Equatable {
             switch rules.last(where: { $0.matches(point) })?.action {
             case .some(.terminate): .terminate
             case .some(.fail): .fail
+            case .some(.trap): .trap
             case .none: .proceed
             }
         case .malformedEnvironment(let error):
@@ -304,6 +321,8 @@ package enum CrashPointDecision: Sendable, Equatable {
     case fail
     /// A matching rule kills the process with `SIGKILL`.
     case terminate
+    /// A matching rule stops the process with the trap instruction, as a Swift runtime trap does.
+    case trap
     /// The environment's rules were malformed: exit with `EX_CONFIG`.
     case refuseMalformedEnvironment(CrashPointRuleError)
 }

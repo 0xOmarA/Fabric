@@ -137,6 +137,28 @@ struct VerificationOneRequestTests {
         #expect(commands.contains(.act(stale.id, .cancel)))
     }
 
+    /// The user skipped Verify This Mac while its request was being sent: once the request exists, it is withdrawn at
+    /// the other devices and its sheet, shown meanwhile, is taken away and never comes back.
+    @Test func aRequestSkippedWhileItWasSentIsWithdrawn() async throws {
+        // Arrange
+        let rig = try OneRequestRig()
+        let asked = try Self.ownRequest("own-skipped", startedAt: 1_000)
+        rig.verifications.take([])
+        rig.verifications.take([asked])
+
+        // Act
+        rig.verifications.withdraw(asked.id)
+        rig.verifications.take([asked])
+        await rig.verifications.settled()
+        let commands = try rig.commands.recorded()
+
+        // Assert
+        #expect(commands == [.act(asked.id, .cancel)])
+        #expect(rig.dismissed.map(\.flowID) == [asked.id])
+        #expect(rig.verifications.shown == nil)
+        #expect(rig.presented.count == 1)
+    }
+
     /// This device's request to its own devices, sent at `startedAt` and still unanswered.
     static func ownRequest(_ id: String, startedAt: Int64) throws -> FlowSummary {
         let phase = VerificationPhase.requested(

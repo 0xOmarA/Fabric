@@ -60,8 +60,6 @@ nonisolated package enum AppCopy {
     package static let loadingRooms = "Loading rooms…"
     /// The banner of a running data migration.
     package static let migrationRunning = "Updating your messages for this version of Fabric. You can keep using Fabric meanwhile."
-    /// The title of the button that leaves a form for the one before it.
-    package static let back = "Back"
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
     /// The title of the Settings window.

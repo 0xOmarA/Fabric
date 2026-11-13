@@ -50,7 +50,7 @@ extension MainWindowController {
         if case .shown(let shown, _, _) = verificationSheet, shown === model {
             return
         }
-        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { [weak self, weak session, weak model] in
+        let close: @MainActor () -> Void = { [weak self, weak session, weak model] in
             guard let model else {
                 return
             }
@@ -59,6 +59,7 @@ extension MainWindowController {
             }
             session?.verifications.closed(model)
         }
+        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { close() }
         closeVerificationWindow()
         let sheet = Self.formSheet(for: controller, titled: VerificationCopy.title)
         let parent = topmostVerificationParent()
@@ -73,6 +74,7 @@ extension MainWindowController {
         }
         verificationSheet = .shown(model, sheet, presentation)
         verificationParent = parent
+        verificationClose = close
         statistics.verificationSheets += 1
     }
 
@@ -102,6 +104,7 @@ extension MainWindowController {
                 AccountUIScope.end(sheet, on: parts.sheets.holder(of: parent))
             }
             verificationParent = nil
+            verificationClose = nil
             sheet.close()
         }
     }
