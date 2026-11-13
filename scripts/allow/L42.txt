@@ -83,3 +83,4 @@ Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hand
 Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
 Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
 Tests/FabricCapabilityTests/:onTermination  # boundary: the termination hook of the event stream an answering call media double makes itself (TrackedStream, above), where WebRTC answers; never a hook the composition set
+Tests/FabricCapabilityTests/:LogExportEntry  # value: one unified-log entry the secrets checks write through the export format, as the export makes one of each entry it reads
