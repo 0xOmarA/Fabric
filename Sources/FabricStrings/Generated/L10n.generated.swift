@@ -3114,6 +3114,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
 
+    /// Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound.
+    case a11yMentionCountAtLeast
+
     /// Part of a room's VoiceOver label: how many messages are unread.
     case a11yUnreadCount
 
@@ -8713,8 +8716,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" mentions"),
+            ])
+        case .a11yMentionCountAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ mentions"),
             ])
         case .a11yUnreadCount:
             L10nTemplate(segments: [
@@ -10584,6 +10592,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(", "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" conversation, collapsed"),
+                    ]))
+        case .a11yMentionCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" mention"),
                     ]))
         case .searchCoverageIndexingMany:
             L10nPluralForms(
@@ -19209,10 +19226,19 @@ package enum L10n {
     /// Part of a room's VoiceOver label: how many mentions are unread.
     ///
     /// - Parameters:
-    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yMentionCount(count: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yMentionCount, arguments: [.plain(count)])
+    package static func a11yMentionCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yMentionCount, arguments: [.integer(count)])
+    }
+
+    /// Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yMentionCountAtLeast(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yMentionCountAtLeast, arguments: [.integer(count)])
     }
 
     /// Part of a room's VoiceOver label: how many messages are unread.
