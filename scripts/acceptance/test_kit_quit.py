@@ -162,6 +162,17 @@ class QuitStep(unittest.TestCase):
         self.assertEqual(app.presses, [])
 
 
+    def test_the_question_named_by_its_sheet_alone_is_quoted_with_its_name(self) -> None:
+        # Arrange: as on a real copy, the sheet's title is its name and not one of its texts.
+        untitled = [node for node in QUIT_FABRIC if node.get("value") != "Quit Fabric?"]
+        app = AskingApp([untitled], ["Quit"])
+
+        # Act
+        app.quit()
+
+        # Assert
+        self.assertEqual(app.asked, "Quit Fabric? The room you were setting up has not been created. If you quit, it is lost.")
+
     def test_a_press_the_quitting_app_does_not_answer_is_judged_by_the_app_ending(self) -> None:
         # Arrange
         busy = "press failed: AXError -25204"

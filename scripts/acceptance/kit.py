@@ -1991,7 +1991,9 @@ class App:
                     sheet = self.find(role="AXSheet", exact=title, quick=True)
                     if not sheet:
                         continue
+                    # The sheet's title is its name, which Accessibility does not list among its texts.
                     words = self.sheet_words(sheet["path"])
+                    words = words if title in words else [title] + words
                     complaint = self.press_to_quit(f"role=AXButton;exact={button};within={sheet['path']}")
                 else:
                     found = self.find(role="AXButton", exact=button, quick=True)
