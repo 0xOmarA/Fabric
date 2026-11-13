@@ -79,7 +79,7 @@ package struct ServerLogoutRequest: Sendable {
         do throws(NetworkFailure) {
             _ = try await sender.send(IdentityLogout(), scope: .identityServer(scope), options: SendOptions(priority: .userInitiated, trace: trace))
         } catch {
-            Log.identity.notice("logout: identity token not logged out: \(String(describing: error), privacy: .public)")
+            Log.identity.notice("logout: identity token not logged out: \(cases: error)")
         }
     }
 

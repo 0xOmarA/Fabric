@@ -267,13 +267,19 @@ package enum KeychainItemsOutcome<Answer> {
 
 /// The keychain a role keeps its secrets in: the run's keychain file in the data root for a test run's namespace
 /// (`KeychainNamespace.testRun`, which only suite bundles take), the login keychain (`SystemKeychain`) for a channel's.
+/// A test copy is never given the login keychain: asked for a channel's namespace, it is refused.
 ///
 /// ```swift
-/// let backend = ProcessKeychain.backend(for: options.namespace, paths: paths)
+/// let backend = try ProcessKeychain.backend(for: options.namespace, paths: paths, mark: SuiteMark(bundle: bundle))
 /// ```
 package enum ProcessKeychain {
-    /// The backend of a role running on `paths` under `namespace`.
-    package static func backend(for namespace: KeychainNamespace, paths: FabricPaths) -> any KeychainBackend {
-        namespace.isTestRun ? RunKeychain(root: paths.root) : SystemKeychain()
+    /// The backend of a role of a bundle marked `mark`, running on `paths` under `namespace`; a test copy asking for a
+    /// channel's namespace is refused with `SuiteRefusal.channelKeychain`.
+    package static func backend(for namespace: KeychainNamespace, paths: FabricPaths, mark: SuiteMark) throws(SuiteRefusal) -> any KeychainBackend {
+        switch (namespace.isTestRun, mark) {
+        case (true, _): RunKeychain(root: paths.root)
+        case (false, .production): SystemKeychain()
+        case (false, .suite): throw .channelKeychain
+        }
     }
 }

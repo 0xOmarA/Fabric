@@ -370,7 +370,7 @@ nonisolated package struct ProfileParts: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
         } catch {
-            Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the own member events could not be read: \(cases: error)")
             return nil
         }
     }

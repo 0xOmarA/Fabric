@@ -992,6 +992,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
     private(set) var requests: [WebAuthRequest] = []
     /// The end handler of the session started last, until it ends.
     private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+    /// How often the app closed the sheet itself.
+    private(set) var cancellations = 0
 
     /// A browser with no session.
     init() {}
@@ -1003,8 +1005,9 @@ final class ScriptedBrowser: WebAuthSessionStarting {
         return true
     }
 
-    /// Forgets the session without ending it.
+    /// Forgets the session without ending it, as the app's close of the sheet does.
     func cancel() {
+        cancellations += 1
         ending = nil
     }
 
@@ -1084,6 +1087,16 @@ final class ScriptedPrompts: WindowPrompting {
         let reaction = reaction
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
+
+    /// Cancels the composer's Add Link and counts it.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkPrompts += 1
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Times the composer's Add Link was asked.
+    private(set) var linkPrompts = 0
 
     /// Records the prompt and answers it, or holds it open.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {

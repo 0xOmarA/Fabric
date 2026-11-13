@@ -22,6 +22,10 @@ nonisolated package struct RowDrawing: Equatable {
     package var introAvatar: IntroAvatar?
     /// The controls of a failed message's line (DESIGN 3.12.1).
     package var failure: FailureControls?
+    /// The one link a notice row offers after its words: Show Message on a collapsed message from a device its sender
+    /// has not cross-signed (`UnverifiedDeviceHold`), Encryption Settings… on a message this Mac cannot decrypt where
+    /// Settings holds the remedy (`UndecryptableText`).
+    package var inlineAction: InlineFix?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
@@ -345,9 +349,19 @@ nonisolated package enum TimelineRowLines {
         let top = line + (TimelineRowMetrics.noticeHeight - (bodyFont.ascender - bodyFont.descender)) / 2
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         switch item.content {
-        case .undecryptable, .unsupported:
-            let symbol: SymbolName = if case .undecryptable = item.content { .xmarkShield } else { .exclamationmarkCircle }
-            drawing.marks.append(RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(symbol, size: 13, weight: .regular, colour: .metaText)))
+        case .undecryptable(_, let reason):
+            drawing.marks.append(
+                RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
+            let text = TimelineText.summary(of: item.content, context: context)
+            if let remedy = UndecryptableText.remedy(of: reason) {
+                linkedLine(text, link: remedy, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
+            } else {
+                drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
+            }
+        case .unsupported:
+            drawing.marks.append(
+                RowMark(
+                    frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.exclamationmarkCircle, size: 13, weight: .regular, colour: .metaText)))
             drawing.lines.append(
                 RowLine(
                     text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height),
@@ -355,6 +369,8 @@ nonisolated package enum TimelineRowLines {
         case .awaitingDecryption:
             drawing.lines.append(
                 RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+        case .fromUnverifiedDevice:
+            linkedLine(TimelineText.summary(of: item.content, context: context), link: .showMessage, leading: leading, top: top, height: height, width: textWidth, into: &drawing)
         case .location(let location) where !location.body.revealForDisplay().isEmpty:
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
@@ -380,6 +396,20 @@ nonisolated package enum TimelineRowLines {
         default:
             break
         }
+    }
+
+    /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
+    /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
+    /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
+    private static func linkedLine(
+        _ text: String, link: TimelineRowAction, leading: CGFloat, top: CGFloat, height: CGFloat, width: CGFloat, into drawing: inout RowDrawing
+    ) {
+        let title = link.title
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
+        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.placeholder.font)) + 1, max(width - 8 - linkWidth, 0))
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: .placeholder))
+        let x = wordsWidth > 0 ? leading + wordsWidth + 8 : leading
+        drawing.inlineAction = InlineFix(action: link, title: title, frame: NSRect(x: x, y: top - 1.5, width: linkWidth, height: height + 2))
     }
 
     /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt

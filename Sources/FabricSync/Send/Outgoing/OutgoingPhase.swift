@@ -45,8 +45,12 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
     case completeMembership
     /// A target outgoing item must be sent first.
     case targetSent(TransactionId)
-    /// Key shares to recipients must finish (EI).
+    /// Key shares to recipients must finish (EI): device lists queried, Olm sessions claimed.
     case keyShares
+    /// The server must answer once, which tells its time (EI's `homeserverTimeUnknown`).
+    case serverAnswer
+    /// The identity gate must confirm this Mac's store (EI 1.7, `gateUnconfirmed`).
+    case identityCheck
     /// EI's custody mirror must be writable (EI 1.7): an encrypted send waits here, unfrozen and editable,
     /// while the login keychain is locked.
     case custodyMirrorWritable
@@ -59,6 +63,8 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
         case "completeMembership": self = .completeMembership
         case "targetSent": self = .targetSent(try json.decode(TransactionId.self, at: "target"))
         case "keyShares": self = .keyShares
+        case "serverAnswer": self = .serverAnswer
+        case "identityCheck": self = .identityCheck
         case "custodyMirrorWritable": self = .custodyMirrorWritable
         default: throw SendText.violation("sync.send.prerequisite")
         }
@@ -72,6 +78,8 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
         case .completeMembership: ["need": "completeMembership"]
         case .targetSent(let target): ["need": "targetSent", "target": target.jsonValue()]
         case .keyShares: ["need": "keyShares"]
+        case .serverAnswer: ["need": "serverAnswer"]
+        case .identityCheck: ["need": "identityCheck"]
         case .custodyMirrorWritable: ["need": "custodyMirrorWritable"]
         }
     }
@@ -126,6 +134,12 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     /// (`RetryProfile.roomSend`, `instant_messaging.md` "Recommendations when sending messages"): the message is unsent
     /// and the user may send it again.
     case noAnswer
+    /// An encrypted send never left this Mac: no answer of the server told its time within the bound (EI's
+    /// `ShareFailure.serverNotAnswering`). The user may send it again.
+    case serverNotAnswering
+    /// An encrypted send never left this Mac: the identity gate did not confirm this Mac's store within the bound
+    /// (EI's `ShareFailure.identityUnconfirmed`). The user may send it again.
+    case identityUnconfirmed
     /// The room is encrypted with an algorithm Fabric does not implement: never sent in clear (C62).
     case encryptionUnsupported(algorithm: String)
     /// The user is not (or no longer) a member who may send in the room.
@@ -153,6 +167,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         switch try json.decode(String.self, at: "failure") {
         case "rejected": self = Self.rejection(code: try json.decode(ErrorCode.self, at: "code"), members: json)
         case "noAnswer": self = .noAnswer
+        case "serverNotAnswering": self = .serverNotAnswering
+        case "identityUnconfirmed": self = .identityUnconfirmed
         case "encryptionUnsupported": self = .encryptionUnsupported(algorithm: try json.decode(String.self, at: "algorithm"))
         case "notJoined": self = .notJoined
         case "attachmentUnreadable": self = .attachmentUnreadable
@@ -169,6 +185,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case .userLimited(let limit): Self.rejection(Self.userLimitCode, members: limit.jsonMembers)
         case .resourceLimited(let limit): Self.rejection(Self.resourceLimitCode, members: limit.jsonMembers)
         case .noAnswer: ["failure": "noAnswer"]
+        case .serverNotAnswering: ["failure": "serverNotAnswering"]
+        case .identityUnconfirmed: ["failure": "identityUnconfirmed"]
         case .encryptionUnsupported(let algorithm): ["failure": "encryptionUnsupported", "algorithm": .string(algorithm)]
         case .notJoined: ["failure": "notJoined"]
         case .attachmentUnreadable: ["failure": "attachmentUnreadable"]

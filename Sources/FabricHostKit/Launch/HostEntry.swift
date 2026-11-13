@@ -19,7 +19,7 @@ package enum HostEntry {
         do {
             launch = try HostLaunch.parse(arguments)
         } catch {
-            Log.launch.fault("FabricHost refused its command line: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("FabricHost refused its command line: \(cases: error)")
             output.event("failed", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(String(describing: error)))]))
             return EX_USAGE
         }

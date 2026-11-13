@@ -52,6 +52,8 @@ nonisolated package enum SendingState: Equatable {
         case .failed(.userLimited): self = .failure(L10n.timelineNotDeliveredLimit())
         case .failed(.encryptionUnsupported): self = .failure(L10n.timelineNotSentEncryption())
         case .failed(.notJoined), .failed(.targetGone): self = .failure(L10n.timelineNotSentLeft())
+        case .failed(.serverNotAnswering): self = .failure(L10n.timelineNotSentNoServer())
+        case .failed(.identityUnconfirmed): self = .failure(L10n.timelineNotSentIdentity())
         case .failed(.rejected), .failed(.resourceLimited), .failed(.noAnswer), .failed(.attachmentUnreadable), .failed(.localFault):
             self = .failure(L10n.timelineNotDelivered())
         }
@@ -78,6 +80,8 @@ nonisolated package enum SendingState: Equatable {
         switch prerequisite {
         case .ownJoinObserved: L10n.timelineWaitingJoin()
         case .encryptionKnown, .completeMembership, .keyShares: L10n.timelineWaitingKeys()
+        case .serverAnswer: L10n.timelineWaitingServer()
+        case .identityCheck: L10n.timelineWaitingIdentity()
         case .targetSent: L10n.timelineSending()
         case .custodyMirrorWritable: L10n.timelineWaitingKeychain()
         }

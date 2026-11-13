@@ -3,11 +3,13 @@
 
 # Generates the typed L10n entry points of FabricStrings from the base strings (ES 1.8.13, PLAN W1.4).
 #
-# Usage: scripts/gen-strings.rb [--input FILE] [--output FILE] [--check]
+# Usage: scripts/gen-strings.rb [--input FILE] [--plurals FILE] [--output FILE] [--check]
 #
-#   --input FILE   the base strings, default Localization/en.strings
-#   --output FILE  the generated Swift file, default Sources/FabricStrings/Generated/L10n.generated.swift
-#   --check        write nothing; exit 1 when the output file differs from what would be generated
+#   --input FILE    the base strings, default Localization/en.strings
+#   --plurals FILE  the plural forms of the base strings, default the input with the extension .stringsdict
+#                   (Localization/en.stringsdict); a missing file means no string has plural forms
+#   --output FILE   the generated Swift file, default Sources/FabricStrings/Generated/L10n.generated.swift
+#   --check         write nothing; exit 1 when the output file differs from what would be generated
 #
 # The input is an Apple .strings file in which every entry carries a description comment and, when the string
 # has placeholders, an `@args name:kind, ...` comment naming each positional argument (see the header of
@@ -17,10 +19,18 @@
 # typed functions can never disagree with the base format. FabricStringsTests is the stamp test (BB G7): it runs
 # this script with --check, so a checked-in file that differs from what the strings file generates fails.
 #
+# A string that changes with a count ("1 conversation", "2 conversations") has its forms in the plural file, in
+# Apple's .stringsdict format: per key, NSStringLocalizedFormatKey is exactly one plural variable `%N$#@name@`, and
+# the variable is an NSStringPluralRuleType over value type `d` with an `other` form and optionally `one` and `zero`
+# forms, the categories English uses (CLDR) plus Apple's explicit zero. The `other` form must be the key's value in
+# the strings file, every form uses the key's other arguments, and only the counting argument N may be left out. The
+# generated `L10nKey.pluralForms` carries the `zero` and `one` forms; `L10nPluralForms` chooses among them.
+#
 # The output holds nothing computed from the file as a whole (no digest, no count): adding, changing or removing
 # one entry changes only that entry's lines, so two branches that each add strings in different places merge
 # without a conflict in the generated file, as they do in the strings file.
 
+require 'json'
 require 'optparse'
 
 ROOT = File.expand_path('..', __dir__)
@@ -49,8 +59,14 @@ end
 # One argument of a string: its Swift label and what kind of value it carries.
 Arg = Struct.new(:name, :kind)
 
-# One entry of the strings file with everything the generator needs.
-Entry = Struct.new(:key, :line, :description, :segments, :args)
+# One entry of the strings file with everything the generator needs; `forms` is nil or the plural forms.
+Entry = Struct.new(:key, :line, :description, :segments, :args, :forms)
+
+# The plural forms of an entry: the position of the counting argument and the segments of each form by category.
+Forms = Struct.new(:selector, :by_category)
+
+# A failure in the plural file, which names the key it came from rather than a line.
+class PluralsError < StandardError; end
 
 # Reads the .strings grammar: comments, and "key" = "value"; entries.
 class StringsParser
@@ -300,6 +316,97 @@ class Catalog
   end
 end
 
+# Reads the plural file and attaches the forms it gives to the entries of the strings file.
+class Plurals
+  FORMAT_KEY = 'NSStringLocalizedFormatKey'
+  SPEC_KEY = 'NSStringFormatSpecTypeKey'
+  VALUE_KEY = 'NSStringFormatValueTypeKey'
+  CATEGORIES = %w[zero one other].freeze
+  # The categories of Apple's format that English never selects.
+  OTHER_LANGUAGE_CATEGORIES = %w[two few many].freeze
+  FormSource = Struct.new(:key, :value, :line)
+
+  # The plural file as a dictionary, through plutil so the XML, binary and JSON forms of a property list all read.
+  def self.read(path)
+    output = IO.popen(['/usr/bin/plutil', '-convert', 'json', '-o', '-', '--', path], err: %i[child out], &:read)
+    raise PluralsError, 'is not a property list' unless $?.success?
+
+    table = JSON.parse(output)
+    raise PluralsError, 'is not a dictionary of keys' unless table.is_a?(Hash)
+
+    table
+  end
+
+  def self.attach(entries, table)
+    by_key = entries.map { |entry| [entry.key, entry] }.to_h
+    table.keys.sort.each do |key|
+      entry = by_key[key]
+      raise PluralsError, "#{key} is not a key of the strings file" if entry.nil?
+
+      entry.forms = forms_of(entry, table[key])
+    end
+    entries
+  end
+
+  def self.forms_of(entry, raw)
+    key = entry.key
+    raise PluralsError, "#{key} is not a dictionary" unless raw.is_a?(Hash)
+
+    match = raw[FORMAT_KEY].to_s.match(/\A%([1-9][0-9]?)\$#@([A-Za-z][A-Za-z0-9_]*)@\z/)
+    raise PluralsError, "#{key}: the format must be one plural variable, %N$#@name@, and nothing else" if match.nil?
+
+    selector = match[1].to_i
+    variable = match[2]
+    extra = raw.keys - [FORMAT_KEY, variable]
+    raise PluralsError, "#{key}: unexpected #{extra.first}" unless extra.empty?
+
+    argument = entry.args[selector - 1]
+    raise PluralsError, "#{key}: argument #{selector} is not an int argument" unless argument && argument.kind == 'int'
+
+    rule = raw[variable]
+    raise PluralsError, "#{key}: the variable #{variable} is missing" unless rule.is_a?(Hash)
+    raise PluralsError, "#{key}: #{variable} is not a NSStringPluralRuleType" unless rule[SPEC_KEY] == 'NSStringPluralRuleType'
+    raise PluralsError, "#{key}: #{variable} must have the value type d" unless rule[VALUE_KEY] == 'd'
+
+    by_category = {}
+    (rule.keys - [SPEC_KEY, VALUE_KEY]).each do |category|
+      if OTHER_LANGUAGE_CATEGORIES.include?(category)
+        raise PluralsError, "#{key}: a #{category} form, which English never uses; the base forms are zero, one and other"
+      end
+      raise PluralsError, "#{key}: unknown form #{category}" unless CATEGORIES.include?(category)
+      raise PluralsError, "#{key}: the #{category} form is not text" unless rule[category].is_a?(String)
+
+      by_category[category] = form_segments(entry, category, rule[category], selector)
+    end
+    raise PluralsError, "#{key}: there is no other form" unless by_category.key?('other')
+    unless by_category['other'] == entry.segments
+      raise PluralsError, "#{key}: the other form differs from the key's value in the strings file"
+    end
+
+    Forms.new(selector, by_category.reject { |category, _| category == 'other' })
+  end
+
+  # The segments of one form, which uses the entry's arguments with their kinds and may leave out only the count.
+  def self.form_segments(entry, category, text, selector)
+    segments = begin
+      Catalog.segments_of(FormSource.new(entry.key, text, entry.line))
+    rescue StringsError => e
+      raise PluralsError, "#{entry.key} #{category} form: #{e.message}"
+    end
+    expected = entry.segments.select { |s| s[0] == :placeholder }.map { |s| [s[1], s[2]] }.uniq
+    used = segments.select { |s| s[0] == :placeholder }.map { |s| [s[1], s[2]] }.uniq
+    unless (used - expected).empty?
+      raise PluralsError, "#{entry.key} #{category} form: %#{(used - expected).first.join('$')} is not an argument of the key"
+    end
+    missing = (expected - used).reject { |position, _| position == selector }
+    unless missing.empty?
+      raise PluralsError, "#{entry.key} #{category} form: leaves out %#{missing.first.join('$')}"
+    end
+
+    segments
+  end
+end
+
 # Renders the Swift file.
 class SwiftWriter
   SWIFT_TYPE = { 'user' => 'UserText', 'text' => 'String', 'int' => 'Int' }.freeze
@@ -352,7 +459,7 @@ class SwiftWriter
 
   def keys
     cases = @entries.map { |entry| "#{doc(entry.description, 4)}\n    case #{entry.key}" }.join("\n\n")
-    bases = @entries.map { |entry| "        case .#{entry.key}:\n#{template(entry)}" }.join("\n")
+    bases = @entries.map { |entry| "        case .#{entry.key}:\n#{template(entry.segments, 12)}" }.join("\n")
     <<~SWIFT
       /// Every localisable string, one case per key of `Localization/en.strings`.
       ///
@@ -367,20 +474,43 @@ class SwiftWriter
       #{bases}
               }
           }
+
+          /// The forms the key takes by count in English, from `Localization/en.stringsdict`; nil for a key that reads
+          /// the same for every count.
+          package var pluralForms: L10nPluralForms? {
+      #{plural_forms}
+          }
       }
 
     SWIFT
   end
 
-  def template(entry)
-    segments = entry.segments.map do |segment|
+  def template(segments, indent)
+    lines = segments.map do |segment|
       if segment[0] == :literal
-        "                .literal(#{literal(segment[1])}),"
+        "#{' ' * (indent + 4)}.literal(#{literal(segment[1])}),"
       else
-        "                .placeholder(L10nPlaceholder(position: .p#{segment[1]}, kind: #{SWIFT_KIND[segment[2]]})),"
+        "#{' ' * (indent + 4)}.placeholder(L10nPlaceholder(position: .p#{segment[1]}, kind: #{SWIFT_KIND[segment[2]]})),"
       end
     end
-    "            L10nTemplate(segments: [\n#{segments.join("\n")}\n            ])"
+    "#{' ' * indent}L10nTemplate(segments: [\n#{lines.join("\n")}\n#{' ' * indent}])"
+  end
+
+  # The body of `pluralForms`: a switch over the keys with forms, or nil when no key has any.
+  def plural_forms
+    plural = @entries.select(&:forms)
+    return '        nil' if plural.empty?
+
+    cases = plural.map do |entry|
+      forms = %w[zero one].map do |category|
+        segments = entry.forms.by_category[category]
+        value = segments ? "\n#{template(segments, 20)}" : ' nil'
+        "                #{category}:#{value}"
+      end
+      "        case .#{entry.key}:\n            L10nPluralForms(\n                selector: .p#{entry.forms.selector},\n" \
+        "#{forms.join(",\n")})"
+    end
+    "        switch self {\n#{cases.join("\n")}\n        default:\n            nil\n        }"
   end
 
   def entry_points
@@ -421,6 +551,12 @@ def run(options)
   raise StringsError.new(1, 'the strings file is not valid UTF-8') unless input.valid_encoding?
 
   entries = Catalog.build(StringsParser.new(input).parse)
+  begin
+    Plurals.attach(entries, Plurals.read(options[:plurals])) if File.exist?(options[:plurals])
+  rescue PluralsError => e
+    warn "gen-strings: #{options[:plurals]}: #{e.message}"
+    exit 1
+  end
   generated = SwiftWriter.new(entries).render
   current = File.exist?(options[:output]) ? File.binread(options[:output]).force_encoding(Encoding::UTF_8) : nil
   if options[:check]
@@ -434,12 +570,14 @@ def run(options)
   File.binwrite(options[:output], generated)
 end
 
-options = { input: DEFAULT_INPUT, output: DEFAULT_OUTPUT, check: false }
+options = { input: DEFAULT_INPUT, plurals: nil, output: DEFAULT_OUTPUT, check: false }
 OptionParser.new do |parser|
   parser.on('--input FILE') { |value| options[:input] = File.expand_path(value) }
+  parser.on('--plurals FILE') { |value| options[:plurals] = File.expand_path(value) }
   parser.on('--output FILE') { |value| options[:output] = File.expand_path(value) }
   parser.on('--check') { options[:check] = true }
 end.parse!
+options[:plurals] ||= options[:input].sub(/\.strings\z/, '') + '.stringsdict'
 
 begin
   run(options)

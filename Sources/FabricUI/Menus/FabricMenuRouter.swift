@@ -202,6 +202,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func showPeople(_ sender: Any?) { deliver(.showPeople, sender) }
     /// View › Mentions ⌃⌘9. Hands it to its registered responder.
     @objc package func showMentions(_ sender: Any?) { deliver(.showMentions, sender) }
+    /// View › Threads.
+    @objc package func showThreads(_ sender: Any?) { deliver(.showThreads, sender) }
     /// View › Show Times. Hands it to its registered responder.
     @objc package func toggleShowTimes(_ sender: Any?) { deliver(.toggleShowTimes, sender) }
     /// View › Show Joins and Leaves. Hands it to its registered responder.

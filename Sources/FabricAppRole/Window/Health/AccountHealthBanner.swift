@@ -58,6 +58,9 @@ package final class AccountHealthBanner {
     package var isOffline: Bool {
         if case .offline = connectivity { true } else { false }
     }
+    /// Whether the account is a full one now (a guest has no identity or recovery to be reminded of).
+    private let fullAccount: () -> Bool
+
     /// The listeners.
     private let tasks = ModelTasks()
     /// Whether `start()` ran.
@@ -73,7 +76,11 @@ package final class AccountHealthBanner {
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
-    package init(account: AccountKey, inputs: HealthInputs, security: @escaping () -> SecurityModel, actions: any BannerActions) {
+    package init(
+        account: AccountKey, inputs: HealthInputs, security: @escaping () -> SecurityModel, actions: any BannerActions,
+        fullAccount: @escaping () -> Bool = { false }
+    ) {
+        self.fullAccount = fullAccount
         self.account = account
         self.inputs = inputs
         securitySource = security
@@ -252,15 +259,17 @@ package final class AccountHealthBanner {
             case .some(.loading), .none: loadingFact
             case .some(.notRegistered), .some(.registryUnreadable): .active
             }
-        let identity: OwnIdentityState =
+        let overview: SecurityOverview? =
             switch security?.content {
-            case .some(.loaded(let overview)), .some(.failedKeeping(let overview, _)): overview.identity
-            case .some(.loading), .some(.failed), .none: .loading
+            case .some(.loaded(let overview)), .some(.failedKeeping(let overview, _)): overview
+            case .some(.loading), .some(.failed), .none: nil
             }
+        let identity = overview?.identity ?? .loading
+        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery) : nil }
         model.update(
             BannerFacts(
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
-                catchingUp: catchingUp))
+                catchingUp: catchingUp, encryption: encryption))
         followSelection()
     }
 
@@ -327,3 +336,4 @@ package struct HealthInputs {
         self.time = time
     }
 }
+

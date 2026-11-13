@@ -87,7 +87,7 @@ nonisolated package struct AccountMedia: Sendable {
         do {
             mediaConfig = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.mediaConfig
         } catch {
-            Log.media.error("stored server facts unreadable for an upload limit: \(String(describing: error), privacy: .public)")
+            Log.media.error("stored server facts unreadable for an upload limit: \(cases: error)")
             mediaConfig = .unknown(.notYetLoaded)
         }
         return MediaPreparers(
@@ -147,7 +147,7 @@ nonisolated struct ServerFactsFollower: Sendable {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             await repository.useEndpointGeneration(stored.mediaEndpointGeneration(for: access))
         } catch {
-            Log.media.error("stored server facts unreadable for media: \(String(describing: error), privacy: .public)")
+            Log.media.error("stored server facts unreadable for media: \(cases: error)")
         }
     }
 }

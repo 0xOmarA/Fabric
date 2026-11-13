@@ -104,7 +104,7 @@ package struct RegistryRetirements: GateRetirementSink {
             _ = try await AccountRetirement(registry: registry).retire(account, reason: mapped)
             return .recorded
         } catch {
-            Log.identity.error("a rollback-marker verdict could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.identity.error("a rollback-marker verdict could not be recorded: \(cases: error)")
             return .notRecorded
         }
     }

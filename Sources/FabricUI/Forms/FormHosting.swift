@@ -58,11 +58,6 @@ package enum FormHosting {
         NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions, accountPicker: nil).padding(32))
     }
 
-    /// Settings → Security.
-    package static func securitySettings(overview: SecurityModel, actions: SecurityActionModel, chooser: any FileChoosing) -> NSViewController {
-        NSHostingController(rootView: SecuritySettingsView(overview: overview, actions: actions, chooser: chooser))
-    }
-
     /// The verification sheet, scanning with `cameras`' camera.
     package static func verification(_ model: VerificationSheetModel, cameras: any QRCodeCameras, close: @escaping () -> Void) -> NSViewController {
         NSHostingController(rootView: VerificationSheetView(model: model, cameras: cameras, close: close))

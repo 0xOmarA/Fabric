@@ -41,7 +41,7 @@ struct SharePrerequisites {
         if case .roomEvent = purpose, case .blocked(let block) = try pinBlock(of: users, in: txn) {
             return .unmet(.blocked(block))
         }
-        guard case .known(let now) = context.homeserverClock.now() else {
+        guard let aging = SessionAging(reading: context.homeserverClock.reading(), standIns: context.standIns) else {
             return .unmet(.waiting(.homeserverTimeUnknown, recheck: .onStoreChangeOrAfter(.seconds(1))))
         }
         guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
@@ -52,7 +52,7 @@ struct SharePrerequisites {
             ed25519: account.secrets.signingKey.publicKey)
         return .met(
             ShareInputs(
-                settings: settings, users: users, now: now,
+                settings: settings, users: users, now: aging.now, aging: aging,
                 history: HistorySharingRule.sessions(under: try context.facts.historyVisibility(of: room, in: txn)),
                 policy: try context.policy.policy(for: room, in: txn), own: own))
     }
@@ -104,8 +104,10 @@ struct ShareInputs: Sendable {
     let settings: MegolmSettings
     /// The users the key goes to.
     let users: [UserNamed]
-    /// The homeserver's time.
+    /// The homeserver's time, or the Mac's standing in for it.
     let now: ServerInstant
+    /// How a session's age is told now.
+    let aging: SessionAging
     /// The shared-history flag a session created now carries.
     let history: SharedHistory
     /// The policy for ordinary events.

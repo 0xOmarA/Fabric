@@ -37,6 +37,7 @@ Tests/FabricCapabilityTests/:CensusName  # value: the name of the census counter
 Tests/FabricCapabilityTests/:RichDocument  # value: the document the user types into the composer
 Tests/FabricCapabilityTests/:UserText  # value: the text the user types
 Tests/FabricCapabilityTests/:Passphrase  # value: the passphrase the user types into the recovery sheet
+Tests/FabricCapabilityTests/:LinkURL  # value: the address the user types into the composer's Add link sheet
 Tests/FabricCapabilityTests/:TrackedStream  # value: the event stream a call media double returns
 Tests/FabricCapabilityTests/:ScreenShareSelection  # value: the selection a screen double returns
 Tests/FabricCapabilityTests/:HostUUID  # value: the fixed host identity of the host double
@@ -83,3 +84,9 @@ Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hand
 Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
 Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
 Tests/FabricCapabilityTests/:onTermination  # boundary: the termination hook of the event stream an answering call media double makes itself (TrackedStream, above), where WebRTC answers; never a hook the composition set
+Tests/FabricCapabilityTests/:TransportRequest  # boundary: the identity server stand-in's requests on the app's transport seam
+Tests/FabricCapabilityTests/:RequestHeader  # boundary: the identity server stand-in's request headers on the app's transport seam
+Tests/FabricCapabilityTests/:TransportResponse  # boundary: the identity server stand-in's answers on the app's transport seam
+Tests/FabricCapabilityTests/:ResponseHeaders  # boundary: the identity server stand-in's answer headers on the app's transport seam
+Tests/FabricCapabilityTests/:ResponseHeaders.Field  # boundary: one header field of the identity server stand-in's answers
+Tests/FabricCapabilityTests/:LogExportEntry  # value: one unified-log entry the secrets checks write through the export format, as the export makes one of each entry it reads

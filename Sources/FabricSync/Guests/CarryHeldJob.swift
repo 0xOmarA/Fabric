@@ -75,7 +75,7 @@ package struct CarryHeldJob: DeferredJob {
         do {
             values = try await readers.read { snapshot throws(StoreFailure) in try HeldValueReader.read(source, in: snapshot) }.value
         } catch {
-            Log.sync.notice("a retired guest store's held values could not be read now: \(String(describing: error), privacy: .public)")
+            Log.sync.notice("a retired guest store's held values could not be read now: \(cases: error)")
             throw .classified(.storageTransient)
         }
         if case .fail = CrashPoint("carryHeld.afterRead").reach() {

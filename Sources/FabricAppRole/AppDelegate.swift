@@ -19,6 +19,17 @@ package import FabricUI
 /// these (`FabricMenuAction.appWide`) and the sheet's own (Hide Details under the details sheet), and this delegate is
 /// not what keeps them working.
 ///
+/// While Fabric is not the active application macOS reports no key and no main window, so AppKit's search for the
+/// target of a command with none of its own (a menu item, the toolbar's and the list's buttons, which all send a
+/// `FabricMenuAction`) passes no window and ends here: a press through the menu bar by Accessibility, Voice Control,
+/// Switch Control or a script, or a click on a toolbar button of a window that does not take the focus first. The
+/// delegate then answers every Fabric command and hands it to the target the primary window's chain holds, as AppKit
+/// would have found it with the window main: the sheet up on the window first, then the window's focused responder
+/// and its chain, then its delegate, the menu router. Every such control is in the main window, so the primary window
+/// is the sender's window too. Validation goes the same way, so an item is enabled exactly when its command is answered.
+/// While Fabric is active, and with the main window closed or in the Dock (it would not become main on activation), the
+/// delegate answers none of them and nothing changes.
+///
 /// Every callback runs inside an `autoreleasepool` (backbone 6.4).
 package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The composition root.
@@ -28,11 +39,19 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// The About panel, built the first time Fabric › About Fabric is chosen and kept; a test sets a window that records
     /// how it is shown in its place, so the menu's path through the delegate is the one it checks.
     package var about: NSWindow?
+    /// Whether Fabric is the active application; a test answers it.
+    package var isActive: @MainActor () -> Bool = { NSApplication.shared.isActive }
+    /// The window that becomes main when Fabric is activated: the main window while it is open and not in the Dock. A
+    /// test whose window never reaches the screen answers it.
+    package var primaryWindow: @MainActor () -> NSWindow?
 
     /// A delegate of `composition`, reporting to `events`.
     package init(composition: AppComposition, events: AppEvents) {
         self.composition = composition
         self.events = events
+        primaryWindow = { [weak composition] in
+            composition?.window?.window.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
+        }
     }
 
     /// The main menu and the window shell, before the first event is handled.
@@ -86,12 +105,71 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         if menuItem.action == #selector(showAboutFabric(_:)) {
             return true
         }
+        if let selector = menuItem.action, let target = inactiveTarget(for: selector) {
+            return Self.enables(target, menuItem)
+        }
         guard let selector = menuItem.action, let action = FabricMenuAction(selector: selector), Self.appWideActions.contains(action),
             let router = composition.window?.router
         else {
             return false
         }
         return router.validateMenuItem(menuItem)
+    }
+
+    /// Answers a Fabric command while Fabric is not active and the primary window's chain holds its target.
+    nonisolated override package func responds(to aSelector: Selector!) -> Bool {
+        if super.responds(to: aSelector) {
+            return true
+        }
+        guard let aSelector, Thread.isMainThread else {
+            return false
+        }
+        return MainActor.assumeIsolated { inactiveTarget(for: aSelector) != nil }
+    }
+
+    /// Hands a Fabric command it does not implement itself to the target the primary window's chain holds.
+    nonisolated override package func forwardingTarget(for aSelector: Selector!) -> Any? {
+        guard let aSelector, Thread.isMainThread, let target = MainActor.assumeIsolated({ inactiveTarget(for: aSelector) }) else {
+            return super.forwardingTarget(for: aSelector)
+        }
+        return target
+    }
+
+    /// The object that answers `selector` in the primary window's chain while Fabric is not active, as AppKit finds it
+    /// with that window main: the sheet up on it and its delegate, then the window's focused responder and its chain,
+    /// then the window's delegate when it is a responder (the menu router). None for a command that is not Fabric's, one
+    /// this delegate implements, while Fabric is active, or with no primary window.
+    package func inactiveTarget(for selector: Selector) -> NSResponder? {
+        guard FabricMenuAction(selector: selector) != nil, !super.responds(to: selector), !isActive(), let window = primaryWindow() else {
+            return nil
+        }
+        let windows = [window.attachedSheet, window].compactMap(\.self)
+        for searched in windows {
+            var current: NSResponder? = searched.firstResponder ?? searched
+            while let responder = current {
+                if responder.responds(to: selector) {
+                    return responder
+                }
+                // Read through key-value coding, which retains it: AppKit holds the chain unretained.
+                current = responder.value(forKey: "nextResponder") as? NSResponder
+            }
+            if let delegate = searched.delegate as? NSResponder, delegate.responds(to: selector) {
+                return delegate
+            }
+        }
+        return nil
+    }
+
+    /// Whether `target` enables `item`, as AppKit's automatic enabling asks it: its menu validation, else its interface
+    /// validation, else enabled.
+    private static func enables(_ target: AnyObject, _ item: NSMenuItem) -> Bool {
+        if let validation = target as? any NSMenuItemValidation {
+            return validation.validateMenuItem(item)
+        }
+        if let validation = target as? any NSUserInterfaceValidations {
+            return validation.validateUserInterfaceItem(item)
+        }
+        return true
     }
 
     /// Hands `action` to the main window's router.

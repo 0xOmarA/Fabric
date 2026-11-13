@@ -83,8 +83,9 @@ package final class LeaseCensus: Sendable {
             return reported
         }
         for lease in reported {
+            let components = lease.alive.joined(separator: ", ")
             Log.ownership.fault(
-                "owner components outlived their lease: account \(lease.account.rawValue, privacy: .private(mask: .hash)) generation \(lease.generation.value, privacy: .public): \(lease.alive.joined(separator: ", "), privacy: .public)")
+                "owner components outlived their lease: account \(lease.account.rawValue, privacy: .private(mask: .hash)) generation \(lease.generation.value, privacy: .public): \(components, privacy: .public)")
         }
         return reported
     }

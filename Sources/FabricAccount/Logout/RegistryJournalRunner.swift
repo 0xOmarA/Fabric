@@ -150,7 +150,7 @@ package actor RegistryJournalRunner {
         do throws(RegistryFailure) {
             accounts = try await parts.registry.accounts()
         } catch {
-            Log.identity.error("logout journal pass: registry unreadable: \(String(describing: error), privacy: .public)")
+            Log.identity.error("logout journal pass: registry unreadable: \(cases: error)")
             return [:]
         }
         var outcomes: [AccountKey: JournalProgress] = [:]

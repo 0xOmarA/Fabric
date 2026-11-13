@@ -162,7 +162,7 @@ package struct SetRoomPhotoKind: IntentKind {
         switch failure {
         case .userLimited: SendCodes.terminal(SendFailure.userLimitCode)
         case .resourceLimited: SendCodes.terminal(SendFailure.resourceLimitCode)
-        case .rejected, .noAnswer, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: .localFault
+        case .rejected, .noAnswer, .serverNotAnswering, .identityUnconfirmed, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: .localFault
         }
     }
 
@@ -200,7 +200,7 @@ package struct SetRoomPhotoKind: IntentKind {
     package func failing(_ payload: SetRoomPhotoPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
         -> FailureHandling
     {
-        Log.sync.notice("a room photo was not set: \(String(describing: reason), privacy: .public)")
+        Log.sync.notice("a room photo was not set: \(cases: reason)")
         return .handledByOwner(discarding: [])
     }
 }

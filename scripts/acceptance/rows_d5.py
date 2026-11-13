@@ -48,7 +48,7 @@ NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 RECOVERY_KEY = re.compile(rf"^[{BASE58}]{{4}}( [{BASE58}]{{1,4}}){{8,}}$")
-UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
+UNREADABLE = steps.UNREADABLE_WORDS
 
 
 def b64(data: bytes) -> str:

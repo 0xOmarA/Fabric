@@ -241,7 +241,7 @@ package actor FencedWriter {
         do {
             try setFlush(.durable)
         } catch {
-            Log.store.error("the writer could not restore its synchronous level: \(String(describing: error), privacy: .public)")
+            Log.store.error("the writer could not restore its synchronous level: \(cases: error)")
         }
     }
 
@@ -285,7 +285,7 @@ package actor FencedWriter {
         do {
             try StatementRunner.script("ROLLBACK", on: connection)
         } catch {
-            Log.store.error("rollback failed: \(String(describing: error), privacy: .public)")
+            Log.store.error("rollback failed: \(cases: error)")
         }
     }
 }

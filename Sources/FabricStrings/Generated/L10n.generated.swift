@@ -1400,6 +1400,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button that applies the link address the user entered.
     case composerLinkApply
 
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    case composerLinkText
+
+    /// Label of the link prompt's field for the link's address.
+    case composerLinkAddress
+
+    /// Placeholder of the link prompt's address field.
+    case composerLinkAddressPlaceholder
+
+    /// The link prompt's line when the address can't be used as a link.
+    case composerLinkInvalid
+
     /// Placeholder of the quick switcher's search field.
     case quickSwitcherPlaceholder
 
@@ -1553,6 +1565,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The add menu's item that attaches files.
     case composerAddFiles
 
+    /// The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen".
+    case composerDropTitle
+
+    /// The drop highlight's title over a conversation that has no name yet.
+    case composerDropTitleUnnamed
+
+    /// The drop highlight's second line: where dropped files go.
+    case composerDropDetail
+
+    /// The drop highlight's title over a conversation where the account can't send.
+    case composerDropRefusedTitle
+
+    /// The drop highlight's second line over a conversation where the account can't send.
+    case composerDropRefusedDetail
+
     /// The reply row inside the composer; the argument is the name of the person replied to.
     case composerReplyingTo
 
@@ -1667,14 +1694,134 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     case timelineRedacted
 
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    case firstRunRecoveryTitle
+
+    /// First run's recovery key page: what to type.
+    case firstRunRecoveryBody
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    case firstRunRecoveryField
+
+    /// First run's recovery key page while the key is being checked.
+    case firstRunRecoveryChecking
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    case firstRunVerifyWaiting
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    case firstRunMakingKey
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    case firstRunKeyFailed
+
+    /// The Back button of a first-run page.
+    case firstRunBack
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    case bannerThisMacUnverified
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    case bannerVerifyThisMac
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    case bannerRecoveryNotSetUp
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    case bannerSetUpRecovery
+
     /// Timeline row of an encrypted message whose key has not arrived yet.
     case timelineAwaitingDecryption
 
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
+    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    case timelineUndecryptableKeyNotReceived
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
+    case timelineUndecryptableBeforeThisDevice
+
+    /// Timeline row of an encrypted message sent before the user joined.
+    case timelineUndecryptableBeforeJoin
+
+    /// Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified.
+    case timelineUndecryptableWithheldUnverified
+
+    /// Timeline row of an encrypted message whose sender's device blocked this Mac.
+    case timelineUndecryptableWithheldBlocked
+
+    /// Timeline row of an encrypted message whose sender's device chose not to share the key with the user.
+    case timelineUndecryptableWithheldUnauthorised
+
+    /// Timeline row of an encrypted message whose key the asked device no longer has.
+    case timelineUndecryptableWithheldUnavailable
+
+    /// Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac.
+    case timelineUndecryptableWithheldNoSecureConnection
+
+    /// Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history.
+    case timelineUndecryptableHistoryNotShared
+
+    /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
+    case timelineUndecryptableWithheld
+
+    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
+    case timelineUndecryptableRestoring
+
+    /// Timeline row of an encrypted message whose key backup copy cannot be used.
+    case timelineUndecryptableBackupUnusable
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
+    case timelineUndecryptableLaterKeyOnly
+
+    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    case timelineUndecryptableRepairing
+
+    /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
+    case timelineUndecryptableReplayed
+
+    /// Timeline row of an encrypted message whose ciphertext or contents failed validation.
+    case timelineUndecryptableDamaged
+
+    /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
+    case timelineUndecryptableUnsupported
+
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    case a11yAuthenticityIdentityless
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    case a11yAuthenticityUnverifiedDevice
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    case a11yAuthenticityUnconfirmedKey
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    case a11yAuthenticityDeletedDevice
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    case a11yAuthenticityOtherUsersDevice
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    case a11yAuthenticityIdentityChanged
+
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    case timelineEncryptionSettings
+
+    /// Help of Encryption Settings… on a message this Mac cannot decrypt.
+    case timelineEncryptionSettingsHelp
+
     /// Timeline row of an event Fabric cannot show.
     case timelineUnsupported
+
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    case timelineFromUnverifiedDevice
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    case timelineShowMessage
+
+    /// Help of Show Message on a message from an unverified device.
+    case timelineShowMessageHelp
 
     /// Timeline row at the start of a room's history.
     case timelineRoomStart
@@ -1730,11 +1877,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
     case timelineNotSentLeft
 
+    /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
+    case timelineNotSentNoServer
+
+    /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
+    case timelineNotSentIdentity
+
     /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
     case timelineWaitingJoin
 
     /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
     case timelineWaitingKeys
+
+    /// Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12).
+    case timelineWaitingServer
+
+    /// Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12).
+    case timelineWaitingIdentity
 
     /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
     case timelineWaitingSuspended
@@ -1819,6 +1978,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's first line for a message the server never answered (DESIGN 3.12.2).
     case timelineReasonNoAnswer
+
+    /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
+    case timelineReasonServerNotAnswering
+
+    /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
+    case timelineReasonIdentityUnconfirmed
 
     /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).
     case timelineReasonEncryption
@@ -2197,6 +2362,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
+
+    /// The thread part of a message's label when its thread has one reply.
+    case a11yThreadRepliesOne
 
     /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
     case actionsRepliedTo
@@ -2993,6 +3161,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The static row for a verified person.
     case detailsVerified
 
+    /// The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5).
+    case trustPersonVerified
+
     /// The disclosure row that lists the conversations the user shares with the person.
     case detailsSharedConversations
 
@@ -3281,8 +3452,140 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line when the identity server could not unbind a removed address.
     case contactMayStillBeLinked
 
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    case contactsManaged
+
     /// The line when an address could not be removed.
     case contactRemoveFailed
+
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    case identityServerTitle
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    case identityServerDescription
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    case identityServerLearns
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    case identityServerAskWhenNeeded
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    case identityServerNone
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    case identityServerOther
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    case identityServerUnusable
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    case identityServerSuggestedBy
+
+    /// The title of the sheet that asks for another identity server's address.
+    case identityServerSheetTitle
+
+    /// The identity server sheet's address field placeholder.
+    case identityServerAddressPlaceholder
+
+    /// The identity server sheet's line while the server is being checked.
+    case identityServerChecking
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    case identityServerUse
+
+    /// The identity server sheet's error when the address does not start with https://.
+    case identityServerMustUseHTTPS
+
+    /// The identity server sheet's error when the text is not an address.
+    case identityServerAddressInvalid
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    case identityServerNotAnIdentityServer
+
+    /// The identity server sheet's error when the server did not answer.
+    case identityServerNotResponding
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    case identityServerTermsNotAccepted
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    case identityServerNotSaved
+
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    case identityTermsTitle
+
+    /// The line at the top of the identity server terms sheet.
+    case identityTermsBody
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    case identityTermsRead
+
+    /// The identity server terms sheet's button that declines for now.
+    case identityTermsNotNow
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    case identityTermsAgree
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    case identityServerTermsMissing
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    case identityServerAcceptTerms
+
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    case detailsInvitedByEmail
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    case detailsRevokeInvite
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    case detailsRevokeInviteOf
+
+    /// The alert when a pending invitation by email could not be revoked.
+    case detailsRevokeInviteFailed
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    case newRoomEmailInviteesUnavailable
+
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    case findMeBoxLabel
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    case findMeNotChecked
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    case findMeHelp
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    case findMeNotCheckedYet
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    case findMeConfirmTitle
+
+    /// The body of the find-me confirmation sheet.
+    case findMeConfirmBody
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    case findMeWrongCode
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    case findMeFailed
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    case inviteSentByEmail
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    case inviteEmailIdentityServerOff
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    case inviteEmailTermsNotAccepted
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    case inviteEmailRefusedByServer
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    case inviteEmailFailed
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
@@ -3364,6 +3667,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The setup window's primary footer button on most pages.
     case setupContinue
+
+    /// Title row of the New Message pane over the conversation card.
+    case newMessagePaneTitle
+
+    /// Label before New Message's people field, as Slack's "To:".
+    case newMessageTo
+
+    /// Accessibility label of New Message's people field.
+    case newMessageToLabel
+
+    /// Placeholder of New Message's people field while no one is chosen.
+    case newMessageToPlaceholder
+
+    /// New Message's button that starts the conversation with the chosen people.
+    case newMessageStartChat
+
+    /// Line under New Message's To row when Start Chat is pressed with no one chosen.
+    case newMessageNobodyChosen
+
+    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    case newMessageUnknownChosen
+
+    /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
+    case peopleSuggestionSpoken
+
+    /// Line ending New Message's suggestions when no one matches what was typed; the server is the account's.
+    case peopleSearchNoMatch
+
+    /// Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's.
+    case peopleSearchDirectoryFailed
 
     /// The room preview sheet: its title for VoiceOver and the window list.
     case roomPreviewTitle
@@ -5363,6 +5696,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Add Link"),
             ])
+        case .composerLinkText:
+            L10nTemplate(segments: [
+                .literal("Text"),
+            ])
+        case .composerLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .composerLinkAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .composerLinkInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter a web or email address, such as https://example.org."),
+            ])
         case .quickSwitcherPlaceholder:
             L10nTemplate(segments: [
                 .literal("Go to room"),
@@ -5577,6 +5926,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Files…"),
             ])
+        case .composerDropTitle:
+            L10nTemplate(segments: [
+                .literal("Upload to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerDropTitleUnnamed:
+            L10nTemplate(segments: [
+                .literal("Upload to this conversation"),
+            ])
+        case .composerDropDetail:
+            L10nTemplate(segments: [
+                .literal("Files are added to your message, ready to send."),
+            ])
+        case .composerDropRefusedTitle:
+            L10nTemplate(segments: [
+                .literal("You can't share files here"),
+            ])
+        case .composerDropRefusedDetail:
+            L10nTemplate(segments: [
+                .literal("You can't send messages in this conversation."),
+            ])
         case .composerReplyingTo:
             L10nTemplate(segments: [
                 .literal("Replying to "),
@@ -5752,6 +6122,54 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This message was deleted."),
             ])
+        case .firstRunRecoveryTitle:
+            L10nTemplate(segments: [
+                .literal("Enter your recovery key"),
+            ])
+        case .firstRunRecoveryBody:
+            L10nTemplate(segments: [
+                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+            ])
+        case .firstRunRecoveryField:
+            L10nTemplate(segments: [
+                .literal("Recovery key or passphrase"),
+            ])
+        case .firstRunRecoveryChecking:
+            L10nTemplate(segments: [
+                .literal("Checking your recovery key…"),
+            ])
+        case .firstRunVerifyWaiting:
+            L10nTemplate(segments: [
+                .literal("Accept the request on your other device, then compare the emoji."),
+            ])
+        case .firstRunMakingKey:
+            L10nTemplate(segments: [
+                .literal("Making your recovery key…"),
+            ])
+        case .firstRunKeyFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security."),
+            ])
+        case .firstRunBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .bannerThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so it can't read your earlier encrypted messages."),
+            ])
+        case .bannerVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify…"),
+            ])
+        case .bannerRecoveryNotSetUp:
+            L10nTemplate(segments: [
+                .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerSetUpRecovery:
+            L10nTemplate(segments: [
+                .literal("Set Up Recovery…"),
+            ])
         case .timelineAwaitingDecryption:
             L10nTemplate(segments: [
                 .literal("Waiting for this message"),
@@ -5760,9 +6178,129 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unable to decrypt this message"),
             ])
+        case .timelineUndecryptableKeyNotReceived:
+            L10nTemplate(segments: [
+                .literal("The sender's device hasn't shared the key to this message yet."),
+            ])
+        case .timelineUndecryptableBeforeThisDevice:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it."),
+            ])
+        case .timelineUndecryptableBeforeJoin:
+            L10nTemplate(segments: [
+                .literal("Sent before you joined, so you can't read it."),
+            ])
+        case .timelineUndecryptableWithheldUnverified:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share this message because this Mac isn't verified."),
+            ])
+        case .timelineUndecryptableWithheldBlocked:
+            L10nTemplate(segments: [
+                .literal("The sender's device blocked this Mac from reading their messages."),
+            ])
+        case .timelineUndecryptableWithheldUnauthorised:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share this message with you."),
+            ])
+        case .timelineUndecryptableWithheldUnavailable:
+            L10nTemplate(segments: [
+                .literal("The key to this message is no longer available."),
+            ])
+        case .timelineUndecryptableWithheldNoSecureConnection:
+            L10nTemplate(segments: [
+                .literal("The sender's device couldn't set up a secure connection with this Mac."),
+            ])
+        case .timelineUndecryptableHistoryNotShared:
+            L10nTemplate(segments: [
+                .literal("Sent before you joined, and this conversation doesn't share earlier messages."),
+            ])
+        case .timelineUndecryptableWithheld:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share the key to this message."),
+            ])
+        case .timelineUndecryptableRestoring:
+            L10nTemplate(segments: [
+                .literal("Restoring this message from your key backup…"),
+            ])
+        case .timelineUndecryptableBackupUnusable:
+            L10nTemplate(segments: [
+                .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
+            ])
+        case .timelineUndecryptableLaterKeyOnly:
+            L10nTemplate(segments: [
+                .literal("This Mac has the key only for later messages. Your key backup may have this one."),
+            ])
+        case .timelineUndecryptableRepairing:
+            L10nTemplate(segments: [
+                .literal("Fabric is repairing the secure connection with the sender's device."),
+            ])
+        case .timelineUndecryptableReplayed:
+            L10nTemplate(segments: [
+                .literal("This message reuses another message's key, so Fabric won't show it."),
+            ])
+        case .timelineUndecryptableDamaged:
+            L10nTemplate(segments: [
+                .literal("This message is damaged and can't be read."),
+            ])
+        case .timelineUndecryptableUnsupported:
+            L10nTemplate(segments: [
+                .literal("This message uses encryption Fabric doesn't support."),
+            ])
+        case .a11yAuthenticityIdentityless:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't use verification, so Fabric can't confirm this message came from them."),
+            ])
+        case .a11yAuthenticityUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .a11yAuthenticityUnconfirmedKey:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
+            ])
+        case .a11yAuthenticityDeletedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device that has since been removed."),
+            ])
+        case .a11yAuthenticityOtherUsersDevice:
+            L10nTemplate(segments: [
+                .literal("Encrypted by a device of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", not of the sender."),
+            ])
+        case .a11yAuthenticityIdentityChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity has changed since this message was sent."),
+            ])
+        case .timelineEncryptionSettings:
+            L10nTemplate(segments: [
+                .literal("Encryption Settings…"),
+            ])
+        case .timelineEncryptionSettingsHelp:
+            L10nTemplate(segments: [
+                .literal("Open Privacy & Security to verify this Mac or enter your recovery key."),
+            ])
         case .timelineUnsupported:
             L10nTemplate(segments: [
                 .literal("Unsupported or invalid event"),
+            ])
+        case .timelineFromUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Hidden: sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .timelineShowMessage:
+            L10nTemplate(segments: [
+                .literal("Show Message"),
+            ])
+        case .timelineShowMessageHelp:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm this message came from the person named. Show it only if you trust where it came from."),
             ])
         case .timelineRoomStart:
             L10nTemplate(segments: [
@@ -5845,6 +6383,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent · You left this conversation"),
             ])
+        case .timelineNotSentNoServer:
+            L10nTemplate(segments: [
+                .literal("Not sent · The server is not answering"),
+            ])
+        case .timelineNotSentIdentity:
+            L10nTemplate(segments: [
+                .literal("Not sent · Fabric could not confirm this Mac's identity"),
+            ])
         case .timelineWaitingJoin:
             L10nTemplate(segments: [
                 .literal("Joining…"),
@@ -5852,6 +6398,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineWaitingKeys:
             L10nTemplate(segments: [
                 .literal("Waiting for encryption keys"),
+            ])
+        case .timelineWaitingServer:
+            L10nTemplate(segments: [
+                .literal("Waiting for the server"),
+            ])
+        case .timelineWaitingIdentity:
+            L10nTemplate(segments: [
+                .literal("Checking this Mac's identity"),
             ])
         case .timelineWaitingSuspended:
             L10nTemplate(segments: [
@@ -5989,6 +6543,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonNoAnswer:
             L10nTemplate(segments: [
                 .literal("Your server didn't respond, so this message wasn't sent."),
+            ])
+        case .timelineReasonServerNotAnswering:
+            L10nTemplate(segments: [
+                .literal("Your server isn't answering, so this message wasn't sent. Nothing left this Mac."),
+            ])
+        case .timelineReasonIdentityUnconfirmed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac."),
             ])
         case .timelineReasonEncryption:
             L10nTemplate(segments: [
@@ -6603,6 +7165,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies in thread"),
+            ])
+        case .a11yThreadRepliesOne:
+            L10nTemplate(segments: [
+                .literal("1 reply in thread"),
             ])
         case .actionsRepliedTo:
             L10nTemplate(segments: [
@@ -7744,6 +8310,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Verified"),
             ])
+        case .trustPersonVerified:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is verified"),
+            ])
         case .detailsSharedConversations:
             L10nTemplate(segments: [
                 .literal("Shared conversations"),
@@ -8194,9 +8765,201 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may still be linked on an identity server."),
             ])
+        case .contactsManaged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't allow changing email addresses and phone numbers here."),
+            ])
         case .contactRemoveFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't remove this address."),
+            ])
+        case .identityServerTitle:
+            L10nTemplate(segments: [
+                .literal("Identity server"),
+            ])
+        case .identityServerDescription:
+            L10nTemplate(segments: [
+                .literal("Used to find people, and to let people find you, by email address or phone number."),
+            ])
+        case .identityServerLearns:
+            L10nTemplate(segments: [
+                .literal("The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages."),
+            ])
+        case .identityServerAskWhenNeeded:
+            L10nTemplate(segments: [
+                .literal("Ask when needed"),
+            ])
+        case .identityServerNone:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .identityServerOther:
+            L10nTemplate(segments: [
+                .literal("Other…"),
+            ])
+        case .identityServerUnusable:
+            L10nTemplate(segments: [
+                .literal("Not usable"),
+            ])
+        case .identityServerSuggestedBy:
+            L10nTemplate(segments: [
+                .literal("Suggested by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerSheetTitle:
+            L10nTemplate(segments: [
+                .literal("Identity Server"),
+            ])
+        case .identityServerAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .identityServerChecking:
+            L10nTemplate(segments: [
+                .literal("Checking…"),
+            ])
+        case .identityServerUse:
+            L10nTemplate(segments: [
+                .literal("Use"),
+            ])
+        case .identityServerMustUseHTTPS:
+            L10nTemplate(segments: [
+                .literal("Identity servers must use https."),
+            ])
+        case .identityServerAddressInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter the identity server's address, starting with https://."),
+            ])
+        case .identityServerNotAnIdentityServer:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't an identity server."),
+            ])
+        case .identityServerNotResponding:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't responding."),
+            ])
+        case .identityServerTermsNotAccepted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't be used until you accept its terms."),
+            ])
+        case .identityServerNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your identity server. Try again."),
+            ])
+        case .identityTermsTitle:
+            L10nTemplate(segments: [
+                .literal("Terms of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs you to accept its terms before Fabric can use it to find people and to let people find you."),
+            ])
+        case .identityTermsRead:
+            L10nTemplate(segments: [
+                .literal("Read "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsNotNow:
+            L10nTemplate(segments: [
+                .literal("Not Now"),
+            ])
+        case .identityTermsAgree:
+            L10nTemplate(segments: [
+                .literal("Agree"),
+            ])
+        case .identityServerTermsMissing:
+            L10nTemplate(segments: [
+                .literal("Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you."),
+            ])
+        case .identityServerAcceptTerms:
+            L10nTemplate(segments: [
+                .literal("Accept Terms…"),
+            ])
+        case .detailsInvitedByEmail:
+            L10nTemplate(segments: [
+                .literal("Invited by email"),
+            ])
+        case .detailsRevokeInvite:
+            L10nTemplate(segments: [
+                .literal("Revoke"),
+            ])
+        case .detailsRevokeInviteOf:
+            L10nTemplate(segments: [
+                .literal("Revoke the invitation of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsRevokeInviteFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't revoke this invitation."),
+            ])
+        case .newRoomEmailInviteesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them."),
+            ])
+        case .findMeBoxLabel:
+            L10nTemplate(segments: [
+                .literal("Let people find me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeNotChecked:
+            L10nTemplate(segments: [
+                .literal("not checked yet"),
+            ])
+        case .findMeHelp:
+            L10nTemplate(segments: [
+                .literal("People can find you by checked addresses."),
+            ])
+        case .findMeNotCheckedYet:
+            L10nTemplate(segments: [
+                .literal("Fabric hasn't checked "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" yet."),
+            ])
+        case .findMeConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Confirm "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeConfirmBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Open its link, or type the code it contains, then click Continue."),
+            ])
+        case .findMeWrongCode:
+            L10nTemplate(segments: [
+                .literal("That code isn't right."),
+            ])
+        case .findMeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't change who can find you by this address."),
+            ])
+        case .inviteSentByEmail:
+            L10nTemplate(segments: [
+                .literal("Invitation sent by email"),
+            ])
+        case .inviteEmailIdentityServerOff:
+            L10nTemplate(segments: [
+                .literal("Finding people by email address and phone number is turned off in Settings."),
+            ])
+        case .inviteEmailTermsNotAccepted:
+            L10nTemplate(segments: [
+                .literal("Your identity server needs you to accept its terms."),
+            ])
+        case .inviteEmailRefusedByServer:
+            L10nTemplate(segments: [
+                .literal("The server didn't accept an invitation by email."),
+            ])
+        case .inviteEmailFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't send this invitation."),
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
@@ -8310,6 +9073,52 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Continue"),
             ])
+        case .newMessagePaneTitle:
+            L10nTemplate(segments: [
+                .literal("New Message"),
+            ])
+        case .newMessageTo:
+            L10nTemplate(segments: [
+                .literal("To:"),
+            ])
+        case .newMessageToLabel:
+            L10nTemplate(segments: [
+                .literal("To"),
+            ])
+        case .newMessageToPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Name or Matrix ID"),
+            ])
+        case .newMessageStartChat:
+            L10nTemplate(segments: [
+                .literal("Start Chat"),
+            ])
+        case .newMessageNobodyChosen:
+            L10nTemplate(segments: [
+                .literal("Choose who to write to by name or Matrix ID."),
+            ])
+        case .newMessageUnknownChosen:
+            L10nTemplate(segments: [
+                .literal("A name in To: finds no one. Remove it, or type the person's full Matrix ID."),
+            ])
+        case .peopleSuggestionSpoken:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .peopleSearchNoMatch:
+            L10nTemplate(segments: [
+                .literal("No one found. Type their full Matrix ID, such as @name:"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .peopleSearchDirectoryFailed:
+            L10nTemplate(segments: [
+                .literal("The people directory couldn't be searched. Type their full Matrix ID, such as @name:"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
         case .roomPreviewTitle:
             L10nTemplate(segments: [
                 .literal("Conversation Preview"),
@@ -8370,6 +9179,306 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Cancel Upload"),
             ])
+        }
+    }
+
+    /// The forms the key takes by count in English, from `Localization/en.stringsdict`; nil for a key that reads
+    /// the same for every count.
+    package var pluralForms: L10nPluralForms? {
+        switch self {
+        case .agentsResultTimes:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Done "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" time"),
+                    ]))
+        case .agentsResultRepeated:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" time"),
+                    ]))
+        case .roomTitleNamesAndOthers:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" and "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" other"),
+                    ]))
+        case .headerMemberCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member"),
+                    ]))
+        case .headerMemberCountWithRequests:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member, "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" asked to join"),
+                    ]))
+        case .joinLinkAddressAndCount:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" · "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" person"),
+                    ]))
+        case .joinLinkCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person"),
+                    ]))
+        case .composerUploadingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Uploading "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" file"),
+                    ]))
+        case .timelineRunNamesMany:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(" and "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" other"),
+                    ]))
+        case .timelineNotSentNewDeviceMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Not sent · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person has a new device"),
+                    ]))
+        case .timelineReasonNewDeviceMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person has a new device, so Fabric paused this message until you review their devices."),
+                    ]))
+        case .timelineSendAnywayVerifiedMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("You verified "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person in this conversation, but their identity has changed."),
+                    ]))
+        case .timelineUnreadAboveMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message"),
+                    ]))
+        case .timelineMentionsAboveMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" unseen mention"),
+                    ]))
+        case .announceNewMessagesFrom:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" new message from "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                    ]))
+        case .announceNewMessages:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message"),
+                    ]))
+        case .a11yThreadReplies:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" reply in thread"),
+                    ]))
+        case .actionsReplies:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" reply"),
+                    ]))
+        case .actionsLastReplyDaysAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" day ago"),
+                    ]))
+        case .actionsLastReplyMonthsAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" month ago"),
+                    ]))
+        case .actionsLastReplyYearsAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" year ago"),
+                    ]))
+        case .actionsPeopleReactedWith:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" person reacted with "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
+        case .a11yListSectionExpanded:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" conversation, expanded"),
+                    ]))
+        case .a11yListSectionCollapsed:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" conversation, collapsed"),
+                    ]))
+        case .searchCoverageIndexingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" is still being indexed."),
+                    ]))
+        case .searchCoverageConversationsIndexingMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation is still being indexed."),
+                    ]))
+        case .searchMembersMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" member"),
+                    ]))
+        case .searchSpaceConversations:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Space · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation"),
+                    ]))
+        case .searchResultCountMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" result"),
+                    ]))
+        case .designNewMessagesCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" New Message"),
+                    ]))
+        default:
+            nil
         }
     }
 }
@@ -12169,6 +13278,38 @@ package enum L10n {
         resolver.render(.composerLinkApply, arguments: [])
     }
 
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkText, arguments: [])
+    }
+
+    /// Label of the link prompt's field for the link's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddress, arguments: [])
+    }
+
+    /// Placeholder of the link prompt's address field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddressPlaceholder, arguments: [])
+    }
+
+    /// The link prompt's line when the address can't be used as a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkInvalid, arguments: [])
+    }
+
     /// Placeholder of the quick switcher's search field.
     ///
     /// - Parameters:
@@ -12586,6 +13727,47 @@ package enum L10n {
         resolver.render(.composerAddFiles, arguments: [])
     }
 
+    /// The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropTitle(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropTitle, arguments: [.user(name)])
+    }
+
+    /// The drop highlight's title over a conversation that has no name yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropTitleUnnamed, arguments: [])
+    }
+
+    /// The drop highlight's second line: where dropped files go.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropDetail, arguments: [])
+    }
+
+    /// The drop highlight's title over a conversation where the account can't send.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropRefusedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropRefusedTitle, arguments: [])
+    }
+
+    /// The drop highlight's second line over a conversation where the account can't send.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropRefusedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropRefusedDetail, arguments: [])
+    }
+
     /// The reply row inside the composer; the argument is the name of the person replied to.
     ///
     /// - Parameters:
@@ -12908,6 +14090,102 @@ package enum L10n {
         resolver.render(.timelineRedacted, arguments: [])
     }
 
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryTitle, arguments: [])
+    }
+
+    /// First run's recovery key page: what to type.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryField(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryField, arguments: [])
+    }
+
+    /// First run's recovery key page while the key is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryChecking, arguments: [])
+    }
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunVerifyWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunVerifyWaiting, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunMakingKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunMakingKey, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunKeyFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunKeyFailed, arguments: [])
+    }
+
+    /// The Back button of a first-run page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunBack, arguments: [])
+    }
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerThisMacUnverified, arguments: [])
+    }
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerVerifyThisMac, arguments: [])
+    }
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSetUpRecovery, arguments: [])
+    }
+
     /// Timeline row of an encrypted message whose key has not arrived yet.
     ///
     /// - Parameters:
@@ -12924,12 +14202,241 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
+    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableKeyNotReceived(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableKeyNotReceived, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDevice, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before the user joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeJoin, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnverified, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device blocked this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldBlocked, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device chose not to share the key with the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnauthorised(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnauthorised, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key the asked device no longer has.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnavailable, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldNoSecureConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldNoSecureConnection, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableHistoryNotShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableHistoryNotShared, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheld, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableRestoring, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key backup copy cannot be used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBackupUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBackupUnusable, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableLaterKeyOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableLaterKeyOnly, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableRepairing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableRepairing, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableReplayed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableReplayed, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose ciphertext or contents failed validation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableDamaged, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableUnsupported, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityless(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityless, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnconfirmedKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnconfirmedKey, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityDeletedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityDeletedDevice, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    ///
+    /// - Parameters:
+    ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner)])
+    }
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityChanged(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
+    }
+
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEncryptionSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEncryptionSettings, arguments: [])
+    }
+
+    /// Help of Encryption Settings… on a message this Mac cannot decrypt.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEncryptionSettingsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEncryptionSettingsHelp, arguments: [])
+    }
+
     /// Timeline row of an event Fabric cannot show.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUnsupported, arguments: [])
+    }
+
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFromUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFromUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessage, arguments: [])
+    }
+
+    /// Help of Show Message on a message from an unverified device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessageHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessageHelp, arguments: [])
     }
 
     /// Timeline row at the start of a room's history.
@@ -13081,6 +14588,22 @@ package enum L10n {
         resolver.render(.timelineNotSentLeft, arguments: [])
     }
 
+    /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNoServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNoServer, arguments: [])
+    }
+
+    /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentity, arguments: [])
+    }
+
     /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -13095,6 +14618,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineWaitingKeys(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineWaitingKeys, arguments: [])
+    }
+
+    /// Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingServer, arguments: [])
+    }
+
+    /// Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingIdentity, arguments: [])
     }
 
     /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
@@ -13334,6 +14873,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonNoAnswer(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonNoAnswer, arguments: [])
+    }
+
+    /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonServerNotAnswering(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonServerNotAnswering, arguments: [])
+    }
+
+    /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonIdentityUnconfirmed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityUnconfirmed, arguments: [])
     }
 
     /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).
@@ -14438,6 +15993,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yThreadReplies(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yThreadReplies, arguments: [.integer(count)])
+    }
+
+    /// The thread part of a message's label when its thread has one reply.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yThreadRepliesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yThreadRepliesOne, arguments: [])
     }
 
     /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
@@ -16627,6 +18190,15 @@ package enum L10n {
         resolver.render(.detailsVerified, arguments: [])
     }
 
+    /// The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustPersonVerified(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustPersonVerified, arguments: [.user(name)])
+    }
+
     /// The disclosure row that lists the conversations the user shares with the person.
     ///
     /// - Parameters:
@@ -17436,12 +19008,378 @@ package enum L10n {
         resolver.render(.contactMayStillBeLinked, arguments: [.plain(address)])
     }
 
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactsManaged(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactsManaged, arguments: [.plain(server)])
+    }
+
     /// The line when an address could not be removed.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.contactRemoveFailed, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTitle, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerDescription, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLearns(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLearns, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAskWhenNeeded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAskWhenNeeded, arguments: [])
+    }
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNone, arguments: [])
+    }
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerOther(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerOther, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUnusable, arguments: [])
+    }
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSuggestedBy(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSuggestedBy, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that asks for another identity server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSheetTitle, arguments: [])
+    }
+
+    /// The identity server sheet's address field placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressPlaceholder, arguments: [])
+    }
+
+    /// The identity server sheet's line while the server is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerChecking, arguments: [])
+    }
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUse, arguments: [])
+    }
+
+    /// The identity server sheet's error when the address does not start with https://.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerMustUseHTTPS(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerMustUseHTTPS, arguments: [])
+    }
+
+    /// The identity server sheet's error when the text is not an address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotAnIdentityServer(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotAnIdentityServer, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server did not answer.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotResponding(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotResponding, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsNotAccepted(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsNotAccepted, arguments: [.plain(server)])
+    }
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotSaved, arguments: [])
+    }
+
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsTitle(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsTitle, arguments: [.plain(server)])
+    }
+
+    /// The line at the top of the identity server terms sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsBody, arguments: [.plain(server)])
+    }
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    ///
+    /// - Parameters:
+    ///   - policy: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsRead(policy: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsRead, arguments: [.plain(policy)])
+    }
+
+    /// The identity server terms sheet's button that declines for now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsNotNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsNotNow, arguments: [])
+    }
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsAgree(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsAgree, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsMissing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsMissing, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAcceptTerms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAcceptTerms, arguments: [])
+    }
+
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsInvitedByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsInvitedByEmail, arguments: [])
+    }
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInvite, arguments: [])
+    }
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteOf(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
+    }
+
+    /// The alert when a pending invitation by email could not be revoked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteFailed, arguments: [])
+    }
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newRoomEmailInviteesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newRoomEmailInviteesUnavailable, arguments: [])
+    }
+
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeBoxLabel(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeBoxLabel, arguments: [.plain(address)])
+    }
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotChecked, arguments: [])
+    }
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeHelp, arguments: [])
+    }
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotCheckedYet(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotCheckedYet, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmTitle(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmTitle, arguments: [.plain(address)])
+    }
+
+    /// The body of the find-me confirmation sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - address: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmBody(server: String, address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmBody, arguments: [.plain(server), .plain(address)])
+    }
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeWrongCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeWrongCode, arguments: [])
+    }
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeFailed, arguments: [])
+    }
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteSentByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteSentByEmail, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailIdentityServerOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailIdentityServerOff, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailTermsNotAccepted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailTermsNotAccepted, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailRefusedByServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailRefusedByServer, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailFailed, arguments: [])
     }
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
@@ -17660,6 +19598,90 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// Title row of the New Message pane over the conversation card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessagePaneTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessagePaneTitle, arguments: [])
+    }
+
+    /// Label before New Message's people field, as Slack's "To:".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageTo, arguments: [])
+    }
+
+    /// Accessibility label of New Message's people field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageToLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageToLabel, arguments: [])
+    }
+
+    /// Placeholder of New Message's people field while no one is chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageToPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageToPlaceholder, arguments: [])
+    }
+
+    /// New Message's button that starts the conversation with the chosen people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageStartChat(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageStartChat, arguments: [])
+    }
+
+    /// Line under New Message's To row when Start Chat is pressed with no one chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageNobodyChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageNobodyChosen, arguments: [])
+    }
+
+    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageUnknownChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageUnknownChosen, arguments: [])
+    }
+
+    /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - userID: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSuggestionSpoken(name: UserText, userID: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSuggestionSpoken, arguments: [.user(name), .plain(userID)])
+    }
+
+    /// Line ending New Message's suggestions when no one matches what was typed; the server is the account's.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSearchNoMatch(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSearchNoMatch, arguments: [.plain(server)])
+    }
+
+    /// Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSearchDirectoryFailed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSearchDirectoryFailed, arguments: [.plain(server)])
     }
 
     /// The room preview sheet: its title for VoiceOver and the window list.

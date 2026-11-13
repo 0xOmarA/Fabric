@@ -489,19 +489,26 @@ struct WindowCommandsTests {
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
-    /// File › New Message asks for the person and queues a direct chat with them.
+    /// File › New Message shows the To pane; a Matrix ID typed there, Return for the chip and Return to start, queues
+    /// a direct chat with that person and closes the pane.
     @Test func newMessageQueuesADirectChatWithThePersonNamed() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.scene.prompts.person = .person(AppScene.alice)
+        open.window.perform(.newMessage)
+        let pane = try #require(open.window.newMessage?.pane)
 
         // Act
-        open.window.perform(.newMessage)
+        pane.field.text = AppScene.alice.rawValue
+        pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+        for _ in 0..<2 {
+            _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
         let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
+        let closed = open.window.newMessage == nil
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.personPrompts == 1)
+        #expect(closed)
         #expect(kinds.contains("sync.openDM"))
     }
 
@@ -555,12 +562,14 @@ struct WindowCommandsTests {
         #expect(collapsed == false)
     }
 
-    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it. (⌥⌘I is
-    /// View › Show Details since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
-    @Test func membersAndThreadsDriveTheInspector() async throws {
+    /// The members command fills the inspector with the shown room's members and shows it; Threads leaves it as it is
+    /// and chooses the header's Threads tab in the conversation card (DESIGN.md 3.7.3). (⌥⌘I is View › Show Details
+    /// since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
+    @Test func membersDriveTheInspectorAndThreadsTheTab() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
 
         // Act
         open.window.perform(.members)
@@ -571,14 +580,18 @@ struct WindowCommandsTests {
         open.window.perform(.threads)
         let threadsContent = open.window.inspector.content
         let collapsedAfterThreads = open.window.inspectorItem.isCollapsed
+        let tab = open.window.shownTab
+        let list = open.window.threadsTab?.model?.room
         await open.close()
 
         // Assert
         #expect(collapsedAfterMembers == false)
         #expect(membersContent == .members(open.rooms[0]))
         #expect(Set(members?.displayed.map(\.id) ?? []) == [AppScene.me, AppScene.alice])
-        #expect(threadsContent == .threads(open.rooms[0]))
+        #expect(threadsContent == .members(open.rooms[0]))
         #expect(collapsedAfterThreads == false)
+        #expect(tab == .threads)
+        #expect(list == open.rooms[0])
     }
 
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and

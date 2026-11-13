@@ -57,7 +57,7 @@ extension DecryptionService {
 }
 
 /// What decrypting one room's events did, for the per-batch and per-page logs (EI 1.32, attack R1-P17) and tests.
-package struct RoomDecryptionSummary: Sendable, Equatable, CustomStringConvertible {
+package struct RoomDecryptionSummary: Sendable, Equatable, PublicLogValue {
     /// Events decrypted now.
     package var decrypted = 0
     /// Events that already had a decryption row.
@@ -73,8 +73,11 @@ package struct RoomDecryptionSummary: Sendable, Equatable, CustomStringConvertib
         !undecryptable.isEmpty
     }
 
-    /// The counts as one log line gives them; counts and reason cases only, so the line is public (backbone 7.2).
+    /// The counts as one log line gives them; counts and reason cases only, so the line is public (backbone 7.2). A
+    /// reason is rendered by `LogCases`, which hides the text a remote sender chose (a withheld code this build does not
+    /// know).
     package var description: String {
-        "\(decrypted) decrypted, \(alreadyDecrypted) already decrypted, undecryptable \(String(describing: undecryptable))"
+        let reasons = undecryptable.map { "\(LogCases.publicText(of: $0.key)): \($0.value)" }.sorted().joined(separator: ", ")
+        return "\(decrypted) decrypted, \(alreadyDecrypted) already decrypted, undecryptable [\(reasons)]"
     }
 }

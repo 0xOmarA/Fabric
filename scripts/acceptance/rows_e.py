@@ -18,12 +18,13 @@ import steps
 from kit import NOTIFYING, Fail, Row, Skip, row
 
 
-def setup(t: Row, launch_env=None):
-    """A server with alice and bob, the app signed in as alice in the background, and the system log of the account."""
+def setup(t: Row, attention=None):
+    """A server with alice and bob, the app signed in as alice in the background (with the stand-in person
+    `attention`, `Row.launch`), and the system log of the account."""
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     log = notify.SystemLog(t)
-    app = t.launch(extra_env=launch_env)
+    app = t.launch(attention=attention)
     steps.sign_in(t, app, server, alice)
     log.account = notify.account_key(t)
     return server, alice, bob, app, log
@@ -78,7 +79,7 @@ def e1(t: Row) -> None:
     if idle < 120:
         raise Skip(f"the row brings the app to the front, and the Mac was used {idle:.0f} s ago; it runs after two "
                    f"minutes without input")
-    server, alice, bob, app, log = setup(t, {"FABRIC_SUITE_INPUT": "attending"})
+    server, alice, bob, app, log = setup(t, attention="attended")
     tag = secrets.token_hex(2)
     shown = steps.open_room(t, app, alice, bob, f"In view {tag}")
     other = joined_room(t, alice, bob, f"Elsewhere {tag}")
@@ -87,7 +88,8 @@ def e1(t: Row) -> None:
     t.cleanups.append(lambda: notify.give_back(before))
     t.wait("the app to be frontmost", lambda: notify.int_frontmost() == app.pid, 10)
     t.note(f"the app (pid {app.pid}) was brought to the front with “In view {tag}” open (frontmost before: pid {before}); "
-           f"the run reads the person as at the Mac (FABRIC_SUITE_INPUT=attending), since no input event may be posted")
+           f"the run reads the person as looking at the window (attention attended), since no input event may be "
+           f"posted")
     elsewhere = f"for the other room {secrets.token_hex(3)}"
     post, sent = notified(t, log, lambda: bob.send_text(other, elsewhere), "a notification for the other room")
     t.check(post.present, log.describe(post, sent) + "; the message went to “Elsewhere”, not the room in view")

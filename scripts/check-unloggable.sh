@@ -97,7 +97,8 @@ FLAGS=(-typecheck -swift-version 6 -package-name "$PACKAGE_NAME" "${SEARCH[@]}" 
     -enable-upcoming-feature ExistentialAny -enable-upcoming-feature InternalImportsByDefault
     -enable-upcoming-feature MemberImportVisibility -continue-building-after-errors)
 
-# The control file: logging a String must compile through os.Logger and through the facade.
+# The control file: logging a String must compile through os.Logger and through the facade, and so must a value
+# marked safe to print shown in clear and any value's shape (`\(cases:)`).
 cat > "$WORK/control.swift" <<'SWIFT'
 import os
 import FabricCore
@@ -105,6 +106,21 @@ import FabricCore
 func control(_ value: String) {
     Logger(subsystem: "check", category: "control").debug("\(value)")
     Log.platform.debug("\(value)")
+    Log.platform.debug("\(7, privacy: .public) \(cases: value)")
+}
+SWIFT
+
+# The public file (requirement 8, "Logging"): a CustomStringConvertible type that is not marked `PublicLogValue` must
+# not compile in a `.public` interpolation of `Log`, whose general overload has no `.public`. Line 8 logs it.
+cat > "$WORK/public.swift" <<'SWIFT'
+import FabricCore
+
+struct Described: CustomStringConvertible {
+    var description: String { "described" }
+}
+
+func publicDescribed(_ value: Described) {
+    Log.platform.debug("\(value, privacy: .public)")
 }
 SWIFT
 
@@ -133,7 +149,7 @@ done <<<"$TABLE"
 
 # typecheck FILE...: one swiftc run over the control and FILE..., its diagnostics in $WORK/out.log.
 typecheck() {
-    (cd "$WORK" && swiftc "${FLAGS[@]}" control.swift "$@") >"$WORK/out.log" 2>&1
+    (cd "$WORK" && swiftc "${FLAGS[@]}" public.swift control.swift "$@") >"$WORK/out.log" 2>&1
 }
 
 # errors_at LOCATION: the error lines of out.log at `<file>:<line>`.
@@ -212,4 +228,17 @@ while read -r module type; do
         STATUS=1
     fi
 done < <(awk '{print $2, $3}' "$WORK/wrappers.txt" | awk '!seen[$0]++')
+
+# The public verdict: the line must fail, for want of the `PublicLogValue` conformance (or as no overload matching).
+PUBLIC_ERRORS="$(errors_at public.swift:8)"
+if [[ -z "$PUBLIC_ERRORS" ]]; then
+    echo "check-unloggable: a type not marked PublicLogValue compiles in a .public interpolation of Log" >&2
+    STATUS=1
+elif ! echo "$PUBLIC_ERRORS" | grep -qE "conform to 'PublicLogValue'|no exact matches in call to instance method 'appendInterpolation'"; then
+    echo "check-unloggable: the public snippet failed for an unexpected reason:" >&2
+    echo "$PUBLIC_ERRORS" | head -n 3 >&2
+    STATUS=1
+else
+    echo "check-unloggable: a type not marked PublicLogValue does not compile in a .public interpolation of Log" >&2
+fi
 exit $STATUS

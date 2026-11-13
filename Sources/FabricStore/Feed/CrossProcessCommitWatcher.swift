@@ -121,7 +121,7 @@ package actor CrossProcessCommitWatcher {
         do {
             _ = try await check()
         } catch {
-            Log.store.error("commit watcher could not read the store: \(String(describing: error), privacy: .public)")
+            Log.store.error("commit watcher could not read the store: \(cases: error)")
         }
     }
 }

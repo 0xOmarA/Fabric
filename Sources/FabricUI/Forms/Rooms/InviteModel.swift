@@ -11,6 +11,51 @@ nonisolated package enum InviteOutcome: Sendable, Equatable {
     case alreadyMember
     /// It was not sent.
     case failed(RoomAdminFailure)
+    /// The identity server holds an invitation for the email address and the room shows it as pending; whoever signs
+    /// up with the address joins as invited.
+    case invitedByEmail
+    /// The email address was not invited, for this reason.
+    case notInvitedByEmail(EmailInviteRefusal)
+}
+
+/// Why an email address was not invited (DESIGN 3.17.4's reasons).
+nonisolated package enum EmailInviteRefusal: Sendable, Equatable {
+    /// The account uses no identity server, or none Fabric can use.
+    case identityServerOff
+    /// The identity server's terms were not accepted.
+    case termsNotAccepted
+    /// The homeserver refused the invitation by address.
+    case refusedByServer
+    /// It could not be recorded or sent.
+    case failed
+}
+
+/// Who an invitation names: a Matrix user, or an email address the identity server looks up and, when nobody uses it,
+/// holds the invitation for (DESIGN 3.17.4).
+nonisolated package enum Invitee: Sendable, Hashable {
+    /// A Matrix user.
+    case user(UserId)
+    /// An email address, as typed.
+    case email(String)
+
+    /// The user, when the invitee is one.
+    package var user: UserId? {
+        if case .user(let user) = self { user } else { nil }
+    }
+
+    /// The text that names the invitee.
+    package var text: String {
+        switch self {
+        case .user(let user): user.rawValue
+        case .email(let address): address
+        }
+    }
+}
+
+/// Invites email addresses to a room through the account's identity server (DESIGN 3.17.4; `AddressInvitations`).
+nonisolated package protocol AddressInviting: Sendable {
+    /// Invites the person behind `address` to `room`: the Matrix user it is bound to, or the address itself.
+    func invite(email address: String, to room: RoomId) async -> InviteOutcome
 }
 
 /// Invites people to a room: the app role submits `MembershipCommand` (DC 12.1).
@@ -21,10 +66,26 @@ nonisolated package protocol RoomInviting: Sendable {
 
 /// What happened to one person on the list.
 nonisolated package struct InviteResult: Sendable, Equatable {
-    /// The person.
-    package let user: UserId
+    /// The person or address.
+    package let invitee: Invitee
     /// How it ended; `nil` for a person whose invitation did not finish in time.
     package let outcome: InviteOutcome?
+
+    /// The result of `invitee`.
+    package init(invitee: Invitee, outcome: InviteOutcome?) {
+        self.invitee = invitee
+        self.outcome = outcome
+    }
+
+    /// The result of the user `user`.
+    package init(user: UserId, outcome: InviteOutcome?) {
+        self.init(invitee: .user(user), outcome: outcome)
+    }
+
+    /// The user invited, nil for an email address.
+    package var user: UserId? {
+        invitee.user
+    }
 }
 
 /// What is wrong with the list.
@@ -65,23 +126,30 @@ package final class InviteModel: StateModel<InviteState> {
     package let hints: InviteHints
     /// Sends the invitations.
     private let inviter: any RoomInviting
+    /// Invites email addresses, when the account can (an identity server chosen and its terms accepted); nil when an
+    /// email address is not an entry the form takes. The composition sets it once it read the account's identity
+    /// server, which may be after the form opened.
+    package var addresses: (any AddressInviting)?
     /// Bounds each invitation.
     private let runner: AttemptRunner<InviteOutcome>
     /// The people still to invite.
-    private var queue: [UserId] = []
+    private var queue: [Invitee] = []
     /// The results so far.
     private var results: [InviteResult] = []
     /// The people of the running or last invitation in the order their results come: those with a result first, then
     /// the queue, so a view names the people still waiting as `invitees.dropFirst(done.count)`.
-    package private(set) var invitees: [UserId] = []
+    package private(set) var invitees: [Invitee] = []
 
-    /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say.
+    /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say; email
+    /// addresses go through `addresses` when the account can invite by email.
     package init(
-        room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, hints: InviteHints = .none, time: TimeSource
+        room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, hints: InviteHints = .none, addresses: (any AddressInviting)? = nil,
+        time: TimeSource
     ) {
         self.room = room
         self.hints = hints
         self.inviter = inviter
+        self.addresses = addresses
         suggestions = PeopleSuggestionsModel(finder: people, time: time)
         runner = AttemptRunner(time: time)
         super.init(.editing([]))
@@ -115,20 +183,32 @@ package final class InviteModel: StateModel<InviteState> {
 
     /// The people named in `text`, its entries as `PeopleEntries` splits them, or what is wrong with it.
     package static func people(in text: String) -> Result<[UserId], InviteFailure> {
+        invitees(in: text, emails: false).map { $0.compactMap(\.user) }
+    }
+
+    /// The invitees named in `text`, email addresses among them when `emails`, or what is wrong with it.
+    package static func invitees(in text: String, emails: Bool) -> Result<[Invitee], InviteFailure> {
         let entries = PeopleEntries.split(text)
         guard !entries.isEmpty else {
             return .failure(InviteFailure(problems: [.nobody]))
         }
-        var people: [UserId] = []
+        var invitees: [Invitee] = []
         var problems: [InviteProblem] = []
         for entry in entries {
-            if let user = try? UserId(entry), !people.contains(user) {
-                people.append(user)
-            } else if (try? UserId(entry)) == nil {
+            let invitee: Invitee
+            if let user = try? UserId(entry) {
+                invitee = .user(user)
+            } else if emails, let address = try? ThreePidAddress(email: entry) {
+                invitee = .email(address.address)
+            } else {
                 problems.append(.invalid(entry))
+                continue
+            }
+            if !invitees.contains(invitee) {
+                invitees.append(invitee)
             }
         }
-        return problems.isEmpty ? .success(people) : .failure(InviteFailure(problems: problems))
+        return problems.isEmpty ? .success(invitees) : .failure(InviteFailure(problems: problems))
     }
 
     /// Invites the people named in `text`.
@@ -136,7 +216,7 @@ package final class InviteModel: StateModel<InviteState> {
         guard case .editing = state else {
             return
         }
-        switch Self.people(in: text) {
+        switch Self.invitees(in: text, emails: addresses != nil) {
         case .failure(let failure):
             move(to: .editing(failure.problems))
         case .success(let people):
@@ -156,17 +236,17 @@ package final class InviteModel: StateModel<InviteState> {
         }
         let kept = finished.filter { result in
             switch result.outcome {
-            case .invited?, .alreadyMember?: true
-            case .failed?, nil: false
+            case .invited?, .alreadyMember?, .invitedByEmail?: true
+            case .failed?, .notInvitedByEmail?, nil: false
             }
         }
-        let failed = finished.filter { !kept.contains($0) }.map(\.user)
+        let failed = finished.filter { !kept.contains($0) }.map(\.invitee)
         guard !failed.isEmpty else {
             return
         }
         results = kept
         queue = failed
-        invitees = kept.map(\.user) + failed
+        invitees = kept.map(\.invitee) + failed
         next()
     }
 
@@ -185,17 +265,24 @@ package final class InviteModel: StateModel<InviteState> {
             move(to: .finished(results))
             return
         }
-        let user = queue.removeFirst()
+        let invitee = queue.removeFirst()
         move(to: .inviting(done: results, remaining: queue.count + 1))
         let inviter = inviter
+        let addresses = addresses
         let room = room
-        runner.start(limit: Self.limit, operation: { await inviter.invite(user, to: room) }) { [weak self] end in
+        let operation: @Sendable () async -> InviteOutcome = {
+            switch invitee {
+            case .user(let user): await inviter.invite(user, to: room)
+            case .email(let address): await addresses?.invite(email: address, to: room) ?? .notInvitedByEmail(.identityServerOff)
+            }
+        }
+        runner.start(limit: Self.limit, operation: operation) { [weak self] end in
             let outcome: InviteOutcome? =
                 switch end {
                 case .finished(let outcome): outcome
                 case .timedOut: nil
                 }
-            self?.results.append(InviteResult(user: user, outcome: outcome))
+            self?.results.append(InviteResult(invitee: invitee, outcome: outcome))
             self?.next()
         }
     }

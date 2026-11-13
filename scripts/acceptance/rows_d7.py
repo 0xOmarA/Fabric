@@ -39,7 +39,7 @@ PEERS = kit.REPO / "Tests" / "Peers"
 EI = PEERS / "EI"
 PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
-UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
+UNREADABLE = steps.UNREADABLE_WORDS
 RECOVERY_KEY = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{4}( [1-9A-HJ-NP-Za-km-z]{4}){11}$")
 
 # MARK: Independent processes (JSON lines over stdin/stdout, stopped with the row)
@@ -684,14 +684,15 @@ def d7(t: Row) -> None:
 
     # 2. Fabric signs in on an empty data folder. Neither nio device syncs again, so only the backup can give keys.
     app = t.launch(agent=False)
-    mac = steps.sign_in(t, app, server, alice)
+    mac = steps.sign_in(t, app, server, alice, keep_first_run=True)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
-    app.wait_for("the main window after signing in", 60, role="AXRadioButton", label="Home")
-    prompted = [s for s in app.texts() if s in ("Verify this Mac", "Use Recovery Key", "Enter Recovery Key…",
-                                                "Verify This Mac…")]
-    problems.check(bool(prompted),
+    t.wait("the first-run pages after signing in", lambda: steps.first_run_page(app), 60)
+    prompted = [s for s in app.texts() if s in ("Verify this Mac", "Use Another Device", "Use Recovery Key")]
+    problems.check("Verify this Mac" in prompted and "Use Recovery Key" in prompted,
                    "right after signing in to an account that has a key backup, the window offers to verify this Mac "
                    f"or to enter the recovery key (found: {prompted or 'nothing'})")
+    steps.skip_first_run(t, app)
+    app.wait_for("the main window after signing in", 60, role="AXRadioButton", label="Home")
     open_room(t, app, before_name)
     locked = t.wait(f"the old messages of “{before_name}” to show as unreadable",
                     lambda: unreadable(timeline_rows(app)), 90)

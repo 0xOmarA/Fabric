@@ -72,7 +72,7 @@ package struct ImportKeysJob: DeferredJob {
         } catch {
             let totals = work.reset()
             imports.finish(plan.entry.ticket, with: .failed(error, mergedBefore: totals))
-            Log.backup.error("key import failed: \(String(describing: error), privacy: .public)")
+            Log.backup.error("key import failed: \(cases: error)")
             return .abandoned
         }
     }

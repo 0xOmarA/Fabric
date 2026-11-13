@@ -27,6 +27,16 @@ package final class ConversationCardController: NSViewController {
             viewIfLoaded?.needsLayout = true
         }
     }
+    /// Whether the overlay covers the whole card, the header and the conversation hidden under it (New Message, whose
+    /// title row takes the header's place, 3.17.1), rather than lying under the header.
+    package var overlayCoversCard = false {
+        didSet {
+            guard overlayCoversCard != oldValue else {
+                return
+            }
+            viewIfLoaded?.needsLayout = true
+        }
+    }
 
     /// A card over `pane`.
     package init(pane: NSViewController) {
@@ -51,9 +61,11 @@ package final class ConversationCardController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
+        let covered = overlayCoversCard && slots.controller(in: .overlay) != nil
+        pane.view.isHidden = covered
         var top: CGFloat = 0
         if let header = slots.controller(in: .header) {
-            header.view.isHidden = !showsHeader
+            header.view.isHidden = !showsHeader || covered
             if showsHeader {
                 header.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: ConversationHeaderView.height)
                 top = ConversationHeaderView.height
@@ -72,7 +84,8 @@ package final class ConversationCardController: NSViewController {
             composer.view.frame = CGRect(x: 0, y: bottom, width: bounds.width, height: height)
         }
         pane.view.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bottom - top, 0))
-        slots.controller(in: .overlay)?.view.frame = CGRect(x: 0, y: overlayTop, width: bounds.width, height: max(bounds.height - overlayTop, 0))
+        let overlayFrom = covered ? 0 : overlayTop
+        slots.controller(in: .overlay)?.view.frame = CGRect(x: 0, y: overlayFrom, width: bounds.width, height: max(bounds.height - overlayFrom, 0))
     }
 
     /// Adds a slot's controller and its view.

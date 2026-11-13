@@ -55,7 +55,7 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
             inboxes[account] = submitter
             return .submitter(submitter)
         } catch {
-            Log.intents.error("the inbox of an account could not be opened: \(String(describing: error), privacy: .public)")
+            Log.intents.error("the inbox of an account could not be opened: \(cases: error)")
             return .unavailable
         }
     }
