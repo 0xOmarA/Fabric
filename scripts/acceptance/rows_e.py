@@ -479,9 +479,16 @@ def e6(t: Row) -> None:
 
     keyword = f"pineapple{secrets.token_hex(2)}"
     app.menu("Fabric/Settings…")
+    # Settings opens on the pane chosen last, which the identity's user defaults keep across rows and runs
+    # (FabricSettingsRow): choose Notifications in the sidebar, as K6S does.
+    app.wait_for("the Settings sidebar's Notifications row", 20, role="AXCell", exact="Notifications")
+    app.press("role=AXCell;exact=Notifications")
+    # “Mentions and keywords only” is a radio drawn by an NSButton, which Accessibility gives as AXCheckBox.
     app.wait_for("the Notifications settings", 15, role="AXCheckBox", exact="Mentions and keywords only")
     app.press("role=AXCheckBox;exact=Mentions and keywords only")
-    app.set("role=AXTextField;exact=Keywords", keyword)
+    # The keywords area is a SwiftUI text field: a value set from outside never reaches its binding, so the word is
+    # typed through the field editor (`insert`) and Return's commit asked for with AXConfirm.
+    app.ax("insert", "role=AXTextField;exact=Keywords", keyword)
     app.ax("action", "role=AXTextField;exact=Keywords", "AXConfirm")
     rules = lambda: alice.call("GET", "/_matrix/client/v3/pushrules/global/")  # noqa: E731
     quiet = lambda rule: not rule.get("enabled", True) or "notify" not in rule.get("actions", [])  # noqa: E731
