@@ -3,6 +3,7 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
+internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
