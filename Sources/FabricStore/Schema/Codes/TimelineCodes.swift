@@ -75,6 +75,9 @@ package enum GapCause: Int64, PersistedCode, CaseIterable {
     case suspectedSkip = 8
     /// A quarantined room delta (DC 6.9).
     case quarantined = 9
+    /// The end of a refetch after an unignore: the stretch below may still lack what the server withheld from the
+    /// person while they were ignored (DC 9.9).
+    case withheldWhileIgnored = 10
 }
 
 /// `timeline_gap.fill` and `thread_gap.fill`: the state of filling a gap (DC 7.4).

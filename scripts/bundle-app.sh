@@ -77,6 +77,41 @@ app_render_info_plist() {
     plutil -lint -s "$plist" || app_fail "$plist does not lint"
 }
 
+# The Info.plist keys through which LaunchServices chooses an app for a link or a file: URL schemes, document types and
+# the type declarations those name.
+APP_CLAIM_KEYS=(CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations)
+
+# app_plist_has KEY PLIST: whether PLIST has a top-level KEY of any type.
+app_plist_has() {
+    plutil -extract "$1" xml1 -o /dev/null "$2" >/dev/null 2>&1
+}
+
+# app_strip_suite_claims APP: a test copy claims no URL scheme, not even its sign-in callback, and no document type, so
+# LaunchServices never picks one for a `matrix:` link, a sign-in callback or a file the owner opens. A test that needs a
+# copy to receive a link hands it to that copy directly (`NSWorkspace.open(_:withApplicationAt:configuration:)`); a test
+# copy's sign-in callback never leaves its process (the loopback browser).
+app_strip_suite_claims() {
+    local plist="$1/Contents/Info.plist" key
+    for key in "${APP_CLAIM_KEYS[@]}"; do
+        if app_plist_has "$key" "$plist"; then
+            plutil -remove "$key" "$plist" || app_fail "cannot remove $key from $plist" || return 1
+        fi
+    done
+}
+
+# app_check_suite_claims APP: a bundle that carries `FabricTestSuite` holds none of APP_CLAIM_KEYS; the real app is not
+# checked here (preview/check.py checks its two schemes).
+app_check_suite_claims() {
+    local plist="$1/Contents/Info.plist" key
+    app_plist_has FabricTestSuite "$plist" || return 0
+    for key in "${APP_CLAIM_KEYS[@]}"; do
+        if app_plist_has "$key" "$plist"; then
+            app_fail "$1 is a test copy but its Info.plist carries $key, so LaunchServices could choose it for a link or a file"
+            return 1
+        fi
+    done
+}
+
 # app_package_deployment_target: the macOS deployment target of Package.swift (`.macOS(.v26)` gives 26.0), on
 # standard output, so the asset catalog is compiled for the same system the executable is built for.
 app_package_deployment_target() {
@@ -187,9 +222,12 @@ app_audit_bundle() {
     rm -rf "$audit"
     ditto "$app" "$audit" || app_fail "cannot copy $app to $audit" || return 1
     identifier="$(plutil -extract CFBundleIdentifier raw -o - "$plist")" || app_fail "no identifier in $plist" || return 1
+    if app_plist_has CFBundleURLTypes "$plist"; then
+        plutil -replace CFBundleURLTypes.1.CFBundleURLSchemes -json "[\"$identifier.audit\"]" "$plist" \
+            || app_fail "cannot render the audit callback scheme" || return 1
+    fi
     plutil -replace CFBundleIdentifier -string "$identifier.audit" "$plist" \
         && plutil -replace CFBundleDisplayName -string "Fabric Audit" "$plist" \
-        && plutil -replace CFBundleURLTypes.1.CFBundleURLSchemes -json "[\"$identifier.audit\"]" "$plist" \
         && plutil -replace OSLogPreferences -json \
             "{\"$subsystem\":{\"DEFAULT-OPTIONS\":{\"Level\":{\"Enable\":\"Debug\",\"Persist\":\"Debug\"},\"Enable-Private-Data\":true}}}" \
             "$plist" \

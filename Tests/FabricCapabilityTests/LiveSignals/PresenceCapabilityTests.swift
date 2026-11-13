@@ -16,8 +16,8 @@ import Testing
 struct PresenceCapabilityTests {
     /// Signed in, Alice is online at tuwunel and the profile menu's Show When I'm Online is checked. She chooses it:
     /// tuwunel reports her offline to Bob, and nio's sync applies her offline presence.
-    @Test(arguments: HomeserverKind.allCases) func presenceChoiceFromTheProfileMenuReachesNioAndTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func presenceChoiceFromTheProfileMenuReachesNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

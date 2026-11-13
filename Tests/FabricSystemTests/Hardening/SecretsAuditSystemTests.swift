@@ -296,12 +296,12 @@ struct BacklogNotice: Sendable, Equatable, Comparable {
     }
 
     /// The line `HealthBoard` writes when `account`'s delivery health becomes `health`: a change is a `notice` of
-    /// the notifications category (backbone 7.1), the health as `String(describing:)` gives it and the account in full,
-    /// as the tap hears a hashed value.
+    /// the notifications category (backbone 7.1), the health's shape as `\(cases:)` gives it and the account in full,
+    /// as the tap hears hashed values.
     init(healthChangedTo health: DeliveryHealth, account: AccountKey) {
         self.init(
             level: .notice, category: .notifications,
-            text: "delivery health changed: \(String(describing: health)) for account \(account.rawValue)")
+            text: "delivery health changed: \(LogCases.fullText(of: health)) for account \(account.rawValue)")
     }
 
     /// A notice of `text` at `level` in `category`, with every digit of `text` removed.
@@ -388,8 +388,10 @@ struct AuditMarkers: Sendable {
     }
 }
 
+#if DEBUG
 /// The audit's emissions as "Export Logs…" writes them: each as the unified log shows it without its private data,
-/// through the export's own line format and secret scan.
+/// through the export's own line format and secret scan. It reads `LogRecord`s, which exist in debug builds only, as
+/// the audit that calls it does.
 enum AuditExport {
     /// Writes `records` to `file` and returns its text.
     static func write(_ records: [LogRecord], to file: URL) throws -> String {
@@ -413,6 +415,7 @@ enum AuditExport {
         }
     }
 }
+#endif
 
 extension RigHost {
     /// Submits a `submit` line's `form` (`send`, `membership`) for `account`.

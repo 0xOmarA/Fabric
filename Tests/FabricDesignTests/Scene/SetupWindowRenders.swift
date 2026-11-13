@@ -275,7 +275,6 @@ enum SetupRenderPages {
         var context = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "07700 900123", .password: "x"])
         context.region = PhoneRegion(code: "GB")
         let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
-            .applying(.offered(.email), gaveUp: false)
             .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
         return [
             ("smallest-window-methods", SetupPages.page(for: .choosing(password, nil), context: context)),
@@ -288,7 +287,6 @@ enum SetupRenderPages {
     static func signIn() throws -> [(String, SetupPage)] {
         let named = SetupContext(serverName: "example.org", values: [.server: "example.org"])
         let password = legacy([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)], guest: true)
-            .applying(.offered(.email), gaveUp: false)
             .applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
         let github = try MxcUri("mxc://example.org/github")
         let gitlab = try MxcUri("mxc://example.org/gitlab")
@@ -299,12 +297,12 @@ enum SetupRenderPages {
                 identityProviders: [
                     IdentityProvider(id: "github", name: UserText("GitHub"), icon: github), IdentityProvider(id: "gitlab", name: UserText("GitLab"), icon: gitlab),
                 ]),
-        ]).applying(.notOffered, gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+        ]).applying(registration: .notOffered, gaveUp: false)
             .applying(picture: ProviderPictures.picture(.github), of: github).applying(picture: ProviderPictures.picture(.gitlab), of: gitlab)
-        let both = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)]).applying(.offered(.email), gaveUp: false)
+        let both = try oauth(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)])
         let preferred = try oauth(createsAccounts: true, deviceGrant: true, legacy: [preferringOAuth])
         let waiting = legacy([LoginFlow(type: .password)])
-        let gaveUp = legacy([LoginFlow(type: .password)]).applying(.temporary(.unavailable), gaveUp: true)
+        let gaveUp = legacy([LoginFlow(type: .password)])
             .applying(registration: .temporary(.unavailable), gaveUp: true)
         let grant = DeviceGrantPrompt(
             DeviceAuthorizationResponse(

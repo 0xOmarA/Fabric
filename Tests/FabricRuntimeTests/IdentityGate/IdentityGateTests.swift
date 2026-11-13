@@ -1,6 +1,7 @@
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
@@ -201,6 +202,49 @@ struct ConfirmIdentityMergeTests {
             return
         }
         #expect(content["watermark"] == .number(JSONNumber(Int64(1))))
+    }
+
+    /// Another device's write that landed on a copy read before this device's dropped this device's key: when sync
+    /// delivers that copy while the gate is confirmed, the confirmation runs again, without making the gate pending,
+    /// and merges this device's key back onto the latest copy, keeping the other device's key. A copy that still holds
+    /// the key starts nothing.
+    @Test func syncedCopyWithoutThisDevicesKeyWritesItBackKeepingTheOthers() async throws {
+        // Arrange
+        let unit = try await GateUnit.make()
+        guard case .bootSessionChanged(let change) = try await unit.acquire(in: try GateUnit.boot(0x05)) else {
+            Issue.record("the acquisition did not see a boot-session change")
+            return
+        }
+        _ = try await unit.runEngine(until: try #require(change.confirmation.intent))
+        let withKey = try #require(Self.object(unit.marker.whole))
+        let other = try MarkerText.copy(#"{"devices":{"OTHERDEVICE":{"store_id":"ffeeddccbbaa99887766554433221100","watermark":3,"v":1}}}"#)
+        let gate = unit.gate
+
+        // Act
+        let untouched = try await unit.write { txn throws(StoreFailure) in try gate.syncedMarkers(withKey, in: &txn) }
+        unit.marker.setWhole(other)
+        let dropped = try #require(Self.object(other))
+        let started = try await unit.write { txn throws(StoreFailure) in try gate.syncedMarkers(dropped, in: &txn) }
+        let gateWhileRunning = try await unit.binding().gate
+        let outcome = try await unit.runEngine(until: try #require(started))
+
+        // Assert
+        let whole = try #require(Self.object(unit.marker.whole))
+        #expect(untouched == nil)
+        #expect(gateWhileRunning == .confirmed)
+        #expect(outcome == .removed || outcome == .succeeded)
+        #expect(RollbackMarkerDocument.devices(in: whole) == ["OTHERDEVICE", "FIXTUREDEV"])
+        #expect(unit.marker.puts == 2)
+        #expect(unit.retirements.reasons.isEmpty)
+        #expect(try await unit.binding().gate == .confirmed)
+    }
+
+    /// The object of a present copy.
+    private static func object(_ copy: MarkerCopy) -> JSONObject? {
+        guard case .present(let object) = copy else {
+            return nil
+        }
+        return object
     }
 }
 

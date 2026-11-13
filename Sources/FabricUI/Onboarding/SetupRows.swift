@@ -410,8 +410,11 @@ struct SetupRowBuilder {
         case .code:
             font = FabricFont.font(.recoveryKey)
             alignment = .center
-        case .text, .secure:
+        case .text:
             font = SetupText.fieldFont
+            alignment = .natural
+        case .secure:
+            font = SetupText.secureFieldFont
             alignment = .natural
         }
         if view.placeholderAttributedString?.string != field.placeholder {
@@ -470,16 +473,12 @@ struct SetupRowBuilder {
     }
 
     /// A borderless button whose title is drawn in `link`, disabled in `metaText`.
-    private func linkButton(_ link: SetupLink, font: NSFont) -> NSButton {
-        let button = NSButton(title: link.title, target: nil, action: nil)
-        button.isBordered = false
-        button.bezelStyle = .inline
-        button.setButtonType(.momentaryChange)
+    private func linkButton(_ link: SetupLink, font: NSFont) -> ContentLinkButton {
+        let button = ContentLinkButton(title: link.title, font: font, ink: .fixed(link.isEnabled ? .link : .metaText))
+        button.contrast = contrast
         button.isEnabled = link.isEnabled
-        button.attributedTitle = SetupText.plain(link.title, font: font, colour: link.isEnabled ? .link : .metaText, alignment: .center)
         button.setAccessibilityHelp(link.hint)
         host.bind(button, to: link.action)
-        button.sizeToFit()
         return button
     }
 
@@ -541,10 +540,6 @@ struct SetupRowBuilder {
     /// The "Other Sign-In Options" pull-down: 13 pt `link` with a 9 pt chevron, its menu the uncommon ways in. A
     /// borderless button that pops its menu under itself, with the pop-up button's role.
     private func otherOptionsRow(_ links: [SetupLink]) -> SetupRow {
-        let title = NSMutableAttributedString(attributedString: SetupText.plain(SetupCopy.otherOptions + " ", font: SetupText.linkFont, colour: .link, alignment: .center))
-        if let chevron = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold)) {
-            title.append(SetupText.glyphString(chevron, colour: .link, font: SetupText.linkFont))
-        }
         let menu = NSMenu()
         for link in links {
             let item = NSMenuItem(title: link.title, action: nil, keyEquivalent: "")
@@ -552,17 +547,14 @@ struct SetupRowBuilder {
             host.bind(item, to: link.action)
             menu.addItem(item)
         }
-        let button = NSButton(title: SetupCopy.otherOptions, target: nil, action: nil)
-        button.isBordered = false
-        button.bezelStyle = .inline
-        button.attributedTitle = title
+        let button = ContentLinkButton(title: SetupCopy.otherOptions, font: SetupText.linkFont, trailingSymbol: SymbolUse(.chevronDown, 9, .semibold))
+        button.contrast = contrast
         button.menu = menu
         button.isEnabled = !page.isBusy
         button.setVoiceOverRole(.popUpButton)
         button.setVoiceOverLabel(SetupCopy.otherOptions)
         host.bindMenu(button, menu: menu)
-        button.sizeToFit()
-        let size = button.frame.size
+        let size = button.intrinsicContentSize
         return SetupRow(kind: .other, height: size.height, views: [button]) { frame in
             button.frame = CGRect(x: (frame.midX - size.width / 2).rounded(), y: frame.minY, width: size.width, height: size.height)
         }
@@ -692,7 +684,7 @@ extension SetupField {
         case .password: .password
         case .newPassword, .verifyPassword: .newPassword
         case .signInCode, .code, .lastGroup: .oneTimeCode
-        case .guestName, .registrationToken: nil
+        case .guestName, .registrationToken, .recoveryKey: nil
         case .resetContact, .emailAddress: .emailAddress
         case .phoneNumber: .telephoneNumber
         }

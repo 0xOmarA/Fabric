@@ -118,6 +118,16 @@ nonisolated package struct RoomActions: Sendable {
         try await edit(room, [.remove(.favourite), .add(.lowPriority, nil)])
     }
 
+    /// A Tags › item: tags the room with the user tag `tag` (`u.` names, `room_tagging.md`), with no order.
+    func addTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
+        try await edit(room, [.add(tag, nil)])
+    }
+
+    /// A Tags › item: removes the user tag `tag`.
+    func removeTag(_ room: RoomId, _ tag: TagName) async throws(CommandSubmitFailure) {
+        try await edit(room, [.remove(tag)])
+    }
+
     /// Remove from Low Priority: removes `m.lowpriority`.
     package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
         try await edit(room, [.remove(.lowPriority)])
@@ -157,7 +167,7 @@ nonisolated package struct RoomActions: Sendable {
         do {
             start = try await readers.read { snapshot throws(StoreFailure) in try RoomForgotten.start(of: room, user: user, in: snapshot) }.value
         } catch {
-            Log.ui.error("a forgotten room's hold could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a forgotten room's hold could not be read: \(cases: error)")
             start = .notHeld
         }
         let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .forget), lane: .serial(.room(room))))
@@ -334,7 +344,7 @@ nonisolated package struct RoomActions: Sendable {
                 return .source(String(decoding: raw, as: UTF8.self))
             }.value
         } catch {
-            Log.ui.error("an event's source could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an event's source could not be read: \(cases: error)")
             return .unreadable
         }
     }
@@ -367,7 +377,7 @@ nonisolated package struct RoomActions: Sendable {
             case .privateReceipt: return .readPrivate
             }
         } catch {
-            Log.ui.error("the receipt preference could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the receipt preference could not be read: \(cases: error)")
             return .read
         }
     }

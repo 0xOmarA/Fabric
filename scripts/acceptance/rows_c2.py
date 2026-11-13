@@ -280,7 +280,7 @@ class Findings:
 # MARK: The row
 
 
-@row("C2", "Inline images, thumbnails, Quick Look, download, authenticated media", unlocked=False)
+@row("C2", "Inline images, thumbnails, Quick Look, download, authenticated media", unlocked=True)
 def c2(t: Row) -> None:
     server = t.server()
     proxy = CountingProxy(server.port, t.instance.port_base + 9)
@@ -293,7 +293,9 @@ def c2(t: Row) -> None:
 def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     findings = Findings(t)
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    choose = t.choose_files()
+    chooser = Path(choose["FABRIC_SUITE_CHOOSE"])
+    app = t.launch(agent=False, extra_env=choose)
 
     class Through:
         url = proxy.url
@@ -402,6 +404,8 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
             continue
         before = proxy.requests("/_matrix/client/v1/media/download/")
+        # Found again just before acting: a viewer window opened by the row before moves the window paths.
+        node = (media_rows(app, bob.localpart, sent[kind].label) or [node])[0]
         app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
         item = sent[kind]
         try:
@@ -420,17 +424,38 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
         findings.check(bool(copies), f"the {kind}'s original is on disk byte for byte under the data root "
                                      f"({[str(p.relative_to(t.root)) for p in copies] or 'no file with its sha256'})")
 
-    # Download: what the app offers to save a file somewhere of the user's choosing.
-    offered = []
-    for kind, node in rows.items():
-        offered += [f"{kind}: {n}" for n in custom_actions(node)
-                    if any(w in n.lower() for w in ("save", "download", "export"))]
-    menu_words = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem"
-                  and any(w in (n.get("title") or "").lower() for w in ("save", "download"))]
-    findings.check(bool(offered or menu_words),
-                   "the app offers a Download or Save action for a received file (row actions with save/download: "
-                   f"{offered or 'none'}; on every media row the actions are "
-                   f"{sorted({a for node in rows.values() for a in custom_actions(node)}) or 'none'})")
+    # Download: Save to File… on the image and the file row. The test copy answers its save request with the row's
+    # chooser folder (`t.choose_files`), so no panel shows; the saved bytes must be the ones bob sent.
+    for kind in ("image", "file"):
+        item = sent[kind]
+        node = (media_rows(app, bob.localpart, item.label) or [rows.get(kind)])[0]
+        if node is None:
+            continue
+        saver = next((a for a in node.get("actions", []) if a.startswith("Name:Save to File")), None)
+        if saver is None:
+            findings.check(False, f"the {kind} row offers Save to File… (its actions: {custom_actions(node) or 'none'})")
+            continue
+        before = proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
+        app.ax("action", f"path={node['path']}", saver)
+        target = chooser / item.name
+        try:
+            t.wait(f"Save to File… on the {kind} row to write “{item.name}” into the chooser folder",
+                   lambda: target.exists() and target.stat().st_size == len(item.data), 60)
+            saved = hashlib.sha256(target.read_bytes()).hexdigest()
+            findings.check(saved == item.digest,
+                           f"Save to File… on the {kind} row wrote “{item.name}”, {target.stat().st_size} bytes, sha256 "
+                           f"{saved[:12]}… (bob sent {len(item.data)} bytes, sha256 {item.digest[:12]}…)")
+        except Fail as failure:
+            others = sorted(p.name for p in chooser.iterdir()) if chooser.exists() else []
+            findings.check(False, f"{failure} (the chooser folder holds {others or 'nothing'})")
+        fetched = [s for s in proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
+                   if s not in before]
+        # Opening the row first fetched the original (checked above); a save may then write the copy that download
+        # left, so it counts when every download of the original, before or now, was authenticated.
+        earlier = [s for s in before if s.status == 200 and s.via == "header"]
+        findings.check((any(s.status == 200 for s in fetched) or bool(earlier)) and all(s.via == "header" for s in fetched),
+                       f"saving the {kind} wrote the original fetched authenticated: "
+                       f"{[s.shown() for s in fetched] or 'no new request; the original came from ' + str([s.shown() for s in earlier])}")
 
     # Every media request authenticated, none to the old unauthenticated endpoints.
     media = proxy.requests("/media/")

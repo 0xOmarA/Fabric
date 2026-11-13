@@ -6,7 +6,7 @@ package import FabricUI
 internal import os
 
 /// The verification sheets of the shown account (ES 1.8.11, EI 1.24): FabricUI's verification form over each open flow
-/// in a window of its own, whichever side started the flow, and a profile's Verify.
+/// as a sheet in front of the window, whichever side started the flow, and a profile's Verify.
 extension MainWindowController {
     /// Hands the shown account's flows to the window: its open flow's sheet, if one waits, and every later one.
     func presentVerifications(of session: AccountSession) {
@@ -33,50 +33,79 @@ extension MainWindowController {
         tasks.spawn {
             switch await verifications.request(.user(user)) {
             case .started: break
-            case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(String(describing: failure), privacy: .public)")
+            case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(cases: failure)")
             case .stoppedWaiting: Log.ui.notice("a verification request was recorded, but its flow was not waited for")
+            case .refused(let failure): Log.ui.notice("a verification request was refused: \(cases: failure)")
             }
         }
     }
 
-    /// Shows the sheet of `model`, replacing a sheet of another flow; one of the account's windows, which closes when
-    /// it leaves. A flow its relay hands over after the account left shows nothing.
+    /// Shows the sheet of `model`, replacing a sheet of another flow. It is a sheet on the main window's topmost sheet,
+    /// as every form is (DESIGN.md 3.30.1), never a window of its own: on first run's pages while they show, so the
+    /// flow Verify This Mac started appears on the page that waits for it, in front of it, and the user can never be
+    /// left looking at the page's waiting line while the flow moves on in a window behind the main window (the owner's
+    /// report: the chooser opened behind the waiting box). The scope brings the main window forward as the sheet begins.
+    /// A flow its relay hands over after the account left shows nothing.
     private func showVerification(_ model: VerificationSheetModel, of session: AccountSession) {
         if case .shown(let shown, _, _) = verificationSheet, shown === model {
             return
         }
-        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { [weak self, weak session, weak model] in
+        let close: @MainActor () -> Void = { [weak self, weak session, weak model] in
             guard let model else {
                 return
             }
-            session?.verifications.closed(model)
             if case .shown(let shown, _, _) = self?.verificationSheet, shown === model {
                 self?.closeVerificationWindow()
             }
+            session?.verifications.closed(model)
         }
-        let window = NSWindow(contentViewController: controller)
-        window.styleMask = [.titled, .closable]
-        window.title = VerificationCopy.title
-        window.isReleasedWhenClosed = false
-        let presentation = session.ui.open(window, as: .verification) { [weak self, weak window] in
-            if case .shown(_, let shown, _) = self?.verificationSheet, shown === window {
+        let controller = FormHosting.verification(model, cameras: parts.capture.qrCameras) { close() }
+        closeVerificationWindow()
+        let sheet = Self.formSheet(for: controller, titled: VerificationCopy.title)
+        let parent = topmostVerificationParent()
+        let presentation = session.ui.attach(sheet, to: parent, as: .verification) { [weak self, weak sheet] in
+            if case .shown(_, let shown, _) = self?.verificationSheet, shown === sheet {
                 self?.verificationSheet = .none
+                self?.verificationParent = nil
             }
         }
         guard let presentation else {
             return
         }
-        closeVerificationWindow()
-        verificationSheet = .shown(model, window, presentation)
+        verificationSheet = .shown(model, sheet, presentation)
+        verificationParent = parent
+        verificationClose = close
         statistics.verificationSheets += 1
     }
 
-    /// Closes the verification window, if one is open.
+    /// The sheet a verification sheet goes on: the main window's topmost sheet (first run's pages while they show), or
+    /// the main window itself while it has none, read through the window's sheet holder so a gating test's stand-in
+    /// queue answers as AppKit does.
+    private func topmostVerificationParent() -> NSWindow? {
+        Self.topmostSheet(of: window, in: parts.sheets)
+    }
+
+    /// `window`'s topmost sheet, read through `sheets`' holders (AppKit's own in the app, a test's queue in a test), or
+    /// `window` itself while it has none.
+    package static func topmostSheet(of window: NSWindow?, in sheets: any WindowSheets) -> NSWindow? {
+        var holder = window
+        while let current = holder, let sheet = current.attachedSheet ?? sheets.holder(of: current).attachedSheet {
+            holder = sheet
+        }
+        return holder
+    }
+
+    /// Closes the verification sheet, if one shows.
     private func closeVerificationWindow() {
-        if case .shown(_, let window, let presentation) = verificationSheet {
+        if case .shown(_, let sheet, let presentation) = verificationSheet {
             verificationSheet = .none
             presentation.end()
-            window.close()
+            if let parent = verificationParent {
+                AccountUIScope.end(sheet, on: parts.sheets.holder(of: parent))
+            }
+            verificationParent = nil
+            verificationClose = nil
+            sheet.close()
         }
     }
 }

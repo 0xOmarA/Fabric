@@ -192,14 +192,19 @@ final class MemberRowView: NSTableRowView {
     private var name = ""
     /// The detail.
     private var detail = ""
+    /// The element VoiceOver reads for the member.
+    let target = RowPressTarget()
 
     /// An empty row.
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         identifier = Self.reuseIdentifier
         addSubview(texts)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        // VoiceOver reads the member through the row's target (`RowPressTarget`); the row view, which AppKit serves as
+        // the row's cell, reads nothing itself.
+        target.install(in: self)
+        target.role = .staticText
+        target.read = { [weak self] in self?.spoken }
     }
 
     /// Views are built in code only.
@@ -229,8 +234,8 @@ final class MemberRowView: NSTableRowView {
         ])
     }
 
-    /// The member's name and detail.
-    override func accessibilityLabel() -> String? {
+    /// The member's name and detail, as VoiceOver reads them.
+    var spoken: String {
         detail.isEmpty ? name : "\(name), \(detail)"
     }
 }

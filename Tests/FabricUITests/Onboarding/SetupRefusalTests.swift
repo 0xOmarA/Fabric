@@ -178,25 +178,29 @@ extension SetupFlowControllerTests {
         #expect(stale.notice == .refusal(SetupCopy.enterPassword) && stale.refusedField == .password, "\(SetupPagesTests.kinds(stale))")
     }
 
-    /// Forgot Password? on a server that resets only by phone asks for the number: Continue over the empty field sends
-    /// nothing and says "Enter a phone number." under the number's field, never the email sentence.
-    @Test func phoneOnlyResetAsksForTheNumber() async throws {
+    /// Forgot Password? asks for an email address or a phone number, since nothing a signed-out client may read says
+    /// which the server resets by: the field takes either, the region pop-up joins it once what is typed reads as a
+    /// number, and Continue over the field emptied again sends nothing and refuses the field.
+    @Test func resetAsksForAnEmailAddressOrAPhoneNumber() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
-        script.resetProbe = { _ in .offered(.phone) }
         let flow = SetupFlowHarness(script)
         await Self.signedInTo("example.org", flow: flow)
         flow.controller.perform(.forgotPassword)
         let contact = flow.controller.pageView.page
 
         // Act
+        flow.controller.edit(.resetContact, text: "07700 900123")
+        let number = flow.controller.pageView.page
+        flow.controller.edit(.resetContact, text: "")
         flow.controller.perform(.requestReset)
         let refused = flow.controller.pageView.page
 
         // Assert
-        #expect(contact.title == SetupCopy.resetTitle && SetupPagesTests.kinds(contact).contains("region"), "\(SetupPagesTests.kinds(contact))")
-        #expect(refused.notice == .refusal(SetupCopy.enterPhone) && refused.refusedField == .resetContact, "\(String(describing: refused.notice))")
+        #expect(contact.title == SetupCopy.resetTitle && !SetupPagesTests.kinds(contact).contains("region"), "\(SetupPagesTests.kinds(contact))")
+        #expect(SetupPagesTests.kinds(number).contains("region"), "\(SetupPagesTests.kinds(number))")
+        #expect(refused.notice == .refusal(SetupCopy.enterEmail) && refused.refusedField == .resetContact, "\(String(describing: refused.notice))")
         #expect(!flow.backend.calls.contains { if case .resetRequest = $0 { true } else { false } }, "\(flow.backend.calls)")
     }
 }

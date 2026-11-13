@@ -163,6 +163,22 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
+    /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
+    /// raw `bytes` (a download's ciphertext).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, bytes: [UInt8]) {
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer(status: status, body: bytes)) } })
+    }
+
+    /// Answers every later `method` request whose path starts with `prefix` and that carries `authorization`, and the
+    /// ones held now, with `status` and the JSON text `body`, before any other answer: one account's refusal on a path
+    /// several accounts of the same user share (the account's one rollback-marker document).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, authorization: RequestAuthorization, status: Int, body: String) {
+        deliver(
+            state.withLock {
+                $0.script { $0.credentialed.append(CredentialedAnswer(prefix: "\(method) \(prefix)", authorization: authorization, answer: ScriptedAnswer.of(status: status, body: body))) }
+            })
+    }
+
     /// Serves the later `access` requests whose path starts with `prefix`, and the ones held now, as a server keeps
     /// account data: a write (`PUT`) stores its body under its path and is answered `200 {}`; a read (`GET`) is answered
     /// the body the last write to its path stored, `404 M_NOT_FOUND` before any (the spec's answer for account data never
@@ -259,7 +275,8 @@ final class HeldTransport: HTTPTransport {
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         let waiting = HeldRequest(
-            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, destination: request.destination, observer: observer)
+            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, authorization: request.authorization,
+            destination: request.destination, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -490,6 +507,8 @@ private struct WireScripts {
     /// transaction ID a producer generates, the device an account data type names); an exact answer wins, then the
     /// longest prefix.
     var prefixed: [String: PrefixedAnswer] = [:]
+    /// The standing answers for one credential's requests by method and path prefix, which win over every other.
+    var credentialed: [CredentialedAnswer] = []
     /// The account data the wire keeps (`HeldTransport.keepAccountData(_:pathPrefix:)`): the body of the last write
     /// taken, by path.
     var accountData: [String: [UInt8]] = [:]
@@ -533,6 +552,9 @@ private struct WireScripts {
         }
         if holding.contains(request.key) {
             return nil
+        }
+        if let credentialed = credentialed.last(where: { request.key.hasPrefix($0.prefix) && request.authorization == $0.authorization }) {
+            return credentialed.answer
         }
         let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
         switch standing[request.key].map(PrefixedAnswer.fixed) ?? byPrefix {
@@ -634,10 +656,22 @@ private struct HeldRequest {
     let since: String?
     /// Its body bytes: what a write to account data the wire keeps stores.
     let body: [UInt8]
+    /// Its credential.
+    let authorization: RequestAuthorization
     /// Where its response body goes.
     let destination: BodyDestination
     /// Its exchange's observer.
     let observer: any TransportObserver
+}
+
+/// A standing answer for the requests of one credential whose method and path start with `prefix`.
+private struct CredentialedAnswer {
+    /// The method and path prefix.
+    let prefix: String
+    /// The credential.
+    let authorization: RequestAuthorization
+    /// The answer.
+    let answer: ScriptedAnswer
 }
 
 /// The requests a held wire holds, by ticket.
@@ -992,6 +1026,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
     private(set) var requests: [WebAuthRequest] = []
     /// The end handler of the session started last, until it ends.
     private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+    /// How often the app closed the sheet itself.
+    private(set) var cancellations = 0
 
     /// A browser with no session.
     init() {}
@@ -1003,8 +1039,9 @@ final class ScriptedBrowser: WebAuthSessionStarting {
         return true
     }
 
-    /// Forgets the session without ending it.
+    /// Forgets the session without ending it, as the app's close of the sheet does.
     func cancel() {
+        cancellations += 1
         ending = nil
     }
 
@@ -1039,6 +1076,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
     /// The questions and messages that stayed open (`holds`), in the order they were shown.
     private(set) var held: [HeldPrompt] = []
 
@@ -1085,6 +1126,16 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
+    /// Cancels the composer's Add Link and counts it.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkPrompts += 1
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Times the composer's Add Link was asked.
+    private(set) var linkPrompts = 0
+
     /// Records the prompt and answers it, or holds it open.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1
@@ -1110,6 +1161,13 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
+        return .gone
+    }
+
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
@@ -1129,7 +1187,7 @@ final class ScriptedPrompts: WindowPrompting {
     private func hold(_ message: String, on window: NSWindow?, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         var sheet: (window: NSWindow, holder: any SheetHolding)?
         if let sheets, let window {
-            let alert = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            let alert = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
             alert.isReleasedWhenClosed = false
             sheets.begin(alert, on: window)
             sheet = (alert, sheets.holder(of: window))

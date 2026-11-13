@@ -6,9 +6,9 @@
 /// - `HostSeededFault.$switchedOn.withValue(fault) { ... }` around a generic body that starts its own scenario, so the
 ///   body runs unchanged.
 ///
-/// The scenario passes the option only to the hosts whose role the fault acts in (`host`): an agent host serving the
-/// fixtures or its own composition, or an app host's writer. A host refuses a fault it cannot serve, so a fault routed
-/// to the wrong host fails the launch instead of seeding nothing.
+/// The scenario passes the option only to the hosts whose role the fault acts in (`host`): the agent host serving the
+/// fixtures. A host refuses a fault it cannot serve, so a fault routed to the wrong host fails the launch instead of
+/// seeding nothing.
 ///
 /// ```swift
 /// try await HostSeededFault.$switchedOn.withValue(.wrongAnnotation) {
@@ -20,12 +20,6 @@ enum HostSeededFault: String, Sendable, CaseIterable {
     case schemaMismatch = "schema-mismatch"
     /// AA-G4's: `fixture_step` listed idempotent while each call adds a message.
     case wrongAnnotation = "wrong-annotation"
-    /// AA-G5's: the app writes every grant at Read and Send whatever scope the user chose.
-    case unenforcedScope = "unenforced-scope"
-    /// AA-G7's: a call that succeeded leaves no activity row.
-    case missingAuditRow = "missing-audit-row"
-    /// AA-G18's: `fixture_numbers`' page cursor opens for any client.
-    case leakedToken = "leaked-token"
     /// AA-G17's: `fixture_whoami` answers the display name it read in its error's text.
     case untrustedTextInError = "untrusted-text-in-error"
 
@@ -33,12 +27,9 @@ enum HostSeededFault: String, Sendable, CaseIterable {
     /// `ServedCatalog.withFixturesSeeding` takes its place.
     @TaskLocal static var switchedOn: HostSeededFault?
 
-    /// The role of the host whose code carries the fault.
+    /// The role of the host whose code carries the fault: every fault is a fixture's, which the agent host serves.
     var host: HostRoleArgument {
-        switch self {
-        case .schemaMismatch, .wrongAnnotation, .missingAuditRow, .leakedToken, .untrustedTextInError: .agent
-        case .unenforcedScope: .app
-        }
+        .agent
     }
 
     /// The options a host of `role` launches with when `fault` is seeded: `--seeded-fault` when the fault acts in that

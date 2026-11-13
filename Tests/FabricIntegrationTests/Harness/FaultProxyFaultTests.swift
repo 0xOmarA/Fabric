@@ -1,3 +1,4 @@
+import FabricCore
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -329,7 +330,7 @@ import FabricTestHarness
         try await ProxyFixture.with { fixture in
             // Arrange
             let redirecting = try await FaultProxy.start(upstream: try #require(URL(string: "http://127.0.0.1:1")), clock: .virtual)
-            let callback = "app.fabric.mac:/sso/callback?loginToken=token-1"
+            let callback = "\(Channel.tests.bundleIdentifier):/sso/callback?loginToken=token-1"
             let answer = ReplacementResponse(
                 status: 302, body: .text(""), contentType: "text/plain", headers: ["Location": callback, "Set-Cookie": "grant=1; Path=/"])
             try await redirecting.addRule(.exactPath("/hop"), .replace(answer, forward: .never))

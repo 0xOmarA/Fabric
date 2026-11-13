@@ -162,6 +162,29 @@ struct SchemaEvolutionTests {
         #expect(failure == .duplicateModule(ProbeModule.id))
     }
 
+    /// A module that needs another module's tables is refused when that module is missing or registered after it, so a
+    /// file never exists without the tables its statements touch, and is accepted after it.
+    @Test func aModuleIsRefusedUnlessWhatItRequiresIsRegisteredBeforeIt() throws {
+        // Arrange
+        let missing: [any SchemaModule.Type] = [ProbeDependentModule.self]
+        let after: [any SchemaModule.Type] = [ProbeDependentModule.self, ProbeModule.self]
+        let before: [any SchemaModule.Type] = [ProbeModule.self, ProbeDependentModule.self]
+
+        // Act
+        let withoutIt = #expect(throws: SchemaModuleSetError.self) {
+            _ = try SchemaModuleSet(missing)
+        }
+        let afterIt = #expect(throws: SchemaModuleSetError.self) {
+            _ = try SchemaModuleSet(after)
+        }
+        let accepted = Result { try SchemaModuleSet(before) }
+
+        // Assert
+        #expect(withoutIt == .requiredModuleMissing(ProbeDependentModule.id, requires: ProbeModule.id))
+        #expect(afterIt == .requiredModuleMissing(ProbeDependentModule.id, requires: ProbeModule.id))
+        #expect((try? accepted.get()) != nil)
+    }
+
     /// A registry file written by the newer build: version 2 with raised writers and one row.
     private static func seedRegistry(_ url: URL) async throws {
         let newer = try await SharedDatabase.open(

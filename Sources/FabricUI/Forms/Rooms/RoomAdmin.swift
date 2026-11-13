@@ -18,7 +18,7 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
         case .notPermittedByServer: self = .connection(.refused(.forbidden))
         case .gaveUp: self = .connection(.noAnswer)
         case .cancelled: self = .connection(.cancelled)
-        case .localFault, .concurrentEditing, .preconditionFailed: self = .connection(.internalFault)
+        case .localFault, .concurrentEditing, .preconditionFailed, .notConfirmed: self = .connection(.internalFault)
         }
     }
 }

@@ -99,7 +99,7 @@ package actor PresenceReads {
             Log.sync.notice("the server refused a presence read")
             return .refused
         } catch {
-            Log.sync.notice("a presence read failed: \(String(describing: error), privacy: .public)")
+            Log.sync.notice("a presence read failed: \(cases: error)")
             return .unavailable
         }
         let report = PresenceReport(

@@ -7,8 +7,9 @@ internal import Synchronization
 /// The logging facade: one `LogChannel` per category, all under one subsystem (backbone 7.1).
 ///
 /// The subsystem is `BuildIdentity.bundleIdentifier`, a generated constant rather than `Bundle.main`, so
-/// the app, the agent, the host and tests log under one predicate
-/// (`log stream --predicate 'subsystem == "app.fabric.mac"'`). There is no other way to log: `print`,
+/// the app, the agent and the host of one build log under one predicate
+/// (`log stream --predicate 'subsystem == "app.fabric.mac"'` for the release channel), and test executables and
+/// suite bundles, compiled as the tests channel, under `app.fabric.mac.tests`. There is no other way to log: `print`,
 /// `NSLog`, `os_log` and file loggers are forbidden (lint L4), and secrets and user text cannot be
 /// interpolated at all (7.3).
 ///
@@ -61,6 +62,8 @@ package enum Log {
     package static let ui = logger(for: .ui)
     /// Agent access: connections, calls, approvals (AA 13).
     package static let agentAccess = logger(for: .agentAccess)
+    /// Hover: each change of what the pointer hovers in a list, the transcript or a page of buttons, by kind (ES).
+    package static let hover = logger(for: .hover)
 
     /// The channel of `category` under Fabric's subsystem.
     package static func logger(for category: LogCategory) -> LogChannel {
@@ -110,6 +113,9 @@ package enum LogCategory: String, Sendable, CaseIterable {
     case ui
     /// Agent access: connections, calls, approvals (AA 13; appended, CR-W12-50).
     case agentAccess
+    /// Hover: each change of what the pointer hovers, by kind and class name only, a few lines a second at most (ES;
+    /// appended for the real-pointer trace of 2026-11-13).
+    case hover
 }
 
 /// The levels of backbone 7.1, in rising order of weight.
@@ -243,6 +249,23 @@ package struct LogPrivacy: Sendable, Equatable {
     }
 }
 
+/// The privacy of a value whose type is not marked safe to print (`PublicLogValue`): `.private`, `.private(mask:)` or
+/// `.auto`, never `.public`, so writing `.public` for such a value does not compile.
+package struct HiddenLogPrivacy: Sendable, Equatable {
+    /// The privacy it stands for.
+    let privacy: LogPrivacy
+
+    /// The value redacted as `<private>`.
+    package static let `private` = HiddenLogPrivacy(privacy: .private)
+    /// `os.Logger`'s default: numbers and Booleans in clear, everything else redacted.
+    package static let auto = HiddenLogPrivacy(privacy: .auto)
+
+    /// A private value under `mask`.
+    package static func `private`(mask: LogPrivacyMask) -> HiddenLogPrivacy {
+        HiddenLogPrivacy(privacy: .private(mask: mask))
+    }
+}
+
 /// How a `LogPrivacy` picks a value's mask.
 enum LogPrivacyRule: Sendable, Equatable {
     /// Always this mask.
@@ -271,6 +294,11 @@ enum LogMask: Sendable, Equatable {
 /// (`"applied \(count, privacy: .public) rooms"`). Values are taken as `os.Logger` takes them, as escaping autoclosures,
 /// so a message nobody reads evaluates nothing.
 ///
+/// A value is shown in clear (`.public`) only when it is a `String` the call site took from a named property, a
+/// `PublicLogValue` (numbers, durations and types reviewed as safe to print), or its shape through `\(cases: value)`;
+/// any other `CustomStringConvertible` value takes `HiddenLogPrivacy`, which has no `.public`, so writing one does not
+/// compile, and lint L47 refuses a `.public` string built by printing a value (`String(describing:)`, a description).
+///
 /// Only `String`, `CustomStringConvertible` and metatype values interpolate. The wrapper types of 7.3 conform to none
 /// of them, so passing one fails to compile with the missing `CustomStringConvertible` conformance, as with
 /// `os.Logger`. `scripts/check-unloggable.sh` type-checks every wrapper through `Log` (`Log.platform.debug("\(value)")`)
@@ -293,10 +321,11 @@ package struct LogMessage: ExpressibleByStringInterpolation {
     /// The message with every value evaluated once.
     func rendered() -> RenderedLogMessage {
         RenderedLogMessage(
-            segments.map { segment in
+            segments.flatMap { segment in
                 switch segment {
-                case .literal(let text): RenderedLogSegment(text: text, mask: .none)
-                case .value(let value, let mask): RenderedLogSegment(text: value(), mask: mask)
+                case .literal(let text): [RenderedLogSegment(text: text, mask: .none)]
+                case .value(let value, let mask): [RenderedLogSegment(text: value(), mask: mask)]
+                case .structure(let parts): parts()
                 }
             })
     }
@@ -326,11 +355,40 @@ package struct LogInterpolation: StringInterpolationProtocol {
         segments.append(.value(value, privacy.mask(for: String.self)))
     }
 
-    /// Appends a value's `description` under `privacy`.
+    /// Appends a value's `description` under `privacy`, which is never `.public`: a type is shown in clear only when it
+    /// is marked safe to print (`PublicLogValue`) or through `\(cases:)`. Disfavoured, so a `PublicLogValue` written
+    /// without a privacy, or with a private one, takes its own overload instead of being ambiguous.
+    @_disfavoredOverload
     package mutating func appendInterpolation<Value: CustomStringConvertible>(
-        _ value: @autoclosure @escaping () -> Value, privacy: LogPrivacy = .auto
+        _ value: @autoclosure @escaping () -> Value, privacy: HiddenLogPrivacy = .auto
     ) {
+        segments.append(.value({ value().description }, privacy.privacy.mask(for: Value.self)))
+    }
+
+    /// Appends the `description` of a value whose type is marked safe to print, under `privacy`, `.public` included.
+    package mutating func appendInterpolation<Value: PublicLogValue>(_ value: @autoclosure @escaping () -> Value, privacy: LogPrivacy = .auto) {
         segments.append(.value({ value().description }, privacy.mask(for: Value.self)))
+    }
+
+    /// Appends an integer under `privacy`; a literal (`\(7)`) takes this one rather than the generic ones.
+    package mutating func appendInterpolation(_ value: @autoclosure @escaping () -> Int, privacy: LogPrivacy = .auto) {
+        segments.append(.value({ value().description }, privacy.mask(for: Int.self)))
+    }
+
+    /// Appends a floating-point number under `privacy`; a literal (`\(2.5)`) takes this one.
+    package mutating func appendInterpolation(_ value: @autoclosure @escaping () -> Double, privacy: LogPrivacy = .auto) {
+        segments.append(.value({ value().description }, privacy.mask(for: Double.self)))
+    }
+
+    /// Appends a Boolean under `privacy`; a literal (`\(true)`) takes this one.
+    package mutating func appendInterpolation(_ value: @autoclosure @escaping () -> Bool, privacy: LogPrivacy = .auto) {
+        segments.append(.value({ value().description }, privacy.mask(for: Bool.self)))
+    }
+
+    /// Appends a value's shape (`LogCases`): its case names and numbers in clear, its identifiers hash-masked, its text
+    /// redacted, any other struct or class by its type name. The way an error or an outcome reaches a log line.
+    package mutating func appendInterpolation(cases value: @autoclosure @escaping () -> Any?) {
+        segments.append(.structure({ LogCases.segments(of: value()) }))
     }
 
     /// Appends a type's name under `privacy` (a metatype is public under `.auto`, as in `os.Logger`).
@@ -350,6 +408,8 @@ enum LogSegment {
     case literal(String)
     /// An interpolated value, evaluated when the message is rendered, and what the unified log shows instead of it.
     case value(() -> String, LogMask)
+    /// An interpolated value's shape (`\(cases:)`), evaluated when the message is rendered into its own parts.
+    case structure(() -> [RenderedLogSegment])
 }
 
 /// One part of a rendered message: its text and what the unified log shows of it.
@@ -562,3 +622,4 @@ struct HiddenLogValue: Sendable, Equatable {
         }
     }
 #endif
+

@@ -37,7 +37,7 @@ enum AgentAccessComposition {
                 of: process.episodeParts, preferences: process.preferences, accounts: runtimes.accounts, events: events, listener: endpoint.listener,
                 keychain: process.system.episodes.keychain, presenter: process.presenter)
         } catch {
-            Log.agentAccess.fault("agent access could not be composed: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.fault("agent access could not be composed: \(cases: error)")
             return nil
         }
         do {
@@ -45,7 +45,7 @@ enum AgentAccessComposition {
             endpoint.start()
             return composed
         } catch {
-            Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.fault("the agent-access catalog failed its checks; the server stays off: \(cases: error)")
             return nil
         }
     }

@@ -220,10 +220,14 @@ nonisolated package struct SetupField: Sendable, Equatable {
     /// The text drawn straight after what the field holds or its placeholder, in Bold (":example.org" on the Create
     /// Account page, as Slack's ".slack.com", `states/004`).
     package let suffix: String?
+    /// The most characters a secure field takes (`AccessibleSecureField.entryLimit`); nil takes any length. A larger
+    /// entry never reaches the field and is reported to the page (`SetupPageView.onRefused`).
+    package let limit: Int?
 
     /// A field.
-    package init(_ id: SetupFieldID, placeholder: String, kind: SetupFieldKind = .text, suffix: String? = nil) {
+    package init(_ id: SetupFieldID, placeholder: String, kind: SetupFieldKind = .text, suffix: String? = nil, limit: Int? = nil) {
         self.id = id
+        self.limit = limit
         self.placeholder = placeholder
         self.kind = kind
         self.suffix = suffix
@@ -254,6 +258,8 @@ nonisolated package enum SetupFieldID: String, Sendable, Hashable, CaseIterable 
     case code
     /// The recovery key's last group, typed back on Keep Your Messages Safe.
     case lastGroup
+    /// The recovery key or passphrase typed on first run's recovery key page.
+    case recoveryKey
     /// The registration token an interactive-authentication stage asks for (3.22.12).
     case registrationToken
     /// The email address an interactive-authentication stage validates.
@@ -529,6 +535,10 @@ nonisolated package enum SetupAction: Sendable, Equatable {
     case saveRecoveryKey
     /// First run, Keep Your Messages Safe: the key was saved.
     case keyWasSaved
+    /// First run, the recovery key page: verify this Mac with what was typed.
+    case submitRecoveryKey
+    /// First run, Keep Your Messages Safe: make the recovery key and show it.
+    case makeRecoveryKey
     /// First run, Get Notified: ask macOS for permission.
     case turnOnNotifications
     /// First run, the Login Items step: register the background item.

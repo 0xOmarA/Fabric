@@ -84,7 +84,7 @@ package struct AppAttention: Sendable, Equatable {
     /// The conversation card's history, if the window shows it (its Messages tab chosen).
     package let timeline: TimelineView
     /// The other timelines the window shows beside it (DESIGN.md 3.27.5, 4.4's H1): the thread card's thread and the
-    /// search preview card's conversation. The focus rule reads them with `timeline`; the receipt gate reads `timeline`.
+    /// search preview card's conversation. The focus rule reads them with `timeline`; the receipt gate reads `timeline` and the thread card's thread.
     package let alsoShown: [VisibleTimeline]
 
     /// Facts as published.

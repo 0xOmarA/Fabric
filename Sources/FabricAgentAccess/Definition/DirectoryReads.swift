@@ -188,7 +188,7 @@ extension ProcessAccess: DirectorySource {}
 struct LoggedSearchDamage: SearchDamageSink {
     /// Logs the damaged family.
     func damaged(_ target: SearchRebuildTarget) async {
-        Log.agentAccess.error("a search a tool ran found damaged search tables: \(String(describing: target), privacy: .public)")
+        Log.agentAccess.error("a search a tool ran found damaged search tables: \(cases: target)")
     }
 }
 

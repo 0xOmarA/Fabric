@@ -26,13 +26,17 @@ package enum CrashPointDriver {
     /// The child's output goes to a file in a scratch scope of its own (FabricTestScratch), deleted when the run
     /// ends however it ends.
     package static func run(_ launch: CrashLaunch) async throws(CrashDriverError) -> CrashRunResult {
-        do {
-            return try await withScratchDirectory(named: "crash") { folder async throws(CrashDriverError) in
-                try await run(launch, outputIn: folder)
+        #if DEBUG
+            do {
+                return try await withScratchDirectory(named: "crash") { folder async throws(CrashDriverError) in
+                    try await run(launch, outputIn: folder)
+                }
+            } catch {
+                throw error.folded { .scratchUnavailable($0) }
             }
-        } catch {
-            throw error.folded { .scratchUnavailable($0) }
-        }
+        #else
+            throw .releaseBuild
+        #endif
     }
 
     /// Runs the child with its standard output in a file of `folder`.
@@ -52,6 +56,16 @@ package enum CrashPointDriver {
         }
     }
 
+    /// The environment that arms `rules` in a child: the crash-point variable in a debug build, nothing in a release
+    /// build, where `run` refuses before any child starts.
+    private static func armedEnvironment(_ rules: [CrashPointRule]) -> [String: String] {
+        #if DEBUG
+            [CrashPoints.environmentVariable: environmentValue(for: rules)]
+        #else
+            [:]
+        #endif
+    }
+
     /// Spawns the process with the rules in its environment and waits for it without blocking a thread.
     private static func spawn(_ launch: CrashLaunch, standardOutput: URL) async throws(CrashDriverError)
         -> ProcessEnding
@@ -61,7 +75,7 @@ package enum CrashPointDriver {
         process.arguments = launch.arguments
         process.environment = ProcessInfo.processInfo.environment
             .merging(launch.environment) { _, new in new }
-            .merging([CrashPoints.environmentVariable: environmentValue(for: launch.rules)]) { _, new in new }
+            .merging(armedEnvironment(launch.rules)) { _, new in new }
         process.standardInput = FileHandle.nullDevice
         do {
             process.standardOutput = try FileHandle(forWritingTo: standardOutput)
@@ -182,6 +196,7 @@ extension CrashPointRule {
             switch action {
             case .terminate: "terminate"
             case .fail: "fail"
+            case .trap: "trap"
             }
         return "\(point)=\(verb)"
     }
@@ -198,4 +213,6 @@ package enum CrashDriverError: Error, Sendable, Equatable {
     case outputUnreadable(URL, SystemFailure)
     /// The child could not be started or waited for.
     case launchFailed(URL, SystemFailure)
+    /// This is a release build, in which crash points never act, so no child is started.
+    case releaseBuild
 }

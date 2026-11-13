@@ -20,7 +20,9 @@ nonisolated package enum DockReads {
     package static func read(user: UserId, account: AccountKey, readers: ReaderPool, locale: Locale) async throws(StoreFailure) -> DockAccountRead {
         let limit = try DockMenuContent.pageRows.limit()
         return try await readers.read { snapshot throws(StoreFailure) -> DockAccountRead in
-            let badge = try snapshot.query(DockBadgeQuery.rooms, NoBindings()).map(\.room)
+            let rows = try snapshot.query(DockBadgeQuery.rooms, NoBindings())
+            let hidden = try NotificationRulesReading.roomsWithAlertsHidden(rows.compactMap(\.joinedRoom), account: user, in: snapshot)
+            let badge = rows.map { $0.room(alertsHidden: hidden) }
             let mentions = try NotificationHistory.conversationsWithHighlights(limit: limit, in: snapshot).map { conversation throws(StoreFailure) in
                 DockConversation(
                     account: account, room: conversation.room, name: try name(of: conversation.room, locale: locale, in: snapshot),
@@ -70,9 +72,10 @@ nonisolated package struct DockAccountRead: Sendable, Equatable {
 }
 
 /// The badge's rooms: each listed room's section and the user's own membership, its room-total notify and highlight
-/// counts and whether the list holds it after a removal or a ban. It reads the room list's own rows, the rows the
-/// window's badges come from. The list's invitations section also holds the user's own knocks (DC 10.5), which are no
-/// invite: PN 1.11.2 counts pending invites only.
+/// counts, whether the list holds it after a removal or a ban, whether it is a direct chat, whether the user marked it
+/// unread, and its room ID, by which the account's push rules say whether its alerts are hidden. It reads the room
+/// list's own rows, the rows the window's badges come from. The list's invitations section also holds the user's own
+/// knocks (DC 10.5), which are no invite: only pending invites count.
 nonisolated enum DockBadgeQuery: StoreQuery {
     /// Every listed room.
     case rooms
@@ -85,11 +88,13 @@ nonisolated enum DockBadgeQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind
+        SELECT e.section, m.own_membership, u.notify, u.highlight, h.kind, s.directness, u.marked_unread, r.room_id
         FROM room_list_entry AS e
         JOIN room_meta AS m ON m.room_nid = e.room_nid
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
         LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
         LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+        LEFT JOIN room_summary AS s ON s.room_nid = e.room_nid
         """
     }
     /// The sync module.
@@ -98,25 +103,69 @@ nonisolated enum DockBadgeQuery: StoreQuery {
 
 /// One room of `DockBadgeQuery`.
 nonisolated struct DockBadgeRow: Sendable, SQLRowDecodable {
-    /// The room as the badge counts it.
-    let room: BadgeRoom
+    /// The room as its row reads, before its alerts are known.
+    let standing: DockBadgeStanding
+    /// The room's ID.
+    let roomId: RoomId
 
     /// Decodes one row: an invite counts (the list leaves out invites from ignored users), a knock and a held room
-    /// never, and a joined room by its room-total counts once the counts projection wrote them.
+    /// never, and a joined room by its room-total counts once the counts projection wrote them; a room in the server
+    /// notices section is a direct chat, as the DMs view lists it.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let section = try row.code(ListSection.self, 0)
         let membership = try row.code(OwnMembership.self, 1)
         let notify = try row.optionalInt64(2)
         let highlight = try row.optionalInt64(3)
         let held = try row.optionalInt64(4) != nil
+        let direct = try row.optionalInt64(5) == Directness.direct.rawValue || section == .serverNotices
+        let marked = try row.optionalInt64(6) == MarkedUnread.yes.rawValue
+        let text = try row.text(7)
+        do {
+            roomId = try RoomId(text)
+        } catch {
+            throw row.failure(7, .outOfRange)
+        }
         switch (section, held, notify, highlight) {
-        case (_, true, _, _): room = .other
-        case (.invites, false, _, _): room = membership == .invited ? .invited(.notIgnored) : .other
+        case (_, true, _, _): standing = .other
+        case (.invites, false, _, _): standing = membership == .invited ? .invited : .other
         case (_, false, let notify?, let highlight?):
-            room = .joined(notifications: .exact(Int(clamping: notify)), highlights: .exact(Int(clamping: highlight)))
-        default: room = .other
+            standing = .joined(
+                notifications: .exact(Int(clamping: notify)), highlights: .exact(Int(clamping: highlight)), conversation: direct ? .direct : .group,
+                marked: marked ? .markedUnread : .notMarked)
+        default: standing = .other
         }
     }
+
+    /// The room's ID when it is a joined room whose alerts matter.
+    var joinedRoom: RoomId? {
+        guard case .joined = standing else {
+            return nil
+        }
+        return roomId
+    }
+
+    /// The room as the badge counts it, its alerts hidden when `alertsHidden` holds it.
+    func room(alertsHidden: Set<RoomId>) -> BadgeRoom {
+        switch standing {
+        case .other: .other
+        case .invited: .invited(.notIgnored)
+        case .joined(let notifications, let highlights, let conversation, let marked):
+            .joined(
+                JoinedBadgeRoom(
+                    notifications: notifications, highlights: highlights, conversation: conversation,
+                    alerts: alertsHidden.contains(roomId) ? .hidden : .shown, marked: marked))
+        }
+    }
+}
+
+/// A badge row's room before its alerts are read.
+nonisolated enum DockBadgeStanding: Sendable, Equatable {
+    /// A pending invite.
+    case invited
+    /// A joined room with its counts.
+    case joined(notifications: UnreadCount, highlights: UnreadCount, conversation: BadgeConversation, marked: BadgeMark)
+    /// Never counted.
+    case other
 }
 
 /// The conversations whose summary says a message is blocked or failed (`send_queue` 3), newest failure first by the

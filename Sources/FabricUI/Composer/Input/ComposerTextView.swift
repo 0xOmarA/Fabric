@@ -25,6 +25,9 @@ internal import FabricCore
 package final class ComposerTextView: NSTextView {
     /// The controller.
     package weak var actions: (any ComposerTextViewActions)?
+    /// The conversation card around the box, which takes drags of files dropped on it (`ComposerTextView+Drop`); the
+    /// surface showing the box sets it.
+    package weak var dropCard: ConversationDropView?
     /// Fonts and paragraph styles.
     package let typography: ComposerTypography
     /// Which Markdown shortcuts apply.
@@ -115,6 +118,13 @@ package final class ComposerTextView: NSTextView {
     /// Whether the composer's window is the main window with a sheet up on it.
     private var isUnderSheet: Bool {
         ShellWindow.holding(self)?.isUnderSheet == true
+    }
+
+    /// The click that brings Fabric's window to the front also puts the caret where it lands (Slack's box does; the text
+    /// system's default would only activate the window, leaving the focus where it was, so the first key typed would go
+    /// to the timeline and only then reach the box).
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     /// Takes the keyboard focus and says so.

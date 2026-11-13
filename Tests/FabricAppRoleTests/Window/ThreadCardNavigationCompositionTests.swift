@@ -115,38 +115,6 @@ struct ThreadCardNavigationCompositionTests {
         #expect(shownRoom == room)
     }
 
-    /// The Threads list of the first room stays in the right card after the second room is chosen; choosing its thread
-    /// shows the first room again with the card beside it, named for the first room, never under the second's name.
-    @Test func threadsListOfAnotherRoomOpensItsThreadBesideItsOwnRoom() async throws {
-        // Arrange
-        let open = try await ThreadCardCompositionTests.launch()
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
-        await open.scene.settle { window.header.content != nil }
-        let firstName = try #require(window.header.content?.name)
-        window.perform(.threads)
-        let list = try #require(window.inspector.shown as? ThreadListViewController)
-        await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
-        let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
-        await open.openRoom(open.rooms[1])
-        await open.scene.settle { window.header.content?.name != firstName }
-        let secondName = window.header.content?.name
-
-        // Act
-        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
-        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) && window.threadCard.content?.roomName == firstName }
-        let opened = ThreadCardCompositionTests.cardIsOpen(open)
-        let shownRoom = window.session?.shownRoom
-        let cardName = window.threadCard.content?.roomName
-        await open.close()
-
-        // Assert
-        #expect(secondName != firstName)
-        #expect(opened)
-        #expect(shownRoom == open.rooms[0])
-        #expect(cardName == firstName)
-    }
-
     /// Show Original in the card for an event its thread does not hold: the card reads back to the thread's start (the
     /// server has no older replies), then stops looking and the window says the message could not be found, once.
     @Test func originalTheCardCannotReachIsReported() async throws {

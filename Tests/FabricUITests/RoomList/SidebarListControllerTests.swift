@@ -119,8 +119,21 @@ struct SidebarListControllerTests {
         #expect(opened == [both])
     }
 
-    /// VoiceOver's press on a conversation row, reached through the table's accessibility children, opens that
-    /// conversation as a click does; pressing the open conversation's row again opens nothing more.
+    /// Returns once the main queue has run every block enqueued before this call.
+    static func nextMainQueueTurn() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                done.resume()
+            }
+        }
+    }
+
+    /// VoiceOver's press on a conversation row opens that conversation as a click does; pressing the open
+    /// conversation's row again opens nothing more. The conversation opens on the main queue's next turn, once the press
+    /// has answered (opening it reloads the list, and an element released during its own press answers failure). The
+    /// row is reached as the audit walks a table, the way AppKit serves
+    /// it out of process: the row, its cell (the row view, which reads nothing itself) and the cell's one element, a
+    /// cell element named for the conversation, whose press reports success.
     @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -129,12 +142,17 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { list.row(of: second) != nil && window.scheduler.state == .paused }
-        let rows = (list.table.accessibilityChildren() ?? []).compactMap { $0 as? RoomListRowView }
-        let row = try #require(rows.first { $0.accessibilityLabel()?.hasPrefix("Second") == true })
+        let report = AccessibilityAudit.audit(window.window.contentView)
+        let found = try #require(report.elements.first { $0.label.hasPrefix("Second") }, "\(report.elements.map(\.label))")
+        let row = found.element
+        let rowView = try #require(list.row(of: second).flatMap { list.table.rowView(atRow: $0, makeIfNecessary: false) })
 
         // Act
         let pressed = row.accessibilityPerformPress()
+        let openedDuringThePress = window.opened.map(\.room)
+        await Self.nextMainQueueTurn()
         let pressedAgain = row.accessibilityPerformPress()
+        await Self.nextMainQueueTurn()
         let opened = window.opened.map(\.room)
         let selected = list.room(atRow: list.table.selectedRow)
         window.close()
@@ -142,6 +160,9 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(pressed && pressedAgain)
+        #expect(openedDuringThePress.isEmpty, "the press answers before the list reloads")
+        #expect(found.role == .cell)
+        #expect(!rowView.isAccessibilityElement() && rowView.accessibilityLabel() == nil)
         #expect(opened == [second])
         #expect(selected == second)
     }
@@ -646,15 +667,63 @@ struct SidebarListControllerTests {
         // Act
         list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
         let posted = window.poster.posts.dropFirst(before).filter { $0.notification == .focusedUIElementChanged }
-        let headers = posted.compactMap { ($0.element as? SidebarSectionHeaderView)?.header?.section }
-        let header = posted.compactMap { $0.element as? SidebarSectionHeaderView }.first
+        let views = (0..<list.table.numberOfRows).compactMap { list.table.rowView(atRow: $0, makeIfNecessary: false) as? SidebarSectionHeaderView }
+        let headers = posted.compactMap { post in views.first { $0.pressTarget === (post.element as AnyObject) }?.header?.section }
+        let header = posted.compactMap { post in views.first { $0.pressTarget === (post.element as AnyObject) } }.first
         window.close()
         await store.release()
 
         // Assert
         #expect(list.focusedHeader == .rooms)
         #expect(headers == [.rooms], "\(headers)")
-        #expect(header?.isAccessibilityFocused() == true)
+        #expect(header?.pressTarget.isAccessibilityFocused() == true)
+    }
+
+    /// The row holding the list's keyboard cursor draws the focus ring, 2 pt inside its pill (C34, 3.32.5); no other row
+    /// does, the ring moves to a header the arrows reach, and it goes when the list loses keyboard focus.
+    @Test func keyboardRowDrawsTheFocusRingWhileTheListHasKeyboardFocus() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta"), fav = Self.id("fav")
+        try await store.joinAll([alpha, beta, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
+        try await store.syncRoomAccountData(fav, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        func ringed() -> [RoomId] {
+            (0..<list.table.numberOfRows).compactMap { index in
+                guard let view = list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView, view.keyboardFocused else {
+                    return nil
+                }
+                return list.room(atRow: index)
+            }
+        }
+
+        // Act
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let unfocused = ringed()
+        _ = window.window.makeFirstResponder(list.table)
+        let focused = ringed()
+        let view = try #require(list.table.rowView(atRow: row, makeIfNecessary: false) as? RoomListRowView)
+        let ring = view.focusRingRect, pill = view.selectionRect
+        list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
+        let onHeader = ringed()
+        list.table.keyDown(with: Self.arrow(NSDownArrowFunctionKey, 125))
+        let back = ringed()
+        _ = window.window.makeFirstResponder(nil)
+        let left = ringed()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(unfocused.isEmpty)
+        #expect(focused == [alpha])
+        #expect(ring == pill.insetBy(dx: 3, dy: 3))
+        #expect(list.focusedHeader == nil)
+        #expect(onHeader.isEmpty)
+        #expect(back == [alpha] || back == [beta])
+        #expect(left.isEmpty)
     }
 
     /// Down from a row that the Unread filter lists only while it is selected scrolls the newly selected row into view,

@@ -148,6 +148,48 @@ struct WindowScreenShowTests {
         #expect(verification.orderedAt == [Self.farOnBuiltin])
     }
 
+    /// The main window is on the built-in display as soon as it is made, before anything presents it: a composition
+    /// that never presents its window still has fields that take text, and the text input bubble the system attaches
+    /// to the window opens where AppKit believes the window is (2026-11-13, AppKit's default place on the main display).
+    @Test func mainWindowIsPlacedAsItIsMadeBeforeAnyPresent() throws {
+        // Arrange
+        let scene = try AppScene()
+        let external = PlacementScreen(
+            frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), visibleFrame: CGRect(x: 0, y: 0, width: 2560, height: 1415), isBuiltin: false)
+        let builtin = PlacementScreen(
+            frame: CGRect(x: -1728, y: 0, width: 1728, height: 1117), visibleFrame: CGRect(x: -1728, y: 0, width: 1728, height: 1084), isBuiltin: true)
+        var parts = scene.parts
+        parts.presentation = .offscreen(SurfaceRecorder())
+        parts.screen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { [external, builtin] })
+
+        // Act
+        let controller = MainWindowController(parts: parts)
+
+        // Assert
+        let frame = try #require(controller.window?.frame)
+        #expect(builtin.visibleFrame.contains(frame), "\(frame)")
+        #expect(controller.window?.isVisible == false)
+    }
+
+    /// A form the account's scope opens while the composition keeps windows off screen is centred on the built-in
+    /// display all the same and never ordered front: its fields still take text, and the text input bubble the system
+    /// attaches to the window opens where AppKit believes the window is.
+    @Test func windowTheAccountsScopeOpensOffScreenIsPlacedAndNeverShown() {
+        // Arrange
+        let scope = AccountUIScope(
+            account: Self.account, prompts: ScriptedPrompts(), presentation: .offscreen(SurfaceRecorder()), tasks: ModelTasks(),
+            screen: Self.farPlacement())
+        let form = Self.recorder(at: CGRect(x: -59900, y: -59900, width: 800, height: 615))
+
+        // Act
+        let opened = scope.open(form, as: .form)
+
+        // Assert
+        #expect(opened != nil)
+        #expect(form.frame == Self.farOnBuiltin)
+        #expect(form.orderedAt.isEmpty)
+    }
+
     /// The main window is on the built-in display when `present()` first orders it front, with the placement of the
     /// window's parts, and it saves no frame from then on (its frame autosave name is cleared before the move).
     @Test func mainWindowIsPlacedBeforeItFirstShowsAndSavesNoPlacedFrame() throws {
@@ -164,6 +206,28 @@ struct WindowScreenShowTests {
         #expect(window.orderedAt == [Self.farOnBuiltin])
         #expect(window.frameAutosaveName.isEmpty)
         #expect(window.saves.isEmpty)
+    }
+
+    /// A main window kept off screen is placed on the built-in display all the same, and never ordered front: its focused
+    /// field still takes text, and what the system attaches to the window for it (the text input bubble that stood on the
+    /// owner's external display on 2026-11-13) opens where AppKit believes the window is.
+    @Test func mainWindowKeptOffScreenIsPlacedAndNeverShown() throws {
+        // Arrange
+        let scene = try AppScene()
+        let window = Self.recorder()
+        var parts = scene.parts
+        parts.presentation = .offscreen(SurfaceRecorder())
+        parts.screen = Self.farPlacement()
+        let controller = MainWindowController(parts: parts)
+        controller.window = window
+        window.setFrame(Self.farOnExternal, display: false)
+
+        // Act
+        controller.present()
+
+        // Assert
+        #expect(window.frame == Self.farOnBuiltin)
+        #expect(window.orderedAt.isEmpty)
     }
 
     /// Every later show of the main window goes through the on-screen half of its presentation
@@ -455,7 +519,7 @@ struct WindowScreenShowTests {
             account: Self.account, prompts: ScriptedPrompts(), presentation: .onScreen, tasks: ModelTasks(), screen: Self.farPlacement(),
             windows: PromptWindows(screen: Self.farPlacement()))
         let window = Self.recorder()
-        let details = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let details = SheetWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         details.isReleasedWhenClosed = false
 
         // Act

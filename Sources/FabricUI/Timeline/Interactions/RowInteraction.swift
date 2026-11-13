@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricAPI
 package import FabricPresentation
 package import FabricCore
 internal import FabricSync
@@ -32,10 +33,16 @@ extension TimelineRowHandling {
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
     /// A secondary click on `row`; a handler that shows no card leaves the system's menu.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
-    /// Whether `row` keeps its hover look; a handler that shows no menu card never holds it.
-    package func holdsHover(of row: TimelineRowView) -> Bool { false }
-    /// Whether another row's menu card covers `row`; a handler that shows no menu card never covers one.
-    package func menuCovers(_ row: TimelineRowView) -> Bool { false }
+    /// The pointer entered `row`; a handler with no hover bar lets the row take the hover.
+    package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(true) }
+    /// The pointer left `row`; a handler with no hover bar lets the row drop the hover.
+    package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(false) }
+    /// The pointer moved inside `row`; a handler with no hover bar has nothing to decide.
+    package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {}
+    /// Opens a preview's link; a handler that opens nothing ignores it.
+    package func openPreview(_ url: PreviewURL, on item: TimelineItem) {}
+    /// Hides a preview; a handler that keeps no previews ignores it.
+    package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {}
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision
@@ -113,11 +120,11 @@ nonisolated package enum HoverBarCells {
             return false
         }
         switch item.content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             return true
         case .outgoing(let echo):
             switch echo.phase {
-            case .failed, .blocked: return false
+            case .failed, .blocked, .withdrawn: return false
             case .queued, .waiting, .uploading, .sending, .sent: return true
             }
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker:

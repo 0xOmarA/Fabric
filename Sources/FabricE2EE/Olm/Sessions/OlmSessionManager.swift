@@ -65,7 +65,7 @@ package enum OlmSessionManager {
         do {
             encryption = try Olm.encrypt(session.state, plaintext)
         } catch {
-            Log.crypto.error("olm encryption failed: \(String(describing: error), privacy: .public)")
+            Log.crypto.error("olm encryption failed: \(cases: error)")
             return .failed(error)
         }
         let watermark = try OlmSessionStore.storeEncrypted(encryption.successor, in: &txn)
@@ -84,7 +84,7 @@ package enum OlmSessionManager {
         do {
             session = try Olm.createOutbound(account.secrets, peerIdentity: peer, peerOneTimeKey: oneTimeKey)
         } catch {
-            Log.crypto.error("olm session creation failed: \(String(describing: error), privacy: .public)")
+            Log.crypto.error("olm session creation failed: \(cases: error)")
             return .failed(error)
         }
         let watermark = try OlmSessionStore.insertOutbound(session, peer: peer, in: &txn)

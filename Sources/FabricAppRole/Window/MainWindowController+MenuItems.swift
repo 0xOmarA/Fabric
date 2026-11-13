@@ -85,7 +85,12 @@ extension MainWindowController {
         case .markAsRead:
             toggleRead(in: session)
         case .editLastMessage:
-            guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+            guard let composer = pane.composer else {
+                Log.ui.notice("Edit Last Message opened nothing: the pane has no composer")
+                return
+            }
+            guard case .message(let message) = pane.composerLastOwnMessage(composer) else {
+                Log.ui.notice("Edit Last Message opened nothing: no own message of this conversation can be edited")
                 return
             }
             pane.editInPlace(message)
@@ -224,7 +229,7 @@ extension MainWindowController {
                     try await actions.markRead(room)
                 }
             } catch {
-                Log.ui.error("mark as read or unread could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("mark as read or unread could not be recorded: \(cases: error)")
             }
         }
     }
@@ -263,7 +268,7 @@ extension MainWindowController {
             }.value
             return text.flatMap { try? RoomAlias($0) }
         } catch {
-            Log.ui.error("a conversation's alias could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a conversation's alias could not be read: \(cases: error)")
             return nil
         }
     }

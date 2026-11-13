@@ -42,8 +42,11 @@ package enum NewDirectChatEvent: AccessEventKind {
         ConversationResource.touched(by: arrival, account: account)
     }
 
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
-        nil
+    /// Pushed on a channel (8.7) as the fixed sentence of 8.7, carrying nothing the stranger chose.
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
+        guard let account else {
+            return "Fabric: someone new wants to chat with your account."
+        }
+        return "Fabric: someone new wants to chat with \(account)."
     }
 }

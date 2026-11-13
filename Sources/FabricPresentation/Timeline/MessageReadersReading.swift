@@ -65,7 +65,7 @@ nonisolated package struct MessageReadersReading: Sendable {
                     })
             }.value
         } catch {
-            Log.ui.error("the readers of a message could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the readers of a message could not be read: \(cases: error)")
             return .unknown
         }
     }

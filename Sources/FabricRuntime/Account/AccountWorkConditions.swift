@@ -93,11 +93,29 @@ package final class AccountWorkConditions: WorkConditions {
 package final class ProcessConditions: Sendable {
     /// The path now.
     private let state = Mutex(FabricWork.PathStatus.satisfied)
+    /// The continuous clock the time online is measured on; nil where nobody measures it.
+    private let clock: OpenedClock?
+    /// The time online up to the last path change, and when that change was.
+    private let online = Mutex(OnlineTally(before: .zero, since: .zero))
     /// Path changes and wakes.
     private let changes = TrackedFanOut<WorkConditionEvent>(buffering: .bufferingNewest(64))
 
-    /// Conditions on a satisfied path.
-    package init() {}
+    /// Conditions on a satisfied path; `time` measures the time online (`onlineTime`), none when absent.
+    package init(time: TimeSource? = nil) {
+        clock = time.map { OpenedClock.continuous(of: $0) }
+    }
+
+    /// The time this process had a network path since it began, on `time`'s continuous clock: it does not move while
+    /// the path is unsatisfied, so a bound counted on it counts only time online (a send's wait for a server that does
+    /// not answer). Nil when the conditions were made without a clock.
+    package var onlineTime: Duration? {
+        guard let clock else {
+            return nil
+        }
+        let now = clock.elapsed()
+        let up = state.withLock { $0 } == .satisfied
+        return online.withLock { tally in tally.before + (up ? now - tally.since : .zero) }
+    }
 
     /// The path now.
     package var path: FabricWork.PathStatus {
@@ -130,15 +148,30 @@ package final class ProcessConditions: Sendable {
 
     /// Sets the path and publishes a change.
     private func update(_ path: FabricWork.PathStatus) {
-        let changed = state.withLock { current -> Bool in
-            guard current != path else {
-                return false
+        let now = clock?.elapsed() ?? .zero
+        let changed = online.withLock { tally in
+            state.withLock { current -> Bool in
+                guard current != path else {
+                    return false
+                }
+                if current == .satisfied {
+                    tally.before += now - tally.since
+                }
+                tally.since = now
+                current = path
+                return true
             }
-            current = path
-            return true
         }
         if changed {
             changes.publish(.path(path))
         }
     }
+}
+
+/// The time online a `ProcessConditions` counted.
+private struct OnlineTally: Sendable {
+    /// The time online up to `since`.
+    var before: Duration
+    /// When the path last changed, on the conditions' clock.
+    var since: Duration
 }

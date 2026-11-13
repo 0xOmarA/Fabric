@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricMedia
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
@@ -160,6 +161,55 @@ struct SettingsCompositionTests {
         // Assert
         #expect(applied == 5_242_880)
         #expect(kept == 5_242_880)
+    }
+
+    /// Settings › Messages & Media › Link previews starts at its defaults (shown, not in encrypted conversations); a
+    /// change is what the window's timelines read from then on, and it is kept in the window's preferences.
+    @Test func linkPreviewSettingsApplyToTheWindowAndAreKept() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        let shownFirst = local.values.linkPreviews
+
+        // Act
+        local.change { $0.linkPreviews.inEncryptedRooms = .on }
+        let applied = open.window.linkPreviewSettings.settings
+        let kept = open.scene.preferences.linkPreviewSettings
+        await open.close()
+
+        // Assert
+        #expect(shownFirst == .standard)
+        #expect(applied == LinkPreviewSettings(shown: .on, inEncryptedRooms: .on))
+        #expect(kept == applied)
+    }
+
+    /// The link preview rows are offered for a full account whose server is not known to lack previews; once the
+    /// window learnt from an answer that the server does not recognise the preview endpoint, Settings shows no rows,
+    /// and the timelines ask that server nothing more.
+    @Test func linkPreviewRowsGoWhenTheServerOffersNone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let before = local.facts.linkPreviews
+
+        // Act
+        open.window.linkPreviewSource.support.record(.unavailable(.network(.rejected(.unrecognized, status: 404))), for: open.account.key)
+        open.window.openSettings(.messagesAndMedia)
+        let reopened = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { reopened.facts.mediaCache != .measuring }
+        let after = reopened.facts.linkPreviews
+        let asks = open.window.linkPreviewSource.support.mayAsk(open.account.key)
+        let kept = open.scene.preferences.linkPreviewSupport[open.account.key.rawValue]
+        await open.close()
+
+        // Assert
+        #expect(before == .offered)
+        #expect(after == .notOfferedByServer)
+        #expect(!asks)
+        #expect(kept.map { if case .notOffered = $0 { true } else { false } } == true)
     }
 
     /// Settings › Calls' Open Privacy Settings… opens the camera's and the microphone's panes in System Settings.

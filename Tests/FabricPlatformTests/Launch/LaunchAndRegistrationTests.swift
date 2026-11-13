@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricPlatform
 import FabricRuntime
 import FabricTestTime
@@ -87,6 +88,28 @@ struct LaunchAndRegistrationTests {
         #expect(open.environment == ["FABRIC_SIGNPOSTS": "off", "FABRIC_WINDOW_SCREEN": "builtin"])
     }
 
+    /// A cold launch from a suite run's agent (its job carries the run's data root, Keychain run and agent job) passes
+    /// those on, so the UI role it starts for a notification click stays on the run's data root, Keychain file and job
+    /// instead of the channel's own folder, Keychain items and login item; the rest of the environment stays behind.
+    @Test func coldLaunchKeepsTheSuiteRunsDataRootAndAgentJob() {
+        // Arrange
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Users/someone/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
+            "FABRIC_WINDOW_SCREEN": "builtin", "HOME": "/Users/someone",
+        ]
+        let configuration = LaunchConfiguration(.request(ActivationSequence(value: 3)), environment: environment)
+
+        // Act
+        let open = configuration.openConfiguration()
+
+        // Assert
+        #expect(
+            open.environment == [
+                "FABRIC_DATA_ROOT": "/Users/someone/run/root", "FABRIC_KEYCHAIN_RUN": "run-1", "FABRIC_AGENT_LABEL": "app.fabric.acceptance.1.agent",
+                "FABRIC_WINDOW_SCREEN": "builtin",
+            ])
+    }
+
     /// Without the request a cold launch sets no variable.
     @Test func coldLaunchWithoutTheRequestSetsNoVariable() {
         // Arrange
@@ -153,11 +176,11 @@ struct LaunchAndRegistrationTests {
 
         // Act
         let mapped = statuses.map(RegistrationStatusMapping.status)
-        let registration = ServiceManagementRegistration(bundleIdentifier: "app.fabric.mac.dev")
+        let registration = ServiceManagementRegistration()
 
         // Assert
         #expect(mapped == [.notRegistered, .enabled, .requiresApproval, .notFound])
-        #expect(registration.plistName == "app.fabric.mac.dev.agent.plist")
+        #expect(registration.plistName == BuildIdentity.channel.agentLabel + ".plist")
     }
 
     /// The status of an item the running bundle does not contain reads `notFound` (a read, which registers nothing

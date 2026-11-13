@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricNet
 import FabricRuntime
 import FabricTestHarness
 import FabricUI
@@ -89,14 +90,40 @@ final class CapabilityScenario {
         try closed.get()
     }
 
-    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:location:)`), on
-    /// `mac` (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
-    /// `display`, reading positions from `location` (a stand-in: a test never asks macOS for one).
+    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:location:wire:)`),
+    /// on `mac` (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display
+    /// settings `display`, reading positions from `location` (a stand-in: a test never asks macOS for one); `wire` wraps
+    /// the app's production transport (`CapabilityApp.launch`).
     func launchApp(
         on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
-        location: any LocationSource = FixedLocationSource(.refused(.restricted))
+        location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }
     ) async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location)
+        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location, wire: wire)
+        apps.append(app)
+        return app
+    }
+
+    /// Launches the app again on the Mac of `quit`, an app of this scenario that quit, through its listener: the account it
+    /// signed in to comes back from that Mac's data root and Keychain and keeps its homeserver.
+    func relaunch(after quit: CapabilityApp) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: quit.mac, reusing: quit.listener)
+        apps.append(app)
+        return app
+    }
+
+    /// Launches the app again after `quit` quit, while its agent ran alone (`CapabilityApp.relaunch(after:leaving:calls:)`);
+    /// its calls use `calls`' media.
+    func relaunchApp(after quit: CapabilityApp, leaving alone: AgentAlone, calls: any CallMediaMaking) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.relaunch(after: quit, leaving: alone, calls: calls)
+        apps.append(app)
+        return app
+    }
+
+    /// Launches the app as it ships on `mac` (a Mac of its own by default) whose system browser sheet is `sheet`, which the
+    /// test ends as the person in it would (`TestSheet`).
+    func launchApp(on mac: CapabilityMac? = nil, sheet: TestSheet) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: mac, browser: sheet)
         apps.append(app)
         return app
     }
@@ -107,11 +134,12 @@ final class CapabilityScenario {
     /// composition that never starts it fails here at rest, not at a client's first call): the app and the agent share
     /// the Mac's clock, data root, Keychain, signals and notification centre, and the agent's requests go through the
     /// app's listener, the homeserver the account was signed in to.
-    func launchAppWithAgent() async throws -> (app: CapabilityApp, agent: CapabilityAgent) {
+    /// The app's calls use `calls`' media.
+    func launchAppWithAgent(calls: any CallMediaMaking = RefusingCallMedia()) async throws -> (app: CapabilityApp, agent: CapabilityAgent) {
         let mac = try CapabilityMac(withAgent: true)
         let agent = try await CapabilityAgent.prepare(on: mac)
         agents.append(agent)
-        let app = try await CapabilityApp.launch(on: server, mac: mac)
+        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls)
         apps.append(app)
         try await app.settle("the agent started by the app's registration, agent access listening") { agent.isRunning && agent.accessStarted }
         return (app, agent)
@@ -119,8 +147,8 @@ final class CapabilityScenario {
 
     /// Starts an MCP client, the official Python SDK, that connects through the shipped relay to `agent`'s agent access
     /// as the client app `identity` (`CapabilityMCPClient`).
-    func connectClient(to agent: CapabilityAgent, as identity: String) async throws -> CapabilityMCPClient {
-        let client = try await CapabilityMCPClient.connect(to: agent, as: identity)
+    func connectClient(to agent: CapabilityAgent, as identity: String, channel: Bool = false) async throws -> CapabilityMCPClient {
+        let client = try await CapabilityMCPClient.connect(to: agent, as: identity, channel: channel)
         clients.append(client)
         return client
     }

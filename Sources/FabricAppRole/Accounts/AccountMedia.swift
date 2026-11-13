@@ -58,7 +58,8 @@ nonisolated package struct AccountMedia: Sendable {
         shared: SharedMedia
     ) {
         let paths = environment.paths.account(account.key)
-        let temporary = TemporaryPlaintextArea(root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier)
+        let temporary = TemporaryPlaintextArea(
+            root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier, listing: environment.temporary.listing)
         let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources)
         census = environment.resources
         self.cache = cache
@@ -87,12 +88,12 @@ nonisolated package struct AccountMedia: Sendable {
         do {
             mediaConfig = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.mediaConfig
         } catch {
-            Log.media.error("stored server facts unreadable for an upload limit: \(String(describing: error), privacy: .public)")
+            Log.media.error("stored server facts unreadable for an upload limit: \(cases: error)")
             mediaConfig = .unknown(.notYetLoaded)
         }
         return MediaPreparers(
             attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig, census: census),
-            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census))
+            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census, temporary: temporary))
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
@@ -147,7 +148,7 @@ nonisolated struct ServerFactsFollower: Sendable {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             await repository.useEndpointGeneration(stored.mediaEndpointGeneration(for: access))
         } catch {
-            Log.media.error("stored server facts unreadable for media: \(String(describing: error), privacy: .public)")
+            Log.media.error("stored server facts unreadable for media: \(cases: error)")
         }
     }
 }

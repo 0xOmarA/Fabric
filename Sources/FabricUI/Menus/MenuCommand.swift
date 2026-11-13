@@ -26,11 +26,13 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case home
     /// View › Direct Messages, and the rail's DMs tab: the list shows the direct messages.
     case directMessages
+    /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions: the list pane shows the account's mentions.
+    case mentions
     /// View › Show Sidebar.
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.
     case toggleInspector
-    /// The thread list in the inspector.
+    /// View › Threads, and the header's Threads tab: the shown conversation's threads in place of its messages.
     case threads
     /// The member list in the inspector.
     case members
@@ -56,6 +58,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case jumpToLatest
     /// Conversation › Jump to First Unread.
     case jumpToFirstUnread
+    /// Conversation › Jump to Date…: a day is chosen, and the transcript opens at its first message (DC 9.9).
+    case jumpToDate
     /// View › one of the Filter menu's first five spaces.
     case space(SpaceSlot)
     /// Conversation › Reply….

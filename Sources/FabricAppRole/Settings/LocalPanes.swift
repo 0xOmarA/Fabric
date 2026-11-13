@@ -48,6 +48,34 @@ package final class SettingsAccountModels {
     private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Server Settings' identity server section, once built.
+    private var builtIdentityServer: IdentityServerPane?
+
+    /// The email and phone card's find-me boxes, once built.
+    private var builtFindMe: FindMePane?
+
+    /// The email and phone card's find-me boxes.
+    private var findMe: FindMePane {
+        if let builtFindMe {
+            return builtFindMe
+        }
+        let made = FindMePane(
+            contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks, terms: identityServer.terms,
+            redraw: { [weak self] in self?.refreshForm() })
+        builtFindMe = made
+        return made
+    }
+
+    /// Server Settings' identity server section.
+    private var identityServer: IdentityServerPane {
+        if let builtIdentityServer {
+            return builtIdentityServer
+        }
+        let made = IdentityServerPane(
+            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+        builtIdentityServer = made
+        return made
+    }
 
     /// The form of Account Information and Server Settings.
     package var form: AccountFormModel {
@@ -82,6 +110,8 @@ package final class SettingsAccountModels {
         builtForm?.showPhotoSheet(nil)
         builtForm?.showDepartureSheet(nil)
         builtForm?.showUpgradeSheet(nil)
+        builtForm?.showIdentityServerSheet(nil)
+        builtForm?.showFindMeSheet(nil)
         builtPrivacy?.showSheet(nil)
     }
 
@@ -113,15 +143,10 @@ package final class SettingsAccountModels {
         storedLine.value
     }
 
-    /// Settings opened again on the account: its profile is read again, so a field changed on another device that makes
-    /// no member event (a shared time zone) shows, and whether its server keeps presence is asked again, so a server that
-    /// switched presence on or off since shows it.
+    /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
+    /// presence on or off since shows it (the profile is read again for every open account, `rereadOwnProfiles()`).
     func reopened() {
-        let settings = session.settings
-        settings.presence.recheck()
-        tasks.spawn {
-            await settings.profile.refresh()
-        }
+        session.settings.presence.recheck()
     }
 
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane
@@ -136,6 +161,7 @@ package final class SettingsAccountModels {
         }
         settings.presence.changed = { [weak self] in self?.refreshForm() }
         settings.contacts.changed = { [weak self] in self?.refreshForm() }
+        settings.identityServer.changed = { [weak self] in self?.refreshForm() }
         settings.accountSecurity.changed = { [weak self] in self?.refreshForm() }
         settings.presence.startFollowing()
         settings.notificationsChanged = { [weak self] in self?.followNotifications() }
@@ -295,7 +321,7 @@ package final class SettingsAccountModels {
                 return
             }
         } catch {
-            Log.ui.error("the blocked people could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the blocked people could not be read: \(cases: error)")
             guard blocked.fail(read) else {
                 return
             }
@@ -355,7 +381,7 @@ package final class SettingsAccountModels {
         let actions = settings.accountSecurity.actions
         let password: PasswordOffer? = guest ? nil : Self.passwordOffer(actions.password)
         let departures = parts.departures.isFilled && !guest
-        return AccountFormFacts(
+        var facts = AccountFormFacts(
             account: account, server: server, displayName: name, nameEditable: editable, showOnline: online, shareTimeZone: guest ? nil : zone,
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
@@ -365,6 +391,20 @@ package final class SettingsAccountModels {
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
             removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff)
+        facts.contactChanges = Self.contactChanges(settings.contacts.changes)
+        facts.identityServer = guest ? nil : identityServer.facts
+        facts.findMe = guest ? nil : findMe.facts
+        return facts
+    }
+
+    /// Whether the email and phone card draws its Add pull-down (3.24.1): for a change the server takes here or on its
+    /// account page; the server's line where it withholds the change; nothing while its facts are unread.
+    static func contactChanges(_ offer: AccountActionOffer) -> ContactChangesShown {
+        switch offer {
+        case .native, .accountPage: .offered
+        case .notOffered: .managed
+        case .unknown, .needsFullAccount: .unknown
+        }
     }
 
     /// The account's photo as the profile was last read; none while it is not read.
@@ -602,6 +642,14 @@ package final class SettingsAccountModels {
         case .createNewAccount:
             form.showUpgradeSheet(nil)
             parts.addAccount()
+        case .identityServer(let action):
+            identityServer.perform(action)
+        case .findMe(let address, let on):
+            findMe.set(address, on: on)
+        case .submitFindMeCode(let code):
+            findMe.submit(code)
+        case .closeFindMeSheet:
+            findMe.cancel()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }
@@ -1057,6 +1105,8 @@ package struct SettingsWindowParts {
     package let accounts: () async -> AccountsReading
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
+    /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
+    package let linkPreviewReach: () -> LinkPreviewReach
     /// The app-wide rows' values now.
     package let preferences: () -> SettingsPreferenceValues
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
@@ -1181,7 +1231,7 @@ enum SettingsDeparture {
             _ = try await runtime.journal.beginLogout(account, consent: consent)
             return true
         } catch {
-            Log.ui.error("the sign-out could not start: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the sign-out could not start: \(cases: error)")
             return false
         }
     }
@@ -1197,7 +1247,7 @@ enum SettingsMediaCache {
             do {
                 try await cache.clear(consent)
             } catch {
-                Log.media.error("a media cache could not be cleared: \(String(describing: error), privacy: .public)")
+                Log.media.error("a media cache could not be cleared: \(cases: error)")
             }
         }
     }

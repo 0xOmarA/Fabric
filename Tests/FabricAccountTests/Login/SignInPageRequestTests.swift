@@ -18,7 +18,7 @@ struct SignInPageRequestTests {
     private static func flows(_ sender: ScriptedSender) -> SignInFlows {
         let time = ManualTimeSource()
         return SignInFlows(
-            sender: sender, authenticator: ScriptedBrowser { _, _ in .failure(.cancelledByUser) }, channel: .release,
+            sender: sender, authenticator: ScriptedBrowser { _, _ in .failure(.cancelledByUser) }, channel: .tests,
             estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
     }
 
@@ -43,7 +43,7 @@ struct SignInPageRequestTests {
 
     /// A 401 with flows is open registration with those flows; a 401 without flows, a 403, a 404, a 400 and a request
     /// that could not be sent are closed; a 429, a 5xx, an unknown outcome and an offline Mac are temporary, each with
-    /// what decides the retry under the probe rule the reset probe shares.
+    /// what decides the retry under the probe rule.
     @Test func registrationProbeAnswersAreOpenClosedOrTemporary() async throws {
         // Arrange
         let sender = ScriptedSender()

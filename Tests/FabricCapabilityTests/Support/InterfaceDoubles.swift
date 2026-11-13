@@ -6,6 +6,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricProtocol
+import FabricRichText
 import FabricUI
 import FabricVoIP
 import QuartzCore
@@ -182,18 +183,45 @@ final class ScriptedPrompts: WindowPrompting {
     var confirmation = PromptAnswer.confirmed
     /// The answer to the person prompt (New Message's "To:").
     var person = PersonAnswer.cancelled
+    /// The address the user types into the composer's Add Link, keeping the words the prompt starts with; nil cancels.
+    var linkAddress: String?
+    /// The selections Add Link was asked with, in order.
+    private(set) var linkTexts: [String] = []
     /// The questions asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
     /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
     var reaction: String?
+    /// Whether a reaction is asked with the app's own emoji picker, shown in the window from the control the request
+    /// came from, for the test to choose in as a person does (`reaction` is not used then).
+    var showsRealPicker = false
     /// The reactions each choice offered, in order.
     private(set) var reactionChoices: [[String]] = []
     /// The conversation the user picks when Forward… asks, when the chooser offers it; nil cancels the choice.
     var conversation: RoomId?
     /// The conversations each Forward… chooser offered, in order.
     private(set) var conversationChoices: [[ConversationChoice]] = []
+    /// The day the user picks when Jump to Date… asks.
+    var date = DateAnswer.cancelled
+    /// The latest day each Jump to Date… calendar offered, in order.
+    private(set) var dateLimits: [Date] = []
+    /// The calendar each Jump to Date… calendar was drawn in, in order.
+    private(set) var dateCalendars: [Calendar] = []
+    /// The answer to questions asked with a reason field (Remove…, Ban…, Unban…, Report…).
+    var reasonAnswer = ReasonAnswer.cancelled
+    /// The questions asked with a reason field, in order.
+    private(set) var reasonQuestions: [Confirmation] = []
+    /// The option the user picks in a menu question, by its title; nil cancels.
+    var optionTitle: String?
+    /// The menu questions asked, with their options, in order.
+    private(set) var optionQuestions: [(question: Confirmation, options: [String])] = []
+    /// The answers to text questions, taken in order; once none is left the question is cancelled.
+    var textAnswers: [ReasonAnswer] = []
 
     /// Prompts that confirm until told otherwise.
     init() {}
@@ -202,6 +230,21 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         answer(confirmation)
+        return .gone
+    }
+
+    /// With `showsRealPicker`, shows the app's own emoji picker from `anchor` (the window's content when nil), whose
+    /// choice answers; otherwise as `chooseReaction(from:on:answer:)`.
+    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+        guard showsRealPicker, let from = anchor ?? window?.contentView else {
+            return chooseReaction(from: choices, on: window, answer: answer)
+        }
+        reactionChoices.append(choices)
+        // The picker answers through `answer` whenever it is chosen in or closed; the prompt itself is not held, as the
+        // double's other prompts are not (a capability test builds no presentation type of the app's).
+        EmojiPicker.show(from: from, frequentlyUsed: choices) { key in
+            answer(key.map(ReactionChoice.chosen) ?? .cancelled)
+        }
         return .gone
     }
 
@@ -229,9 +272,63 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
+    /// Records the question and picks `optionTitle` among its options.
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        optionQuestions.append((question, options))
+        if let optionTitle, let index = options.firstIndex(of: optionTitle) {
+            answer(.chosen(index))
+        } else {
+            answer(.cancelled)
+        }
+        return .gone
+    }
+
+    /// Answers the next of `textAnswers`.
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(textAnswers.isEmpty ? .cancelled : textAnswers.removeFirst())
+        return .gone
+    }
+
+    /// Records the question and answers `reasonAnswer`.
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        reasonQuestions.append(question)
+        answer(reasonAnswer)
+        return .gone
+    }
+
+    /// Records the calendar's limit and picks `date`.
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        dateLimits.append(latest)
+        dateCalendars.append(calendar)
+        answer(date)
+        return .gone
+    }
+
     /// Answers the person prompt with `person`.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         answer(person)
+        return .gone
+    }
+
+    /// Records the selection and answers with `link`.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkTexts.append(text)
+        guard let address = linkAddress, let url = try? LinkURL(address) else {
+            answer(.cancelled)
+            return .gone
+        }
+        answer(.link(url, text: text))
+        return .gone
+    }
+
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
         return .gone
     }
 

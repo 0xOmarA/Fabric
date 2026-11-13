@@ -22,13 +22,18 @@ package struct ProcessController: Sendable {
         self.process = process
     }
 
-    /// Starts `spec` with `crashPoints` armed in its environment.
+    /// Starts `spec` with `crashPoints` armed in its environment. Crash points act only in debug builds, so a release
+    /// build refuses a launch that asks for any rather than start a child that would ignore them.
     package static func launch(
         _ spec: ProcessSpec, crashPoints: [CrashPointRule] = []
     ) throws(HarnessFailure) -> ProcessController {
         var armed = spec
         if !crashPoints.isEmpty {
-            armed.environment[CrashPoints.environmentVariable] = crashPoints.map(\.environmentText).joined(separator: ",")
+            #if DEBUG
+                armed.environment[CrashPoints.environmentVariable] = crashPoints.map(\.environmentText).joined(separator: ",")
+            #else
+                throw .launchFailed(name: spec.name, reason: "crash points act only in a debug build")
+            #endif
         }
         return ProcessController(process: try ManagedProcess.launch(armed))
     }
@@ -83,7 +88,7 @@ package struct ProcessController: Sendable {
 
 /// The text form of a rule in `FABRIC_CRASH_POINTS`, the inverse of `CrashPoints.parse`.
 extension CrashPointRule {
-    /// `name`, `name(k)` and `name=fail` forms joined as the environment variable expects.
+    /// `name`, `name(k)` and `name=fail` (or `=terminate`, `=trap`) forms joined as the environment variable expects.
     package var environmentText: String {
         let index =
             switch self.index {
@@ -94,6 +99,7 @@ extension CrashPointRule {
             switch self.action {
             case .terminate: "terminate"
             case .fail: "fail"
+            case .trap: "trap"
             }
         return "\(name)\(index)=\(action)"
     }

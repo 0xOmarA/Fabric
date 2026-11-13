@@ -147,12 +147,17 @@ package enum Listening: Sendable, Hashable {
     case reserved
 }
 
-/// Native OAuth (`oidc_native_auth`).
+/// tuwunel's OAuth 2.0 server (the Matrix OAuth 2.0 API: `auth_metadata`, client registration, authorisation, token).
 package enum OAuthSupport: Sendable, Hashable {
     /// No OAuth server.
     case disabled
-    /// The built-in OAuth server with its well-known client URL; needs `Listening.reserved`.
+    /// The built-in OAuth server with its native login page (`oidc_native_auth`) and its well-known client URL; needs
+    /// `Listening.reserved`.
     case native
+    /// The OAuth server without a login page of its own: its authorisation sends the browser on to the default identity
+    /// provider of `SSOSupport.standIn`, as a server whose OAuth server signs people in with Google does. Needs the
+    /// stand-in single sign-on and `Listening.reserved`.
+    case brokered
 }
 
 /// Single sign-on through an upstream provider.
@@ -162,6 +167,10 @@ package enum SSOSupport: Sendable, Hashable {
     /// One provider: another tuwunel instance with `OAuthSupport.native`, at this base URL. The instance registers
     /// its client there and relays the upstream's callback to itself (`SSOBroker`), so the upstream must be running.
     case upstream(issuer: URL)
+    /// The providers of the stand-in OpenID Connect provider (`StandInIdentityProvider`), which must be running with
+    /// their clients added (`StandInIdentityProvider.configuration`). tuwunel's callback names its own address, so this
+    /// needs `Listening.reserved`.
+    case standIn(StandInSSO)
 }
 
 /// Token lifetimes (`access_token_ttl` and the refresh settings).

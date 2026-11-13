@@ -359,6 +359,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether the server lets addresses be added here (3.24.1): the pull-down is drawn only when it does (an OAuth
+    /// server's account page counts), its place takes the server's line when it does not, and nothing shows while
+    /// the server's facts are unread. The composition always sets it; drawn by default for forms built without it.
+    package var contactChanges: ContactChangesShown = .offered
     /// Whether each listed address has its remove button (the server lets the account remove addresses here).
     package var removesContacts: Bool
     /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
@@ -380,6 +384,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var status: String?
     /// The last write that failed, until the next write of the form.
     package var failure: AccountFormFailure?
+    /// Server Settings' identity server section, when the account may use one (3.24.4); nil while absent.
+    package var identityServer: IdentityServerFacts?
+    /// "Let people find me" on the email and phone card (3.24.2); nil while the boxes are not drawn.
+    package var findMe: FindMeFacts?
 
     /// Facts of their parts.
     package init(
@@ -486,6 +494,25 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case finishContact
     /// The add sheet's Cancel or close ×.
     case closeContactSheet
+    /// The identity server section's pop-up and sheet (3.24.4).
+    case identityServer(IdentityServerAction)
+    /// A find-me box: lets people find the account by the address (true) or stops it (false).
+    case findMe(String, Bool)
+    /// The find-me sheet's Continue with the typed code, empty when none was typed.
+    case submitFindMeCode(String)
+    /// The find-me sheet's Cancel or close ×.
+    case closeFindMeSheet
+}
+
+/// Whether the email and phone card offers adding addresses (3.24.1; `m.3pid_changes`): never a control the server
+/// cannot honour.
+nonisolated package enum ContactChangesShown: Sendable, Hashable {
+    /// The pull-down is drawn.
+    case offered
+    /// The server does not let addresses be changed here: its line in the pull-down's place.
+    case managed
+    /// The server's facts are unread: neither.
+    case unknown
 }
 
 /// Which address the email and phone card's pull-down adds (3.24.2).
@@ -549,6 +576,12 @@ package final class AccountFormModel: Observable {
     private var storedDepartureSheet: DepartureSheetState?
     /// A guest's Create an Account sheet, while it shows.
     private var storedUpgradeSheet: GuestUpgradeSheetState?
+    /// The Identity Server sheet, while it shows.
+    private var storedIdentityServerSheet: IdentityServerSheetState?
+    /// The identity server's terms sheet, while it shows.
+    private var storedTermsSheet: IdentityTermsShown?
+    /// The find-me confirmation sheet, while it shows.
+    private var storedFindMeSheet: FindMeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Asks for Choose Photo…'s picture.
@@ -673,6 +706,54 @@ package final class AccountFormModel: Observable {
         }
     }
 
+    /// The Identity Server sheet, while it shows.
+    package var identityServerSheet: IdentityServerSheetState? {
+        registrar.access(self, keyPath: \.identityServerSheet)
+        return storedIdentityServerSheet
+    }
+
+    /// Shows the Identity Server sheet in `state`, or closes it.
+    package func showIdentityServerSheet(_ state: IdentityServerSheetState?) {
+        guard state != storedIdentityServerSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.identityServerSheet) {
+            storedIdentityServerSheet = state
+        }
+    }
+
+    /// The find-me confirmation sheet, while it shows.
+    package var findMeSheet: FindMeSheetState? {
+        registrar.access(self, keyPath: \.findMeSheet)
+        return storedFindMeSheet
+    }
+
+    /// Shows the find-me confirmation sheet in `state`, or closes it.
+    package func showFindMeSheet(_ state: FindMeSheetState?) {
+        guard state != storedFindMeSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.findMeSheet) {
+            storedFindMeSheet = state
+        }
+    }
+
+    /// The identity server's terms sheet, while it shows.
+    package var termsSheet: IdentityTermsShown? {
+        registrar.access(self, keyPath: \.termsSheet)
+        return storedTermsSheet
+    }
+
+    /// Shows the terms sheet for `terms`, or closes it.
+    package func showTermsSheet(_ terms: IdentityTermsShown?) {
+        guard terms != storedTermsSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.termsSheet) {
+            storedTermsSheet = terms
+        }
+    }
+
     /// A guest's Create an Account sheet, while it shows.
     package var upgradeSheet: GuestUpgradeSheetState? {
         registrar.access(self, keyPath: \.upgradeSheet)
@@ -745,14 +826,24 @@ struct AccountInformationTab: View {
                         removal: facts.removesContacts
                             ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
                     ) { address in
-                        PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
+                        FindMeAddressRow(model: model, address: address, findMe: facts.findMe)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
                     failureLine(facts, .contacts)
-                    AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
+                    switch facts.contactChanges {
+                    case .offered:
+                        AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
+                    case .managed:
+                        PrefsStatusLine(L10n.contactsManaged(server: facts.server)).padding(.bottom, 10)
+                    case .unknown:
+                        EmptyView()
+                    }
+                    if let findMe = facts.findMe {
+                        FindMeHelp(findMe: findMe)
+                    }
                 }
             }
             if let password = facts.password {
@@ -780,6 +871,15 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.upgradeSheet != nil }, set: { if !$0 { model.perform(.closeUpgradeSheet) } })) {
             GuestUpgradeSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.findMeSheet != nil }, set: { if !$0 { model.perform(.closeFindMeSheet) } })) {
+            FindMeSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.termsSheet != nil }, set: { if !$0 { model.perform(.identityServer(.declineTerms)) } })) {
+            if let terms = model.termsSheet {
+                IdentityTermsSheet(
+                    terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) })
+            }
         }
     }
 
@@ -1067,7 +1167,8 @@ extension ProfilePhotoLook {
     }
 }
 
-/// Server Settings (3.24.4): the server's name, selectable.
+/// Server Settings (3.24.4): the server's name, selectable, then the identity server section when the account may use
+/// one.
 struct ServerSettingsTab: View {
     /// The form.
     let model: AccountFormModel
@@ -1079,6 +1180,17 @@ struct ServerSettingsTab: View {
             PrefsSection(AccountFormCopy.server) {
                 PrefsText(facts.server, role: .prefsBody, colour: .fixed(.bodyText)).textSelection(.enabled).padding(.bottom, 10)
             }
+            if let identity = facts.identityServer {
+                PrefsSectionDivider()
+                IdentityServerSection(model: model, facts: identity)
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { model.identityServerSheet != nil || model.termsSheet != nil },
+                set: { if !$0 { model.perform(.identityServer(model.termsSheet != nil ? .declineTerms : .closeSheet)) } })
+        ) {
+            IdentityServerSheets(model: model)
         }
     }
 }

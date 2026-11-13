@@ -81,8 +81,7 @@ package struct ThreepidResetObservations: Sendable, Equatable {
     package let submissions: [Submission]
     /// The status tuwunel gave each password change the emulation made, in order.
     package let changes: [Int]
-    /// The sorted member names of each password change sent without `auth`, in order: the sign-in page's reset probe
-    /// (`new_password` alone) and each reset's first attempt.
+    /// The sorted member names of each password change sent without `auth`, in order: each reset's first attempt.
     package let withoutAuth: [[String]]
 }
 

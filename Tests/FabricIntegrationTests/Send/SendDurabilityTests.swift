@@ -142,7 +142,7 @@ struct SendDurabilityTests {
                             return transaction
                         }
                         switch record.phase {
-                        case .sent, .failed, .blocked: return transaction
+                        case .sent, .failed, .blocked, .withdrawn: return transaction
                         case .queued, .waiting, .uploading, .sending: continue
                         }
                     }

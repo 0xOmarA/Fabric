@@ -150,7 +150,7 @@ final class AgentJob: Sendable {
         bundle: GuiAgentBundle, root: URL, keychainRun: String, keepAlive: Bool, environment: [String: String] = [:], machServices: [String] = [],
         run: [String: String] = WindowScreenRequest.currentEnvironment()
     ) throws {
-        label = "app.fabric.mac.dev.guitest." + UUID().uuidString.lowercased()
+        label = Channel.tests.bundleIdentifier + ".guitest." + UUID().uuidString.lowercased()
         plist = try TestScratch.newFolder(named: "agent-job").appending(path: "\(label).plist")
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
         let variables = try AgentLaunchEnvironment.variables()

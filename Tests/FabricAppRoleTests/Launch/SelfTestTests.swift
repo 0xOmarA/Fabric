@@ -1,4 +1,7 @@
 @testable import FabricAppRole
+import FabricJSON
+import FabricNotify
+import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
@@ -17,16 +20,67 @@ struct SelfTestTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "Packaging/Sounds/fabric-ring.caf")
 
-    /// No self-test is chosen by `.none`; `.webrtc` and `.media` choose their own.
+    /// No self-test is chosen by `.none`; every other choice chooses its own.
     @Test func eachChoiceSelectsItsOwnSelfTest() {
         // Arrange
-        let choices: [SelfTestChoice] = [.none, .webrtc, .media]
+        let choices: [SelfTestChoice] = [
+            .none, .webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission, .requestNotificationPermission,
+        ]
 
         // Act
         let selected = choices.map(SelfTest.init)
 
         // Assert
-        #expect(selected == [nil, .webrtc, .media])
+        #expect(selected == [nil, .webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission, .requestNotificationPermission])
+    }
+
+    /// The permission request may wait thirty minutes, for the owner to answer the system's prompt; every other
+    /// self-test thirty seconds.
+    @Test func onlyThePermissionRequestWaitsForAnAnswer() {
+        // Arrange
+        let tests: [SelfTest] = [.webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission, .requestNotificationPermission]
+
+        // Act
+        let bounds = tests.map(\.bound)
+
+        // Assert
+        #expect(bounds == [.seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(1800)])
+    }
+
+    /// The reading self-test never asks for the permission, so it can never show the system's prompt; the request
+    /// asks once and then reads. Each passes with one `notificationPermission` line of what it read.
+    @Test func onlyTheRequestSelfTestAsksForTheNotificationPermission() async {
+        // Arrange
+        let reading = NotificationPermissionReading(status: "notDetermined", alerts: "disabled", alertStyle: "none")
+        let reader = RecordedPermission(reading)
+        let requester = RecordedPermission(reading)
+        let read = RecordedMilestones()
+        let requested = RecordedMilestones()
+
+        // Act
+        let readStatus = await SelfTest.permission(asking: false, recording: read, check: reader)
+        let requestStatus = await SelfTest.permission(asking: true, recording: requested, check: requester)
+
+        // Assert
+        #expect(reader.calls == ["read"])
+        #expect(requester.calls == ["request", "read"])
+        #expect([readStatus, requestStatus] == [EXIT_SUCCESS, EXIT_SUCCESS])
+        #expect(read.milestones == [.notificationPermission(reading), .selfTest(.passed)])
+        #expect(requested.milestones == [.notificationPermission(reading), .selfTest(.passed)])
+    }
+
+    /// The permission's report line has the members the acceptance runner reads before every notification row
+    /// (`kit.Row.notification_permission`): `event` `notificationPermission`, `status`, `alerts` and `alertStyle`.
+    @Test func thePermissionReportLineCarriesWhatTheRunnerReads() {
+        // Arrange
+        let milestone = LaunchMilestone.notificationPermission(
+            NotificationPermissionReading(status: "authorized", alerts: "enabled", alertStyle: "banner"))
+
+        // Act
+        let line = milestone.json
+
+        // Assert
+        #expect(line == ["event": "notificationPermission", "status": "authorized", "alerts": "enabled", "alertStyle": "banner"])
     }
 
     /// A bundle without the ring sound, and a "ring sound" that is no media at all, each fail the media self-test with
@@ -94,6 +148,36 @@ struct SelfTestTests {
         #expect(status == EXIT_SUCCESS)
         #expect(recording.milestones == [.selfTest(.passed)])
         #expect(played.files == [Self.ring])
+    }
+}
+
+/// A permission check that answers `reading` and records which of its calls were made, in order.
+private final class RecordedPermission: NotificationPermissionChecking {
+    /// The reading it answers.
+    private let reading: NotificationPermissionReading
+    /// The calls so far.
+    private let made = Mutex<[String]>([])
+
+    /// A check answering `reading`.
+    init(_ reading: NotificationPermissionReading) {
+        self.reading = reading
+    }
+
+    /// Every call so far: `read` or `request`.
+    var calls: [String] {
+        made.withLock { $0 }
+    }
+
+    /// Records the read and answers the reading.
+    func read() async -> NotificationPermissionReading {
+        made.withLock { $0.append("read") }
+        return reading
+    }
+
+    /// Records the request and answers that it was not granted.
+    func request() async -> AuthorizationRequestOutcome {
+        made.withLock { $0.append("request") }
+        return .notGranted
     }
 }
 

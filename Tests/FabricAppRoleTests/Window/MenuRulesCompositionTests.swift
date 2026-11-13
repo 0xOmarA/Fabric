@@ -57,7 +57,7 @@ struct MenuRulesCompositionTests {
         page.show(form, back: { backs.count += 1 })
         signInWindow.makeFirstResponder(field)
         let signInBefore = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
-        let exportSheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let exportSheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         scene.sheets.begin(exportSheet, on: signInWindow)
         let signInUnder = MenuSweep(window: signedOut, sheet: exportSheet).entries(from: signInWindow.firstResponder)
         let backUnder = try #require(signInUnder.first { $0.action == .goBack })
@@ -260,6 +260,8 @@ struct MenuRulesCompositionTests {
     /// `keyOfAHiddenItemBeepsOrExplains` (3.29.5) past its first case: ⌘R over a held conversation, ⌘T in an
     /// announcement room where the user may send no reaction, ⇧⌘T on a server below v1.6, and ⌥⌘M for a full account
     /// over a held conversation each beep and send nothing; ⌘R where Reply is shown and enabled is left to the menu.
+    /// "Nothing sent" is read against the store once sign-in's own work (the identity gate's confirmation, the key
+    /// upload, the backup version's read) has ended or parked, so only what the keys start can differ.
     @Test func keysOfHiddenItemsBeepAndSendNothing() async throws {
         // Arrange
         let announcements = SceneState(
@@ -272,6 +274,8 @@ struct MenuRulesCompositionTests {
         let react = try #require(ConversationMenuTests.key("t", [.command], in: window))
         let jump = try #require(ConversationMenuTests.key("t", [.command, .shift], in: window))
         let alerts = try #require(ConversationMenuTests.key("m", [.command, .option], in: window))
+        await open.waitUntilOwned()
+        let settled = await open.scene.rest()
         try await open.showRoomWithRows(open.rooms[0])
         open.selectFirstMessage()
         let before = try await open.scene.intentKinds(of: open.account.key)
@@ -295,6 +299,7 @@ struct MenuRulesCompositionTests {
         #expect([replyOverHeld, alertsOverHeld, jumpOnAnOldServer, reactInAnnouncements] == [.handled, .handled, .handled, .handled])
         #expect(played == [.beep, .beep, .beep, .beep])
         #expect(explained == 0)
+        #expect(settled == .resting)
         #expect(after == before)
     }
 
@@ -462,10 +467,11 @@ struct MenuRulesCompositionTests {
     }
 
     /// Why `entry` may be shown disabled in a joined conversation with its rows read: one of 3.29's temporary states, or
-    /// a responder another package owes (3.29.10); nil when no such reason holds.
+    /// one of the two controls open until their branches land (`MenuReachabilityTests.openUntilTheirBranchesLand`); nil
+    /// when no such reason holds.
     static func temporaryReason(of entry: MenuSweep.Entry) -> String? {
-        if let owed = MenuReachabilityTests.owedResponders[entry.item.title] {
-            return owed
+        if let open = MenuReachabilityTests.openUntilTheirBranchesLand[entry.item.title] {
+            return open
         }
         return temporaryReason(ofTitle: entry.item.title)
     }

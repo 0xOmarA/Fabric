@@ -6,9 +6,17 @@ internal import FabricProtocol
 package import FabricStore
 internal import os
 
-/// The bootstrap of a new stream (DC 6.5): after the skeleton, the app fetches each joined room's complete state, its
-/// latest events and its receipts in chunks of room-filtered requests without `since`, applying each chunk with the
-/// stream's applier in bounded units.
+/// The bootstrap of a new stream (DC 6.5): after the skeleton, the app fetches every joined room's complete state, its
+/// latest events and its receipts with one request without `since` (`BootstrapChunk`: the rooms still pending, named
+/// when they are few), applying the answer room by room, most active first, with the stream's applier in bounded units.
+///
+/// - One identical request until it is answered: a chunk that failed for a reason outside it (no answer within the
+///   deadline, a gateway's 504, a lost connection, a 5xx of the server's availability) is asked again unchanged after
+///   the maintenance backoff, the same rooms, filter and `set_presence`, so a server that finished the first computation
+///   late answers the repeat from its cache instead of starting again; only the client's first-byte deadline grows
+///   (`TimeoutProfile.computed(attempt:)`). After `slowServerLimit` such tries in a row without an answer the job
+///   reports `SnapshotStanding.serverSlow` and stops for this run, its rooms pending: the list works from the
+///   skeleton, an opened room reads its own `/messages`, and the next lease or skeleton tries again.
 ///
 /// - Only `since` acknowledges: chunk requests carry none, their `next_batch` is discarded and their to-device,
 ///   device-list and global account-data sections are ignored (D1, C19, C55).
@@ -46,6 +54,14 @@ package actor BootstrapJob {
     private var attempt = 0
     /// Consecutive failed chunks, for the maintenance backoff.
     private var failures = 0
+    /// Consecutive tries of the chunk the server did not answer in time (`ChunkFailure.unanswered`).
+    private var unanswered = 0
+    /// The chunk to ask again, unchanged, after a failure outside it.
+    private var retrying: PlannedChunk?
+
+    /// Tries of one chunk the server may leave unanswered in a row before the job reports a slow server and stops:
+    /// with first-byte deadlines of 120, 240, 480 and 900 s, about half an hour of asking.
+    package static let slowServerLimit = 4
 
     /// A job over `parts`, stopped through `stop`.
     package init(parts: SyncEngineParts, stop: SyncStopSwitch) {
@@ -79,15 +95,35 @@ package actor BootstrapJob {
             }
             switch await run(next) {
             case .applied(let rooms):
+                parts.observer.bootstrap(.fetching)
                 failures = 0
                 attempt = 0
+                unanswered = 0
+                retrying = nil
                 report.chunks += 1
                 report.rooms += rooms
             case .restart:
+                retrying = nil
                 report.restarts += 1
-            case .failed(let failure):
+            case .failed(let failure, let kind):
                 failures += 1
                 report.failedChunks += 1
+                switch kind {
+                case .unanswered:
+                    unanswered += 1
+                    retrying = next
+                case .outside:
+                    unanswered = 0
+                    retrying = next
+                case .charged:
+                    unanswered = 0
+                    retrying = nil
+                }
+                if unanswered >= Self.slowServerLimit {
+                    parts.observer.bootstrap(.serverSlow)
+                    report.stoppedForSlowServer = true
+                    return report
+                }
                 try await backoff(after: failure)
             case .stopped:
                 return report
@@ -97,18 +133,23 @@ package actor BootstrapJob {
         }
     }
 
-    /// The next chunk, or `nil` when no room is pending or the store has no stream yet.
+    /// The next chunk, or `nil` when no room is pending or the store has no stream yet: the chunk that failed outside
+    /// itself, unchanged, while the stream's epoch is the one it was planned in, else every pending room.
     private func nextChunk() async throws(SyncEngineFailure) -> PlannedChunk? {
         do {
             let read = try await parts.readers.read { snapshot throws(StoreFailure) -> ChunkRead in
                 ChunkRead(
                     lifecycle: try snapshot.storeMeta().lifecycle, position: try snapshot.streamPosition(),
-                    pending: try BootstrapPlanStore.pending(limit: BootstrapChunk.roomLimit, in: snapshot),
+                    pending: try BootstrapPlanStore.pending(limit: Int(Int32.max), in: snapshot),
                     presence: try PresenceOutbox.chosen(in: snapshot))
             }
             guard read.value.lifecycle == .initialized else {
                 return nil
             }
+            if let retrying, retrying.epoch == read.value.position.planned.epoch {
+                return retrying
+            }
+            retrying = nil
             let chunk = BootstrapChunk(choosingFrom: read.value.pending)
             guard !chunk.rooms.isEmpty else {
                 return nil
@@ -129,52 +170,66 @@ package actor BootstrapJob {
         do {
             try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in try BootstrapPlanStore.markInFlight(planned.chunk.rooms, in: &txn) }
         } catch {
-            return .failed(.classified(.storageTransient))
+            return .failed(.classified(.storageTransient), .outside)
         }
+        switch await fetch(planned, spill: spill, trace: trace) {
+        case .body(let body):
+            return await apply(body, planned: planned, trace: trace)
+        case .ended(let result):
+            return result
+        }
+    }
+
+    /// Asks for the chunk and returns its body to apply: in memory up to the spill threshold, else the spill file,
+    /// the answer's bytes in memory released when this returns, so the apply never holds them beside the file.
+    private func fetch(_ planned: PlannedChunk, spill: BootstrapSpill, trace: TraceID) async -> FetchedChunk {
         let received: Received<RawResponseBody>
         do {
             received = try await parts.sender.send(
-                BootstrapSyncRequest(rooms: planned.chunk.rooms, presence: planned.presence, attempt: attempt), scope: .account(parts.store.account),
+                BootstrapSyncRequest(chunk: planned.chunk, presence: planned.presence, attempt: attempt), scope: .account(parts.store.account),
                 options: SendOptions(priority: .maintenance, trace: trace))
         } catch {
             if case .cancelled = error, case .stopping = stop.current {
                 await returnToPending(planned)
-                return .stopped
+                return .ended(.stopped)
             }
+            let kind: ChunkFailure
             switch BootstrapAttemptCharge(error) {
-            case .spent: await returnFailed(planned)
-            case .spared: await returnToPending(planned)
+            case .spent:
+                await returnFailed(planned)
+                kind = .charged
+            case .spared:
+                await returnToPending(planned)
+                kind = ChunkFailure.unanswered(error) ? .unanswered : .outside
             }
             if case .connectivity(.lostAfterSend) = error {
                 attempt = min(attempt + 1, 16)
             }
-            return .failed(.classified(error.failureClass ?? .outcomeUnknown))
+            return .ended(.failed(.classified(error.failureClass ?? .outcomeUnknown), kind))
         }
-        return await apply(received, planned: planned, spill: spill, trace: trace)
+        do {
+            return .body(try spill.body(for: received.value.body))
+        } catch {
+            await returnToPending(planned)
+            return .ended(.failed(.classified(.protocolViolation), .outside))
+        }
     }
 
     /// Applies a chunk's response unit by unit. A stop that does not finish a flowing response, or the task's
     /// cancellation, ends it before the next unit, as a kill between units would: the units already committed stay
     /// (their rooms are done), and the rest of the chunk returns to pending.
-    private func apply(_ received: Received<RawResponseBody>, planned: PlannedChunk, spill: BootstrapSpill, trace: TraceID) async -> ChunkResult {
-        let body: JSONBody
-        do {
-            body = try spill.body(for: received.value.body)
-        } catch {
-            await returnToPending(planned)
-            return .failed(.classified(.protocolViolation))
-        }
+    private func apply(_ body: JSONBody, planned: PlannedChunk, trace: TraceID) async -> ChunkResult {
         var cursor: SegmentCursor
         do {
             let reader = try JSONStreamReader(body: body, layout: parts.budget.streamLayout)
+            let filter = planned.chunk.filter
             let frame = ResponseFrame(
-                continuity: .initial(previous: nil), scope: .complete(SyncFilter.snapshot(planned.chunk.rooms).completeSelection),
-                timelineLimit: try SyncFilter.snapshot(planned.chunk.rooms).timelineLimit(), account: parts.user, ordering: .received,
-                budget: parts.budget)
+                continuity: .initial(previous: nil), scope: .complete(filter.completeSelection), timelineLimit: try filter.timelineLimit(),
+                account: parts.user, ordering: .chosen(planned.chunk.rooms), budget: parts.budget)
             cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard, census: parts.census)
         } catch {
             await returnFailed(planned)
-            return .failed(.classified(.protocolViolation))
+            return .failed(.classified(.protocolViolation), .charged)
         }
         let delivery = ApplyDelivery.bootstrap(BootstrapResponse(issuedAt: planned.issuedAt, epoch: planned.epoch, trace: trace))
         var ledger = ResponseLedger()
@@ -208,7 +263,7 @@ package actor BootstrapJob {
                 outcome.malformedTimeline.report(trace: trace, to: parts.observer, log: parts.log)
             } catch {
                 await returnToPending(planned)
-                return .failed(Self.jobFailure(error))
+                return .failed(Self.jobFailure(error), .outside)
             }
             parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
         }
@@ -220,7 +275,7 @@ package actor BootstrapJob {
                 }
             }
         } catch {
-            return .failed(Self.jobFailure(error))
+            return .failed(Self.jobFailure(error), .outside)
         }
         return .applied(planned.chunk.rooms.count)
     }
@@ -308,6 +363,9 @@ package struct BootstrapReport: Sendable, Equatable {
     package var restarts = 0
     /// Chunks that failed and wait out a backoff.
     package var failedChunks = 0
+    /// Whether the job stopped because the server left the chunk unanswered `BootstrapJob.slowServerLimit` times in a
+    /// row (`SnapshotStanding.serverSlow`).
+    package var stoppedForSlowServer = false
 
     /// An empty report.
     package init() {}
@@ -343,10 +401,43 @@ private enum ChunkResult {
     case applied(Int)
     /// Re-run from pending (its bytes vanished).
     case restart
-    /// Failed; retried after a backoff.
-    case failed(JobFailure)
+    /// Failed; retried after a backoff, unchanged unless the failure was charged to the chunk.
+    case failed(JobFailure, ChunkFailure)
     /// A stop took effect.
     case stopped
     /// The job's task was cancelled: it ends as a killed process would, its chunk left to the next job.
     case cancelled
+}
+
+/// A fetched chunk: its body, or how the chunk ended without one.
+private enum FetchedChunk {
+    /// The body to apply.
+    case body(JSONBody)
+    /// The chunk ended before its body.
+    case ended(ChunkResult)
+}
+
+/// What a failed chunk says about the next try.
+private enum ChunkFailure {
+    /// The server answered the chunk with a failure (`BootstrapAttemptCharge.spent`): its rooms spent an attempt, and
+    /// the next chunk is read again from the pending rows.
+    case charged
+    /// No answer in time: the client's first-byte deadline passed, the connection was lost after the request left, or
+    /// a gateway answered 504. The same chunk is asked again; these count toward `BootstrapJob.slowServerLimit`.
+    case unanswered
+    /// Another failure outside the chunk (the server's availability, the session, storage): the same chunk is asked
+    /// again.
+    case outside
+
+    /// Whether `failure` is a chunk the server did not answer in time.
+    static func unanswered(_ failure: NetworkFailure) -> Bool {
+        switch failure {
+        case .connectivity(.lostAfterSend): true
+        case .serverUnavailable(let status): status == gatewayTimeout
+        default: false
+        }
+    }
+
+    /// HTTP 504 Gateway Timeout.
+    private static let gatewayTimeout = 504
 }

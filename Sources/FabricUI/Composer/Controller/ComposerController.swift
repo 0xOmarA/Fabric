@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricRichText
 package import FabricCore
+internal import FabricPlatform
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
 /// composing signals, tied together.
@@ -69,6 +70,8 @@ package final class ComposerController: NSObject {
     let suggestionSource: any AutocompleteSource
     /// Whether the autocomplete popup goes on screen, which an edit in place shares.
     let presentation: SurfacePresentation
+    /// Where the window's attention facts come from, which an edit in place shares.
+    private let attention: AttentionReading
     /// The emoji picker the box's or the edit's Emoji opened last, while it shows.
     package internal(set) var emojiPicker: EmojiPickerController?
     /// The message as it was loaded for editing, read back from the text view, which an unchanged edit leaves alone.
@@ -101,8 +104,10 @@ package final class ComposerController: NSObject {
         tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
         suggestionSource = configuration.suggestions
         presentation = configuration.presentation
+        attention = configuration.attention
         draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))
-        autocomplete = AutocompleteController(source: configuration.suggestions, presentation: configuration.presentation)
+        autocomplete = AutocompleteController(
+            source: configuration.suggestions, presentation: configuration.presentation, hidesWhileInactive: configuration.attention.hidesSurfacesWhileInactive)
         textView = ComposerTextView(typography: configuration.typography)
         super.init()
         textView.actions = self
@@ -154,7 +159,7 @@ package final class ComposerController: NSObject {
         let editor = ComposerController(
             configuration: ComposerConfiguration(
                 model: model.editor(of: message.event, mentions: message.mentions), draftKey: draftKey, drafts: UnsavedDrafts(),
-                suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation))
+                suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
         editor.beginEdit(of: message)
@@ -414,13 +419,18 @@ extension ComposerController: ComposerTextViewActions {
         }
     }
 
-    /// The Format menu's Link: asks for the address, then links the range.
+    /// Add Link (the formatting row's cell, Format › Add Link…, ⌘K): asks for the link's words, starting with the
+    /// selected text, and its address, then puts the link in the selection's place, or at the caret when nothing was
+    /// selected.
     package func composer(_ view: ComposerTextView, requestsLinkFor range: NSRange) {
-        prompts?.composerAsksForLink { [weak self] answer in
-            guard let self, case .link(let url) = answer, range.length > 0 else {
+        guard let prompts else {
+            return
+        }
+        prompts.composerAsksForLink(text: view.plainText(in: range)) { [weak self] answer in
+            guard let self, case .link(let url, let text) = answer else {
                 return
             }
-            self.textView.applyLink(url, to: range)
+            self.textView.insertLink(url, text: text, replacing: range)
         }
     }
 }

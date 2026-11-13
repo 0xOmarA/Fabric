@@ -123,7 +123,7 @@ nonisolated package struct AppProcess: Sendable {
         do throws(RegistryFailure) {
             return try await registry.locks()
         } catch {
-            Log.launch.error("the stored account locks could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the stored account locks could not be read: \(cases: error)")
             return [:]
         }
     }
@@ -136,7 +136,7 @@ nonisolated package struct AppProcess: Sendable {
         do throws(RegistryFailure) {
             return .listed(try await signedInAccounts())
         } catch {
-            Log.launch.error("the registry could not be read for the accounts shown: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the registry could not be read for the accounts shown: \(cases: error)")
             return .unreadable
         }
     }
@@ -179,7 +179,7 @@ nonisolated package struct AppProcess: Sendable {
             bindings: StoreBindingReader(profile: .app), signals: signals, systemEvents: system.systemEvents, presenter: system.presenter,
             authorization: AuthorizationMonitor(presenter: system.presenter, role: .interface, presence: system.inputIdle, time: system.time, sink: board),
             board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
-            renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current,
+            renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: system.temporary,
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness)

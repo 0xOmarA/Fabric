@@ -23,6 +23,12 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     case sealingKeyWaiting(Unavailability)
     /// The account's identity changed elsewhere (EI 1.23).
     case identityChanged(IdentityChange)
+    /// This Mac is not verified, so it cannot read encrypted history or be trusted by others (`end_to_end_encryption.md`:
+    /// clients "SHOULD encourage users to cross-sign their devices ... when logging in a new device").
+    case thisMacUnverified
+    /// The account has an identity and no recovery, so losing its devices loses its encrypted messages (clients "SHOULD
+    /// encourage users to set up their Secret Storage").
+    case recoveryNotSetUp
 
     /// The banner's one action.
     package var action: BannerAction {
@@ -35,7 +41,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
         case .offline, .ownershipBlocked, .sealingKeyWaiting: .none
-        case .identityChanged: .openSettings(.privacyAndSecurity)
+        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp: .openSettings(.privacyAndSecurity)
         }
     }
 
@@ -44,6 +50,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         let candidates: [HealthBanner?] = [
             facts.problems.lazy.compactMap(storage(of:)).first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
             offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
+            encryptionSetup(of: facts),
         ]
         return candidates.compactMap { $0 }.first.map(BannerSelection.banner) ?? .none
     }
@@ -104,6 +111,20 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         if case .identityChanged(let change) = identity { .identityChanged(change) } else { nil }
     }
 
+    /// The encryption reminder the account calls for: Verify… while this Mac is unverified, Set Up Recovery… once it is
+    /// verified and no recovery exists. None for a guest or before the security overview is read (`encryption` nil), none
+    /// without an identity (the server or the account has no cross-signing yet), none while recovery's state is unknown.
+    private static func encryptionSetup(of facts: BannerFacts) -> HealthBanner? {
+        guard let setup = facts.encryption else {
+            return nil
+        }
+        switch facts.identity {
+        case .thisDeviceUnverified: return .thisMacUnverified
+        case .verified: return setup.recovery == .loaded(.notConfigured) ? .recoveryNotSetUp : nil
+        case .loading, .noIdentity, .identityChanged: return nil
+        }
+    }
+
     /// How long Fabric is offline before the banner shows.
     package static let offlineGrace = Duration.seconds(3)
 
@@ -112,7 +133,10 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     private static func all(_ facts: BannerFacts) -> [HealthBanner] {
         let storage = facts.problems.compactMap(storage(of:))
         let delivery = facts.problems.compactMap(delivery(of:))
-        let others = [session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity)]
+        let others = [
+            session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
+            encryptionSetup(of: facts),
+        ]
         return storage + delivery + others.compactMap { $0 }
     }
 
@@ -149,6 +173,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting: .waiting
         case .identityChanged: .card
+        case .thisMacUnverified, .recoveryNotSetUp: .act
         }
     }
 
@@ -164,6 +189,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): 20
         case .delivery(let problem): problem.rank
         case .identityChanged: 30
+        case .thisMacUnverified: 90
+        case .recoveryNotSetUp: 91
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
@@ -217,6 +244,8 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let connectivity: ConnectivityFact
     /// The account's identity state.
     package let identity: OwnIdentityState
+    /// What the encryption reminders read; nil for a guest or before the security overview is read.
+    package let encryption: EncryptionSetup?
     /// Now, on the clock `connectivity` was observed on.
     package let now: ContinuousClock.Instant
 
@@ -224,8 +253,9 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     /// the window passes every problem and the catch-up the health board holds.
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
-        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil
+        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil
     ) {
+        self.encryption = encryption
         self.session = session
         self.delivery = delivery
         let shown: [DeliveryProblem] = if case .degraded(let problem) = delivery { [problem] } else { [] }
@@ -242,7 +272,18 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package func advanced(by elapsed: Duration) -> BannerFacts {
         BannerFacts(
             session: session, delivery: delivery, connectivity: connectivity, identity: identity, now: now.advanced(by: elapsed), problems: problems,
-            catchingUp: catchingUp)
+            catchingUp: catchingUp, encryption: encryption)
+    }
+}
+
+/// What the encryption reminders read of a full account whose security overview was read.
+nonisolated package struct EncryptionSetup: Sendable, Equatable {
+    /// Whether recovery (secret storage with a default key) is set up.
+    package let recovery: SecretStorageState
+
+    /// The facts from their parts.
+    package init(recovery: SecretStorageState) {
+        self.recovery = recovery
     }
 }
 

@@ -17,7 +17,7 @@ internal import FabricSync
 /// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
 /// square selection and hover fills. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
-package final class RoomListRowView: NSTableRowView {
+package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
@@ -64,14 +64,28 @@ package final class RoomListRowView: NSTableRowView {
     }
     /// Whether the pointer is over the row.
     package private(set) var hovered = false
+    /// Whether the row holds the list's keyboard cursor: the list has keyboard focus and the row is the selected one
+    /// (C34: the `listFocusRing` ring).
+    package var keyboardFocused = false {
+        didSet { if keyboardFocused != oldValue { needsDisplay = true } }
+    }
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
     private var avatarImage = RowAvatarSubscription.none
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
+    /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
+    package func showHover(_ hovered: Bool) {
+        guard hovered != self.hovered else {
+            return
+        }
+        self.hovered = hovered
+        needsDisplay = true
+    }
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
+    /// The element VoiceOver reads and presses for the row: its name, its press, which opens the conversation as a
+    /// click does (ES 1.8.9), and its accessibility focus.
+    package let pressTarget = RowPressTarget()
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
     /// conversation.
     package var onPress: () -> Bool = { false }
@@ -88,8 +102,20 @@ package final class RoomListRowView: NSTableRowView {
         // line is clipped, never truncated.
         preview.lineBreakMode = .byClipping
         identifier = RoomListRowView.reuseIdentifier
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        // VoiceOver reads and presses the row through its target (`RowPressTarget`): a press on the cell AppKit makes
+        // of the row view answers failure out of process although it acts.
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { [weak self] in self?.spokenLabel }
+        pressTarget.press = { [weak self] in self?.onPress() ?? false }
+        pressTarget.focused = { [weak self] in self?.accessibilityFocus == .focused }
+        pressTarget.onFocus = { [weak self] focused in
+            guard let self else {
+                return
+            }
+            accessibilityFocus = focused ? .focused : .unfocused
+            onAccessibilityFocus(accessibilityFocus)
+        }
     }
 
     /// Views are built in code only.
@@ -512,7 +538,7 @@ package final class RoomListRowView: NSTableRowView {
     /// The pill the selection and hover draw in: on a compact row inset 8 pt from both sides of the pane over the row's
     /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
     /// with previews.
-    var selectionRect: NSRect {
+    package var selectionRect: NSRect {
         guard density == .compact else {
             return bounds
         }
@@ -526,14 +552,29 @@ package final class RoomListRowView: NSTableRowView {
         density == .standard ? NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1) : nil
     }
 
-    /// Draws the row, then a standard row's hairline over its fills.
+    /// Draws the row, then a standard row's hairline over its fills, then the keyboard focus ring.
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let separatorRect else {
-            return
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        if let separatorRect {
+            FabricColor.resolved(.listTile, in: appearance).color.setFill()
+            separatorRect.fill()
         }
-        FabricColor.resolved(.listTile, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
-        separatorRect.fill()
+        if let focusRingRect {
+            FabricColor.resolved(isSelected ? .listSelectedText : .listFocusRing, in: appearance).color.setStroke()
+            let ring = NSBezierPath(roundedRect: focusRingRect, xRadius: Self.focusRingRadius - 1, yRadius: Self.focusRingRadius - 1)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+    }
+
+    /// The keyboard focus ring's outer radius (C34, 3.32.5).
+    static let focusRingRadius: CGFloat = 6
+
+    /// The line the keyboard focus ring is stroked along while the row holds the keyboard cursor: 2 pt wide, its outer
+    /// edge 2 pt inside the pill, radius 6 (C34, 3.32.5); nil otherwise (tests read it back).
+    package var focusRingRect: NSRect? {
+        keyboardFocused ? selectionRect.insetBy(dx: 3, dy: 3) : nil
     }
 
     /// The selected pill in `listSelected`, or `listSelectedInactive` while the window is not key.
@@ -569,29 +610,6 @@ package final class RoomListRowView: NSTableRowView {
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restyle()
-    }
-
-    /// Tracks the pointer for the hover pill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer entered the row.
-    package override func mouseEntered(with event: NSEvent) {
-        hovered = true
-        needsDisplay = true
-    }
-
-    /// The pointer left the row.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = false
-        needsDisplay = true
     }
 
     /// The parts the current layout pass framed, left to right until the pass ends.
@@ -747,26 +765,9 @@ package final class RoomListRowView: NSTableRowView {
         return x
     }
 
-    /// The row's label.
-    package override func accessibilityLabel() -> String? {
+    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"), through its target.
+    package var spokenLabel: String? {
         item.map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
-    }
-
-    /// Whether accessibility focus sits on the row.
-    package override func isAccessibilityFocused() -> Bool {
-        accessibilityFocus == .focused
-    }
-
-    /// Records accessibility focus set by an assistive application.
-    package override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
-        accessibilityFocus = accessibilityFocused ? .focused : .unfocused
-        onAccessibilityFocus(accessibilityFocus)
-    }
-
-    /// An assistive application's press opens the row's conversation, as a click does (ES 1.8.9: every row VoiceOver
-    /// reaches does what it reads as).
-    package override func accessibilityPerformPress() -> Bool {
-        onPress()
     }
 
     /// Forgets the item and its avatar before reuse.
@@ -775,6 +776,7 @@ package final class RoomListRowView: NSTableRowView {
         releaseAvatar()
         item = nil
         hovered = false
+        keyboardFocused = false
         accessibilityFocus = .unfocused
         onPress = { false }
     }

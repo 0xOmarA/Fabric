@@ -8,7 +8,8 @@ internal import FabricWork
 /// (its text greys after 2 s, `PendingLook`) or, once it was blocked or failed, the failure line's words; the waits and
 /// "Sending…" are words of the delivery row in the message's More actions menu (`MessageMenuReceipts`) and of its
 /// VoiceOver label, never a line under it. Waits are never red; only `blocked` and `failed` are. A send parked while the
-/// account is suspended waits, grey, and goes by itself when the suspension lifts.
+/// account is suspended waits, grey, and goes by itself when the suspension lifts; so does one the server holds back for
+/// its rate limit, whose words say the server asked Fabric to slow down.
 nonisolated package enum SendingState: Equatable {
     /// Nothing yet: a message queued, sending or waiting (for keys, membership, its thread's root…) for less than 2 s
     /// keeps its row and its label as they are, so an ordinary send never flashes "Sending…" or a wait.
@@ -17,6 +18,9 @@ nonisolated package enum SendingState: Equatable {
     case status(String)
     /// The failure line's words.
     case failure(String)
+    /// A quiet notice where an own message was: an upload the user cancelled after its file reached the server, or
+    /// may have; `title` says what happened, `text` what it means and who can act.
+    case notice(title: String, text: String)
 
     /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
@@ -34,9 +38,12 @@ nonisolated package enum SendingState: Equatable {
     /// phase, where its queue stands and, while the trust policy holds it, who for.
     package static func asked(_ echo: OutgoingEchoItem) -> SendingState {
         switch (echo.phase, echo.queue) {
+        case (.withdrawn(let left), _): notice(left, name: echo.body?.revealForDisplay() ?? "")
         case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
+        case (.queued, .slowedByServer), (.sending, .slowedByServer), (.uploading, .slowedByServer), (.waiting, .slowedByServer):
+            .status(L10n.timelineSendingSlowed())
         default: SendingState(phase: echo.phase)
         }
     }
@@ -52,9 +59,30 @@ nonisolated package enum SendingState: Equatable {
         case .failed(.userLimited): self = .failure(L10n.timelineNotDeliveredLimit())
         case .failed(.encryptionUnsupported): self = .failure(L10n.timelineNotSentEncryption())
         case .failed(.notJoined), .failed(.targetGone): self = .failure(L10n.timelineNotSentLeft())
+        case .failed(.serverNotAnswering): self = .failure(L10n.timelineNotSentNoServer())
+        case .failed(.identityUnconfirmed): self = .failure(L10n.timelineNotSentIdentity())
         case .failed(.rejected), .failed(.resourceLimited), .failed(.noAnswer), .failed(.attachmentUnreadable), .failed(.localFault):
             self = .failure(L10n.timelineNotDelivered())
+        case .withdrawn(let left):
+            self = Self.notice(left, name: "")
         }
+    }
+
+    /// The notice of an upload cancelled after `left` reached the server, of the file named `name` (owner's words,
+    /// 2026-11-13): what reached it and how sure the app is, then what it means in the room's kind.
+    private static func notice(_ left: LeftUpload, name: String) -> SendingState {
+        let title =
+            switch left.reach {
+            case .file: L10n.timelineCancelledUploaded(name: name)
+            case .possiblyFile: L10n.timelineCancelledMayBeUploaded(name: name)
+            case .previewOnly: L10n.timelineCancelledPreviewUploaded(name: name)
+            }
+        let text =
+            switch left.protection {
+            case .readable: L10n.timelineCancelledReadable()
+            case .encrypted: L10n.timelineCancelledEncrypted()
+            }
+        return .notice(title: title, text: text)
     }
 
     /// Whether the message shows the failure line, the one line a message can have under it.
@@ -67,9 +95,9 @@ nonisolated package enum SendingState: Equatable {
     private static func held(by people: [UserText]) -> String {
         switch people.count {
         case 0: L10n.timelineNotSent()
-        case 1: L10n.timelineNotSentNewDeviceOne(person: people[0])
-        case 2: L10n.timelineNotSentNewDeviceTwo(first: people[0], second: people[1])
-        default: L10n.timelineNotSentNewDeviceMany(count: people.count)
+        case 1: L10n.timelineNotSentIdentityChangedOne(person: people[0])
+        case 2: L10n.timelineNotSentIdentityChangedTwo(first: people[0], second: people[1])
+        default: L10n.timelineNotSentIdentityChangedMany(count: people.count)
         }
     }
 
@@ -78,6 +106,8 @@ nonisolated package enum SendingState: Equatable {
         switch prerequisite {
         case .ownJoinObserved: L10n.timelineWaitingJoin()
         case .encryptionKnown, .completeMembership, .keyShares: L10n.timelineWaitingKeys()
+        case .serverAnswer: L10n.timelineWaitingServer()
+        case .identityCheck: L10n.timelineWaitingIdentity()
         case .targetSent: L10n.timelineSending()
         case .custodyMirrorWritable: L10n.timelineWaitingKeychain()
         }

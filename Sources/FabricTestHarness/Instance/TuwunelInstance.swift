@@ -125,6 +125,7 @@ package actor TuwunelInstance {
         switch variant.sso {
         case .none: nil
         case .upstream(let issuer): try await SSOBroker.prepare(issuer: issuer)
+        case .standIn: nil
         }
     }
 
@@ -238,6 +239,14 @@ package actor TuwunelInstance {
     /// The database path, for tests that inspect or damage the files.
     package nonisolated var databaseDirectory: URL {
         directory.appending(path: "db", directoryHint: .isDirectory)
+    }
+
+    /// The instance as the one server of a tenant (`CapabilityServer.open(test:file:on:)` over a tuwunel of the test's
+    /// own, such as one started from a seeded database).
+    nonisolated func farmServer() -> FarmServer {
+        FarmServer(
+            homeserver: .tuwunel, registrar: .registrationToken, configuration: variant.configuration, process: process,
+            serverURL: baseURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: broker)
     }
 
     /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after its

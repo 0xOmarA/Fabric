@@ -59,7 +59,13 @@ package final class SearchScopeControl: NSControl {
         for (index, label) in labels.enumerated() {
             chips[index].show(label, privateName: index == 1 ? privateName : nil)
         }
-        setAccessibilityChildren(chips)
+        // VoiceOver reads a button through its cell: the group lists the chips' cells, each naming the group as its
+        // parent, so out of process every chip is pressed and is listed by the element it names.
+        let cells = chips.compactMap(\.cell)
+        for cell in cells {
+            cell.setAccessibilityParent(self)
+        }
+        setAccessibilityChildren(cells)
         selectedSegment = min(max(selected, 0), max(labels.count - 1, 0))
         needsLayout = true
     }

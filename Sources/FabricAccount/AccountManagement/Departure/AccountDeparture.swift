@@ -274,7 +274,7 @@ package final class AccountDeparture: Sendable {
         _ = answer.yield(withdrawal)
         answer.finish()
         _ = signal?.yield(withdrawal)
-        Log.identity.notice("departure cancel: \(String(describing: withdrawal), privacy: .public)")
+        Log.identity.notice("departure cancel: \(cases: withdrawal)")
         return DepartureCancellation(withdrawal)
     }
 
@@ -417,7 +417,7 @@ package final class AccountDeparture: Sendable {
             case .unrecorded: return .journalEnteredUnconfirmed(stage)
             }
         } catch {
-            Log.identity.error("the session ended but the journal was not entered: \(String(describing: error), privacy: .public)")
+            Log.identity.error("the session ended but the journal was not entered: \(cases: error)")
             return .journalNotEntered(error)
         }
     }

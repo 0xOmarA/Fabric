@@ -29,8 +29,11 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case secret(SecretName, SecretPatch)
     /// `m.secret_storage.default_key`.
     case defaultKey(DefaultKeyPatch)
-    /// `app.fabric.rollback_marker.<device_id>`.
+    /// The device's entry in `app.fabric.rollback_markers`, the one document holding every device's marker
+    /// (`RollbackMarkerDocument`).
     case rollbackMarker(DeviceId, RollbackMarkerPatch)
+    /// `app.fabric.rollback_marker.<device_id>`, an older build's per-device marker, emptied to `{}`.
+    case retiredRollbackMarker(DeviceId)
     /// `m.room.power_levels` of a room, with the creators whose power no level can change.
     case powerLevels(RoomId, PowerLevelPatch, ElevatedCreators)
     /// `m.room.pinned_events` of a room.
@@ -69,7 +72,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .secretStorageKey(let id, _): .globalAccountData(try EventType("m.secret_storage.key.\(id.rawValue)"))
         case .secret(let name, _): .globalAccountData(try EventType(name.wireValue))
         case .defaultKey: .globalAccountData(try EventType("m.secret_storage.default_key"))
-        case .rollbackMarker(let device, _): .globalAccountData(try EventType("app.fabric.rollback_marker.\(device.rawValue)"))
+        case .rollbackMarker: .globalAccountData(try EventType(RollbackMarkerDocument.type))
+        case .retiredRollbackMarker(let device): .globalAccountData(try EventType(RollbackMarkerDocument.legacyTypePrefix + device.rawValue))
         case .powerLevels(let room, _, _): .state(room, try EventType(StateTypes.powerLevels), StateKey(""))
         case .pinnedEvents(let room, _): .state(room, try EventType("m.room.pinned_events"), StateKey(""))
         case .imagePack(let room, let key, _): .state(room, try EventType("m.room.image_pack"), key)
@@ -115,6 +119,7 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("secret", 2): self = .secret(try SecretName(json: parts[0]), try SecretPatch(json: parts[1]))
         case ("defaultKey", 1): self = .defaultKey(try DefaultKeyPatch(json: parts[0]))
         case ("rollbackMarker", 2): self = .rollbackMarker(try DeviceId(json: parts[0]), try RollbackMarkerPatch(json: parts[1]))
+        case ("retiredRollbackMarker", 1): self = .retiredRollbackMarker(try DeviceId(json: parts[0]))
         case ("powerLevels", 3):
             self = .powerLevels(try RoomId(json: parts[0]), try PowerLevelPatch(json: parts[1]), try ElevatedCreators(json: parts[2]))
         case ("pinnedEvents", 2): self = .pinnedEvents(try RoomId(json: parts[0]), try PinnedPatch(json: parts[1]))
@@ -148,6 +153,7 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .secret(let name, let patch): ["secret", name.jsonValue(), patch.jsonValue()]
         case .defaultKey(let patch): ["defaultKey", patch.jsonValue()]
         case .rollbackMarker(let device, let patch): ["rollbackMarker", device.jsonValue(), patch.jsonValue()]
+        case .retiredRollbackMarker(let device): ["retiredRollbackMarker", device.jsonValue()]
         case .powerLevels(let room, let patch, let creators): ["powerLevels", room.jsonValue(), patch.jsonValue(), creators.jsonValue()]
         case .pinnedEvents(let room, let patch): ["pinnedEvents", room.jsonValue(), patch.jsonValue()]
         case .imagePack(let room, let key, let patch): ["imagePack", room.jsonValue(), key.jsonValue(), patch.jsonValue()]

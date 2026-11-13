@@ -118,12 +118,19 @@ def suggestion_rows(app: kit.App) -> List[Dict[str, Any]]:
 
 
 def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
-    """The results card's rows, or None while the card is not open."""
+    """The results card's rows, or None while the card is not open. The table lists its rows as AppKit serves them: a
+    row carries no label of its own, the labelled cell inside it does ("room, sender, time, text"), so a row without
+    one reads as its first labelled cell."""
     tree = app.tree()
     card = next((n for n in tree if n.get("identifier") == RESULTS_LIST), None)
     if card is None:
         return None
-    return [n for n in tree if n["path"].startswith(card["path"] + "/") and n["role"] == "AXRow"]
+    rows = [n for n in tree if n["path"].startswith(card["path"] + "/") and n["role"] == "AXRow"]
+    read = []
+    for row in rows:
+        cell = next((n for n in tree if n["path"].startswith(row["path"] + "/") and n["role"] == "AXCell" and labels(n)), None)
+        read.append(row if labels(row) or cell is None else dict(row, description=labels(cell)))
+    return read
 
 
 def type_query(t: Row, app: kit.App, text: str) -> List[Dict[str, Any]]:

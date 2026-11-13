@@ -262,14 +262,56 @@ struct SignInFlowsTests {
         // Assert
         let presented = await browser.presented
         #expect(presented.count == 1)
-        #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac"))
-        #expect(presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
+        let redirect = presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
+        #expect(redirect?.hasPrefix("\(Channel.tests.bundleIdentifier):/sso/callback?attempt=") == true)
+        let attempt = redirect.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
+        #expect(presented.first?.completion == .callback(scheme: Channel.tests.bundleIdentifier, claim: CallbackClaim(name: "attempt", value: attempt ?? "")))
         #expect(presented.first?.url.path() == "/_matrix/client/v3/login/sso/redirect/oidc-1")
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
         #expect(try body.decode(String.self, at: "type") == "m.login.token")
         #expect(try body.decode(String.self, at: "token") == "token-1")
         #expect(sender.requests(.login).count == 1)
         #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// The server's sign-in limit refuses the exchange of the callback's `loginToken` (429 `M_LIMIT_EXCEEDED`): the
+    /// token was not used, so the same exchange goes again (after the server's wait, which the coordinator's admission
+    /// holds) and the sign-in succeeds without sending the person through the browser again.
+    @Test func ssoExchangeRefusedByTheRateLimitGoesAgainWithTheSameToken() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let session = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
+
+        // Assert
+        let presented = await browser.presented
+        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
+        #expect(presented.count == 1)
+        #expect(tokens == ["token-1", "token-1"])
+        #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// A password sign-in the server's limit refuses is not resent: the person sees the server's wait and decides
+    /// (a wrong password resent after the wait would only be refused again).
+    @Test func passwordSignInRefusedByTheRateLimitIsNotResent() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
+        }
+
+        // Assert
+        #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
+        #expect(sender.requests(.login).count == 1)
     }
 
     /// Every SSO attempt names a fresh identifier of at least 128 bits of URL-safe text in its `redirectUrl`
@@ -289,7 +331,7 @@ struct SignInFlowsTests {
         let redirects = await browser.presented.compactMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
         let attempts = redirects.compactMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
         #expect(redirects.count == 2)
-        #expect(redirects.allSatisfy { $0.hasPrefix("app.fabric.mac:/sso/callback?attempt=") })
+        #expect(redirects.allSatisfy { $0.hasPrefix("\(Channel.tests.bundleIdentifier):/sso/callback?attempt=") })
         #expect(attempts.count == 2)
         #expect(attempts.allSatisfy { $0.count >= 22 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } })
         #expect(Set(attempts).count == 2)
@@ -303,7 +345,7 @@ struct SignInFlowsTests {
         // Arrange
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
-        let browser = await ScriptedBrowser { _, _ in .success(.callback(URL(string: "app.fabric.mac:/sso/callback?loginToken=attacker-token")!)) }
+        let browser = await ScriptedBrowser { _, _ in .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?loginToken=attacker-token")!)) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
         // Act
@@ -333,7 +375,7 @@ struct SignInFlowsTests {
                 first.withLock { $0 = own }
                 return .success(.callback(own))
             case 1:
-                return .success(.callback(URL(string: "app.fabric.mac:/sso/callback?attempt=another-attempt&loginToken=attacker-token")!))
+                return .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=another-attempt&loginToken=attacker-token")!))
             case 2:
                 return .success(.callback(own))
             default:
@@ -366,7 +408,7 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { request, _ in
             var callback = URLComponents(url: Self.ssoCallback(answering: request, token: "token-1"), resolvingAgainstBaseURL: false)
             callback?.path = "/oauth/callback"
-            return .success(.callback(callback?.url ?? URL(string: "app.fabric.mac:/oauth/callback")!))
+            return .success(.callback(callback?.url ?? URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback")!))
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -391,7 +433,7 @@ struct SignInFlowsTests {
         let browser = await ScriptedBrowser { request, index in
             let redirect = URL(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
             let callbacks = [redirect, Self.ssoCallback(answering: request, token: ""), Self.ssoCallback(answering: request, token: "token-2")]
-            return .success(.callback(callbacks[min(index, 2)] ?? URL(string: "app.fabric.mac:/sso/callback")!))
+            return .success(.callback(callbacks[min(index, 2)] ?? URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback")!))
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -427,7 +469,7 @@ struct SignInFlowsTests {
             let state = ScriptedBrowser.query("state", of: request.url) ?? ""
             device.withLock { $0 = ScriptedBrowser.query("scope", of: request.url)?.components(separatedBy: "device:").last }
             let returned = index == 0 ? "stale-state" : state
-            return .success(.callback(URL(string: "app.fabric.mac:/oauth/callback?state=\(returned)&code=code-\(index)")!))
+            return .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?state=\(returned)&code=code-\(index)")!))
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -438,6 +480,10 @@ struct SignInFlowsTests {
         let presented = await browser.presented
         let exchanges = sender.requests(.oauthToken).map(\.text)
         #expect(presented.count == 2)
+        #expect(
+            presented.map(\.completion) == presented.map {
+                .callback(scheme: Channel.tests.bundleIdentifier, claim: CallbackClaim(name: "state", value: ScriptedBrowser.query("state", of: $0.url) ?? ""))
+            })
         #expect(exchanges.count == 1)
         #expect(exchanges.first?.contains("grant_type=authorization_code&code=code-1&") == true)
         #expect(exchanges.first?.contains("code_verifier=") == true)
@@ -1133,7 +1179,7 @@ struct SignInFlowsTests {
         var callback = URLComponents(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
         let items = callback?.queryItems ?? []
         callback?.queryItems = items + [URLQueryItem(name: "loginToken", value: token)]
-        return callback?.url ?? URL(string: "app.fabric.mac:/sso/callback")!
+        return callback?.url ?? URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback")!
     }
 
     /// The callback of the authorisation `request` opened, with its own `state` and the code `code-<index>`; records
@@ -1143,7 +1189,7 @@ struct SignInFlowsTests {
     ) -> Result<WebAuthResult, WebAuthFailure> {
         let state = ScriptedBrowser.query("state", of: request.url) ?? ""
         device.record(ScriptedBrowser.query("scope", of: request.url)?.components(separatedBy: "device:").last)
-        return .success(.callback(URL(string: "app.fabric.mac:/oauth/callback?state=\(state)&code=code-\(index)")!))
+        return .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?state=\(state)&code=code-\(index)")!))
     }
 
     /// A `whoami` answer naming the device the last authorisation asked for.
@@ -1156,7 +1202,7 @@ struct SignInFlowsTests {
     /// The executor under test.
     private static func flows(sender: ScriptedSender, browser: ScriptedBrowser, time: ManualTimeSource = ManualTimeSource()) async -> SignInFlows {
         SignInFlows(
-            sender: sender, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: time.timeSource),
+            sender: sender, authenticator: browser, channel: .tests, estimate: ServerClockEstimate(time: time.timeSource),
             time: time.timeSource)
     }
 

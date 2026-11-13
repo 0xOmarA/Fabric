@@ -86,17 +86,17 @@ struct SurfacePresentationTests {
         let surfaces = SurfaceRecorder()
         let alerts = ComposerAlerts(window: fixture.window, focus: fixture.focus, presentation: .offscreen(surfaces))
         var answers: [LinkAnswer] = []
-        alerts.composerAsksForLink { answers.append($0) }
+        alerts.composerAsksForLink(text: "words") { answers.append($0) }
         let field = try #require(surfaces.pendingSheet?.accessoryView as? NSTextField)
         field.stringValue = "https://example.org/a"
 
         // Act
         surfaces.answerSheet(with: .alertFirstButtonReturn)
-        alerts.composerAsksForLink { answers.append($0) }
+        alerts.composerAsksForLink(text: "words") { answers.append($0) }
         surfaces.answerSheet(with: .alertSecondButtonReturn)
 
         // Assert
-        #expect(answers == [.link(try LinkURL("https://example.org/a")), .cancelled])
+        #expect(answers == [.link(try LinkURL("https://example.org/a"), text: "words"), .cancelled])
         #expect(surfaces.pendingSheet == nil)
     }
 }

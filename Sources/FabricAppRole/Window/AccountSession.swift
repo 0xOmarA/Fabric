@@ -6,6 +6,7 @@ internal import FabricStore
 internal import FabricSync
 package import FabricSearch
 package import FabricAccount
+package import FabricPlatform
 internal import FabricE2EE
 internal import FabricNet
 internal import FabricAPI
@@ -85,6 +86,8 @@ package final class AccountSession {
     package let mediaInterest: RepositoryMediaInterest
     /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
     package let inlineImages: RepositoryInlineImages
+    /// The timeline's link previews and their images, from the account's media repository (ES 1.5.8).
+    package let linkPreviews: RepositoryLinkPreviews
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
@@ -135,7 +138,11 @@ package final class AccountSession {
     }
     /// The own display name as last read.
     private let storedOwnName = ObservedValue<UserText?>(nil)
-    /// Called after `ownName` was read.
+    /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
+    /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
+    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
+    package private(set) var ownPhoto: MxcUri?
+    /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
     /// watches it (after the first frame).
@@ -213,6 +220,8 @@ package final class AccountSession {
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
+        linkPreviews = RepositoryLinkPreviews(
+            previews: surface.media.repository, files: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
@@ -237,7 +246,10 @@ package final class AccountSession {
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
             preferences: context.settings.preferences)
-        health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
+        health = AccountHealthBanner(
+            account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
+            fullAccount: { capabilities.current.tokenAccess == .member })
+        settings.followHeldHealth(of: health)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -318,7 +330,7 @@ package final class AccountSession {
                 case .unnamed: return lookup
                 }
             } catch {
-                Log.ui.error("a member's stored name could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored name could not be read: \(cases: error)")
                 return lookup
             }
         }
@@ -350,7 +362,7 @@ package final class AccountSession {
                 case .unnamed: return profile
                 }
             } catch {
-                Log.ui.error("a member's stored profile could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored profile could not be read: \(cases: error)")
                 return profile
             }
         }
@@ -426,7 +438,7 @@ package final class AccountSession {
             capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
             creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
-            Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored server facts unreadable for capabilities: \(cases: error)")
         }
     }
 
@@ -495,8 +507,8 @@ package final class AccountSession {
 
     /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the
     /// launch sends nothing. The name comes from the account's shared profile reads (`AccountSettings.ownProfile`),
-    /// which read the profile when they start and again whenever a commit changes the name the user's own member events
-    /// state (a rename on another device), once for this name and Settings' profile together.
+    /// which read the profile when they start and again whenever a commit changes the name or photo the user's own
+    /// member events state (a change on another device), once for this name and Settings' profile together.
     package func startFollowingOwnName() {
         guard !followingOwnName, !stopped else {
             return
@@ -512,6 +524,21 @@ package final class AccountSession {
         reads.startFollowing()
     }
 
+    /// The app became active: the own profile is read again, at most once per `OwnProfileReads.activationSpacing`, for
+    /// what another device may have changed that no member event carries (`m.tz`); nothing before the session follows
+    /// its own name or after it stopped.
+    package func activated() {
+        guard followingOwnName, !stopped else {
+            return
+        }
+        settings.reread(.activated)
+        personActivated?()
+    }
+
+    /// Told of each activation while the window shows a person's page or panel (`PersonProfileWatch`), which reads
+    /// their profile again at most once per `OwnProfileActivationSpacing.interval` for what no member event carries.
+    var personActivated: (@MainActor () -> Void)?
+
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
     /// unreadable profile keeps what was known.
     private func ownProfileRead(_ state: OwnProfileState) {
@@ -519,10 +546,13 @@ package final class AccountSession {
             return
         }
         let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
-        guard name != ownName else {
+        guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        storedOwnName.value = name
+        ownPhoto = profile.avatar
+        if name != ownName {
+            storedOwnName.value = name
+        }
         ownNameChanged()
     }
 
@@ -694,7 +724,7 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation))
+                time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
         if case .room(let previous, _, _) = shown {
@@ -742,7 +772,7 @@ package final class AccountSession {
             do {
                 try await selection.select(kept, of: account)
             } catch {
-                Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the selection could not be kept: \(cases: error)")
             }
         }
     }
@@ -761,7 +791,7 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation))
+                time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
         tasks.spawn {
@@ -787,7 +817,7 @@ package final class AccountSession {
                         do {
                             try await actions.accept(room)
                         } catch {
-                            Log.ui.error("an invite's acceptance could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's acceptance could not be recorded: \(cases: error)")
                         }
                     }
                 },
@@ -797,7 +827,7 @@ package final class AccountSession {
                         do {
                             end = try await actions.decline(room)
                         } catch {
-                            Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
                             inform(RoomAdminCopy.failure(.storage))
                             return
                         }
@@ -817,14 +847,40 @@ package final class AccountSession {
                             do {
                                 try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
                             } catch {
-                                Log.ui.error("a request to join could not be recorded: \(String(describing: error), privacy: .public)")
+                                Log.ui.error("a request to join could not be recorded: \(cases: error)")
                                 inform(RoomAdminCopy.failure(.storage))
                             }
                         }
                     }
                     self.askAgainShown = popover
                     self.showAsk(popover, anchor)
+                },
+                goToNewRoom: { [weak self] in
+                    self?.goToSuccessor(of: room, inform: inform)
                 }))
+    }
+
+    /// Go to New Room on the replaced `room`: the successor at once when the account is in it, otherwise joined through
+    /// the tombstone sender's server first, then shown (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said.
+    private func goToSuccessor(of room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self] in
+            let navigation = await upgrades.goToSuccessor(from: room, access: access)
+            guard let self, self.shownRoom == room else {
+                return
+            }
+            switch navigation {
+            case .open(.successor(let successor)), .joined(.successor(let successor)):
+                self.open(successor, origin: .keyboard)
+            case .refused(let refusal):
+                inform(GuestCopy.joinRefusal(refusal))
+            case .notRecorded:
+                inform(RoomAdminCopy.failure(.storage))
+            case .open, .joined, .stoppedWaiting, .noLink:
+                break
+            }
+        }
     }
 
     /// Returns once every Accept and Decline the standing bar started has ended, the ones started meanwhile included:
@@ -862,7 +918,22 @@ package final class AccountSession {
         guard case .room(let room, _, let composer) = shown, room == model.room, services.pane.composer === composer else {
             return
         }
-        services.pane.showStanding(RoomStandingBar.content(of: standing))
+        guard case .replaced = standing else {
+            services.pane.showStanding(RoomStandingBar.content(of: standing))
+            return
+        }
+        // Go to New Room only where it can work (`RoomUpgradeNavigation.offer`, its one gate): the new room is joined, or
+        // the account may join it; otherwise the line says why, with no button.
+        services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self, weak model] in
+            let offer = await upgrades.offer(for: room, access: access)
+            guard let self, let model, self.standing === model, case .replaced = model.standing, self.shownRoom == room else {
+                return
+            }
+            self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: offer))
+        }
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
@@ -1011,6 +1082,8 @@ package struct SessionServices {
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
     package let presentation: SurfacePresentation
+    /// Where the window's attention facts come from (a test copy's stand-in, or what AppKit observes).
+    package let attention: AttentionReading
     /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
@@ -1024,7 +1097,7 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -1047,6 +1120,7 @@ package struct SessionServices {
         self.shownSession = shownSession
         self.conversations = conversations
         self.typing = typing
+        self.attention = attention
     }
 
     /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.

@@ -1,13 +1,15 @@
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricProtocol
 import FabricSync
 import FabricWork
 import Synchronization
 
-/// This device's rollback marker held in memory, merged with DC's real `advanceMarker` rule
+/// The shared `app.fabric.rollback_markers` document held in memory, merged with DC's real `advanceMarker` rule
 /// (`SharedDocumentMerge` over `RollbackMarkerPatch`, DC 13.3), so the kind is checked against the merge rule
-/// it runs with in production, with the server replaced by a value the test sets and inspects.
+/// it runs with in production, with the server replaced by a value the test sets and inspects. The test reads and
+/// sets this device's entry (`document`, `set`); `whole` is the document with every device's entry.
 final class MemoryMarkerDocument: RollbackMarkerEditing {
     /// The device whose marker this is.
     private let device: DeviceId
@@ -19,18 +21,35 @@ final class MemoryMarkerDocument: RollbackMarkerEditing {
         self.device = device
     }
 
-    /// Replaces the document, as another writer would.
-    func set(_ document: MarkerCopy) {
+    /// Replaces this device's entry (`.absent` removes it), as another writer would.
+    func set(_ entry: MarkerCopy) {
+        state.withLock { $0.document = Self.document(with: entry, of: device, in: $0.document) }
+    }
+
+    /// Replaces the whole document.
+    func setWhole(_ document: MarkerCopy) {
         state.withLock { $0.document = document }
     }
 
-    /// Makes the next `put` land and then be overwritten with `document` before anyone reads it.
-    func overwriteAfterNextPut(with document: MarkerCopy) {
-        state.withLock { $0.overwrite = document }
+    /// Makes the next `put` land and then have this device's entry overwritten with `entry` before anyone reads it.
+    func overwriteAfterNextPut(with entry: MarkerCopy) {
+        state.withLock { $0.overwrite = entry }
     }
 
-    /// The document now.
-    var document: MarkerCopy { state.withLock { $0.document } }
+    /// This device's entry now.
+    var document: MarkerCopy {
+        guard case .present(let whole) = whole else {
+            return .absent
+        }
+        switch RollbackMarkerDocument.entry(of: device.rawValue, in: whole) {
+        case .absent: return .absent
+        case .present(let entry): return .present(entry)
+        case .undecodable: return .present(JSONObject())
+        }
+    }
+
+    /// The whole document now.
+    var whole: MarkerCopy { state.withLock { $0.document } }
 
     /// `GET` requests so far.
     var gets: Int { state.withLock { $0.gets } }
@@ -62,7 +81,10 @@ final class MemoryMarkerDocument: RollbackMarkerEditing {
     func put(_ write: MarkerWrite, trace: TraceID) async throws(RemoteFailure) {
         state.withLock { state in
             state.puts += 1
-            state.document = state.overwrite ?? .present(write.content)
+            state.document = .present(write.content)
+            if let overwrite = state.overwrite {
+                state.document = Self.document(with: overwrite, of: device, in: state.document)
+            }
             state.overwrite = nil
         }
     }
@@ -81,6 +103,21 @@ final class MemoryMarkerDocument: RollbackMarkerEditing {
             return nil
         }
         return try? KeyedDocumentEdit(.rollbackMarker(device, .advanceMarker(store, watermark)))
+    }
+
+    /// `document` with `entry` as `device`'s entry.
+    private static func document(with entry: MarkerCopy, of device: DeviceId, in document: MarkerCopy) -> MarkerCopy {
+        let base: JSONObject =
+            switch document {
+            case .absent: JSONObject()
+            case .present(let object): object
+            }
+        let marker: JSONObject? =
+            switch entry {
+            case .absent: nil
+            case .present(let object): object
+            }
+        return .present(RollbackMarkerDocument.setting(marker, for: device.rawValue, in: base) ?? base)
     }
 
     /// The copy in DC's form.

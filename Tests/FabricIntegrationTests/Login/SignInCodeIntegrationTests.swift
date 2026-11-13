@@ -23,7 +23,7 @@ import Testing
 ///
 /// Every wait is on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheets' own state changes, the
 /// coordinator's ownership changes and the commits of the account's store. The token's sign-in flows and the second
-/// device's reset probe (its 5 s) run on a manual clock that never moves, so no step depends on how fast tuwunel answers;
+/// device's registration probe (its 5 s) run on a manual clock that never moves, so no step depends on how fast tuwunel answers;
 /// the runner's watchdog is the only hang guard.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -49,7 +49,7 @@ struct SignInCodeIntegrationTests {
             let recorded = try await Self.recordedCapabilities(in: owner)
             let clock = ManualTimeSource().timeSource
             let flows = SignInFlows(
-                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .release, estimate: ServerClockEstimate(time: clock),
+                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .tests, estimate: ServerClockEstimate(time: clock),
                 time: clock)
             let tokens = AccountLoginTokens(
                 account: account, homeserver: scenario.homeserver, user: alice.userID, readers: owner.readers, feed: owner.feed, flows: flows)
@@ -147,7 +147,7 @@ struct SignInCodeIntegrationTests {
         return capabilities
     }
 
-    /// A second device's sign-in page that looked `server` up, once the look-up and its reset probe have ended.
+    /// A second device's sign-in page that looked `server` up, once the look-up and its registration probe have ended.
     static func methodsPage(flows: SignInFlows, completion: SignInCodeCompletion, server: HomeserverURL) async -> SignInModel {
         let model = SignInModel(backend: flows, accounts: completion, deviceName: "Second Mac", time: ManualTimeSource().timeSource)
         model.submitServer(server.baseText)

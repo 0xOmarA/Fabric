@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricPlatform
 package import FabricPresentation
 package import FabricRichText
 package import FabricSync
@@ -60,8 +61,9 @@ package protocol ComposerPrompting: AnyObject {
     func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void)
     /// "This text is too long to paste. Send it as a file?"
     func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void)
-    /// The address of a link for the selection.
-    func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void)
+    /// A link's words and address, the words starting as `text` (the selected text, empty for none): Slack's Add link
+    /// prompt.
+    func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void)
 }
 
 /// A yes-or-no answer.
@@ -74,8 +76,8 @@ nonisolated package enum PromptAnswer: Sendable, Equatable {
 
 /// The answer to a link prompt.
 nonisolated package enum LinkAnswer: Sendable, Equatable {
-    /// The user entered an address with an allowlisted scheme.
-    case link(LinkURL)
+    /// The user entered an address with an allowlisted scheme, and the words the link shows (empty: the address).
+    case link(LinkURL, text: String)
     /// The user cancelled.
     case cancelled
 }
@@ -96,12 +98,15 @@ package struct ComposerConfiguration {
     package let time: TimeSource
     /// Whether the autocomplete popup goes on screen or is recorded off screen.
     package let presentation: SurfacePresentation
+    /// Where the window's attention facts come from: the suggestion list hides while the app is inactive unless a test
+    /// copy's stand-in attends.
+    package let attention: AttentionReading
 
     /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
     /// `presentation` says.
     package init(
         model: ComposerModel, draftKey: DraftKey, drafts: any DraftStoring, suggestions: any AutocompleteSource,
-        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation
+        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation, attention: AttentionReading = .observed
     ) {
         self.model = model
         self.draftKey = draftKey
@@ -110,5 +115,6 @@ package struct ComposerConfiguration {
         self.typography = typography
         self.time = time
         self.presentation = presentation
+        self.attention = attention
     }
 }

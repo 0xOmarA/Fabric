@@ -8,14 +8,22 @@ internal import Synchronization
 /// requests itself (`SuiteDriverCommands`), because macOS gives an outside Accessibility client none of the app's
 /// windows while the login session is locked.
 ///
-/// The socket can press any control of the app, so it opens only when every one of these holds, and the listener
-/// checks the last three itself before it binds:
+/// The socket can read what the window shows and press any control of the app, and it is compiled into the build a
+/// person runs, so it opens only when every one of these holds; the listener checks all but the first itself:
 /// 1. the app read the setting at all, which only a bundle carrying the suite mark (`FabricTestSuite` in its
 ///    `Info.plist`) does, on a data root of its own (`AppLaunchOptions.read`, `SuiteDriverChoice`);
 /// 2. the bundle it runs from carries the suite mark;
-/// 3. the socket's path lies strictly inside that data root and outside its account directories (`accounts/`), its folder is created with mode 700 when missing, and a
-///    file already at the path is removed only when it is a socket;
-/// 4. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
+/// 3. the bundle's identifier is not one a person runs (the release or the development channel's: a test copy runs
+///    under its instance's own identifier), and the data root is not a channel's default one, so a wrong key in a
+///    plist is never enough on its own;
+/// 4. the socket's path fits a Unix socket address and lies strictly inside that data root and outside its account
+///    directories (`accounts/`); its folder is created with mode 700 when missing, and a file already at the path is
+///    removed only when it is a socket;
+/// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
+///
+/// The first request that reads or acts on the accessibility tree tells the application an assistive client reads it,
+/// as VoiceOver does, and is answered once SwiftUI has built the tree of its hosted content
+/// (`SuiteDriverCommands.prepare`); until such a request, the test copy runs as it would with no client.
 ///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
@@ -31,8 +39,14 @@ package final class SuiteDriverListener: Sendable {
     package enum Refusal: Error, Equatable, Sendable {
         /// The bundle is not a test copy: it lacks the suite mark.
         case notATestCopy
-        /// The socket's path is not strictly inside the data root.
+        /// The bundle runs under an identifier a person runs (the release or development channel's).
+        case personalIdentity
+        /// The data root is a real channel's default one, where a person's data lives.
+        case defaultDataRoot
+        /// The socket's path is not strictly inside the data root, or lies in an account directory.
         case outsideDataRoot
+        /// The socket's path is longer than a Unix socket address holds.
+        case pathTooLong
         /// A file that is not a socket stands at the path.
         case pathTaken
         /// The socket could not be created or bound.
@@ -43,6 +57,8 @@ package final class SuiteDriverListener: Sendable {
     package static let suiteKey = "FabricTestSuite"
     /// The longest request read.
     static let requestLimit = 1 << 20
+    /// The longest socket path a Unix socket address holds (`sun_path`, less its terminating zero).
+    package static let longestSocketPath = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
 
     /// The listener.
     private let listener: NWListener
@@ -51,27 +67,38 @@ package final class SuiteDriverListener: Sendable {
     /// The socket's path.
     package let socket: URL
 
-    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application;
-    /// refuses when the bundle is not a test copy or the path is outside `root`.
+    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application and
+    /// switching `attention`'s stand-in, if it has one; refuses as `Refusal` says.
     @MainActor
-    package static func start(socket: URL, root: URL, bundle: Bundle) throws(Refusal) -> SuiteDriverListener {
+    package static func start(socket: URL, root: URL, bundle: Bundle, attention: AttentionReading = .observed) throws(Refusal) -> SuiteDriverListener {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             throw .notATestCopy
         }
-        return try SuiteDriverListener(socket: socket, root: root)
+        guard !Channel.real.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
+            throw .personalIdentity
+        }
+        return try SuiteDriverListener(socket: socket, root: root, attention: attention)
     }
 
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
-    init(socket: URL, root: URL) throws(Refusal) {
-        let path = socket.path(percentEncoded: false)
+    init(socket: URL, root: URL, attention: AttentionReading) throws(Refusal) {
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
+        let defaults = Channel.real.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
+            .map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        guard !defaults.contains(prefix) else {
+            throw .defaultDataRoot
+        }
+        let path = socket.path(percentEncoded: false)
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
         guard path.hasPrefix(prefix), path.count > prefix.count, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
             !path.dropFirst(prefix.count).hasPrefix("accounts/")
         else {
             throw .outsideDataRoot
+        }
+        guard path.utf8.count <= Self.longestSocketPath else {
+            throw .pathTooLong
         }
         let files = FileManager.default
         do {
@@ -104,7 +131,7 @@ package final class SuiteDriverListener: Sendable {
                 return
             }
             connection.start(queue: queue)
-            Self.receive(on: connection, buffer: Data(), pid: pid)
+            Self.receive(on: connection, buffer: Data(), pid: pid, attention: attention)
         }
         listener.stateUpdateHandler = { state in
             switch state {
@@ -116,7 +143,7 @@ package final class SuiteDriverListener: Sendable {
                 }
                 restricted.flag.withLock { $0 = true }
             case .failed(let error):
-                Log.platform.error("the suite driver's socket failed: \(String(describing: error), privacy: .public)")
+                Log.platform.error("the suite driver's socket failed: \(cases: error)")
             case .setup, .waiting, .cancelled: break
             @unknown default: break
             }
@@ -142,33 +169,41 @@ package final class SuiteDriverListener: Sendable {
     }
 
     /// Reads one request line from `connection`, after the bytes already in `buffer`, and answers it.
-    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t) {
+    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t, attention: AttentionReading) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
             var buffer = buffer
             if let data {
                 buffer.append(data)
             }
             if let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid)
+                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid, attention: attention)
             } else if complete || error != nil || buffer.count > requestLimit {
-                handle(buffer, on: connection, pid: pid)
+                handle(buffer, on: connection, pid: pid, attention: attention)
             } else {
-                receive(on: connection, buffer: buffer, pid: pid)
+                receive(on: connection, buffer: buffer, pid: pid, attention: attention)
             }
         }
     }
 
     /// Answers the request `line` on the main thread and sends the answer.
-    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t) {
+    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t, attention: AttentionReading) {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
+        let readsTree = argv.count >= 2 && SuiteDriverCommands.treeCommands.contains(argv[0]) && argv[1] == String(pid)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let outcome = SuiteDriverCommands.answer(argv, pid: pid, application: NSApplication.shared)
-                send(outcome.answer, on: connection)
-                if let then = outcome.then {
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated { then() }
+                let answer = {
+                    let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
+                    send(outcome.answer, on: connection)
+                    if let then = outcome.then {
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated { then() }
+                        }
                     }
+                }
+                if readsTree {
+                    SuiteDriverCommands.prepare(NSApplication.shared) { _ in answer() }
+                } else {
+                    answer()
                 }
             }
         }

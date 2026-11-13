@@ -25,6 +25,10 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case eventShown(room: RoomId, event: EventId)
     /// A suite self-test ended.
     case selfTest(SelfTestOutcome)
+    /// What Notification Center held for the bundle when a notification self-test read it.
+    case delivered([DeliveredContentEntry])
+    /// The bundle's notification permission when a permission self-test read it.
+    case notificationPermission(NotificationPermissionReading)
     /// Sign-in created this account for this device.
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
@@ -32,6 +36,9 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     /// A call invite for the account arrived in this room and was not presented, because the account is not offered
     /// calls (ES 1.4.7: a guest on a server not known to advertise v1.2), so nothing could answer or decline it.
     case callNotOffered(room: RoomId)
+    /// Sign-in opens this suite browser instead of the system browser session (`AppBrowser.loopback`), reported at launch
+    /// so a runner presses no browser method in a bundle that would open the system session.
+    case suiteBrowser(String)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -138,9 +145,12 @@ nonisolated extension LaunchMilestone {
         case .navigated: "navigated"
         case .eventShown: "eventShown"
         case .selfTest: "selfTest"
+        case .delivered: "delivered"
+        case .notificationPermission: "notificationPermission"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
         case .callNotOffered: "callNotOffered"
+        case .suiteBrowser: "suiteBrowser"
         }
     }
 
@@ -171,6 +181,12 @@ nonisolated extension LaunchMilestone {
         case .selfTest(.failed(let reason)):
             object["outcome"] = "failed"
             object["reason"] = .string(reason)
+        case .delivered(let entries):
+            object["notifications"] = .array(entries.map(\.json))
+        case .notificationPermission(let reading):
+            object["status"] = .string(reading.status)
+            object["alerts"] = .string(reading.alerts)
+            object["alertStyle"] = .string(reading.alertStyle)
         case .signedIn(let account, let device):
             object["account"] = .string(account.rawValue)
             object["deviceId"] = .string(device.rawValue)
@@ -179,6 +195,8 @@ nonisolated extension LaunchMilestone {
             object["phase"] = .string(phase.rawValue)
         case .callNotOffered(let room):
             object["room"] = .string(room.rawValue)
+        case .suiteBrowser(let browser):
+            object["browser"] = .string(browser)
         }
         return .object(object)
     }
@@ -217,6 +235,23 @@ nonisolated extension NavigationRecord {
         case .lastState:
             object["kind"] = "lastState"
         }
+        return .object(object)
+    }
+}
+
+/// A delivered notification as the suite report writes it.
+nonisolated extension DeliveredContentEntry {
+    /// The report object of one delivered notification.
+    var json: JSONValue {
+        var object = JSONObject()
+        object["identifier"] = .string(identifier)
+        object["category"] = .string(category)
+        object["thread"] = .string(thread)
+        object["title"] = .string(title)
+        object["subtitle"] = .string(subtitle)
+        object["body"] = .string(body)
+        object["activation"] = .string(activation)
+        object["deliveredMilliseconds"] = .number(JSONNumber(Int64((delivered * 1_000).rounded())))
         return .object(object)
     }
 }

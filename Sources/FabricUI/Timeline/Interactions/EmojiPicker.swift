@@ -127,7 +127,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     static let footerHeight: CGFloat = 40
 
     /// The search field.
-    package let searchField = NSTextField()
+    package let searchField = AccessibleTextField()
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
@@ -155,6 +155,10 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
             string: L10n.reactionPickerSearch(),
             attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
         searchField.delegate = self
+        // An Accessibility confirm (VoiceOver, Voice Control, any client by process id) sends the field's action, which
+        // chooses as Return does, from the words the field holds however they got there.
+        searchField.target = self
+        searchField.action = #selector(searchConfirmed(_:))
         searchField.setVoiceOverLabel(L10n.reactionPickerSearch())
         addSubview(searchField)
         scroll.drawsBackground = false
@@ -339,13 +343,30 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
             onCancel()
             return true
         case #selector(NSResponder.insertNewline(_:)):
-            if let first = grid.sections.first(where: { !$0.emoji.isEmpty })?.emoji.first {
-                onChoose(first.key)
-            }
+            chooseFirstFound()
             return true
         default:
             return false
         }
+    }
+
+    /// The search field's action, which an Accessibility confirm sends: what Return does.
+    @objc private func searchConfirmed(_ sender: NSTextField) {
+        chooseFirstFound()
+    }
+
+    /// Chooses the first emoji the field's words find, read from the field now: a value an Accessibility client set
+    /// reaches no text-change notification, so the grid may still show the words before it.
+    private func chooseFirstFound() {
+        if let first = sections(for: searchField.stringValue).first(where: { !$0.emoji.isEmpty })?.emoji.first {
+            onChoose(first.key)
+        }
+    }
+
+    /// An Accessibility cancel (VoiceOver's Escape, any client's AXCancel) closes the picker choosing none, as Escape does.
+    override package func accessibilityPerformCancel() -> Bool {
+        onCancel()
+        return true
     }
 }
 
@@ -373,6 +394,10 @@ package final class EmojiGridView: NSView {
     package private(set) var sections: [Section] = []
     /// Each section's title top.
     private var tops: [CGFloat] = []
+    /// The emoji's accessibility elements, built once per layout and kept while the grid shows them: an assistive
+    /// application asks each element for its role, name, frame and actions after it was listed, so an element made
+    /// afresh for each listing is gone by then and reads as nothing (an empty grid to VoiceOver).
+    private var cellElements: [EmojiCellElement] = []
     /// The emoji under the pointer.
     package private(set) var hovered: EmojiCatalog.Emoji?
     /// Hears an emoji chosen.
@@ -404,6 +429,15 @@ package final class EmojiGridView: NSView {
             return top
         }
         setFrameSize(NSSize(width: frame.width, height: y + 8))
+        cellElements = sections.enumerated().flatMap { index, section -> [EmojiCellElement] in
+            section.emoji.enumerated().map { position, emoji in
+                EmojiCellElement(
+                    grid: self, key: emoji.key, label: emoji.name,
+                    frame: NSRect(
+                        x: Self.inset + CGFloat(position % Self.columns) * Self.cell,
+                        y: tops[index] + Self.titleHeight + CGFloat(position / Self.columns) * Self.cell, width: Self.cell, height: Self.cell))
+            }
+        }
         needsDisplay = true
     }
 
@@ -501,17 +535,26 @@ package final class EmojiGridView: NSView {
         }
     }
 
-    /// The grid reads as a list of emoji to VoiceOver; each emoji is a button named by its name.
+    /// The grid reads as a list of emoji to VoiceOver; each emoji is a button named by its name: the same elements on
+    /// every listing until the grid shows other emoji.
     package override func accessibilityChildren() -> [Any]? {
-        sections.enumerated().flatMap { index, section -> [EmojiCellElement] in
-            section.emoji.enumerated().map { position, emoji in
-                EmojiCellElement(
-                    grid: self, key: emoji.key, label: emoji.name,
-                    frame: NSRect(
-                        x: Self.inset + CGFloat(position % Self.columns) * Self.cell,
-                        y: tops[index] + Self.titleHeight + CGFloat(position / Self.columns) * Self.cell, width: Self.cell, height: Self.cell))
-            }
-        }
+        cellElements
+    }
+
+    /// The grid is an element itself, so the emoji it lists are served under it, the parent each of them names; a grid
+    /// that was no element had its emoji listed by the scroll area around it, which they did not name.
+    package override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    /// A group of emoji.
+    package override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    /// Named as the composer's grid is.
+    package override func accessibilityLabel() -> String? {
+        L10n.emojiPickerLabel()
     }
 }
 
@@ -534,6 +577,12 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
         setAccessibilityLabel(label)
         setAccessibilityFrameInParentSpace(frame)
         setAccessibilityParent(grid)
+    }
+
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
+    /// around controls that work.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
     }
 
     /// Pressing the emoji chooses it.

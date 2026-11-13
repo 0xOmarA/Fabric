@@ -42,6 +42,9 @@ enum NodeKind {
     case binary(path: String)
     /// A C-family target that only declares an Objective-C interface for Swift, with no Swift sources and no tests.
     case headers
+    /// A C library the app links, with no Swift sources and no tests of its own: code that must run inside a signal
+    /// handler, which Swift cannot write safely (`FabricCrashFile`, the test copy's crash file of BB 1.6.1).
+    case cLibrary
     /// A C-family test-support target, linked only by test targets: code that must run as a test bundle loads, before
     /// any test, which Swift cannot (the AppKit beep guard of docs/TESTING.md section 2 "Devices").
     case cTestSupport
@@ -82,9 +85,10 @@ let nodes: [Node] = [
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestBeeps", level: 0, kind: .cTestSupport, deps: []),
+    Node(name: "FabricCrashFile", level: 0, kind: .cLibrary, deps: []),
     Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch", "FabricTestBeeps"]),
     Node(name: "FabricWebRTCAudio", level: 1, kind: .headers, deps: ["WebRTC"]),
-    Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
+    Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricCrashFile"]),
     Node(name: "FabricMCPRelay", level: 1, kind: .library, deps: []),
     Node(name: "FabricProtocol", level: 2, kind: .library, deps: []),
     Node(name: "FabricMCP", level: 2, kind: .library, deps: ["FabricMCPRelay"]),
@@ -134,7 +138,7 @@ let implicitDeps = ["FabricCore", "FabricJSON"]
 /// Direct dependencies of a node, implicit ones included; a headers target has none but its own.
 func directDeps(_ node: Node) -> [String] {
     switch node.kind {
-    case .headers, .cTestSupport: node.deps
+    case .headers, .cLibrary, .cTestSupport: node.deps
     case .library, .mainActorLibrary, .testSupport, .executable, .binary: node.level >= 2 ? node.deps + implicitDeps : node.deps
     }
 }
@@ -204,7 +208,7 @@ func settings(of node: Node) -> [SwiftSetting] {
         common + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
     case .executable(.none, _, let implicitImports):
         common + implicitImportSettings(implicitImports)
-    case .library, .testSupport, .binary, .headers, .cTestSupport:
+    case .library, .testSupport, .binary, .headers, .cLibrary, .cTestSupport:
         common
     }
 }
@@ -231,7 +235,7 @@ func target(of node: Node) -> Target {
             name: node.name, dependencies: dependencies, swiftSettings: settings(of: node), linkerSettings: linker)
     case .binary(let path):
         .binaryTarget(name: node.name, path: path)
-    case .headers, .cTestSupport:
+    case .headers, .cLibrary, .cTestSupport:
         .target(name: node.name, dependencies: dependencies)
     }
 }
@@ -240,7 +244,7 @@ func target(of node: Node) -> Target {
 func hasUnitTests(_ node: Node) -> Bool {
     switch node.kind {
     case .library, .mainActorLibrary: true
-    case .testSupport, .executable, .binary, .headers, .cTestSupport: false
+    case .testSupport, .executable, .binary, .headers, .cLibrary, .cTestSupport: false
     }
 }
 
@@ -264,7 +268,7 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
 }
 
 /// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
-let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"]]
+let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"], "FabricRichText": ["Fixtures"]]
 
 /// The test-support target a unit-test target links when its library's closure holds the key: unit tests build
 /// stores and servers from these instead of FabricTestDoubles, whose level puts it out of reach of most of them.

@@ -13,6 +13,28 @@ package protocol TransferSender: Sendable {
     /// download into one destination at the same time.
     func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID)
         async throws(NetworkFailure) -> DownloadReceipt
+    /// How far the body of the upload running under `transfer` in this process has gone: what a cancel reads to tell
+    /// whether the server may already hold the file (a body handed over whole may be stored even if the answer never
+    /// comes back).
+    func bodyStanding(of transfer: TransferID) -> UploadBodyStanding
+}
+
+extension TransferSender {
+    /// A sender that reports no running upload: test doubles whose uploads have no body in flight.
+    package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        .notRunning
+    }
+}
+
+/// How far a running upload's body has gone, as the system's networking reported it to the process (URL loading's
+/// `didSendBodyData`: bytes handed to the connection; no system API says which of them the server acknowledged).
+package enum UploadBodyStanding: Sendable, Equatable {
+    /// No upload runs under the transfer in this process.
+    case notRunning
+    /// Part of the body is still to be handed over: closing the request now leaves the server without the file.
+    case partlySent
+    /// Every byte of the body was handed over and the server has not answered: it may already store the file.
+    case wholeBodySent
 }
 
 /// The identity of one transfer in the progress board: the work that owns it and which of its files.

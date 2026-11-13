@@ -68,14 +68,14 @@ package actor HealthNotices {
         do {
             delivered = try await presenter.delivered()
         } catch {
-            Log.notifications.error("health notices: the delivered list could not be read: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("health notices: the delivered list could not be read: \(cases: error)")
             return HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [.deliveredListUnreadable(error)])
         }
         let known: [HealthNoticeRecord]
         do {
             known = try await records.healthNoticeRecords()
         } catch {
-            Log.notifications.error("health notices: the records could not be read: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("health notices: the records could not be read: \(cases: error)")
             return HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [.recordsUnreadable(error)])
         }
         let plan = planning(delivered, known)
@@ -104,7 +104,7 @@ package actor HealthNotices {
         do {
             try await records.writeHealthNoticeRecords(outcome)
         } catch {
-            Log.notifications.error("health notices: the records could not be written: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("health notices: the records could not be written: \(cases: error)")
             shortfalls.append(.recordsUnwritten(error))
             recorded = 0
         }
@@ -137,7 +137,7 @@ package actor HealthNotices {
         do {
             try await presenter.add(request)
         } catch {
-            Log.notifications.error("health notices: an add failed: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("health notices: an add failed: \(cases: error)")
             return .failed(.presenter(error))
         }
         return .added(request.identifier)

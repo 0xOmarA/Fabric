@@ -1,7 +1,8 @@
 package import AppKit
 
-/// The timeline's table (ES 1.8.5): view-based, one column, row views only (no cell views), variable row heights
-/// that are always a cache lookup, and no animation.
+/// The timeline's table (ES 1.8.5): view-based, one column, row views that draw everything (each with one cell view that
+/// exists only for Accessibility, `TimelineRowCell`), variable row heights that are always a cache lookup, and no
+/// animation.
 ///
 /// Typing while the timeline holds keyboard focus is handed to `onTyping` (the focus coordinator forwards it to the
 /// active composer, first character included, ES 1.8.7); navigation keys and anything with a command key stay with
@@ -19,9 +20,6 @@ package final class TimelineTableView: NSTableView {
     package private(set) var keyboardFocus = RowFocus.unfocused
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
-    /// The editor of a message edited in place, which floats over its row outside the table's own views, and the row it
-    /// edits while that row is shown: VoiceOver finds the editor among the rows, right after its row.
-    package var inlineEditor: (row: () -> Int?, element: NSView)?
 
     /// A configured, empty table.
     package init() {
@@ -76,21 +74,20 @@ package final class TimelineTableView: NSTableView {
         super.keyDown(with: event)
     }
 
-    /// The loaded row views are the table's accessibility children (ES 1.8.9: one element per row, labelled and with
-    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use. A
-    /// message edited in place has its editor right after its row, so VoiceOver reaches it without the keyboard focus.
-    package override func accessibilityChildren() -> [Any]? {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            views[row] = view
+    // No `accessibilityChildren` override: AppKit serves the table's rows to an assistive application as rows of its
+    // own, each holding the row's cell (`TimelineRowCell`, where the message's element is). A table that answered its
+    // row views itself listed no children at all out of process. A message edited in place lists its editor among its
+    // own parts (`TimelineRowView.inlineEditor`).
+
+    /// A secondary click the table keeps for itself (on a control in a row, such as a reaction pill, which the table
+    /// does not hand a right click, or a control-click) opens the context menu of the message under the pointer, as
+    /// one anywhere else on the message does.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let index = row(at: convert(event.locationInWindow, from: nil))
+        guard index >= 0, let message = rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
+            return super.menu(for: event)
         }
-        let rows = views.keys.sorted()
-        var children: [Any] = rows.compactMap { views[$0] }
-        if let inlineEditor, !inlineEditor.element.isHiddenOrHasHiddenAncestor, let edited = inlineEditor.row() {
-            let after = rows.firstIndex { $0 > edited } ?? rows.count
-            children.insert(inlineEditor.element, at: after)
-        }
-        return children
+        return message.menu(for: event)
     }
 
     /// Lets what floats over the rows follow them once they are tiled.

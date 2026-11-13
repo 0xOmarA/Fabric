@@ -63,6 +63,8 @@ package final class SetupPageView: NSView {
     package var onAction: (SetupAction) -> Void = { _ in }
     /// What a field now holds, after each edit.
     package var onEdit: (SetupFieldID, String) -> Void = { _, _ in }
+    /// An entry a limited field refused (`SetupField.limit`): what it was, for the page to say.
+    package var onRefused: (SetupFieldID, RefusedEntry) -> Void = { _, _ in }
     /// The display options' contrast, which Fabric's own colours follow.
     package var contrast: ContrastSetting = .standard {
         didSet { rebuild() }
@@ -284,7 +286,8 @@ package final class SetupPageView: NSView {
     /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
     /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let view = SetupQuietButton(title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont)
+        let view = SetupQuietButton(
+            title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont, contrast: contrast)
         view.isEnabled = button.isEnabled
         bind(view, to: button.action)
         return view
@@ -450,7 +453,19 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? SetupSecureField() : SetupPlainField()
+        let view: NSTextField
+        if field.kind == .secure {
+            let secure = SetupSecureInput()
+            if let limit = field.limit {
+                let id = field.id
+                secure.entryLimit = EntryLimit(characters: limit) { [weak self] refused in
+                    self?.onRefused(id, refused)
+                }
+            }
+            view = secure
+        } else {
+            view = SetupTextInput()
+        }
         view.isEditable = true
         view.isSelectable = true
         view.usesSingleLineMode = true
@@ -753,50 +768,6 @@ extension SetupPageView: NSTextFieldDelegate {
         case #selector(NSResponder.insertBacktab(_:)): moveFocus(from: control, forward: false)
         default: false
         }
-    }
-}
-
-/// A setup page's password field. AppKit's secure field stores a value set through Accessibility (a password manager,
-/// Voice Control, the acceptance runner) in its cell behind the field editor and never tells its delegate, so the page
-/// never saw it and asked for the password again; this one takes such a value as an edit (`takeAccessibilityText`).
-final class SetupSecureField: NSSecureTextField {
-    /// Takes a text as an edit; anything else as AppKit does.
-    override func setAccessibilityValue(_ accessibilityValue: Any?) {
-        if !takeAccessibilityText(accessibilityValue) {
-            super.setAccessibilityValue(accessibilityValue)
-        }
-    }
-}
-
-/// A setup page's plain text field. AppKit's field reports a value set through Accessibility only while the field is
-/// being edited, so a value set while another field has the focus, or in a window no display shows, never reached the
-/// page; this one takes such a value as an edit (`takeAccessibilityText`).
-final class SetupPlainField: NSTextField {
-    /// Takes a text as an edit; anything else as AppKit does.
-    override func setAccessibilityValue(_ accessibilityValue: Any?) {
-        if !takeAccessibilityText(accessibilityValue) {
-            super.setAccessibilityValue(accessibilityValue)
-        }
-    }
-}
-
-/// How a setup page's fields take a text set through Accessibility (`SetupSecureField`, `SetupPlainField`).
-extension NSTextField {
-    /// Takes `accessibilityValue`, when it is a text, as an edit: into the field editor while the field is being edited
-    /// and reported as the field editor reports a typed change, otherwise as the field's value, reported to the delegate
-    /// as a typed change is. Returns false, changing nothing, for any other value.
-    fileprivate func takeAccessibilityText(_ accessibilityValue: Any?) -> Bool {
-        guard let text = accessibilityValue as? String else {
-            return false
-        }
-        if let editor = currentEditor() {
-            editor.string = text
-            textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
-        } else {
-            stringValue = text
-            delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: self))
-        }
-        return true
     }
 }
 

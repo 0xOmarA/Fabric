@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPlatform
 import Foundation
+import Synchronization
 import Testing
 
 /// The agent's background item in a suite bundle that names a launchd label of its own (`FABRIC_AGENT_LABEL`), and the
@@ -12,7 +13,7 @@ struct AgentJobChoiceTests {
     @Test func aSuiteRunOnItsOwnRootNamesItsJobAndEverythingElseKeepsTheBundleItem() {
         // Arrange
         let root = URL(filePath: "/Volumes/Scratch/acceptance/3/root", directoryHint: .isDirectory)
-        let label = "app.fabric.mac.dev.acceptance.3"
+        let label = "app.fabric.acceptance.3.agent"
 
         // Act
         let job = AgentJobChoice.suite(environment: [AgentJobChoice.variable: label], root: root)
@@ -36,10 +37,10 @@ struct AgentJobChoiceTests {
     @Test func theJobIsTheBundlesPlistUnderTheRunsLabelWithTheSuiteSettings() throws {
         // Arrange
         let template: [String: Any] = [
-            "Label": "app.fabric.mac.dev.agent", "BundleProgram": "Contents/MacOS/Fabric",
-            "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument], "AssociatedBundleIdentifiers": ["app.fabric.mac.dev"],
+            "Label": Channel.tests.agentLabel, "BundleProgram": "Contents/MacOS/Fabric",
+            "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument], "AssociatedBundleIdentifiers": [Channel.tests.bundleIdentifier],
             "EnvironmentVariables": ["TemplateSetting": "kept"], "RunAtLoad": true, "KeepAlive": true,
-            "MachServices": ["app.fabric.mac.dev.mcp": true], "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua",
+            "MachServices": [Channel.tests.bundleIdentifier + ".mcp": true], "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua",
         ]
         let launch = [
             "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/root", "FABRIC_KEYCHAIN_RUN": "acceptance-3", AgentJobChoice.variable: "app.fabric.x.3",
@@ -70,13 +71,14 @@ struct AgentJobChoiceTests {
 
     /// Agent access follows the instance (agent access 3.2): a suite copy under an identifier of its own (each acceptance
     /// instance's) serves `<identifier>.mcp`, so every instance's agent and bridge meet on a name no other instance and
-    /// no channel uses; a copy under the channel's identifier carries no Mach service, whose name the channel's own
-    /// login item holds in the same launchd domain.
+    /// no channel uses; a copy under a real channel's identifier carries no Mach service, whose name that channel's own
+    /// login item holds in the same launchd domain, whichever channel this build is compiled as. The tests channel has no
+    /// login item, so a copy under its identifier serves its own name.
     @Test func theJobsMachServiceFollowsTheInstanceAndNeverTakesTheChannels() {
         // Arrange
         let template: [String: Any] = [
-            "Label": "app.fabric.mac.dev.agent", "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument],
-            "MachServices": ["app.fabric.mac.dev.mcp": true],
+            "Label": Channel.tests.agentLabel, "ProgramArguments": ["Contents/MacOS/Fabric", LaunchRole.agentArgument],
+            "MachServices": [Channel.tests.bundleIdentifier + ".mcp": true],
         ]
         let executable = URL(filePath: "/Volumes/Scratch/acceptance/7/Fabric.app/Contents/MacOS/Fabric")
         let job = { (identifier: String) in
@@ -86,13 +88,37 @@ struct AgentJobChoiceTests {
         // Act
         let seventh = job("app.fabric.mac.acceptance.7")["MachServices"] as? [String: Bool]
         let eighth = job("app.fabric.mac.acceptance.8")["MachServices"] as? [String: Bool]
-        let channel = job(BuildIdentity.bundleIdentifier)["MachServices"]
+        let notifying = job("app.fabric.mac.notifytest")["MachServices"] as? [String: Bool]
+        let real = Channel.real.map { job($0.bundleIdentifier)["MachServices"] as? [String: Bool] }
+        let tests = job(Channel.tests.bundleIdentifier)["MachServices"] as? [String: Bool]
 
         // Assert
         #expect(seventh == ["app.fabric.mac.acceptance.7.mcp": true])
         #expect(eighth == ["app.fabric.mac.acceptance.8.mcp": true])
-        #expect(channel == nil)
+        #expect(notifying == ["app.fabric.mac.notifytest.mcp": true])
+        #expect(real == [nil, nil])
+        #expect(tests == [Channel.tests.bundleIdentifier + ".mcp": true])
         #expect(LaunchdJobRegistration.machService(of: "app.fabric.mac.acceptance.7") == XPCAccessListener.serviceName(bundleIdentifier: "app.fabric.mac.acceptance.7"))
+    }
+
+    /// A suite job's removal (`unregister()`) waits for launchd to stop listing the label, paced, and never longer than its
+    /// limit; a cancelled wait (the app quits) stops at once, since launchd goes on removing the job whoever waits. A
+    /// quit that once waited on 2,000 back-to-back `launchctl print` processes, because another registration had loaded
+    /// the job again meanwhile, waits on none.
+    @Test func theRemovalWaitEndsWhenTheJobGoesAtItsLimitAndAtOnceWhenCancelled() async {
+        // Arrange
+        let answers = Mutex([true, true, false])
+        let listed = { () -> Bool in answers.withLock { $0.isEmpty ? false : $0.removeFirst() } }
+
+        // Act
+        let removed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1)), listed: listed)
+        let stillListed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(10))) { true }
+        let cancelled = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1), cancelsSleep: true)) { true }
+
+        // Assert
+        #expect(removed == .removed(checks: 3))
+        #expect(stillListed == .stillListed(checks: 4))
+        #expect(cancelled == .cancelled(checks: 1))
     }
 
     /// The channel's roles keep the channel's namespace; each suite root has a namespace of its own, the same for every
@@ -115,5 +141,41 @@ struct AgentJobChoiceTests {
         #expect(one == oneAgain)
         #expect(one.hasPrefix(BuildIdentity.bundleIdentifier + ".root."))
         #expect(one.count == BuildIdentity.bundleIdentifier.count + ".root.".count + 16)
+    }
+}
+
+/// A clock that moves by `step` at each sleep and never waits, or whose sleep is cancelled at once.
+private final class SteppedClock: Clock, Sendable {
+    /// A point on the clock.
+    struct Instant: InstantProtocol {
+        /// The time since the clock's start.
+        let offset: Duration
+
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    /// Where the clock reads.
+    private let position = Mutex(Duration.zero)
+    /// How far each sleep moves it.
+    private let step: Duration
+    /// Whether each sleep throws `CancellationError` instead.
+    private let cancelsSleep: Bool
+
+    /// A clock at zero moving by `step` per sleep, or cancelling each sleep.
+    init(step: Duration, cancelsSleep: Bool = false) {
+        self.step = step
+        self.cancelsSleep = cancelsSleep
+    }
+
+    var now: Instant { Instant(offset: position.withLock { $0 }) }
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        if cancelsSleep {
+            throw CancellationError()
+        }
+        position.withLock { $0 += step }
     }
 }

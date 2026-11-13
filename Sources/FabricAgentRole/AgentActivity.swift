@@ -4,8 +4,8 @@ internal import Synchronization
 
 /// The headless role's App Nap rule (PN 1.2.4): no assertion while idle, and one
 /// `ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` around each sync batch and each
-/// reconciler pass, ended with `endActivity(_:)` when the work returns. The agent runs at policy `.prohibited` with no
-/// window, which App Nap may otherwise throttle in the middle of a batch; the option still lets an idle Mac sleep.
+/// reconciler pass, ended with `endActivity(_:)` when the work returns. The agent is no application and has no window,
+/// so the system may otherwise throttle it in the middle of a batch; the option still lets an idle Mac sleep.
 ///
 /// ```swift
 /// let environment = RuntimeEnvironment(..., activity: ProcessActivityAssertions())

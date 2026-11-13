@@ -75,12 +75,12 @@ enum NotificationLog {
         case .suppressed(let reason):
             Log.notifications.log(
                 level(of: reason, arrival: row.arrival),
-                "notification not shown: \(String(describing: reason), privacy: .public), \(String(describing: row.arrival), privacy: .public) \(String(describing: row.source), privacy: .public) in room \(roomId.rawValue, privacy: .private(mask: .hash)), subject \(String(row.subject), privacy: .private(mask: .hash))"
+                "notification not shown: \(cases: reason), \(cases: row.arrival) \(cases: row.source) in room \(roomId.rawValue, privacy: .private(mask: .hash)), subject \(String(row.subject), privacy: .private(mask: .hash))"
             )
         case .withdrawn(let reason):
             Log.notifications.log(
                 level(ofWithdrawalOf: row.arrival),
-                "notification withdrawn: \(String(describing: reason), privacy: .public), \(String(describing: row.arrival), privacy: .public) \(String(describing: row.source), privacy: .public) in room \(roomId.rawValue, privacy: .private(mask: .hash)), subject \(String(row.subject), privacy: .private(mask: .hash))"
+                "notification withdrawn: \(cases: reason), \(cases: row.arrival) \(cases: row.source) in room \(roomId.rawValue, privacy: .private(mask: .hash)), subject \(String(row.subject), privacy: .private(mask: .hash))"
             )
         case .awaitingDecryption, .awaitingContext, .pendingCatchUp, .placeholderShown, .shown, .summarised:
             break
@@ -105,7 +105,7 @@ enum NotificationLog {
             return .notice
         case .silentByRules, .silentAfterDecryption, .serverNoticeOutsideNoticeRoom, .deviceDeliveryOff, .viewedInTimeline:
             return .info
-        case .tooOld, .expiredUndecrypted:
+        case .tooOld, .expiredUndecrypted, .missedWhileIgnored:
             return .debug
         }
     }

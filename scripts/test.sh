@@ -135,7 +135,7 @@
 #                  targets, in the build folder's report-release subfolder so bench.sh's own release build stays
 #                  untouched; with FABRIC_REPORT=1, so they run, and FABRIC_REPORT_DIR naming <run>/report-figures, where
 #                  each writes its figures; serially (COST_SERIAL), since a figure read while another suite runs measures
-#                  both. Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
+#                  both; their run passes only when its event stream says it ended (scripts/lib/run-ended.py). Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
 #                  no --filter (`-- --commit-milestone NAME`), which saves the milestone in .build/benchmarks/reports and prints the measured scenarios
 #                  beside the report suites' figures. With --opt-in the report suites of the `gui` suite run too
 #                  (FABRIC_OPT_IN_SUITE=gui; the owner at the machine). A report suite fails the run only on what it
@@ -186,7 +186,9 @@
 # <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
 # waits as hang work items. The run fails, and nothing retries. SIGUSR1 to the watchdog (the parent of `swift test`)
 # fires it at once: someone looking at a stuck run ends it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
-# wait on no clock.
+# wait on no clock. Before that, each test process names its own cause: FABRIC_STALL_STACK_SECONDS, four fifths of
+# the interval, is the bound of its in-process stall watch (FabricTestScratchTesting's `StallWatch`), which writes the
+# stack of the process's main thread and the tests it started and has not ended into the call's log.
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
@@ -448,15 +450,16 @@ run_call() {
     started="$(runner_clock "start $label")"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" waits="$FABRIC_RUN_DIR/waits-$label.jsonl"
-    local hang="$FABRIC_RUN_DIR/hang-$label.json"
+    local hang="$FABRIC_RUN_DIR/hang-$label.json" stall=$((interval - interval / 5))
+    [[ $stall -ge 1 ]] || stall=1
     rm -f "$stream" "$waits" "$hang"
     : > "$waits"
     if [[ "$echo" == console ]]; then
-        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" FABRIC_STALL_STACK_SECONDS="$stall" \
             perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- "$@") 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
     else
-        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" FABRIC_STALL_STACK_SECONDS="$stall" \
             perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- "$@") > "$log" 2>&1
         status=$?
         if [[ "$status" -eq 69 ]] && ! grep -qs '"kind":"testStarted"' "$stream"; then
@@ -1018,9 +1021,14 @@ NON_UNIT_BUNDLES=(
     FabricPlatformChecks
 )
 # The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]` (FabricHost through
-# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it): a planned build (`plan_build`) builds them with the
-# target, which does not depend on them. FabricToolingTests checks the table against the targets' sources.
-RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost")
+# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it, the bridge the relay tests find beside their bundle, the
+# app the platform checks start from the build's products): a planned build (`plan_build`) builds them with the
+# target, which does not depend on them. scripts/test-target.sh keeps the same table; FabricToolingTests checks both
+# against the targets' sources.
+RUNTIME_EXECUTABLES=(
+    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
+    "FabricPlatformChecks:Fabric"
+)
 # Set while `plan_build` walks a suite: `swift_test` collects targets instead of running anything.
 PLAN=0
 # The unit bundles launched before the others, longest first by their measured times (Search, Runtime, Sync, Notify,
@@ -1118,8 +1126,15 @@ run_suite() {
             if (cd "$REPO_ROOT" && swift build --build-tests "${REPORT_FLAGS[@]}") \
                 && bin="$(cd "$REPO_ROOT" && swift build "${REPORT_FLAGS[@]}" --show-bin-path)"; then
                 (cd "$REPO_ROOT" && FABRIC_REPORT=1 FABRIC_REPORT_DIR="$figures" FABRIC_HOST_BIN="$bin/FabricHost" \
-                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}") 2>&1 | tee "$log"
-                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}" \
+                    --event-stream-output-path "$FABRIC_RUN_DIR/events-report.jsonl") 2>&1 | tee "$log"
+                if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
+                    status=1
+                elif ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$FABRIC_RUN_DIR/events-report.jsonl")"; then
+                    # A test process that exits 0 partway through the run (scripts/lib/run-ended.py) is no pass.
+                    echo "test.sh: report: $ended" >&2
+                    status=1
+                fi
                 grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite report matched no tests" >&2
             else
                 echo "test.sh: the release build of the report suites failed" >&2

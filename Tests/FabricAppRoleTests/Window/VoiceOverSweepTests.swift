@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -67,7 +68,8 @@ struct VoiceOverSweepTests {
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
     /// header's tabs as "Conversation Views" with Messages selected; choosing DMs and the Threads tab moves the
-    /// selection VoiceOver reads.
+    /// selection VoiceOver reads. The header's group holds the tabs the window serves (Messages and Threads): Pins and
+    /// Files are hidden until their lists are connected, and a hidden tab is not read.
     @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -86,10 +88,10 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(before.rail.map(\.label) == [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()])
         #expect(before.rail.map(\.selected) == [true, false, false])
-        #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
-        #expect(before.header.map(\.selected) == [true, false, false, false])
+        #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads()])
+        #expect(before.header.map(\.selected) == [true, false])
         #expect(after.rail.map(\.selected) == [false, true, false])
-        #expect(after.header.map(\.selected) == [false, true, false, false])
+        #expect(after.header.map(\.selected) == [false, true])
     }
 
     /// The members of the group named `group` in `window` as VoiceOver reads them now: label and selection.
@@ -208,7 +210,7 @@ struct VoiceOverSweepTests {
         let findings = VoiceOverSweep.findings(of: window)
         let tabs = Self.selection(in: L10n.a11ySearchTabs(), of: window)
         let scope = Self.selection(in: L10n.searchScopeLabel(), of: window)
-        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .row && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
+        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
 
@@ -250,7 +252,8 @@ struct VoiceOverSweepTests {
         }
     }
 
-    /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced.
+    /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced once: the
+    /// card shows once the problem has held 2 s (`DeliveryNoticeHold`), and says nothing more while it stays.
     @Test func healthCardAndFooterPassTheAudit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -259,7 +262,11 @@ struct VoiceOverSweepTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown)
+        _ = await open.scene.rest()
         open.window.window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: open.window.window)
         let spoken = open.scene.announcements.spoken
@@ -477,7 +484,8 @@ struct VoiceOverSweepTests {
             _ = await open.scene.rest()
             open.window.settings?.window?.layoutIfNeeded()
             findings += VoiceOverSweep.findings(of: open.window.settings?.window).map { "\(pane): \($0)" }
-            rows = VoiceOverSweep.report(of: open.window.settings?.window).elements.filter { $0.role == .row }.map(\.label)
+            rows = VoiceOverSweep.report(of: open.window.settings?.window).elements
+                .filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SettingsPaneTable") } }.map(\.label)
         }
         await open.close()
 

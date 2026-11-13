@@ -27,6 +27,18 @@ package enum ResponseShaping: Sendable, Equatable {
     /// long polls and the body's stamps and ages stay unshifted. Shifts of several matching rules add up; `withoutDate`
     /// wins over any shift.
     case shiftingDate(Duration)
+    /// The `Date` header as a proxy in front of the server leaves it (`DateMangling`), after any shift; `withoutDate`
+    /// wins over it.
+    case manglingDate(DateMangling)
+}
+
+/// How a proxy in front of a homeserver leaves its `Date` header.
+package enum DateMangling: Sendable, Equatable {
+    /// The proxy's own `Date`, this far from the server's, in front of the server's, as one field joined by ", " the way
+    /// Foundation hands a client a repeated field (`Fri, 13 Nov 2026 03:37:56 GMT, Fri, 13 Nov 2026 03:37:56 GMT`).
+    case doubled(proxyOffset: Duration)
+    /// The text in place of the date.
+    case replaced(String)
 }
 
 /// How shaping sets `unsigned.age`.
@@ -70,7 +82,7 @@ enum Shaper {
         case .removing(let path): removing(path.steps[...], from: value)
         case .setting(let path, let new): setting(path.steps[...], to: new, in: value)
         case .lazyMembers: lazyMembers(in: value)
-        case .withoutDate, .shiftingDate: value
+        case .withoutDate, .shiftingDate, .manglingDate: value
         }
     }
 

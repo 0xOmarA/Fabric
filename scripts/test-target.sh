@@ -12,14 +12,29 @@
 # bundle and the library targets it depends on, and then runs each bundle the way scripts/test.sh's unit suite runs a
 # bundle: through SwiftPM's swiftpm-testing-helper, with the testing frameworks and the build's products on the
 # loader's paths, and with TMPDIR and the test scratch root in a folder of .build/test-tmp that is deleted when the run
-# ends. Arguments after `--` go to every bundle's helper as they are: --filter PATTERN, --skip PATTERN,
+# ends. The executables a target's tests start from the build products are built with it (`RUNTIME_EXECUTABLES`). Arguments
+# after `--` go to every bundle's helper as they are: --filter PATTERN, --skip PATTERN,
 # --repetitions N. A bundle that the filter leaves without tests says so and does not fail the run, unless no bundle
 # ran a test (exit 69, as Swift Testing exits). The opt-in suites stay off (their tests check FABRIC_OPT_IN_SUITE,
 # which this never sets); the calls and wire-bytes suites are skipped as `unit` skips them. --build-only builds and
 # runs nothing.
 #
-# It is not a suite run: no watchdog, no run report, no history. Run it through the machine limiter, whose timeout
-# ends a run that hangs. A target whose tests start FabricHost or servers (integration, interop, system, design,
+# A bundle passes only when its process exits 0 and the run's own record says it ended: every test, case and suite
+# that started ended, the event stream holds the run's end, and the final "Test run with N tests" line names as many
+# tests as started or were skipped (scripts/lib/run-ended.py). A process that exits 0 before that (a test that calls exit(0), or runs
+# AppKit's event loop until the application terminates) fails its bundle with "the test process ended before the run
+# finished", naming the tests that started and did not end.
+#
+# A bundle in which no test ends for 300 s (FABRIC_TARGET_STALL_SECONDS) is stopped, as scripts/test.sh's watchdog
+# stops one (scripts/lib/stall-stop.py). The test process's stall watch prints every thread's stack and a verdict four
+# fifths into that bound, and the process is stopped on the verdict: busy, parked or slow fail the bundle, naming the
+# tests that started and did not end; starved stops it too but says first "STARVED, NOT A TEST FAILURE ... run it
+# again", and a run whose only stopped bundles starved exits 75 (EX_TEMPFAIL), not 1.
+#
+# It is not a suite run: no run report, no history. Run it through the machine limiter, whose timeout
+# ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
+# (FabricTestScratchTesting's `StallWatch`) follows it and, once no test ended for FABRIC_STALL_STACK_SECONDS (240
+# unless set), writes the main thread's stack and the tests started and not ended into the output. A target whose tests start FabricHost or servers (integration, interop, system, design,
 # capability) runs through scripts/test.sh, and the suites a brief names and lint always do.
 set -uo pipefail
 
@@ -49,9 +64,26 @@ for target in "${TARGETS[@]}"; do
     [[ -d "$REPO_ROOT/Tests/$target" || "$target" == FabricPlatformChecks ]] || fail "$target is not a test target (no Tests/$target)"
 done
 
+# The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]`, as scripts/test.sh's table of
+# the same name: FabricHost (through `HostExecutable` and FABRIC_HOST_BIN), the app beside it, and the programs a test
+# finds beside its own test bundle (the bridge; the app the platform checks' role dispatch checks start, which run
+# without the platform suite's opt-in). `swift build --target` builds none of them, so each is built with its target,
+# and a test never runs a program older than the code it checks or fails for one this folder never built;
+# FabricToolingTests' TestTargetProductsTests checks both tables against the targets' sources.
+RUNTIME_EXECUTABLES=(
+    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
+    "FabricPlatformChecks:Fabric"
+)
+
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 for target in "${TARGETS[@]}"; do
     swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --target $target failed"
+    for entry in "${RUNTIME_EXECUTABLES[@]}"; do
+        [[ "${entry%%:*}" == "$target" ]] || continue
+        for product in ${entry#*:}; do
+            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --product $product failed"
+        done
+    done
 done
 [[ $BUILD_ONLY -eq 0 ]] || exit 0
 BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
@@ -66,7 +98,14 @@ trap 'rm -rf "$RUN_TMP"' EXIT
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run folder $RUN_TMP"
 
 failed=()
+starved=()
 tested=0
+# The stall bound: no test ended for this long stops the process (scripts/lib/stall-stop.py); the process's own stall
+# watch reports four fifths into it, as under scripts/test.sh's watchdog.
+STALL_SECONDS="${FABRIC_TARGET_STALL_SECONDS:-300}"
+[[ "$STALL_SECONDS" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TARGET_STALL_SECONDS must be a whole number of seconds"
+STALL_STACK_SECONDS=$((STALL_SECONDS - STALL_SECONDS / 5))
+[[ $STALL_STACK_SECONDS -ge 1 ]] || STALL_STACK_SECONDS=1
 for target in "${TARGETS[@]}"; do
     executable="$BIN_PATH/$target.xctest/Contents/MacOS/$target"
     [[ -x "$executable" ]] || fail "no test bundle at $executable"
@@ -74,16 +113,56 @@ for target in "${TARGETS[@]}"; do
     /usr/bin/env TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch" FABRIC_REPO_ROOT="$REPO_ROOT" \
         FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" \
         FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}" FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" \
-        DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
-        DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" SDKROOT="$SDK" \
+        SDKROOT="$SDK" FABRIC_STALL_STACK_SECONDS="$STALL_STACK_SECONDS" FABRIC_TARGET_STALL_SECONDS="$STALL_SECONDS" \
+        /usr/bin/python3 -I "$SCRIPT_DIR/lib/stall-stop.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt" \
+        "$RUN_TMP/stall-$target.txt" -- \
+        `# The loader paths are set here, after the stopper: /usr/bin/python3 is a system binary, and macOS drops every` \
+        `# DYLD_ variable when it starts one, so set before it they never reach the test helper.` \
+        /usr/bin/env DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
+        DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" \
         "$HELPER" --test-bundle-path "$executable" --skip Keychain --skip Gui --skip 'CallsTests(/|$)' --skip WireBytes "$@" \
-        "$executable" --testing-library swift-testing
+        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" "$executable" --testing-library swift-testing
     status=$?
+    if [[ $status -eq 124 && -f "$RUN_TMP/stall-$target.txt" ]]; then
+        # Stopped on a stall: the verdict decides whether the tests failed or the Mac starved them.
+        { read -r verdict; read -r verdict_line; read -r running_line; } <"$RUN_TMP/stall-$target.txt"
+        if [[ -z "$running_line" ]]; then
+            running_line="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$RUN_TMP/events-$target.jsonl")"
+        fi
+        if [[ "$verdict" == starved ]]; then
+            echo "test-target.sh: $target: STARVED, NOT A TEST FAILURE: stopped on the test process's stall report, the Mac had no processor to give it; run it again. $verdict_line; $running_line" >&2
+            tested=1
+            starved+=("$target")
+            continue
+        fi
+        if [[ -n "$verdict_line" ]]; then
+            echo "test-target.sh: $target: stopped on the test process's stall report ($verdict_line); $running_line" >&2
+        else
+            echo "test-target.sh: $target: stopped: no test ended for $STALL_SECONDS s and the process printed no stall report; $running_line" >&2
+        fi
+        tested=1
+        failed+=("$target")
+        continue
+    fi
+    # An exit status of 0 (or 69) vouches for nothing by itself: a test that calls exit(0), or runs AppKit's event loop
+    # until the application is told to terminate, ends the process with 0 partway through the run. The run's own
+    # record has to say it ended (scripts/lib/run-ended.py).
+    if [[ $status -eq 0 || $status -eq $NO_TESTS ]] \
+        && ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt")"; then
+        echo "test-target.sh: $target: $ended" >&2
+        status=1
+    fi
     case $status in
         0) tested=1 ;;
         "$NO_TESTS") echo "test-target.sh: $target has no test that the arguments select" >&2 ;;
         *) tested=1; failed+=("$target") ;;
     esac
 done
-[[ ${#failed[@]} -eq 0 ]] || fail "failed: ${failed[*]}"
+starved_note=""
+[[ ${#starved[@]} -eq 0 ]] || starved_note="; starved, run again: ${starved[*]}"
+[[ ${#failed[@]} -eq 0 ]] || fail "failed: ${failed[*]}$starved_note"
+if [[ ${#starved[@]} -gt 0 ]]; then
+    echo "test-target.sh: STARVED, NOT A TEST FAILURE: ${starved[*]}: stopped while the Mac had no processor to give; run again" >&2
+    exit 75
+fi
 [[ $tested -eq 1 ]] || { echo "test-target.sh: no bundle ran a test" >&2; exit "$NO_TESTS"; }

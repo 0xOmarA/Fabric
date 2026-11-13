@@ -30,6 +30,8 @@ package struct SettingsAgentParts {
     package let agentStarted: () async -> Bool
     /// The Access pop-up of an approved app, by its key: whether its grants were rewritten at that scope.
     package let setScope: (String, AgentScope) async -> Bool
+    /// The push options of an approved Claude Code app, by its key: whether its grants were rewritten so.
+    package let setPushes: (String, AgentPushes) async -> Bool
     /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
     /// agent asked to delete its request.
     package let remove: (String, [AccountKey]) async -> Bool
@@ -48,6 +50,7 @@ package struct SettingsAgentParts {
         allow: @escaping (String, AgentApprovalChoice, [AccountKey]) async -> AgentAnswerOutcome = { _, _, _ in .failed },
         deny: @escaping (String, [AccountKey]) async -> AgentAnswerOutcome = { _, _ in .failed },
         agentStarted: @escaping () async -> Bool = { false }, setScope: @escaping (String, AgentScope) async -> Bool = { _, _ in false },
+        setPushes: @escaping (String, AgentPushes) async -> Bool = { _, _ in false },
         remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
@@ -61,6 +64,7 @@ package struct SettingsAgentParts {
         self.deny = deny
         self.agentStarted = agentStarted
         self.setScope = setScope
+        self.setPushes = setPushes
         self.remove = remove
         self.forgetAll = forgetAll
         self.clearActivity = clearActivity
@@ -80,7 +84,7 @@ package struct SettingsAgentParts {
                 do {
                     return .known(try await preferences.agentAccess().serves)
                 } catch {
-                    Log.ui.error("agent access could not be read: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("agent access could not be read: \(cases: error)")
                     return .unreadable
                 }
             },
@@ -92,7 +96,7 @@ package struct SettingsAgentParts {
                     try await preferences.setAgentAccess(on ? .on : .off)
                     return true
                 } catch {
-                    Log.ui.error("agent access could not be kept: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("agent access could not be kept: \(cases: error)")
                     return false
                 }
             },
@@ -103,6 +107,7 @@ package struct SettingsAgentParts {
             deny: { code, accounts in await approvals?.deny(code, accounts: accounts) ?? .failed },
             agentStarted: { await approvals?.agentStarted() ?? false },
             setScope: { client, scope in await approvals?.setScope(of: client, to: scope) ?? false },
+            setPushes: { client, pushes in await approvals?.setPushes(of: client, to: pushes) ?? false },
             remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
@@ -170,7 +175,7 @@ nonisolated package struct AgentAppsReader: Sendable {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
             published = try await agentStore.catalogSummary()
         } catch {
-            Log.ui.error("the agent apps could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent apps could not be read: \(cases: error)")
             return .unreadable
         }
         let keyrings = accounts.map { AccessKeyring(account: $0, source: sealing) }
@@ -191,7 +196,7 @@ nonisolated package struct AgentAppsReader: Sendable {
         do throws(StoreFailure) {
             lastUsed = try await agentStore.lastActivity()
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             lastUsed = [:]
         }
         return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants, catalog: summary, names: names, lastUsed: lastUsed))
@@ -210,7 +215,10 @@ nonisolated package struct AgentAppsReader: Sendable {
         let decided = Set(clients.map(\.identity.key))
         for entry in listing {
             if case .verified(let request) = entry, !decided.contains(request.identity.key) {
-                rows.append(AgentAppRow(id: request.code.text, name: request.identity.displayName, status: AgentsCopy.waiting, request: request.code.text))
+                rows.append(
+                    AgentAppRow(
+                        id: request.code.text, name: request.identity.displayName, status: AgentsCopy.waiting, request: request.code.text,
+                        origin: Self.origin(of: request.identity, declared: request.declaredName)))
             }
         }
         for entry in listing {
@@ -218,23 +226,45 @@ nonisolated package struct AgentAppsReader: Sendable {
                 rows.append(AgentAppRow(id: Self.hex(key), name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus))
             }
         }
+        var declared: [ClientKey: String] = [:]
+        for entry in listing {
+            if case .verified(let request) = entry, let name = request.declaredName {
+                declared[request.identity.key] = name
+            }
+        }
         for client in clients.sorted(by: { $0.identity.displayName < $1.identity.displayName }) {
             let detail = Self.detail(of: client, grants: grants, names: names, lastUsed: lastUsed[client.identity.key])
+            let origin = Self.origin(of: client.identity, declared: declared[client.identity.key])
             if Self.hasNewAbilities(client, grants: grants, catalog: catalog) {
                 rows.append(
                     AgentAppRow(
-                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail))
+                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail,
+                        origin: origin))
             } else {
                 rows.append(
-                    AgentAppRow(id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail))
+                    AgentAppRow(
+                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail,
+                        origin: origin))
             }
         }
         return rows
     }
 
+    /// What tells an unsigned app's row from another's (AA 16; every unsigned program is titled "An unsigned program"):
+    /// the name it calls itself in its request, when it gave one, and its executable's path, home folder as `~`, cut in
+    /// the middle when long; `nil` for signed and macOS code, whose name tells them apart.
+    static func origin(of identity: ClientIdentity, declared: String?) -> String? {
+        guard case .unstable(_, let path) = identity.code else {
+            return nil
+        }
+        return AgentsCopy.origin(
+            declared: declared.map(SheetText.name), path: SheetText.shortPath(path.rawValue, home: NSHomeDirectory()))
+    }
+
     /// What a decided client's section shows (DESIGN.md 3.24.13): its measured signer; while it holds verified grants,
     /// their scope (Read and Send when one has it), the accounts they cover by user ID (in `names`, or "Removed account")
-    /// and the earliest time one was granted; and when it last acted.
+    /// and the earliest time one was granted, and for Claude Code what its channel is pushed (AA 16: the push options only
+    /// for a Claude Code identity; the most any of its grants pushes); and when it last acted.
     static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant?) -> AgentAppDetail {
         var held: [VerifiedGrant] = []
         if case .approved = client.decision, case .verified(let set) = grants {
@@ -243,8 +273,14 @@ nonisolated package struct AgentAppsReader: Sendable {
         let scope: AgentScope? = held.isEmpty ? nil : held.contains { $0.body.scope == .readAndSend } ? .readAndSend : .readOnly
         let accounts = held.map { names[$0.account] ?? AgentActivityCopy.removedAccount }.sorted()
         let approved = held.compactMap(\.body.grantedAt).min()
+        var pushes: AgentPushes?
+        if !held.isEmpty, ClientHostKinds.isClaudeCode(client.identity.code) {
+            let options = held.map(\.body.options.pushes)
+            pushes = options.contains(.withNamesAndText) ? .withNamesAndText : options.contains(.referencesOnly) ? .referencesOnly : .off
+        }
         return AgentAppDetail(
-            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date))
+            signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date),
+            pushes: pushes)
     }
 
     /// The signer line of `code`, each value from outside Fabric escaped and capped (`SheetText`).
@@ -465,6 +501,33 @@ nonisolated package struct AgentApprovals: Sendable {
         return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
     }
 
+    /// The push options of the approved Claude Code app whose key is `client` (AA 4.2, 8.7): every grant it holds is
+    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time, so the
+    /// agent decides the next push from it, in a running session too. Nothing is written for an app that is not Claude
+    /// Code (the pane offers it no push option) or holds no verified grant.
+    package func setPushes(of client: String, to pushes: AgentPushes) async -> Bool {
+        guard let held = await verifiedGrants(of: client), !held.grants.isEmpty, ClientHostKinds.isClaudeCode(held.record.identity.code) else {
+            return false
+        }
+        let wanted: PushEvents =
+            switch pushes {
+            case .off: .off
+            case .referencesOnly: .referencesOnly
+            case .withNamesAndText: .withNamesAndText
+            }
+        var grants: [AccountKey: GrantBody] = [:]
+        for grant in held.grants {
+            let options = grant.body.options
+            grants[grant.account] = GrantBody(
+                scope: grant.body.scope,
+                options: GrantOptions(
+                    encrypted: options.encrypted, newPeople: options.newPeople, joining: options.joining, files: options.files, sends: options.sends,
+                    pushes: wanted),
+                consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
+        }
+        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+    }
+
     /// Remove… (AA 4.6) on the decided app whose key is `client`: its row and grants are deleted, re-anchored and
     /// signalled, and the same write asks the agent, under a MAC of each of `accounts`, to delete the app's stored
     /// request, so the app leaves the pane and its next call is refused as a new request, as any unknown app's is.
@@ -496,7 +559,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             newest = try await agentStore.activity(before: .max, client: nil, limit: 1).first?.seq ?? 0
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             return false
         }
         return await write { writer throws(GrantWriteFailure) in try await writer.clearActivity(of: file, before: newest &+ 1, accounts: accounts) } == .kept
@@ -507,7 +570,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             return try await agentStore.fileID()
         } catch {
-            Log.ui.error("the agent file could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent file could not be read: \(cases: error)")
             return nil
         }
     }
@@ -517,7 +580,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             return try await AgentAccessRegistry.open(paths, profile: .app).snapshot().clients.first { AgentAppsReader.hex($0.identity.key) == client }
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
     }
@@ -529,7 +592,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
         guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }), case .approved = record.decision else {
@@ -576,7 +639,7 @@ nonisolated package struct AgentApprovals: Sendable {
         } catch .alreadyDecided {
             return .alreadyAnswered
         } catch {
-            Log.ui.error("the answer could not be written: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the answer could not be written: \(cases: error)")
             return .failed
         }
     }
@@ -587,7 +650,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             rows = try await agentStore.accessRequests()
         } catch {
-            Log.ui.error("the agent requests could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent requests could not be read: \(cases: error)")
             return nil
         }
         let keyrings = accounts.map { AccessKeyring(account: $0, source: sealing) }
@@ -606,7 +669,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
         guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }) else {
@@ -632,7 +695,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             published = try await agentStore.catalogSummary()
         } catch {
-            Log.ui.error("the agent's catalog summary could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent's catalog summary could not be read: \(cases: error)")
             return nil
         }
         guard case .published(let summary) = published else {
@@ -647,7 +710,7 @@ nonisolated package struct AgentApprovals: Sendable {
             let registry = try await AgentAccessRegistry.open(paths, profile: .app)
             return AccessGrantWriter(registry: registry, anchor: anchor, sealing: sealing, signals: signals)
         } catch {
-            Log.ui.error("the agent access module could not be opened: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be opened: \(cases: error)")
             return nil
         }
     }

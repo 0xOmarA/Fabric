@@ -4,7 +4,7 @@ internal import FabricAPI
 internal import FabricE2EE
 package import FabricCore
 internal import FabricNotify
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
@@ -207,6 +207,7 @@ extension MainWindowController: MenuBarFacts {
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
+        showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none
@@ -215,9 +216,11 @@ extension MainWindowController: MenuBarFacts {
         }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
+            peopleTrust = nil
             refreshShell()
             return
         }
+        followPeopleTrust(of: room, in: session)
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
                 return
@@ -230,8 +233,36 @@ extension MainWindowController: MenuBarFacts {
         refreshShell()
     }
 
+    /// Follows the trust of `room`'s people in `session`, unless it is followed already: the header's seal, the profile
+    /// and the member rows show it, and each change draws them again (3.14.5).
+    private func followPeopleTrust(of room: RoomId, in session: AccountSession) {
+        if let watch = peopleTrust, watch.room == room, watch.account == session.surface.key {
+            return
+        }
+        peopleTrust = PeopleTrustWatch(session: session, room: room) { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.peopleTrustChanged(in: session)
+        }
+    }
+
+    /// Someone's trust changed: the header, the open details and their member rows show it.
+    private func peopleTrustChanged(in session: AccountSession) {
+        refreshShell()
+        redrawDetails(in: session)
+        details.feed?.trustChanged()
+        if let page = details.personPage, let user = try? UserId(page.content.userID) {
+            let shown = trust(of: user)
+            if page.content.isVerified != shown.isVerified {
+                pushedPersonPageTrustChanged(page, of: user, in: session)
+            }
+        }
+    }
+
     /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
     func refreshShell() {
+        closeNewMessageIfMovedOn()
         guard let window else {
             return
         }
@@ -258,7 +289,7 @@ extension MainWindowController: MenuBarFacts {
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         let content = Self.headerContent(
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
-            images: headerImages.images)
+            images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified)
         header.show(content)
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
         timeline.introPresence = direct == nil ? nil : content.kindPresence
@@ -304,7 +335,7 @@ extension MainWindowController: MenuBarFacts {
     ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
-        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:]
+        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
@@ -364,7 +395,8 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence)
+            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
+            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.
@@ -485,7 +517,7 @@ extension MainWindowController: MenuBarFacts {
         var tags: NSMenuItem?
         if let holder = source.first(where: { $0.identifier == FabricMenuBar.tagsIdentifier }) {
             let copy = NSMenuItem(title: holder.title, action: nil, keyEquivalent: "")
-            copy.submenu = holder.submenu?.copy() as? NSMenu
+            copy.submenu = shownTagsMenu() ?? (holder.submenu?.copy() as? NSMenu)
             copy.isHidden = holder.isHidden
             copy.image = holder.image
             tags = copy
@@ -567,7 +599,7 @@ extension MainWindowController: MenuBarFacts {
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user)
+            item.image = menuAvatar(of: user, account: row.key)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -583,12 +615,13 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// An account item's badge for its Dock badge value: the count, "99+" past 99, none at 0.
+    /// An account item's badge for its Dock badge value: the count, "99+" past 99, the dot for unread activity, none
+    /// when all is read.
     static func accountBadge(_ value: BadgeValue) -> NSMenuItemBadge? {
         switch value {
         case .hidden: nil
         case .count(let count): NSMenuItemBadge(count: count)
-        case .overflow: NSMenuItemBadge(string: value.label)
+        case .overflow, .activity: NSMenuItemBadge(string: value.label)
         }
     }
 
@@ -604,8 +637,60 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
-    private func menuAvatar(of user: String) -> NSImage {
-        DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
+    private func menuAvatar(of user: String, account: AccountKey?) -> NSImage {
+        guard let account, let photo = ownPhotos[account]?.image else {
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
+        }
+        return NSImage(size: CGSize(width: 28, height: 28), flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else {
+                return false
+            }
+            context.addPath(Shapes.roundedRect(rect, radius: FabricMetric.avatarRadius(side: rect.width)))
+            context.clip()
+            context.draw(photo, in: rect)
+            return true
+        }
+    }
+
+    /// Shows `session`'s account on the rail: its name, and its own photo as its profile names it once the picture is
+    /// decoded (its monogram until then, and while the profile has none), as the person's other clients show it.
+    func showOwnAccount(of session: AccountSession) {
+        let user = session.surface.account.userId
+        followOwnPhoto(of: session)
+        shell.rail.show(
+            account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: parts.locale),
+            photo: ownPhotos[session.surface.key]?.image)
+    }
+
+    /// Asks for `session`'s own photo as its profile last named it, once per photo: a new photo (set here or on another
+    /// device) releases the old picture and asks for the new one; a profile with none shows the monogram. Each picture
+    /// that arrives draws the rail again while the window shows the account.
+    private func followOwnPhoto(of session: AccountSession) {
+        let key = session.surface.key
+        let uri = session.ownPhoto
+        guard ownPhotos[key]?.uri != uri else {
+            return
+        }
+        if let old = ownPhotos.removeValue(forKey: key), let token = old.token {
+            old.source.release(token)
+        }
+        guard let uri else {
+            return
+        }
+        let source = session.profilePhotos
+        ownPhotos[key] = OwnPhotoShown(uri: uri, source: source)
+        let pixels = Int((OwnPhotoShown.side * (window?.backingScaleFactor ?? 2)).rounded(.up))
+        let token = source.subscribe(uri, pixels: pixels) { [weak self, weak session] image in
+            guard let self, self.ownPhotos[key]?.uri == uri else {
+                return
+            }
+            self.ownPhotos[key]?.image = image
+            self.statistics.ownPhotosShown += 1
+            if let session, self.session === session {
+                self.showOwnAccount(of: session)
+            }
+        }
+        ownPhotos[key]?.token = token
     }
 
     /// An account menu item was chosen: the window shows that account, its list, scope and conversation as it left
@@ -696,7 +781,7 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        head.image = menuAvatar(of: user)
+        head.image = menuAvatar(of: user, account: session.surface.key)
         menu.addItem(head)
         menu.addItem(.separator())
         let guest = session.capabilities.current.tokenAccess == .guest
@@ -750,7 +835,7 @@ extension MainWindowController: MenuBarFacts {
         let show = item.state != .on
         tasks.spawn {
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
-                Log.ui.error("the presence choice could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("the presence choice could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -800,16 +885,12 @@ extension MainWindowController: MenuBarFacts {
     /// Shows `session`'s account on the rail, its spaces in the rail's space region, and the tabs and the locked state
     /// the session reads.
     func showRail(of session: AccountSession) {
-        let user = session.surface.account.userId
-        shell.rail.show(
-            account: RailAccount(user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: parts.locale))
+        showOwnAccount(of: session)
         session.ownNameChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
             }
-            self.shell.rail.show(
-                account: RailAccount(
-                    user: user.rawValue, server: user.server.rawValue, displayName: session.ownName.map(MenuText.name), locale: self.parts.locale))
+            self.showOwnAccount(of: session)
         }
         followOwnPresence(of: session)
         let spaces = session.rail
@@ -817,6 +898,13 @@ extension MainWindowController: MenuBarFacts {
         shell.rail.hasSpaces = !spaces.displayed.isEmpty
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
+        }
+        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms
+        spaces.mentionedRoomsChanged = { [weak self, weak session] count in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.mentionsTile?.tabCount = count
         }
         spaces.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
@@ -855,6 +943,7 @@ extension MainWindowController: MenuBarFacts {
             split.showListView(.home)
             return
         }
+        showMentionsList(session.listView.tab == .mentions)
         switch (session.listView.tab, session.listModel.filter) {
         case (.mentions, _): shell.rail.choose(.mentions)
         case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
@@ -892,8 +981,7 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
-    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are. The Home tab gives back the scope Home had
+    /// A rail tab was clicked: it chooses the list's view as its View menu item does. The Home tab gives back the scope Home had
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     private func chooseRailTab(_ tab: RailTab) {
         if tab == .home, let session {
@@ -1067,36 +1155,7 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
             return
         }
-        let actions = session.actions
-        let pinned = facts.tags.contains(.favourite)
-        let readers = session.surface.readers
-        let recorded = { [weak self] in self?.statistics.pinsRecorded += 1 }
-        session.ui.spawn { [weak self] ui in
-            do {
-                if pinned {
-                    try await actions.unpin(room)
-                    recorded()
-                    return
-                }
-                let ordered = try await readers.read { snapshot throws(StoreFailure) in
-                    let favourites = try ConversationMenuReads.rooms(taggedWith: .favourite, in: snapshot).filter { $0 != room }
-                    return try ConversationMenuReads.ordered(under: .favourite, of: favourites, in: snapshot)
-                }.value
-                switch PinOrder.appending(after: ordered.compactMap(\.order)) {
-                case .order(let order):
-                    try await actions.pin(room, order: order)
-                case .renumber:
-                    for (index, favourite) in (ordered.map(\.room) + [room]).enumerated() {
-                        let spread = Double(index + 1) / Double(ordered.count + 2)
-                        try await actions.pin(favourite, order: try TagOrder(try JSONNumber("\(spread)")))
-                    }
-                }
-                recorded()
-            } catch {
-                Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
-                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
-            }
-        }
+        setFavourite(room, to: !facts.tags.contains(.favourite), in: session)
     }
 
     /// Conversation › Move to Low Priority or Remove from Low Priority on the shown conversation.
@@ -1104,19 +1163,7 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
             return
         }
-        let actions = session.actions
-        let low = facts.tags.contains(.lowPriority)
-        tasks.spawn {
-            do {
-                if low {
-                    try await actions.removeFromLowPriority(room)
-                } else {
-                    try await actions.moveToLowPriority(room)
-                }
-            } catch {
-                Log.ui.error("a low priority change could not be recorded: \(String(describing: error), privacy: .public)")
-            }
-        }
+        setLowPriority(room, to: !facts.tags.contains(.lowPriority), in: session)
     }
 
     /// Conversation › Hide Alerts or Show Alerts on the shown conversation, through the per-room notification edit.
@@ -1132,7 +1179,7 @@ extension MainWindowController: MenuBarFacts {
             }
         tasks.spawn {
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
-                Log.ui.error("an alerts change could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -1229,7 +1276,7 @@ final class ConversationWatch {
                 return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), read: read)
             }.value
         } catch {
-            Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the shown conversation's facts could not be read: \(cases: error)")
             return ShownConversationFacts(room: room, menu: .none, header: nil, name: nil, directness: nil)
         }
     }
@@ -1353,5 +1400,26 @@ package struct MainWindowPresence: Equatable {
     package init(minimised: Bool?, shownOnActiveSpace: Bool?) {
         self.minimised = minimised
         self.shownOnActiveSpace = shownOnActiveSpace
+    }
+}
+
+/// An account's own photo as the window shows it: the picture its profile names, the subscription that asks for it,
+/// and the picture once decoded.
+package struct OwnPhotoShown {
+    /// The side the rail's own avatar draws it at, in points (3.3.4).
+    static let side: CGFloat = 36
+    /// The photo's address.
+    package let uri: MxcUri
+    /// The source it was asked from.
+    let source: any RoomAvatarImages
+    /// The subscription, once made.
+    var token: MediaInterestToken?
+    /// The picture once decoded.
+    package var image: CGImage?
+
+    /// A photo just asked for.
+    init(uri: MxcUri, source: any RoomAvatarImages) {
+        self.uri = uri
+        self.source = source
     }
 }

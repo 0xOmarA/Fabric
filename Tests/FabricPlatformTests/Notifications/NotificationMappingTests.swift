@@ -5,6 +5,7 @@ import FabricRuntime
 import Foundation
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 import UserNotifications
 
@@ -97,10 +98,10 @@ struct NotificationMappingTests {
     @Test func onlyTheShippingAppsNotificationsPlaySounds() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
-        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try NotificationFixture.bundle(
-            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
-        let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": "app.fabric.mac"])
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
+        let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
 
         // Act
         let sounds = [shipping, suite, plain, Bundle.main].map(NotificationSounds.init(of:))
@@ -118,8 +119,8 @@ struct NotificationMappingTests {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let suite = try NotificationFixture.bundle(
-            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
-        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suiteCenters = PresenterAuthorization.allCases.map { PermissionCenter(standing: $0, answer: .granted) }
         let shippingCenter = PermissionCenter(standing: .notDetermined, answer: .notGranted)
 
@@ -176,6 +177,26 @@ struct NotificationMappingTests {
         #expect(mapped == [.authorized, .authorized, .authorized, .alertsOff, .denied, .notDetermined])
     }
 
+    /// The permission self-tests report each status, alert setting and alert style by its own name, the names the
+    /// acceptance runner reads (`authorized` and `enabled` let a notification row run), so no other state can pass
+    /// for permission.
+    @Test func permissionReadingsNameEachState() {
+        // Arrange
+        let statuses: [UNAuthorizationStatus] = [.authorized, .denied, .notDetermined, .provisional]
+        let settings: [UNNotificationSetting] = [.enabled, .disabled, .notSupported]
+        let styles: [UNAlertStyle] = [.none, .banner, .alert]
+
+        // Act
+        let statusNames = statuses.map { NotificationPermissionCheck.name(of: $0) }
+        let settingNames = settings.map { NotificationPermissionCheck.name(of: $0) }
+        let styleNames = styles.map { NotificationPermissionCheck.name(of: $0) }
+
+        // Assert
+        #expect(statusNames == ["authorized", "denied", "notDetermined", "provisional"])
+        #expect(settingNames == ["enabled", "disabled", "notSupported"])
+        #expect(styleNames == ["none", "banner", "alert"])
+    }
+
     /// Responses decode to the runtime's delivered response: click and dismissal identifiers, registered actions,
     /// typed replies, unknown categories and actions, and a foreign notification.
     @Test func responsesDecodeToDeliveredResponses() throws {
@@ -227,9 +248,10 @@ struct NotificationMappingTests {
     @Test func presenterRefusesAProcessOutsideAnApplicationBundle() {
         // Arrange
         let bundle = Bundle.main
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let error = #expect(throws: PresenterSetupError.self) { try UserNotificationPresenter(bundle: bundle) }
+        let error = #expect(throws: PresenterSetupError.self) { try UserNotificationPresenter(bundle: bundle, time: time) }
 
         // Assert
         #expect(error == .notInAnApplicationBundle)

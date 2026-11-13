@@ -4,74 +4,154 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
+import mcp_client
 import steps
-from kit import Fail, Row, row
+from kit import App, Fail, Row, row
 
 
 class StoreSampler:
-    """Samples, about ten times a second, which processes hold the row's account stores open for writing (lsof)."""
+    """Samples, about ten times a second, who owns the row's account stores (`Row.store_ownership`: the process with a
+    writer connection that has owner.lock open), and keeps the single owner each of the row's own waits saw
+    (`observed`): on a fully used Mac one lsof can take a second, so a short ownership between two samples would
+    otherwise be missing from the sequence, while every sample still counts for the check that two processes never
+    write at once. A read-write descriptor SQLite parked for a closed writer connection and a process waiting for the
+    lock are kept as evidence; they are not owners."""
 
-    def __init__(self, t: Row):
+    def __init__(self, t: Row, owner: int):
         self.t = t
+        self.lock = threading.Lock()
         self.samples: List[Tuple[float, Dict[int, str]]] = []
+        self.violations: List[Tuple[float, str]] = []
+        self.parked: Dict[int, str] = {}
         self.agents: set = set()
         self.running = True
+        self.observed(owner)
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
     def _run(self) -> None:
         while self.running:
-            self.samples.append((time.monotonic(), self.t.store_writers()))
+            readings = self.t.store_ownership()
+            now = time.monotonic()
+            with self.lock:
+                writers: Dict[int, str] = {}
+                for reading in readings:
+                    writers.update(reading.writers)
+                    self.parked.update(reading.parked)
+                    self.violations.extend((now, f"{reading.store.parent.name}: {v}") for v in reading.violations)
+                self.samples.append((now, writers))
             agent = self.t.agent_pid()
             if agent:
                 self.agents.add(agent)
             time.sleep(0.1)
+
+    def observed(self, pid: int) -> None:
+        """`pid` was the one owner when a wait of the row returned."""
+        with self.lock:
+            self.samples.append((time.monotonic(), {pid: "seen by the row's wait"}))
+
+    def ordered(self) -> List[Tuple[float, Dict[int, str]]]:
+        with self.lock:
+            return sorted(self.samples, key=lambda sample: sample[0])
 
     def stop(self) -> None:
         self.running = False
         self.thread.join(5)
 
 
+def owned_by(t: Row, pid: Optional[int]) -> Optional[int]:
+    """`pid` when it is the one owner of every account store of the row (`StoreOwnership.owner`), else None."""
+    readings = t.store_ownership()
+    return pid if pid and readings and all(reading.owner == pid for reading in readings) else None
+
+
 @row("L3", "Exactly one process owns an account's store at any moment across handovers", unlocked=True)
 def l3(t: Row) -> None:
+    """Two passes of the same hand-overs (app, quit, agent, relaunch, app, quit, agent): the first with no agent-access
+    client, the second with a client approved at Read Only that stays connected through every hand-over and calls once
+    after each change of owner, so the agent serves the account while it owns it and holds readers while it does not."""
     server = t.server()
     alice = server.register("alice")
     app = t.launch()
     steps.sign_in(t, app, server, alice)
     t.wait("the agent's launchd job to run", t.agent_pid, 30)
-    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
-    sampler = StoreSampler(t)
-    agent_owns = lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None  # noqa: E731
+    handovers(t, app, "without a client", None)
+    third = t.launch()
+    t.wait("the app launched for the second pass to hold the account store", lambda: owned_by(t, third.pid), 60)
+    mcp_client.agent_settled(t, third)
+    client = mcp_client.connect(t, third, label="l3-client")
+    client.initialize()
+    approval = mcp_client.approve(t, third, client, "Read Only")
+    t.note(f"second pass: the client is approved at Read Only (request {approval['code']}); its next call answered "
+           f"{str(approval['answer'])[:120]}")
     try:
+        handovers(t, third, "with an approved client", client)
+    finally:
+        client.close()
+
+
+def handovers(t: Row, app: App, name: str, client: Optional[mcp_client.Client]) -> str:
+    """One pass: `app` owns, quits, the agent owns, a relaunched app owns, quits, the agent owns; sampled throughout.
+    With `client`, one call of it after each change of owner. Fails on two owners in one sample, on a writer connection
+    outside owner.lock, and on any other order of owners; returns the pass's evidence."""
+    calls: List[str] = []
+
+    def call(after: str) -> None:
+        if client is not None:
+            answer = client.call("wait_for_events", {"timeout_seconds": 0})
+            calls.append(f"{after}: {'error' if answer.get('isError') else 'answered'}")
+
+    t.wait(f"{name}: the app to hold the account store", lambda: owned_by(t, app.pid), 30)
+    sampler = StoreSampler(t, app.pid)
+    agent_owns = lambda: owned_by(t, t.agent_pid())  # noqa: E731
+    try:
+        call("the app owning")
         app.quit()
-        first_agent = t.wait("the agent to hold the account store", agent_owns, 30)
+        first_agent = t.wait(f"{name}: the agent to hold the account store", agent_owns, 30)
+        sampler.observed(first_agent)
+        call("the agent owning")
         second = t.launch()
-        t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 30)
+        t.wait(f"{name}: the relaunched app to hold the account store", lambda: owned_by(t, second.pid), 30)
+        sampler.observed(second.pid)
+        call("the relaunched app owning")
         second.quit()
-        second_agent = t.wait("the agent to hold the account store again", agent_owns, 30)
+        second_agent = t.wait(f"{name}: the agent to hold the account store again", agent_owns, 30)
+        sampler.observed(second_agent)
+        call("the agent owning again")
     finally:
         sampler.stop()
     owners: List[int] = []
     apps = {app.pid: "app", second.pid: "relaunched app"}
     agents = sampler.agents | {first_agent, second_agent}
-    for at, writers in sampler.samples:
+    samples = sampler.ordered()
+    if sampler.violations:
+        at, violation = sampler.violations[0]
+        raise Fail(f"{name}: {violation}, {at - samples[0][0]:.1f} s into the handovers")
+    for at, writers in samples:
         if len(writers) > 1:
             named = ", ".join(f"{pid} ({apps.get(pid, 'agent' if pid in agents else 'unknown')})" for pid in writers)
-            raise Fail(f"two processes held the account store open for writing at once, {at - sampler.samples[0][0]:.1f} s "
-                       f"into the handovers: {named}")
+            raise Fail(f"{name}: two processes had writer connections on the account store at once, "
+                       f"{at - samples[0][0]:.1f} s into the handovers: {named}")
         for pid in writers:
             if not owners or owners[-1] != pid:
                 owners.append(pid)
     strangers = [pid for pid in owners if pid not in apps and pid not in agents]
     if strangers:
-        raise Fail(f"processes that are neither the app nor the agent job held the store: {strangers}")
+        raise Fail(f"{name}: processes that are neither the app nor the agent job held the store: {strangers}")
     roles = [apps.get(pid, f"agent {pid}") for pid in owners]
     expected = ["app", "agent", "relaunched app", "agent"]
     plain: List[str] = []
     for role in ("agent" if r.startswith("agent") else r for r in roles):
         if not plain or plain[-1] != role:
             plain.append(role)
-    t.check(plain == expected, f"{len(sampler.samples)} samples over two quits and a relaunch: never two writers; the "
-                               f"store passed {' -> '.join(roles)} (app {app.pid}, relaunched app {second.pid})")
+    if client is not None and any(c.endswith("error") for c in calls):
+        raise Fail(f"{name}: the client's calls after the changes of owner: {', '.join(calls)}")
+    parked = ", ".join(f"{pid} ({apps.get(pid, 'agent' if pid in agents else 'unknown')})" for pid in sorted(sampler.parked))
+    evidence = (f"{name}: {len(samples)} samples over two quits and a relaunch: never two owners and no writer "
+                f"connection outside owner.lock; the store passed {' -> '.join(roles)} (app {app.pid}, relaunched app "
+                f"{second.pid})" + (f"; a parked descriptor of a closed connection in {parked}" if parked else "")
+                + (f"; the client's calls: {', '.join(calls)}" if calls else ""))
+    t.check(plain == expected, evidence)
+    return evidence

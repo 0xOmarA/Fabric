@@ -27,7 +27,7 @@ nonisolated package struct AccountMemberLoading: MemberListLoading {
         do {
             _ = try await commands.submit(try RoomCommands.command(LoadMembersCommand(room: room), lane: .independent))
         } catch {
-            Log.ui.error("the request for a room's members was not recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the request for a room's members was not recorded: \(cases: error)")
         }
     }
 }

@@ -11,45 +11,48 @@ struct SSOCallbackTests {
     /// The attempt's own callback, with the items in either order, yields its token.
     @Test func callbackOfTheAttemptYieldsItsLoginToken() throws {
         // Arrange
+        let scheme = Channel.tests.bundleIdentifier
         let attempt = SSOAttemptIdentifier.random()
         let callbacks = [
-            "app.fabric.mac:/sso/callback?attempt=\(attempt.text)&loginToken=token-1",
-            "app.fabric.mac:/sso/callback?loginToken=token-1&attempt=\(attempt.text)",
+            "\(scheme):/sso/callback?attempt=\(attempt.text)&loginToken=token-1",
+            "\(scheme):/sso/callback?loginToken=token-1&attempt=\(attempt.text)",
         ]
 
         // Act
-        let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .release) }
+        let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .tests) }
 
         // Assert
         #expect(tokens == ["token-1", "token-1"])
     }
 
     /// Callbacks that are not the attempt's yield no token: no identifier, another attempt's, the identifier twice,
-    /// another path, another channel's scheme, a path that merely starts with the SSO path, and a missing, empty or
+    /// another path, another channel's scheme (the release and development identities', on purpose), a path that merely starts with the SSO path, and a missing, empty or
     /// repeated `loginToken`.
     @Test func callbackThatIsNotTheAttemptsYieldsNoToken() throws {
         // Arrange
+        let scheme = Channel.tests.bundleIdentifier
         let attempt = SSOAttemptIdentifier.random()
         let other = SSOAttemptIdentifier.random()
         let id = attempt.text
         let callbacks = [
-            "app.fabric.mac:/sso/callback?loginToken=token-1",
-            "app.fabric.mac:/sso/callback?attempt=\(other.text)&loginToken=token-1",
-            "app.fabric.mac:/sso/callback?attempt=&loginToken=token-1",
-            "app.fabric.mac:/sso/callback?attempt=\(id)&attempt=\(id)&loginToken=token-1",
-            "app.fabric.mac:/sso/callback?attempt=\(id)&attempt=\(other.text)&loginToken=token-1",
-            "app.fabric.mac:/oauth/callback?attempt=\(id)&loginToken=token-1",
+            "\(scheme):/sso/callback?loginToken=token-1",
+            "\(scheme):/sso/callback?attempt=\(other.text)&loginToken=token-1",
+            "\(scheme):/sso/callback?attempt=&loginToken=token-1",
+            "\(scheme):/sso/callback?attempt=\(id)&attempt=\(id)&loginToken=token-1",
+            "\(scheme):/sso/callback?attempt=\(id)&attempt=\(other.text)&loginToken=token-1",
+            "\(scheme):/oauth/callback?attempt=\(id)&loginToken=token-1",
+            "app.fabric.mac:/sso/callback?attempt=\(id)&loginToken=token-1",
             "app.fabric.mac.dev:/sso/callback?attempt=\(id)&loginToken=token-1",
-            "app.fabric.mac:/sso/callbacks?attempt=\(id)&loginToken=token-1",
-            "app.fabric.mac:/sso/callback/x?attempt=\(id)&loginToken=token-1",
-            "app.fabric.mac:/sso/callback?attempt=\(id)",
-            "app.fabric.mac:/sso/callback?attempt=\(id)&loginToken=",
-            "app.fabric.mac:/sso/callback?attempt=\(id)&loginToken=token-1&loginToken=token-2",
-            "app.fabric.mac:/sso/callback#attempt=\(id)&loginToken=token-1",
+            "\(scheme):/sso/callbacks?attempt=\(id)&loginToken=token-1",
+            "\(scheme):/sso/callback/x?attempt=\(id)&loginToken=token-1",
+            "\(scheme):/sso/callback?attempt=\(id)",
+            "\(scheme):/sso/callback?attempt=\(id)&loginToken=",
+            "\(scheme):/sso/callback?attempt=\(id)&loginToken=token-1&loginToken=token-2",
+            "\(scheme):/sso/callback#attempt=\(id)&loginToken=token-1",
         ]
 
         // Act
-        let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .release) }
+        let tokens = try callbacks.map { SSOCallback.loginToken(in: try #require(URL(string: $0)), for: attempt, channel: .tests) }
 
         // Assert
         #expect(tokens == Array(repeating: nil, count: callbacks.count))
@@ -62,10 +65,10 @@ struct SSOCallbackTests {
         let attempts = (0..<100).map { _ in SSOAttemptIdentifier.random() }
 
         // Act
-        let redirect = OAuthRedirect.ssoCallback(channel: .development, attempt: attempts[0])
+        let redirect = OAuthRedirect.ssoCallback(channel: .tests, attempt: attempts[0])
 
         // Assert
-        #expect(redirect == "app.fabric.mac.dev:/sso/callback?attempt=\(attempts[0].text)")
+        #expect(redirect == "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=\(attempts[0].text)")
         #expect(Set(attempts).count == 100)
         #expect(attempts.allSatisfy { $0.text.count == 32 })
         #expect(attempts.allSatisfy { $0.text.utf8.allSatisfy { Self.urlSafe.contains($0) } })

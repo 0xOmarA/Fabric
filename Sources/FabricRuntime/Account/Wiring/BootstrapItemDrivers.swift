@@ -121,7 +121,7 @@ package struct CrossSigningDriver: BootstrapItemDriver {
         case .prepared(let prepared):
             return .intent(try operations.start(prepared, in: &txn))
         case .unavailable(let failure):
-            Log.identity.error("the cross-signing bootstrap could not generate its keys: \(String(describing: failure), privacy: .public)")
+            Log.identity.error("the cross-signing bootstrap could not generate its keys: \(cases: failure)")
             return .awaitingUser
         }
     }

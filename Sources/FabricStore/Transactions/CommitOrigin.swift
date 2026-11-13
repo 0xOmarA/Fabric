@@ -41,7 +41,7 @@ package enum BatchSegment: Sendable, Equatable {
 ///
 /// Declared in FabricStore because `CommitOrigin.intent` carries it and FabricStore sits below FabricWork,
 /// which uses this type rather than a copy of its own.
-package struct IntentID: Sendable, Hashable, CustomStringConvertible {
+package struct IntentID: Sendable, Hashable, PublicLogValue {
     /// Sixteen random bytes.
     package let bytes: [UInt8]
 

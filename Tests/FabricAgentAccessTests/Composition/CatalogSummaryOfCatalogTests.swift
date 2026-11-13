@@ -8,12 +8,14 @@ import Testing
 /// file intake and whether it is a command tool, in listing order, with a digest that tells two catalogs apart and
 /// names nothing about the build.
 struct CatalogSummaryOfCatalogTests {
-    /// The production catalog's summary lists its tools with their titles, as the activity pane shows them; the writing
-    /// tools of agent access 15 are its command tools, and none takes files.
+    /// The production catalog's summary lists its tools with their titles, as the activity pane shows them; its
+    /// command tools are exactly the catalog's command tools, read from the catalog itself, so a new tool of either kind
+    /// is checked with no edit here, and none takes files. The floors of `ProductionToolFloor` catch a writing tool of
+    /// agent access 15 going missing.
     @Test func productionSummaryListsEveryToolWithItsTitle() throws {
         // Arrange
         let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries)
-        let commands = ["join_conversation", "message_person", "rename_conversation", "respond_to_invite", "send_message", "set_display_name"]
+        let commands = catalog.descriptors.filter(\.isCommand).map(\.name.rawValue).sorted()
 
         // Act
         let summary = try #require(catalog.summary(build: BuildStamp(bytes: [1])))
@@ -22,6 +24,9 @@ struct CatalogSummaryOfCatalogTests {
         #expect(summary.tools.map(\.name) == catalog.descriptors.map(\.name.rawValue))
         #expect(summary.tools.map(\.title) == catalog.descriptors.map(\.title))
         #expect(summary.tools.filter { $0.kind == .command }.map(\.name).sorted() == commands)
+        #expect(
+            commands.count >= ProductionToolFloor.commandTools,
+            ProductionToolFloor.missing("command tools", found: commands.count, floor: ProductionToolFloor.commandTools))
         #expect(summary.tools.allSatisfy { $0.files == .noFiles })
     }
 

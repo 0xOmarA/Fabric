@@ -229,12 +229,12 @@ private final class SystemCaptureStream: ScreenCaptureStream {
     func update(_ filter: SCContentFilter, configuration: SCStreamConfiguration) {
         stream.updateConfiguration(configuration) { error in
             if let error {
-                Log.voip.notice("the shared content's size could not change: \(String(describing: error), privacy: .public)")
+                Log.voip.notice("the shared content's size could not change: \(cases: error)")
             }
         }
         stream.updateContentFilter(filter) { error in
             if let error {
-                Log.voip.notice("the shared content could not change: \(String(describing: error), privacy: .public)")
+                Log.voip.notice("the shared content could not change: \(cases: error)")
             }
         }
     }

@@ -1,0 +1,161 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricCrypto
+import FabricMedia
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Synchronization
+import Testing
+
+/// The decrypted copies of encrypted media the person opens live only while something shows them (ES 1.5.6): a viewer
+/// window's copy goes when the window closes, every copy goes when the app quits through its real quit path (each
+/// account yields, then the composition closes its accounts' viewers and deletes what their media still hold), and a
+/// process's folder that a kill left is deleted when the next launch starts its runtime. Each test opens an encrypted
+/// file from the timeline as the person does: the scene's server serves the attachment's ciphertext and the app writes
+/// the decrypted original into its temporary area (`TMPDIR/Fabric/<pid>/`), which the test reads from outside.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct MediaPlaintextCompositionTests {
+    /// The original the peer sent, which only a decrypted copy holds.
+    static let original = Data("the report only the room may read \(UUID().uuidString)\n".utf8)
+
+    /// Closing the viewer window that shows the decrypted file deletes it.
+    @Test func closingTheViewerDeletesItsDecryptedCopy() async throws {
+        // Arrange
+        let opened = try await Self.openEncryptedFile()
+        let open = opened.open
+        let copies = Self.copies(in: opened.area)
+        let viewer = try #require(open.session.viewing.quickLookShown.first)
+
+        // Act
+        viewer.window?.close()
+        await open.scene.settle { Self.copies(in: opened.area).isEmpty }
+        let after = Self.copies(in: opened.area)
+        await open.close()
+
+        // Assert
+        #expect(copies.count == 1)
+        #expect(after.isEmpty)
+    }
+
+    /// The app quits with the viewer still open: once the run ended, the temporary area holds no decrypted copy. From
+    /// opening the file to the end of the Quit, nothing lists the temporary folder itself (the user's, shared with every
+    /// app and tens of thousands of entries large), only Fabric's own folders.
+    @Test func quittingDeletesEveryDecryptedCopy() async throws {
+        // Arrange
+        let opened = try await Self.openEncryptedFile()
+        let open = opened.open
+        let copies = Self.copies(in: opened.area)
+        let rootListingsAtOpen = open.scene.listings.count(of: open.scene.temporary.url)
+
+        // Act
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let after = Self.copies(in: opened.area)
+        let followed = open.session.surface.media.temporary.openFiles
+        let rootListingsAtEnd = open.scene.listings.count(of: open.scene.temporary.url)
+
+        // Assert
+        #expect(copies.count == 1)
+        #expect(opened.area.directory.deletingLastPathComponent().lastPathComponent == "Fabric")
+        #expect(end == .quit)
+        #expect(after.isEmpty)
+        #expect(followed.isEmpty)
+        #expect(rootListingsAtEnd == rootListingsAtOpen)
+    }
+
+    /// The account signs out (here: its registry row retires, as a sign-out's journal leaves it) with the viewer open and
+    /// a second decrypted copy no window holds (a consumer that never closed it): once its surface closed, neither copy is
+    /// left, and the account's media follow none.
+    @Test func signingOutDeletesEveryDecryptedCopyOfTheAccount() async throws {
+        // Arrange
+        let opened = try await Self.openEncryptedFile()
+        let open = opened.open
+        let held = try opened.area.create()
+        try Self.original.write(to: held.url)
+        let copies = Self.copies(in: opened.area)
+
+        // Act
+        let registry = try #require(open.composition.process?.registry)
+        let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
+        _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
+        await open.scene.settle { Self.copies(in: opened.area).isEmpty }
+        let after = Self.copies(in: opened.area)
+        let followed = opened.area.openFiles
+        await open.close()
+
+        // Assert
+        #expect(copies.count == 2)
+        #expect(after.isEmpty)
+        #expect(followed.isEmpty)
+    }
+
+    /// A process killed with a decrypted copy left its folder: the next launch deletes it once its runtime starts.
+    @Test func theNextLaunchDeletesWhatAKillLeft() async throws {
+        // Arrange
+        let ended = Mutex<(area: TemporaryPlaintextArea, existed: Bool)?>(nil)
+
+        // Act
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            let area = TemporaryPlaintextArea(root: scene.temporary.url, processID: .max - 1)
+            let left = try area.create()
+            try Self.original.write(to: left.url)
+            let existed = FileManager.default.fileExists(atPath: left.url.path(percentEncoded: false))
+            ended.withLock { $0 = (area, existed) }
+        }
+        await open.waitUntilOwned()
+        let killed = try #require(ended.withLock { $0 })
+        let before = killed.existed
+        let after = FileManager.default.fileExists(atPath: killed.area.directory.path(percentEncoded: false))
+        await open.close()
+
+        // Assert
+        #expect(before)
+        #expect(!after)
+    }
+
+    /// Launches with one room holding an encrypted file message whose ciphertext the server serves, opens it from the
+    /// timeline and waits for its decrypted copy in the temporary area.
+    static func openEncryptedFile() async throws -> OpenedEncryptedFile {
+        var sink = MemoryAttachmentSink()
+        let encryption = try AttachmentCipher.encrypt(source: MemoryByteSource(data: original), into: &sink)
+        let ciphertext = sink.bytes
+        let room = try RoomId("!room0:fabric.test")
+        let file =
+            #"{"url":"mxc://fabric.test/secret","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"\#(encryption.key.revealJWKKey())","ext":true},"iv":"\#(encryption.ivBase64)","hashes":{"sha256":"\#(encryption.sha256Base64)"},"v":"v2"}"#
+        let message = SceneMessage(
+            room: room, id: "$secret:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"report.txt","file":\#(file),"info":{"mimetype":"text/plain","size":\#(original.count)}}"#,
+            timestamp: 1_700_000_300_000)
+        let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
+            scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/secret", status: 200, bytes: ciphertext)
+            scene.transport.answer(.get, pathPrefix: "/_matrix/media/v3/download/fabric.test/secret", status: 200, bytes: ciphertext)
+        }
+        let window = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { SignedOutAccountCompositionTests.shownMediaRow("$secret:fabric.test", in: window) != nil }
+        let row = try SignedOutAccountCompositionTests.mediaRow("$secret:fabric.test", in: window)
+        let area = open.session.surface.media.temporary
+        window.pane.openRow(row, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
+        await open.scene.settle { !copies(in: area).isEmpty }
+        return OpenedEncryptedFile(open: open, area: area)
+    }
+
+    /// The files of `area`'s folder holding the original's bytes.
+    static func copies(in area: TemporaryPlaintextArea) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
+        return names.map { area.directory.appending(path: $0, directoryHint: .notDirectory) }.filter { (try? Data(contentsOf: $0)) == original }
+    }
+}
+
+/// A launched window with an encrypted file open in its viewer, and the account's temporary area.
+struct OpenedEncryptedFile {
+    /// The window.
+    let open: OpenWindow
+    /// Where the decrypted copy lives.
+    let area: TemporaryPlaintextArea
+}
