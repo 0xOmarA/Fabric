@@ -128,9 +128,9 @@ def audit(ctx: "Context") -> List[Dict[str, Any]]:
 
 def matches(node: Dict[str, Any], role: Optional[str] = None, subrole: Optional[str] = None,
             label: Optional[str] = None, exact: Optional[str] = None, text: Optional[str] = None,
-            title: Optional[str] = None, value: Optional[str] = None) -> bool:
+            title: Optional[str] = None, value: Optional[str] = None, selected: Optional[bool] = None) -> bool:
     """App.find's query over one audit line, and: `text`, the whole title, description or value; `title`, a window's
-    whole title; `value`, the whole value."""
+    whole title; `value`, the whole value; `selected`, its AXSelected."""
     if role and node["role"] != role or subrole and node["subrole"] != subrole:
         return False
     if exact is not None and exact not in (node.get("title"), node.get("description")):
@@ -140,6 +140,8 @@ def matches(node: Dict[str, Any], role: Optional[str] = None, subrole: Optional[
     if title is not None and (node["depth"] != 0 or node.get("title") != title):
         return False
     if value is not None and node.get("value") != value:
+        return False
+    if selected is not None and node.get("selected") != selected:
         return False
     fields = [node.get(k) or "" for k in ("title", "description", "value", "placeholder", "identifier", "titleElement")]
     return label is None or any(label.lower() in f.lower() for f in fields)
@@ -545,8 +547,10 @@ SURFACES: List[Surface] = [
     *[Surface(f"Settings: {pane}", settings_pane(pane), {"title": pane}) for pane in PANES],
     Surface("Settings: account", lambda ctx: settings_pane("alice", {"label": "Account information"}, 0)(ctx),
             {"label": "Account information"}),
-    Surface("Settings: devices", press_button("Devices", {"exact": "Devices", "value": "1"}), {"exact": "Devices"}),
-    Surface("Settings: server settings", press_button("Server settings", {"exact": "Server settings", "value": "1"}),
+    Surface("Settings: devices", press_button("Devices", {"role": "AXButton", "exact": "Devices", "selected": True}),
+            {"exact": "Devices"}),
+    Surface("Settings: server settings", press_button("Server settings", {"role": "AXButton", "exact": "Server settings",
+                                                             "selected": True}),
             {"exact": "Server settings"}),
     Surface("recovery sheet", lambda ctx: (settings_pane("Privacy & security")(ctx),
                                            press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),

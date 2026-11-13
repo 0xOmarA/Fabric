@@ -149,7 +149,7 @@ runs the rows that are not marked as one batch.
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
 | K5 | No flaky test. | not automated yet |
-| K6 | VoiceOver reaches and operates every screen. | not automated yet |
+| K6 | VoiceOver reaches and operates every screen. | `scripts/acceptance.sh --only K6`; needs an unlocked screen (macOS hides every app's windows from Accessibility while it is locked). Walks every surface's Accessibility tree from outside the app (role, name, action, reachable through AXChildren, AXParent, each message read with sender, text and time), then opens a room, sends, reacts and opens Settings through Accessibility only, checked on the server |
 | K7 | Light, dark and right-to-left. | not automated yet; needs an unlocked screen (rendered appearance is compared) |
 | K8 | The assembled window matches Slack apart from Liquid Glass. | not automated yet; needs an unlocked screen (the assembled window is compared) |
 
