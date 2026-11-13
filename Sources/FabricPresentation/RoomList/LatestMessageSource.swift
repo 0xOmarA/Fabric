@@ -39,22 +39,44 @@ nonisolated struct LatestMessageReader {
         case .undecryptable, .redacted: return .ordinary
         }
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
-            let raw = try snapshot.query(LatestSenderQuery.ofEvent, reference.nid).first
+            let row = try snapshot.query(LatestSenderQuery.ofEvent, reference.nid).first
         else {
             return .ordinary
         }
-        if let line = try verificationLine(of: event, nid: reference.nid, in: room, snapshot: snapshot) {
-            return .described(.verification(line))
-        }
         let senderNid: UserNid
         do {
-            senderNid = try UserNid(raw)
+            senderNid = try UserNid(row.sender)
         } catch {
             throw .corruptRow(RowLocation(module: .sync, column: "event.sender_nid", defect: .outOfRange))
         }
-        guard case .interned(let sender) = try snapshot.identifier(of: senderNid),
-            case .decrypted(.notCrossSigned) = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
-        else {
+        guard case .interned(let sender) = try snapshot.identifier(of: senderNid) else {
+            return .ordinary
+        }
+        // A request in the clear is told by the msgtype the sender's statement reads along; an encrypted one by the
+        // payload the authenticity check reads anyway: no room runs a statement more for it, and only a request's room
+        // reads its flow.
+        if row.type == "m.room.message", case .request(let to) = VerificationRequestLines.RequestContent(msgtype: row.msgtype, to: row.to) {
+            return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
+        }
+        let authenticity: AuthenticityRead
+        if row.type == "m.room.encrypted" {
+            switch try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
+            case .decrypted(let decrypted):
+                if let contents = try? decrypted.payload.contents(), contents.type.rawValue == "m.room.message",
+                    case .request(let to) = VerificationRequestLines.requestTarget(of: contents.content.bytes)
+                {
+                    return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
+                }
+                authenticity = .decrypted(try TrustReader(device: own).authenticity(of: decrypted, sentBy: sender, in: snapshot))
+            case .undecryptable(let reason):
+                authenticity = .undecryptable(reason)
+            case .noRecord:
+                authenticity = .noRecord
+            }
+        } else {
+            authenticity = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
+        }
+        guard case .decrypted(.notCrossSigned) = authenticity else {
             return .ordinary
         }
         return .unverifiedDevice(try Self.name(of: sender, in: room, snapshot: snapshot))
@@ -97,36 +119,11 @@ nonisolated struct LatestMessageReader {
         }
     }
 
-    /// The line of a latest event that is an in-room verification request (3.14.7), in the clear or decrypted, with its
-    /// flow's outcome on this Mac; nil for any other event.
-    private func verificationLine(of event: EventId, nid: EventNid, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> VerificationRequestLine?
+    /// The line of the latest event, an in-room verification request (3.14.7) sent by `sender` to `to`, with its flow's
+    /// outcome on this Mac.
+    private func line(of event: EventId, sender: UserId, to: UserId?, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> VerificationRequestLine
     {
-        guard let row = try snapshot.query(LatestEventQuery.ofEvent, nid).first, row.stateKey == nil, let root = try? JSONDocument.parse(row.raw).root,
-            let sender = try? UserId((try? root["sender"]?.string()) ?? "")
-        else {
-            return nil
-        }
-        let request: VerificationRequestLines.RequestContent
-        switch row.type {
-        case "m.room.message":
-            guard let content = root["content"] else {
-                return nil
-            }
-            request = VerificationRequestLines.requestTarget(of: content.raw.bytes)
-        case "m.room.encrypted":
-            guard case .decrypted(let decrypted) = try DecryptedPayloadReader().read(nid, in: snapshot), let contents = try? decrypted.payload.contents(),
-                contents.type.rawValue == "m.room.message"
-            else {
-                return nil
-            }
-            request = VerificationRequestLines.requestTarget(of: contents.content.bytes)
-        default:
-            return nil
-        }
-        guard case .request(let to) = request else {
-            return nil
-        }
         let read = try VerificationRequestLines.read(of: event, sender: sender, to: to, own: own, in: snapshot)
         return VerificationRequestLine(direction: read.direction, peer: try Self.name(of: read.peer, in: room, snapshot: snapshot), outcome: read.outcome)
     }
@@ -152,11 +149,17 @@ nonisolated enum LatestSenderQuery: StoreQuery {
 
     /// The event.
     typealias Bindings = EventNid
-    /// The sender's integer.
-    typealias Row = Int64
+    /// The sender's integer, the type, and a clear message's `msgtype` and `to` (a verification request's).
+    typealias Row = LatestSenderRow
 
-    /// The SQL; by primary key.
-    var sql: StaticString { "SELECT sender_nid FROM event WHERE event_nid = ?1" }
+    /// The SQL; by primary key. The `msgtype` and `to` come along so a verification request in the clear is told without
+    /// a statement more per room (the first frame runs this one per room on its page).
+    var sql: StaticString {
+        """
+        SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') \
+        FROM event WHERE event_nid = ?1
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
@@ -175,6 +178,26 @@ nonisolated enum LatestEventQuery: StoreQuery {
     var sql: StaticString { "SELECT type, state_key, raw FROM event WHERE event_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The latest event's sender, type, and a clear message's `msgtype` and `to`.
+nonisolated struct LatestSenderRow: SQLRowDecodable {
+    /// The sender's integer.
+    let sender: Int64
+    /// The outer type.
+    let type: String
+    /// The clear content's `msgtype`, if it has a text one.
+    let msgtype: String?
+    /// The clear content's `to`, if it has a text one.
+    let to: String?
+
+    /// Decodes `sender_nid, type, msgtype, to`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        sender = try row.int64(0)
+        type = try row.text(1)
+        msgtype = try row.optionalText(2)
+        to = try row.optionalText(3)
+    }
 }
 
 /// One stored event as the list describes it.
