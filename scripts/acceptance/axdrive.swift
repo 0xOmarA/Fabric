@@ -429,6 +429,33 @@ case "menu":
         current = next
     }
     report(AXUIElementPerformAction(current, kAXPressAction as CFString), "menu")
+case "frames":
+    // Every element matching the query, with its size in points and the names of its custom actions: what a row needs
+    // to tell drawn content apart where labels read the same (a typeset formula and its source text).
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive frames <pid> <query>")
+    }
+    let query = Query(arguments[2])
+    walk(windows(of: pid).1, depth: 60) { node in
+        guard query.matches(node) else {
+            return true
+        }
+        var size = CGSize.zero
+        if let value = attribute(node.element, kAXSizeAttribute) {
+            AXValueGetValue(value as! AXValue, .cgSize, &size)
+        }
+        let custom = (attribute(node.element, "AXCustomActions") as? [AnyObject] ?? []).map { item -> String in
+            if let entry = item as? [String: Any] {
+                return (entry["AXCustomActionName"] ?? entry["name"]).map { "\($0)" } ?? "\(entry)"
+            }
+            return CFGetTypeID(item) == AXUIElementGetTypeID() ? text(item as! AXUIElement, kAXDescriptionAttribute) : "\(item)"
+        }
+        print(json([
+            "path": node.path, "role": text(node.element, kAXRoleAttribute), "description": text(node.element, kAXDescriptionAttribute),
+            "width": Double(size.width), "height": Double(size.height), "customActions": custom, "children": children(node.element).count,
+        ]))
+        return true
+    }
 case "place":
     guard arguments.count >= 4, let pid = pid_t(arguments[1]), let slot = Int(arguments[2]), let slots = Int(arguments[3]),
           slots > 0, (0..<slots).contains(slot) else {
