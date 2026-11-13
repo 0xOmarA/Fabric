@@ -148,6 +148,17 @@ final class ScriptedExchange: TransportHandle, Sendable {
         observer.transportSent(totalBytes: total)
     }
 
+    /// The transport wrote `total` body bytes to its connection and has not reported them yet, as URL loading's
+    /// `countOfBytesSent` runs ahead of its `didSendBodyData` callbacks.
+    func wrote(_ total: Int64) {
+        state.withLock { $0.written = total }
+    }
+
+    /// The body bytes written so far, by the transport's own count.
+    var bodyBytesWritten: Int64? {
+        state.withLock { $0.written }
+    }
+
     /// The server answers with `status`, `headers` and `body`.
     func respond(status: Int, headers: [String: String] = [:], body: String = "{}") {
         reply(.respond(status: status, headers: headers, body: Array(body.utf8)))
@@ -257,4 +268,6 @@ private struct TransportLog {
 private struct ExchangeLog {
     /// How it ended.
     var ending: ScriptedEnding = .running
+    /// The body bytes written and not reported (`wrote(_:)`); none until the test says.
+    var written: Int64?
 }

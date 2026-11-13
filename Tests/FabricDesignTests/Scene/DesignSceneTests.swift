@@ -320,6 +320,12 @@ struct DesignSceneTests {
         // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
             let session = corpus.session
+            let board = try #require(scene.composition.process?.environment.board)
+            let key = session.surface.key
+            try await scene.settle("the denied permission on the board", untilAsync: {
+                await board.health(of: key) == .degraded(.notificationsNotAuthorized(.denied))
+            })
+            await scene.advance(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             return session.health.selection
         }

@@ -33,7 +33,7 @@ package final class QuitAlert: FormSheetController {
     /// Whether the list of accounts could not be read, so the reasons are those of the accounts read last.
     private let unreadable: Bool
     /// The dialog's window: what a sheet or an app-modal session shows, and what renders draw.
-    package private(set) lazy var window: NSWindow = makeWindow()
+    package private(set) lazy var window: SheetWindow = makeWindow()
     /// Whether `window` was made: a dialog laid out offscreen never is.
     package private(set) var hasWindow = false
     /// Ends the dialog once a button decided: by default it stops the app-modal session the dialog runs in when no main
@@ -195,9 +195,9 @@ package final class QuitAlert: FormSheetController {
 
     /// The dialog's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
     /// the dialog.
-    private func makeWindow() -> NSWindow {
+    private func makeWindow() -> SheetWindow {
         hasWindow = true
-        let window = NSWindow(contentViewController: self)
+        let window = SheetWindow(contentViewController: self)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

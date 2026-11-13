@@ -6,9 +6,13 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_r
 
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -103,6 +107,61 @@ class RowsFiles(unittest.TestCase):
         broken = [line for path in files for line in rowcheck.check_file(path)]
         self.assertEqual(broken, [])
 
+
+
+class DebugOnlyRows(unittest.TestCase):
+    """A row that needs fault injection says so, and a release-configuration copy counts it as not applicable."""
+
+    UNDECLARED = (
+        "from kit import row\n"
+        "@row(\"L9\", \"crash\", unlocked=True)\n"
+        "def l9(t):\n"
+        "    t.launch(extra_env={\"FABRIC_CRASH_POINTS\": \"send.afterFreezeBeforePut=terminate\"})\n")
+
+    def test_a_row_using_fault_injection_without_declaring_it_is_found(self) -> None:
+        found = rowcheck.violations(self.UNDECLARED, "rows_x.py")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("rows_x.py:4: row l9 uses fault injection (FABRIC_CRASH_POINTS) without", found[0])
+
+    def test_a_row_that_declares_it_passes(self) -> None:
+        declared = self.UNDECLARED.replace("unlocked=True)", "unlocked=True, debug_only=kit.FAULT_INJECTION)")
+        self.assertEqual(rowcheck.violations("import kit\n" + declared, "rows_x.py"), [])
+        empty = self.UNDECLARED.replace("unlocked=True)", "unlocked=True, debug_only=\"\")")
+        self.assertEqual(len(rowcheck.violations(empty, "rows_x.py")), 1)
+
+    def test_fault_injection_named_outside_a_row_is_found(self) -> None:
+        helper = "ENV = {\"FABRIC_CRASH_POINTS\": \"x=terminate\"}\n"
+        found = rowcheck.violations(helper, "rows_x.py")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("named outside a row", found[0])
+
+    def test_a_debug_only_row_is_not_applicable_on_a_release_copy_and_starts_nothing(self) -> None:
+        import kit
+        import run
+        spec = kit.RowSpec("L9", "crash", lambda t: None, False, True, debug_only=kit.FAULT_INJECTION)
+        plain = kit.RowSpec("L8", "plain", lambda t: None, False, True)
+        printed = io.StringIO()
+        with mock.patch.object(kit, "screen_locked", side_effect=AssertionError("the row started")), \
+                contextlib.redirect_stdout(printed):
+            result = run.run_row(types.SimpleNamespace(number=97), spec, {}, False, False, configuration="release")
+            with self.assertRaises(AssertionError):
+                run.run_row(types.SimpleNamespace(number=97), spec, {}, False, False, configuration="debug")
+            with self.assertRaises(AssertionError):
+                run.run_row(types.SimpleNamespace(number=97), plain, {}, False, False, configuration="release")
+        self.assertEqual(result, run.NOT_APPLICABLE + f"it needs {kit.FAULT_INJECTION}, and this copy is a release build")
+        self.assertIn("N/A L9: it needs fault injection", printed.getvalue())
+
+    def test_the_summary_counts_not_applicable_apart(self) -> None:
+        import run
+        line = run.summary({"A8": "pass", "L1": run.NOT_APPLICABLE + "it needs fault injection", "K7": "fail",
+                            "A14": "skipped: the Mac was used"})
+        self.assertEqual(line, "1 passed, 1 failed: K7, 1 skipped while locked: A14, 1 not applicable to this build: L1")
+
+    def test_l1_is_the_row_that_declares_fault_injection(self) -> None:
+        import kit
+        import run
+        run.load_rows()
+        self.assertEqual(sorted(r for r, spec in kit.ROWS.items() if spec.debug_only), ["L1"])
 
 if __name__ == "__main__":
     unittest.main()

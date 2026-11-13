@@ -517,9 +517,14 @@ package struct PrefsSecureInput: View {
     }
 }
 
-/// The secure field of `PrefsSecureInput`: an `AccessibleSecureField`, borderless, in the chrome's font and ink, whose
-/// typed and Accessibility-set text reach `text` alike, and whose editing reaches `focused`.
+/// The secure field of `PrefsSecureInput`: an `AccessibleSecureField`, borderless, in the chrome's ink, whose typed and
+/// Accessibility-set text reach `text` alike, and whose editing reaches `focused`.
 struct PrefsSecureField: NSViewRepresentable {
+    /// The bullets' font: the system font, whose bullets AppKit's secure cell and secure field editor draw on the line's
+    /// centre, so the chrome centres them with the insertion point (Lato's sat 1.5 pt low, measured at 2x); 13 pt keeps
+    /// them the size Lato's 15 pt drew.
+    static let secretFont = FabricFont.prefsSecret
+
     /// What VoiceOver reads it as.
     let label: String
     /// The text.
@@ -535,7 +540,7 @@ struct PrefsSecureField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = FabricFont.font(.prefsBody)
+        field.font = Self.secretFont
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
@@ -660,6 +665,8 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
+        // SwiftUI hosts the sheet in a window AppKit leaves unnamed: the title names it for VoiceOver.
+        .sheetName(title)
     }
 
     /// `role` in the display options' contrast.
