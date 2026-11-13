@@ -741,9 +741,12 @@ def add_account(t: Row, app: kit.App, shown: matrix.User) -> str:
         return [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
 
     found = t.wait("the Settings section list", lambda: rows() if len(rows()) > 2 else None, 30, interval=1)
-    # The list's fixed order (SettingsPaneList.swift): the account rows (one here), Add Account…, the hairline, panes.
-    app.ax("select", f"path={found[1]['path']}")
-    return "Settings › section list › Add Account… (the second row; the rows carry no names)"
+    # The row opens sign-in when pressed, never when selected (SettingsPaneList.swift, `accessibilityPerformPress`).
+    # By its label; while the rows carry none, by place: the account rows (one here), then Add Account….
+    named = next((n for n in found if "Add Account" in (n.get("title", "") + n.get("description", ""))), None)
+    app.press(f"path={(named or found[1])['path']}")
+    return ("Settings › section list › Add Account…, pressed "
+            + ("by its label" if named else "as the second row (the rows carry no names)"))
 
 
 def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alice: matrix.User) -> List[str]:
