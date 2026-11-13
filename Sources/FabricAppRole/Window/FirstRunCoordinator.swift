@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 package import FabricUI
@@ -26,6 +26,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private weak var window: MainWindowController?
     /// The account just signed in.
     private let session: AccountSession
+
+    /// The account the pages are for.
+    package var account: AccountKey {
+        session.surface.key
+    }
     /// The pages, once shown.
     package private(set) var controller: FirstRunController?
     /// The sheet window that holds the pages.
