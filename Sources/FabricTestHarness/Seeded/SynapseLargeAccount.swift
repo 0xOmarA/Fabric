@@ -81,6 +81,12 @@ package struct SynapseLargeAccount: Sendable {
         let partial = folder.deletingLastPathComponent().appending(
             path: ".\(folder.lastPathComponent)-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
         do throws(HarnessFailure) {
+            do {
+                try manager.createDirectory(at: partial, withIntermediateDirectories: true)
+            } catch {
+                /* FileManager throws Cocoa errors; their text is the reason. */
+                throw .fileSystem(operation: "create the seed folder", path: partial.path(), reason: "\(error)")
+            }
             let started = try await SynapseLauncher(environment: environment)
                 .startFromTemplate(options: SynapseOptions(serverName: serverName), directory: partial)
             let outcome: Result<Void, HarnessFailure>
@@ -112,6 +118,7 @@ package struct SynapseLargeAccount: Sendable {
                 try? manager.removeItem(at: folder)
                 try manager.moveItem(at: partial, to: folder)
             } catch {
+                /* FileManager throws Cocoa errors; their text is the reason. */
                 throw .fileSystem(operation: "publish the seeded Synapse", path: folder.path(), reason: "\(error)")
             }
         } catch {
