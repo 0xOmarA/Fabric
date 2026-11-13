@@ -34,8 +34,11 @@ struct ServerTimeSendCompositionTests {
     nonisolated static let encryptedSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.encrypted/"
     /// Where a plaintext event would be sent.
     nonisolated static let plaintextSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.message/"
-    /// Where the identity gate's rollback marker is read and written, as the request path carries it.
-    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_marker."
+    /// Where the identity gate's rollback markers are read and written, as the request path carries it: the account's one
+    /// document of every device's marker (`app.fabric.rollback_markers`).
+    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_markers"
+    /// The account's devices as the server lists them, which the gate's marker edit reads to drop departed devices.
+    nonisolated static let devicesPath = "/_matrix/client/v3/devices"
     /// The owner's key upload, the first answer of a launch.
     nonisolated static let keyUpload = "/_matrix/client/v3/keys/upload"
     /// One day.
@@ -149,14 +152,17 @@ struct ServerTimeSendCompositionTests {
         RequestPattern(.post, keyUpload), RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/"),
         RequestPattern(.post, "/_matrix/client/v3/keys/query"), RequestPattern(.post, "/_matrix/client/v3/keys/claim"),
         RequestPattern(.put, pathPrefix: encryptedSend), RequestPattern(.get, "/_matrix/client/v3/room_keys/version"),
-        RequestPattern(.get, "/_matrix/client/v1/auth_metadata"),
+        RequestPattern(.get, "/_matrix/client/v1/auth_metadata"), RequestPattern(.get, devicesPath),
     ]
 
     /// The window over an encrypted room the account shares with Alice, whose device its store knows, every answer's
     /// `Date` shaped as `header` says, launched and owned, the key upload answered. The room rotates its session after
     /// `rotationMilliseconds` when given, after the spec's week otherwise. With `markers` off nothing answers the identity
-    /// gate's marker, so the gate never confirms and the upload is not waited for.
-    static func launch(_ header: Header, rotationMilliseconds: Int? = nil, markers: Bool = true) async throws -> OpenWindow {
+    /// gate's marker, so the gate never confirms and the upload is not waited for; the requests of `held` get no answer
+    /// at all, and the upload is not waited for either.
+    static func launch(
+        _ header: Header, rotationMilliseconds: Int? = nil, markers: Bool = true, held: [RequestPattern] = []
+    ) async throws -> OpenWindow {
         let alice = try await AliceDevice.make()
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
@@ -169,13 +175,14 @@ struct ServerTimeSendCompositionTests {
         if markers {
             answerMarkers(on: server)
         }
-        serve(server, alice: alice)
+        serve(server, alice: alice, device: account.deviceId)
         for pattern in patterns {
             let shapings = pattern == RequestPattern(.post, keyUpload) ? header.shapings.first : header.shapings.later
             shapings.forEach { server.shape(pattern, $0) }
         }
+        held.forEach { server.hold($0) }
         let open = await start(scene, account: account)
-        guard markers else {
+        guard markers, held.isEmpty else {
             return open
         }
         let upload = RequestPattern(.post, keyUpload)
@@ -183,7 +190,7 @@ struct ServerTimeSendCompositionTests {
         return open
     }
 
-    /// Makes `server` keep the identity gate's rollback marker as a server keeps account data.
+    /// Makes `server` keep the identity gate's rollback-marker document as a server keeps account data.
     static func answerMarkers(on server: MemoryHomeserver) {
         let markers = MarkerRoute()
         for pattern in patterns.prefix(2) {
@@ -192,8 +199,8 @@ struct ServerTimeSendCompositionTests {
     }
 
     /// Makes `server` answer the key requests, the sends and the background reads of the scene from now on, as a
-    /// spec-following server with Alice's device listed and no one-time key to claim answers them.
-    static func serve(_ server: MemoryHomeserver, alice: AliceDevice) {
+    /// spec-following server with Alice's device listed, no one-time key to claim and the account's own `device` listed answers them.
+    static func serve(_ server: MemoryHomeserver, alice: AliceDevice, device: DeviceId) {
         server.addRoute(
             MemoryRoute("test.send", serving: RequestPattern(.put, pathPrefix: encryptedSend)) { request, _ in
                 .answer(.response(.ok(["event_id": .string(Self.eventId(of: request.path))])))
@@ -203,6 +210,7 @@ struct ServerTimeSendCompositionTests {
             .response(.ok(["one_time_keys": [:], "failures": [:]])),
             .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version")),
             .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")),
+            .response(.ok(["devices": [["device_id": device.jsonValue()]]])),
         ]
         for (pattern, outcome) in zip(patterns.dropFirst(2).filter({ $0 != RequestPattern(.put, pathPrefix: encryptedSend) }), outcomes) {
             server.answerAlways(pattern, with: outcome)
