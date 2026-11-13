@@ -534,7 +534,7 @@ struct SideListsTests {
 
         // Assert
         #expect(report.findings.isEmpty)
-        #expect(row?.role == .button)
+        #expect(row?.role == .cell)
         #expect(row.map { SideListsTests.withoutIsolation($0.label) } == "Audited, 1 unread, hi there")
         #expect(listActions == ["Update list"])
         window.close()

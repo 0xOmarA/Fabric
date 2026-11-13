@@ -75,7 +75,9 @@ package nonisolated final class PressableElement: NSAccessibilityElement {
 /// target.press = { [weak self] in self?.onPress() ?? false }
 /// ```
 package final class RowPressTarget: NSView {
-    /// The role it reads as: a button by default, a disclosure triangle for a section header.
+    /// The role it reads as: a cell for a row a person chooses (a conversation, a result, a member, a suggestion), as the
+    /// Settings list's rows read; a button for a row that runs a command (Add People); a disclosure triangle for a
+    /// section header; static text for a row that only reads.
     package var role = NSAccessibility.Role.button
     /// What it reads: the row's name, read when asked, so it follows the row as it is reused.
     package var read: () -> String? = { nil }

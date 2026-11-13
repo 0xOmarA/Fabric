@@ -341,7 +341,7 @@ final class SearchConversationRowView: SearchRowView {
         for view in [name, shield, line] as [NSView] {
             addSubview(view)
         }
-        reads(as: .button, "\(conversation.name), \(line.stringValue)")
+        reads(as: .cell, "\(conversation.name), \(line.stringValue)")
         refreshColours()
     }
 
@@ -449,7 +449,7 @@ package final class SearchMessageCardView: SearchRowView {
         for view in [contextGlyph, context, chip, time, avatar, name, body] as [NSView] {
             surface.addSubview(view)
         }
-        reads(as: .button, SearchWords.spoken(card))
+        reads(as: .cell, SearchWords.spoken(card))
         refreshColours()
     }
 
@@ -680,7 +680,7 @@ final class SearchDocumentRowView: SearchRowView {
         for view in [tile, name, line] as [NSView] {
             addSubview(view)
         }
-        reads(as: .button, "\(file.name), \(line.stringValue)")
+        reads(as: .cell, "\(file.name), \(line.stringValue)")
         refreshColours()
     }
 

@@ -208,7 +208,7 @@ struct VoiceOverSweepTests {
         let findings = VoiceOverSweep.findings(of: window)
         let tabs = Self.selection(in: L10n.a11ySearchTabs(), of: window)
         let scope = Self.selection(in: L10n.searchScopeLabel(), of: window)
-        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .button && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
+        let rows = VoiceOverSweep.report(of: window).elements.filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SearchResultsTableView") } }
         let spoken = open.scene.announcements.spoken
         await open.close()
 
@@ -478,7 +478,7 @@ struct VoiceOverSweepTests {
             open.window.settings?.window?.layoutIfNeeded()
             findings += VoiceOverSweep.findings(of: open.window.settings?.window).map { "\(pane): \($0)" }
             rows = VoiceOverSweep.report(of: open.window.settings?.window).elements
-                .filter { $0.role == .button && $0.path.contains { $0.hasPrefix("SettingsPaneTable") } }.map(\.label)
+                .filter { $0.role == .cell && $0.path.contains { $0.hasPrefix("SettingsPaneTable") } }.map(\.label)
         }
         await open.close()
 

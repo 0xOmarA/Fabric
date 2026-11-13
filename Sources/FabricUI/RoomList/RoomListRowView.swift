@@ -94,6 +94,7 @@ package final class RoomListRowView: NSTableRowView {
         // VoiceOver reads and presses the row through its target (`RowPressTarget`): a press on the cell AppKit makes
         // of the row view answers failure out of process although it acts.
         pressTarget.install(in: self)
+        pressTarget.role = .cell
         pressTarget.read = { [weak self] in self?.spokenLabel }
         pressTarget.press = { [weak self] in self?.onPress() ?? false }
         pressTarget.focused = { [weak self] in self?.accessibilityFocus == .focused }

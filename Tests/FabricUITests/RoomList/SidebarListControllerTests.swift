@@ -122,7 +122,7 @@ struct SidebarListControllerTests {
     /// VoiceOver's press on a conversation row opens that conversation as a click does; pressing the open
     /// conversation's row again opens nothing more. The row is reached as the audit walks a table, the way AppKit serves
     /// it out of process: the row, its cell (the row view, which reads nothing itself) and the cell's one element, a
-    /// button named for the conversation, whose press reports success.
+    /// cell element named for the conversation, whose press reports success.
     @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -146,7 +146,7 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(pressed && pressedAgain)
-        #expect(found.role == .button)
+        #expect(found.role == .cell)
         #expect(!rowView.isAccessibilityElement() && rowView.accessibilityLabel() == nil)
         #expect(opened == [second])
         #expect(selected == second)

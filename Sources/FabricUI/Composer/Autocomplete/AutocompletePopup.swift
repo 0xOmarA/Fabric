@@ -244,6 +244,7 @@ package final class SuggestionCell: NSView {
         avatar?.setAccessibilityElement(false)
         let spoken = [suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", ")
         pressTarget.install(in: self)
+        pressTarget.role = .cell
         pressTarget.read = { spoken }
         pressTarget.press = { [weak self] in
             self?.onPress()

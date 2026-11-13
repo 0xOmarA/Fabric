@@ -560,6 +560,7 @@ final class DetailsMemberCell: NSView {
             addSubview(view)
         }
         pressTarget.install(in: self)
+        pressTarget.role = .cell
         pressTarget.read = { [weak self] in self?.spoken }
         describe()
     }
