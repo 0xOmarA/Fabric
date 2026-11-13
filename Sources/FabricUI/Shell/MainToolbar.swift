@@ -66,8 +66,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         toolbar.delegate = self
         toolbar.allowsUserCustomization = false
         toolbar.displayMode = .iconOnly
-        searchField.setAccessibilityLabel(L10n.toolbarSearch())
-        searchField.cell?.setAccessibilityLabel(L10n.toolbarSearch())
+        searchField.setVoiceOverLabel(L10n.toolbarSearch())
         searchField.target = self
         searchField.action = #selector(searchSubmitted(_:))
         searchField.sendsWholeSearchString = true

@@ -105,21 +105,27 @@ struct NoLogExport: LogExporting {
     }
 }
 
-/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, nothing
-/// otherwise; no export destination and no import source.
+/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, the place
+/// the save panel answers when the test set one (nothing by default, as Cancel does), with the names it offered
+/// recorded; no import source.
 @MainActor
 final class ScriptedFiles: FileChoosing {
     /// The picture the next Choose Photo… picks; nil cancels its panel.
     var picture: URL?
     /// How many times a picture was asked for.
     private(set) var pictureAsks = 0
+    /// The place the save panel answers; nil cancels.
+    var destination: URL?
+    /// The names the save panel offered, in order.
+    private(set) var suggestedNames: [String] = []
 
     /// Nothing scripted.
     init() {}
 
-    /// Nothing chosen.
+    /// Records the offered name and answers `destination`.
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
-        chosen(nil)
+        suggestedNames.append(suggestedName)
+        chosen(destination)
     }
 
     /// Nothing chosen.
@@ -251,6 +257,19 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
     }
 }
 
+/// VoiceOver as the app's announcements see it: always running, so what the window announces is recorded whatever the
+/// Mac the test runs on has on (DESIGN.md 3.32.6: announcements go out only while VoiceOver runs).
+@MainActor
+final class VoiceOverRunning: ScreenReaderStatus {
+    /// Running.
+    var state: ScreenReaderState {
+        .running
+    }
+
+    /// VoiceOver running.
+    init() {}
+}
+
 /// Records what the window posted to VoiceOver.
 @MainActor
 final class RecordedAnnouncements: AccessibilityPosting {
@@ -264,7 +283,7 @@ final class RecordedAnnouncements: AccessibilityPosting {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
 
     /// Records `text`.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         spoken.append(text)
     }
 }

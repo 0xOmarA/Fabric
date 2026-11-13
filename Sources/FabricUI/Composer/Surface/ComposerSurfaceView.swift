@@ -68,6 +68,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var choose: @MainActor (_ visual: Bool, _ window: NSWindow?, _ chosen: @escaping @MainActor ([URL]) -> Void) -> Void = ComposerSurfaceView.openPanel
     /// The surface's height changed: the host lays the card out again.
     package var heightChanged: @MainActor () -> Void = {}
+    /// Sends the account's location from the composer (the Add menu's Location, DESIGN.md C57); nil leaves Location out.
+    package var shareLocation: (@MainActor (ComposerController) -> Void)?
 
     /// The glass's container.
     package let glassContainer = NSGlassEffectContainerView()
@@ -268,9 +270,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        typingLine.hasFocus = { [weak self] in
-            self?.cardHasFocus ?? false
-        }
         returnHint.lineBreakMode = .byClipping
         returnHint.hideFromVoiceOver()
         returnHint.alignment = .right
@@ -352,15 +351,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         typingLine.show(members)
         typingWidth = typingLine.preferredWidth
         needsLayout = true
-    }
-
-    /// Whether the conversation card holds focus: the composer's window is key and its first responder is inside the
-    /// card (the overlay host, or this surface while none is set), which the typing line's announcements wait for ([C59]).
-    private var cardHasFocus: Bool {
-        guard let window = composer?.window, window.isKeyWindow, let responder = window.firstResponder as? NSView else {
-            return false
-        }
-        return responder.isDescendant(of: overlayHost ?? self)
     }
 
     /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,
@@ -883,7 +873,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Actions
 
-    /// The Add menu: Photos… (photos and videos) and Files….
+    /// The Add menu: Photos… (photos and videos), Files…, and Location where the host sends locations.
     package func addMenu() -> NSMenu {
         let menu = NSMenu()
         for (title, symbol, visual) in [(L10n.composerAddPhotos(), SymbolName.photoOnRectangle, true), (L10n.composerAddFiles(), .doc, false)] {
@@ -893,7 +883,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             item.tag = visual ? 1 : 0
             menu.addItem(item)
         }
+        if shareLocation != nil, composer?.model.capabilities.offers(.location) == true {
+            let item = NSMenuItem(title: L10n.composerAddLocation(), action: #selector(locationChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.image = FabricSymbol.image(SymbolUse(.location, 15))
+            menu.addItem(item)
+        }
         return menu
+    }
+
+    /// Location: the host reads one position and sends it.
+    @objc private func locationChosen(_ sender: NSMenuItem) {
+        if let composer {
+            shareLocation?(composer)
+        }
     }
 
     /// + opens the Add menu from the circle.

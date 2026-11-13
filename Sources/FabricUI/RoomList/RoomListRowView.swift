@@ -72,6 +72,9 @@ package final class RoomListRowView: NSTableRowView {
     private var tracking: NSTrackingArea?
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
+    /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
+    /// conversation.
+    package var onPress: () -> Bool = { false }
 
     /// An empty row.
     package override init(frame frameRect: NSRect) {
@@ -760,6 +763,12 @@ package final class RoomListRowView: NSTableRowView {
         onAccessibilityFocus(accessibilityFocus)
     }
 
+    /// An assistive application's press opens the row's conversation, as a click does (ES 1.8.9: every row VoiceOver
+    /// reaches does what it reads as).
+    package override func accessibilityPerformPress() -> Bool {
+        onPress()
+    }
+
     /// Forgets the item and its avatar before reuse.
     package override func prepareForReuse() {
         super.prepareForReuse()
@@ -767,6 +776,7 @@ package final class RoomListRowView: NSTableRowView {
         item = nil
         hovered = false
         accessibilityFocus = .unfocused
+        onPress = { false }
     }
 
     /// A row the table lets go of without reusing it gives its avatar back too, so no avatar interest outlives its row

@@ -533,6 +533,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
     case callKeypad
 
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadStar
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadPound
+
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
@@ -2498,8 +2504,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     case a11yUnreadOnly
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    case a11yTaggedFilter
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    case a11yAllConversations
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
@@ -3011,7 +3023,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the profile card a click on a person opens.
     case detailsProfileCard
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     case detailsMessagePerson
 
     /// Tooltip and accessibility label of the profile's call button.
@@ -3367,6 +3379,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The setup window's primary footer button on most pages.
     case setupContinue
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    case roomPreviewTitle
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    case roomPreviewJoinToSee
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    case roomPreviewAskToSee
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    case roomPreviewMessagesUnavailable
+
+    /// The room preview sheet: the line when the server knows no such room.
+    case roomPreviewNotFound
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    case roomPreviewNotAllowed
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    case roomPreviewRecentMessages
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    case spaceRemoveFromSpace
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    case composerAddLocation
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefused
+
+    /// Said when Location was chosen and no position could be read.
+    case locationUnavailable
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    case locationNotRecorded
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    case actionSaveToFile
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    case mediaNotSaved
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    case actionCancelUpload
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -4127,6 +4184,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callKeypad:
             L10nTemplate(segments: [
                 .literal("Keypad"),
+            ])
+        case .callKeypadStar:
+            L10nTemplate(segments: [
+                .literal("Star"),
+            ])
+        case .callKeypadPound:
+            L10nTemplate(segments: [
+                .literal("Pound"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -6999,6 +7064,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
+        case .a11yTaggedFilter:
+            L10nTemplate(segments: [
+                .literal("Tagged "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yAllConversations:
+            L10nTemplate(segments: [
+                .literal("All conversations"),
+            ])
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
                 .literal("Browse Conversations"),
@@ -8271,6 +8345,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .roomPreviewTitle:
+            L10nTemplate(segments: [
+                .literal("Conversation Preview"),
+            ])
+        case .roomPreviewJoinToSee:
+            L10nTemplate(segments: [
+                .literal("Join to see messages"),
+            ])
+        case .roomPreviewAskToSee:
+            L10nTemplate(segments: [
+                .literal("Ask to join to see messages"),
+            ])
+        case .roomPreviewMessagesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Messages from this room aren't available right now"),
+            ])
+        case .roomPreviewNotFound:
+            L10nTemplate(segments: [
+                .literal("This conversation can't be found"),
+            ])
+        case .roomPreviewNotAllowed:
+            L10nTemplate(segments: [
+                .literal("You can't preview this conversation"),
+            ])
+        case .roomPreviewRecentMessages:
+            L10nTemplate(segments: [
+                .literal("Recent messages"),
+            ])
+        case .spaceRemoveFromSpace:
+            L10nTemplate(segments: [
+                .literal("Remove from Space"),
+            ])
+        case .composerAddLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .locationRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+            ])
+        case .locationUnavailable:
+            L10nTemplate(segments: [
+                .literal("Your location isn't available right now."),
+            ])
+        case .locationNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .actionSaveToFile:
+            L10nTemplate(segments: [
+                .literal("Save to File…"),
+            ])
+        case .mediaNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save the file there. Choose another place and try again."),
+            ])
+        case .actionCancelUpload:
+            L10nTemplate(segments: [
+                .literal("Cancel Upload"),
             ])
         }
     }
@@ -9728,6 +9862,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callKeypad(resolver: L10nResolver = .main) -> String {
         resolver.render(.callKeypad, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadStar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadStar, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadPound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadPound, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.
@@ -15170,12 +15320,29 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadOnly, arguments: [])
+    }
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    ///
+    /// - Parameters:
+    ///   - tag: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yTaggedFilter(tag: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yTaggedFilter, arguments: [.user(tag)])
+    }
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAllConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAllConversations, arguments: [])
     }
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
@@ -16578,7 +16745,7 @@ package enum L10n {
         resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -17570,5 +17737,125 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewTitle, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewJoinToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewJoinToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewAskToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewAskToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewMessagesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewMessagesUnavailable, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server knows no such room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotFound, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotAllowed, arguments: [])
+    }
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceRemoveFromSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceRemoveFromSpace, arguments: [])
+    }
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddLocation, arguments: [])
+    }
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefused, arguments: [])
+    }
+
+    /// Said when Location was chosen and no position could be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationUnavailable, arguments: [])
+    }
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaNotSaved, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCancelUpload, arguments: [])
     }
 }
