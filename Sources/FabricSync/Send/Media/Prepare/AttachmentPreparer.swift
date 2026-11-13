@@ -6,13 +6,15 @@ internal import FabricProtocol
 package import Foundation
 internal import ImageIO
 internal import UniformTypeIdentifiers
+internal import os
 
 /// Makes a file ready for a send command before the command exists (ES 1.5.7, AA 7.7, CR-W12-60): the part of the
 /// preparation that needs no AVFoundation, below G3 so the interface and the agent share it (Law 18).
 ///
 /// For an image it sniffs the type and the post-orientation size from the bytes, checks the size against the server's
-/// upload limit, rewrites a still image without GPS metadata straight into staged ciphertext through an encrypting
-/// consumer, keeps an animated image byte for byte (MEDIA-11), and renders a JPEG thumbnail of at most 800 × 600 at
+/// upload limit, rewrites a still image without its location (GPS and place names) straight into staged ciphertext
+/// through an encrypting consumer, keeps an animated image byte for byte (MEDIA-11) when it carries no location, checks
+/// every staged picture for a location by reading it back (`LocationCheck`) and refuses one that keeps it, and renders a JPEG thumbnail of at most 800 × 600 at
 /// quality 0.8 unless it would not be smaller. A file that is not an image comes back `.notAnImage`: the interface then
 /// asks FabricMedia's `MediaPreparer` whether it is video or audio, and sends anything else through `prepareFile`, as the
 /// agent does at once.
@@ -37,17 +39,20 @@ package struct AttachmentPreparer: Sendable {
     /// Where staging counts its cipher chunks and open files (backbone 6.4): a still image's rewrite streams into the
     /// staged file, so no in-memory copy of it is held to count.
     private let census: ResourceCensus
+    /// The ways a picture is written, each checked for a location before it is kept.
+    private let writes: PictureWrites
 
-    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes` and counting its staging in
-    /// `census`.
+    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes`, counting its staging in
+    /// `census` and writing pictures as `writes` says.
     package init(
         staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes(),
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), writes: PictureWrites = .standard
     ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
         self.decodes = decodes
         self.census = census
+        self.writes = writes
     }
 
     /// The prepared image of `source`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
@@ -121,35 +126,89 @@ package struct AttachmentPreparer: Sendable {
         try? FileManager.default.removeItem(at: upload.url(in: staging.url))
     }
 
-    /// The staged bytes of `image`: an animation's original bytes, a still image's GPS-free rewrite.
+    /// The staged bytes of `image` that carry no location: each of `writes`' ways for its frames in turn, the staged
+    /// result decrypted and read by `LocationCheck` (not by ImageIO, which wrote it) before it is kept. A result that
+    /// still carries a location is deleted and the next way tried; when none is clean the picture is refused
+    /// (`locationNotRemovable`), never sent as it is. A way the budget does not allow is skipped.
     private func stage(_ image: SniffedImage, of opened: OpenedSource, budget: PreparationBudget) throws(AttachmentPreparationFailure) -> StagedCiphertext {
-        switch (image.frames, opened.source) {
-        case (.animated, .file(let url)):
-            return try ciphertext(of: try Self.fileSource(url))
-        case (.animated, .staged(let staged)):
-            return staged
-        case (.still, _):
-            let stream: StagingStream
-            do {
-                stream = try StagingStream(in: staging, census: census)
-            } catch {
-                throw AttachmentPreparationFailure(error)
+        let ways =
+            switch image.frames {
+            case .still: writes.still
+            case .animated: writes.frames
             }
-            let sink = EncryptingSink(stream)
-            do throws(AttachmentPreparationFailure) {
-                try ImageRewriter.withoutLocation(
-                    opened.imageSource, type: image.type.identifier, pixels: image.facts.pixels, budget: budget, into: sink)
-            } catch {
-                var abandoned = sink.stream
-                abandoned.discard()
-                throw error
+        var refused: [String] = []
+        var anyWritten = false
+        for way in ways where !way.reencodes || budget.allowsReencoding(pixels: image.facts.pixels) {
+            guard let candidate = try write(way, of: image, from: opened) else {
+                continue
             }
-            do {
-                return try sink.stream.finish()
-            } catch {
-                throw AttachmentPreparationFailure(error)
+            anyWritten = true
+            let traces = try Self.traces(of: candidate.staged)
+            if traces.isEmpty {
+                if !refused.isEmpty {
+                    Log.media.notice("a picture was written \(way, privacy: .public) after \(refused, privacy: .public) kept a location")
+                }
+                return candidate.staged
+            }
+            refused.append("\(way): \(traces.map(\.description).sorted().joined(separator: ", "))")
+            if !candidate.isSource {
+                candidate.staged.remove()
             }
         }
+        guard anyWritten else {
+            throw .unreadable
+        }
+        Log.media.error("a picture was not sent: every way kept a location: \(refused, privacy: .public)")
+        throw .locationNotRemovable
+    }
+
+    /// `image` written `way` into a new staged file (or, for `.original` from staged ciphertext, that ciphertext itself),
+    /// or nil when ImageIO refused that way.
+    private func write(_ way: PictureWrite, of image: SniffedImage, from opened: OpenedSource) throws(AttachmentPreparationFailure) -> Candidate? {
+        if way == .original {
+            switch opened.source {
+            case .file(let url): return Candidate(staged: try ciphertext(of: try Self.fileSource(url)), isSource: false)
+            case .staged(let staged): return Candidate(staged: staged, isSource: true)
+            }
+        }
+        let stream: StagingStream
+        do {
+            stream = try StagingStream(in: staging, census: census)
+        } catch {
+            throw AttachmentPreparationFailure(error)
+        }
+        let sink = EncryptingSink(stream)
+        let written: Bool
+        do throws(AttachmentPreparationFailure) {
+            written = try ImageRewriter.write(way, of: opened.imageSource, type: image.type.identifier, into: sink)
+        } catch {
+            var abandoned = sink.stream
+            abandoned.discard()
+            throw error
+        }
+        guard written else {
+            var abandoned = sink.stream
+            abandoned.discard()
+            return nil
+        }
+        do {
+            return Candidate(staged: try sink.stream.finish(), isSource: false)
+        } catch {
+            throw AttachmentPreparationFailure(error)
+        }
+    }
+
+    /// What `LocationCheck` finds in the plaintext of `staged`, read back from its file through the attachment's key.
+    private static func traces(of staged: StagedCiphertext) throws(AttachmentPreparationFailure) -> Set<LocationTrace> {
+        let reader: AttachmentRangeReader
+        do {
+            reader = try AttachmentRangeReader(source: try FileByteSource(url: staged.file.url), encryption: staged.encryption)
+        } catch let failure as AttachmentRangeFailure {
+            throw failure == .hashMismatch ? .cipher : .unreadable
+        } catch {
+            throw .unreadable
+        }
+        return LocationCheck.traces(in: StagedPlaintext(reader: reader))
     }
 
     /// Stages a rendered thumbnail with its own key and IV.
@@ -256,8 +315,8 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
     case io
     /// The attachment cipher failed, or staged ciphertext did not match its hash.
     case cipher
-    /// The image's location could only be removed by a re-encode the agent's budget does not allow
-    /// (`file_not_prepared(locationNotRemovable)`, AA 7.7); it is never sent with its location.
+    /// No way of writing the picture left it without a location (or the only ways that would were re-encodes the agent's
+    /// budget does not allow, `file_not_prepared(locationNotRemovable)`, AA 7.7); it is never sent with its location.
     case locationNotRemovable
 
     /// The preparation failure of a staging failure.
@@ -324,6 +383,32 @@ private struct OpenedSource {
             } catch {
                 throw .unreadable
             }
+        }
+    }
+}
+
+/// A picture written for sending, before its check.
+private struct Candidate {
+    /// Its staged file.
+    let staged: StagedCiphertext
+    /// Whether that file is the preparation's own source (an agent's staged original), which only its owner deletes.
+    let isSource: Bool
+}
+
+/// Staged ciphertext read as plaintext by range, for `LocationCheck`.
+private struct StagedPlaintext: JSONByteSource {
+    /// The decrypting reader.
+    let reader: AttachmentRangeReader
+
+    /// The plaintext's length.
+    var byteCount: Int { reader.byteCount }
+
+    /// The plaintext of `range`.
+    func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
+        do {
+            return try reader.plaintext(range)
+        } catch {
+            throw .unreadable(offset: range.lowerBound)
         }
     }
 }

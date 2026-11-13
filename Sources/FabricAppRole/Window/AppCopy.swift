@@ -187,6 +187,7 @@ nonisolated package enum AppCopy {
         case .tooLarge(let limit): "This file is larger than your server accepts (\(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)))."
         case .storage: "Fabric couldn't prepare this file because there isn't enough space."
         case .cipher: "Fabric couldn't encrypt this file."
+        case .locationNotRemovable: "Fabric couldn't remove where this picture was taken, so it wasn't sent."
         }
     }
 
