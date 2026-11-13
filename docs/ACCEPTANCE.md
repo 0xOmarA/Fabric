@@ -37,7 +37,7 @@ runs the rows that are not marked as one batch.
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
-| B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
+| B8 | Read receipts, read marker, unread counts, mark unread. | `scripts/acceptance.sh --only B8`; needs an unlocked screen (the window is driven through Accessibility); the receipt on opening also needs a suite attention setting the app lacks (the app must be active with recent real input) |
 | B9 | Typing notices both ways. | not automated yet |
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |

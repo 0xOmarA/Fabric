@@ -130,10 +130,14 @@ def sidebar_labels(app: kit.App, name: str) -> List[str]:
     for node in app.tree():
         if node["role"] not in ("AXRow", "AXCell"):
             continue
-        text = node.get("description") or node.get("title") or ""
+        # The app wraps names and counts in Unicode isolates ("⁨3⁩ unread"); VoiceOver does not read them.
+        text = (node.get("description") or node.get("title") or "").translate(ISOLATES)
         if text.startswith(name):
             labels.append(text)
     return labels
+
+
+ISOLATES = {ord(c): None for c in "⁦⁧⁨⁩"}
 
 
 def sidebar_says(app: kit.App, name: str, words: str) -> bool:
@@ -143,6 +147,14 @@ def sidebar_says(app: kit.App, name: str, words: str) -> bool:
 def sidebar_unread(app: kit.App, name: str) -> bool:
     return any(re.search(r"\d+ unread|unread messages|marked unread|mentions", label)
                for label in sidebar_labels(app, name))
+
+
+def menu_titles(app: kit.App, menu: str) -> List[str]:
+    """The item titles of the menu bar's `menu` as Accessibility reads them (the driver lists them when an item is not
+    found)."""
+    result = app.ax("menu", f"{menu}/⁣no such item", check=False)
+    match = re.search(r"found \[(.*)\]", result.stderr)
+    return re.findall(r'"([^"]*)"', match.group(1)) if match else []
 
 
 def toggle_read(app: kit.App, title: str) -> bool:
@@ -172,7 +184,9 @@ def b8(t: Row) -> None:
             body()
         except Fail as failure:
             failures.append(f"{name}: {failure}")
-            t.note(f"PART FAILED, {name}: {failure}")
+            dump = t.folder / f"tree-{len(failures)}.jsonl"
+            dump.write_text("\n".join(json.dumps(node) for node in app.tree()) + "\n")
+            t.note(f"PART FAILED, {name}: {failure} (the window's tree then: {dump.name}, kept with --keep)")
 
     # A room to show first, so the read room is not shown before alice opens it.
     other = f"Lobby {secrets.token_hex(2)}"
@@ -186,7 +200,7 @@ def b8(t: Row) -> None:
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
     alice_view, bob_view = RoomView(alice, room), RoomView(bob, room)
-    sent = [bob.send_text(room, f"unread {index} {secrets.token_hex(3)}") for index in range(3)]
+    sent = [bob.send_text(room, f"note {index} {secrets.token_hex(3)}") for index in range(3)]
     newest = sent[-1]
 
     # 1. The count matches what bob sent.
@@ -219,16 +233,28 @@ def b8(t: Row) -> None:
     part("receipt and read marker on opening", receipt_on_open)
 
     # 3. Mark as Read (when the room still reads unread), Mark as Unread, Mark as Read.
+    def server_state() -> str:
+        return (f"server then: alice's receipts {alice_view.receipts_of(alice.user_id)}, newest {newest}, "
+                f"m.marked_unread {account_data(alice, room, 'm.marked_unread')}, count {alice_view.notification_count()}, "
+                f"Conversation menu {[x for x in menu_titles(app, 'Conversation') if x.startswith('Mark as')]}")
+
     def mark_read_and_unread() -> None:
+        t.note(f"before Mark as Read: {server_state()}")
         if toggle_read(app, "Mark as Read"):
-            t.wait("a receipt of alice at bob's newest message after Mark as Read",
-                   lambda: newest in alice_view.receipts_of(alice.user_id).values(), 20)
+            try:
+                t.wait("a receipt of alice at bob's newest message after Mark as Read",
+                       lambda: newest in alice_view.receipts_of(alice.user_id).values(), 20)
+            except Fail as failure:
+                raise Fail(f"{failure}; {server_state()}") from None
             t.wait("the server to count 0 for alice after Mark as Read", lambda: alice_view.notification_count() == 0, 15)
             t.wait(f"the sidebar row of “{name}” to drop its count after Mark as Read",
                    lambda: not sidebar_unread(app, name), 20)
             t.note(f"Mark as Read: server receipts {alice_view.receipts_of(alice.user_id)}, count 0, "
                    f"sidebar {sidebar_labels(app, name)}")
-        t.wait("Conversation › Mark as Unread to be offered", lambda: toggle_read(app, "Mark as Unread"), 15)
+        try:
+            t.wait("Conversation › Mark as Unread to be offered", lambda: toggle_read(app, "Mark as Unread"), 15)
+        except Fail as failure:
+            raise Fail(f"{failure}; {server_state()}") from None
         t.wait("m.marked_unread {unread: true} for alice on the server", lambda: marked_unread(alice, room) is True, 15)
         t.wait(f"the sidebar row of “{name}” to read “marked unread”", lambda: sidebar_says(app, name, "marked unread"),
                20)
@@ -244,12 +270,29 @@ def b8(t: Row) -> None:
         text = f"read me {secrets.token_hex(3)}"
         mine = alice.send_text(room, text)
         steps.wait_shows(t, app, text, timeout=20)
-        row_query = f"role=AXRow;label={text}"
-        shown = app.ax("action", row_query, "AXShowMenu", check=False)
+        # The message is a cell of the transcript's table; the sidebar's cell of the room quotes it as its preview.
+        def message_cell() -> Optional[Dict[str, Any]]:
+            return next((n for n in app.tree() if n["role"] == "AXCell" and text in n.get("description", "")
+                         and not n.get("description", "").startswith(name)), None)
+
+        def show_menu() -> subprocess.CompletedProcess:
+            found = message_cell()
+            if found is None:
+                raise Fail(f"no transcript cell reads “{text}”")
+            return app.ax("action", f"path={found['path']}", "AXShowMenu", check=False)
+
+        cell = t.wait(f"a transcript cell reading “{text}”", message_cell, 20)
+        actions = [a.split("\n")[0] for a in (cell or {}).get("actions", [])]
+        shown = show_menu()
         if shown.returncode != 0:
-            raise Fail(f"the message row “{text}” has no Show Menu action, so its More actions card (Seen by) cannot "
-                       f"be opened through Accessibility: {shown.stderr.strip()}")
-        t.wait("the More actions card to read “Not seen yet”", lambda: steps.shows(app, "Not seen yet"), 15)
+            raise Fail(f"the message cell “{text}” refuses Show Menu ({shown.stderr.strip()}); its actions are "
+                       f"{sorted(set(actions))}, none of which opens More actions or Seen by, so other people's "
+                       f"receipts cannot be reached through Accessibility")
+        try:
+            t.wait("the More actions card to read “Not seen yet”", lambda: steps.shows(app, "Not seen yet"), 15)
+        except Fail as failure:
+            raise Fail(f"{failure}: Show Menu on the message cell opened no card that Accessibility reads; its "
+                       f"actions are {sorted(set(actions))}, none of which opens More actions or Seen by") from None
         t.note("before bob's receipt the card reads “Not seen yet”")
         bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(mine)}", {})
         t.wait("bob's m.read at alice's message on the server", lambda: bob_view.receipts_of(bob.user_id).get("m.read")
@@ -257,7 +300,7 @@ def b8(t: Row) -> None:
 
         def reopened_says() -> bool:
             # The card reads its readers when it opens; a second card replaces the first (MenuCard.show).
-            app.ax("action", row_query, "AXShowMenu", check=False)
+            show_menu()
             return steps.shows(app, "Seen by 1")
         t.wait("the More actions card to read “Seen by 1”", reopened_says, 30, interval=2)
         t.note(f"after bob's receipt at {mine} the card reads “Seen by 1”")
