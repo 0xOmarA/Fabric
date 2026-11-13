@@ -179,6 +179,16 @@ package actor CallSessionRegistry {
         await act(.sendTone(tone), in: room)
     }
 
+    /// The system's ring of `call` ended without an answer (the notification ledger ended it at its deadline): its invite,
+    /// while still presented here, stops being presented and ends as expired, and nothing is sent. A session of another
+    /// call in the room, or one past ringing, is left alone.
+    package func stopRinging(_ call: CallKey) async {
+        guard let serial = rooms[call.room], slots[serial]?.session.call == call else {
+            return
+        }
+        await process(serial, .user(.stopRinging))
+    }
+
     /// Shares `selection` again in the room's call placed by sharing: the restart from the picker after Stop Sharing,
     /// or another screen or window picked while sharing (CR-W14-17 (1)). The engine switches the capture to it and
     /// the track the call already sends carries it, so nothing is renegotiated; once the capture runs, the session
