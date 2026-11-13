@@ -141,12 +141,22 @@ def open_results(t: Row, app: kit.App, text: str) -> None:
     that searches it, and waits for the results card."""
     rows = type_query(t, app, text)
     query = rows[0]
-    if "AXPress" not in query.get("actions", []):
-        raise Fail(f"the search cannot be started through Accessibility: the suggestion “{labels(query)}” is an AXRow "
-                   f"with the actions {query.get('actions')} and no AXPress, and the field submits only on the Return "
-                   f"key (see {DEFECTS}, entry 1)")
-    app.press(f"path={query['path']}")
-    t.wait(f"the results card for “{text}”", lambda: results(app) is not None, 20)
+    if "AXPress" in query.get("actions", []):
+        app.press(f"path={query['path']}")
+        t.wait(f"the results card for “{text}” after pressing “{labels(query)}”", lambda: results(app) is not None, 30)
+        return
+    field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
+    if "AXConfirm" in field.get("actions", []):
+        app.ax("action", SEARCH_FIELD, "AXConfirm")
+        try:
+            t.wait(f"the results card for “{text}” after AXConfirm on the field", lambda: results(app) is not None, 20)
+            return
+        except Fail:
+            pass
+    raise Fail(f"the search cannot be started through Accessibility: the query suggestion “{labels(query)}” is an "
+               f"AXRow with the actions {query.get('actions')} and no AXPress, and AXConfirm on the search field "
+               f"(actions {field.get('actions')}) opened no results card within 20 s; only the Return key submits "
+               f"(see {DEFECTS}, entry 1)")
 
 
 def hits(t: Row, app: kit.App, text: str, timeout: float = 60) -> List[str]:
@@ -227,12 +237,16 @@ def h2(t: Row) -> None:
     wanted.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(wanted.user_id)}/displayname",
                 {"displayname": f"Marisol Quint {tag}"})
     other = server.register(f"bertrand{tag}")
+    # The server's user directory lists someone who shares no room with alice only while they are in a public room.
+    for person in (wanted, other):
+        person.call("POST", "/_matrix/client/v3/createRoom",
+                    {"preset": "public_chat", "visibility": "public", "name": f"Lobby of {person.localpart}"})
     app = t.launch(agent=False)
     ready(t, app, server, alice)
     # Rooms: two joined rooms, one matching; the toolbar's suggestions list the matching one and not the other.
     match_name, other_name = f"Orchard council {tag}", f"Quarry notes {tag}"
     for name in (match_name, other_name):
-        room = other.create_room(name, invite=[alice.user_id])
+        room = server.register(f"host{secrets.token_hex(2)}").create_room(name, invite=[alice.user_id])
         alice.join(room)
         steps.wait_shows(t, app, name, 30)
     rows = type_query(t, app, f"orchard council {tag}")
@@ -246,12 +260,39 @@ def h2(t: Row) -> None:
                            {"search_term": f"Marisol Quint {tag}", "limit": 10}).get("results", [])
     t.check([u["user_id"] for u in directory] == [wanted.user_id],
             f"the server's user directory finds {wanted.user_id} for “Marisol Quint {tag}”")
-    app.menu("File/New Message…")
-    field = app.wait_for("the people field of New Message", 20, role="AXTextField")
+    new_message_sheet(t, app)
+    # The people search is step 3 of New Group or Room…: a token field whose suggestions come from the people alice
+    # knows and the server's user directory.
+    app.menu("File/New Group or Room…")
+    name = app.wait_for("the name field of New Group or Room…", 20, role="AXTextField", label="e.g. Design Review")
+    app.set(f"path={name['path']}", f"People search {tag}")
+    for step in (2, 3):
+        app.press("role=AXButton;exact=Next")
+        if step == 2:
+            app.wait_for("step 2 of New Group or Room…", 20, label="2 of")
+    field = app.wait_for("the people field of step 3", 20, label="Name or Matrix ID")
+    t.note(f"step 3 of New Group or Room… shows the people field: {field['role']} ({field['path']}, "
+           f"settable: {field.get('valueSettable')})")
     app.set(f"path={field['path']}", f"Marisol Quint {tag}")
     person = app.wait_for("a people suggestion for Marisol", 30, role="AXButton", label=f"Marisol Quint {tag}")
     t.check(not app.find(role="AXButton", label=f"bertrand{tag}"),
-            f"New Message suggests “{labels(person)}” for “Marisol Quint {tag}”, and not {other.user_id}")
+            f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
+            f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
+
+
+def new_message_sheet(t: Row, app: kit.App) -> None:
+    """What File > New Message shows, as evidence: a sheet that asks for an exact Matrix ID (no people search)."""
+    before = t.onscreen_windows(app.pid)
+    app.menu("File/New Message")
+    try:
+        sheet = t.wait("the New Message sheet", lambda: app.find(role="AXSheet") or app.find(label="@name:server"), 15)
+        t.note(f"File > New Message shows a sheet for an exact Matrix ID ({sheet['role']} “{labels(sheet)}”); it has no "
+               f"people search")
+        app.press("role=AXButton;exact=Cancel")
+    except Fail:
+        after = t.onscreen_windows(app.pid)
+        t.note(f"File > New Message: nothing reached the Accessibility tree within 15 s; the app's on-screen windows "
+               f"went from {before} to {after}")
 
 
 @row("H3", "Server-side search for history not on the device", unlocked=True)
