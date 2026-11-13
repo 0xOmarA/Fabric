@@ -44,6 +44,27 @@ struct HeldBackupCopyTests {
         #expect(try await unit.reason(of: forged[0]) == .invalid(.senderMismatch))
     }
 
+    /// A copy whose claimed signing key is not an Ed25519 key is refused with that reason: bob's waiting message says the
+    /// backup's copy is unusable, as `backupCopyUnusable(invalidClaimedKey)`. Read as naming no key (as it was), the copy
+    /// was counted with the copies naming none and the message's reason never said why.
+    @Test func aCopyClaimingAnInvalidSigningKeyIsRefusedWithItsReason() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let backup = try await UnitBackup.make(on: unit)
+        let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
+        var session = try Megolm.newOutbound()
+        let copy = try UnitBackup.copy(of: session, createdBy: bob, for: backup.key.publicKey, claiming: try UnitBackup.invalidEd25519())
+        let id = try MegolmSessionIdText.of(session)
+        let first = try await unit.events(["$from-bob"], from: bob.user, session: &session)
+        _ = try await unit.decrypt(first)
+
+        // Act
+        try await backup.applyFetched(copy, session: id, room: unit.room, on: unit)
+
+        // Assert
+        #expect(try await unit.reason(of: first[0]) == .backupCopyUnusable(.invalidClaimedKey))
+    }
+
     /// The order the restore always handled: the message is stored first (undecryptable, waiting), then the backup's copy
     /// arrives and decrypts it. Kept beside the losing order so both orders are read the same way.
     @Test func aKeyRestoredAfterItsMessageArrivedDecryptsThatMessage() async throws {
@@ -99,12 +120,14 @@ struct UnitBackup {
 
     /// The backup's copy of `session` (exported at its first index), created by `creator`, encrypted to `publicKey` as
     /// another client uploads it.
-    static func copy(of session: MegolmOutboundState, createdBy creator: UnitCreator, for publicKey: Curve25519PublicKey) throws -> KeyBackupData {
+    static func copy(
+        of session: MegolmOutboundState, createdBy creator: UnitCreator, for publicKey: Curve25519PublicKey, claiming claimed: String? = nil
+    ) throws -> KeyBackupData {
         let exported = try Megolm.export(Megolm.inbound(fromOutbound: session), at: MessageIndex(0))
         let keyText = exported.base64.withSecretBytes { String(decoding: $0, as: UTF8.self) }
         let plaintext: JSONValue = [
             "algorithm": "m.megolm.v1.aes-sha2", "sender_key": .string(creator.curve.base64), "session_key": .string(keyText),
-            "sender_claimed_keys": ["ed25519": .string(creator.ed25519.base64)], "forwarding_curve25519_key_chain": [],
+            "sender_claimed_keys": ["ed25519": .string(claimed ?? creator.ed25519.base64)], "forwarding_curve25519_key_chain": [],
         ]
         let sealed = try BackupCipher.encrypt(SecretBytes(plaintext.encoded()), for: publicKey)
         let data = BackedUpSessionData(ciphertext: sealed.ciphertextBase64, ephemeral: sealed.ephemeralBase64, mac: sealed.macBase64)
@@ -112,6 +135,17 @@ struct UnitBackup {
             throw UnitBackupFailure.notAnObject
         }
         return KeyBackupData(firstMessageIndex: 0, forwardedCount: 0, isVerified: false, sessionData: sessionData)
+    }
+
+    /// The Base64 of 32 bytes that are not an Ed25519 public key (the first such pattern of a fixed sequence).
+    static func invalidEd25519() throws -> String {
+        for first in UInt8.min...UInt8.max {
+            let text = Base64.encode([first] + [UInt8](repeating: 0xFF, count: 31))
+            if (try? Ed25519PublicKey(base64: text)) == nil {
+                return text
+            }
+        }
+        throw UnitBackupFailure.noInvalidKey
     }
 
     /// Applies `data`, the backup's answer for `session` of `room`, as the on-demand fetch settles it: through the import
@@ -129,4 +163,6 @@ enum UnitBackupFailure: Error {
     case keyNotAdopted
     /// The session data did not encode as an object.
     case notAnObject
+    /// No pattern of the sequence failed to decode as an Ed25519 key.
+    case noInvalidKey
 }

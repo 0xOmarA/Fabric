@@ -108,7 +108,13 @@ package enum SessionKeyCoding {
         guard let sender = try? Curve25519PublicKey(base64: senderKey) else {
             return .failure(.malformed)
         }
-        let claimedKey = claimed?[.ed25519].flatMap { try? Ed25519PublicKey(base64: $0) }
+        var claimedKey: Ed25519PublicKey?
+        if let claimedText = claimed?[.ed25519] {
+            guard let key = try? Ed25519PublicKey(base64: claimedText) else {
+                return .failure(.invalidClaimedKey)
+            }
+            claimedKey = key
+        }
         return .success(SessionKeyCopy(state: state, session: session, senderKey: sender, claimedEd25519: claimedKey, sharedHistory: sharedHistory))
     }
 
@@ -145,7 +151,7 @@ package struct SessionKeyCopy: Sendable, CustomReflectable {
     package let session: FabricCore.MegolmSessionId
     /// The creating device's identity key, as the format claims.
     package let senderKey: Curve25519PublicKey
-    /// The creating device's signing key, when the format names a valid one.
+    /// The creating device's signing key, when the format names one (a copy naming an invalid one is refused).
     package let claimedEd25519: Ed25519PublicKey?
     /// Whether the keys may be shared with later joiners.
     package let sharedHistory: SharedHistory
@@ -175,6 +181,9 @@ package enum SessionKeyRefusal: Error, Sendable, Equatable {
     case malformedKey
     /// The session key is another session than the one it is filed under.
     case sessionMismatch
+    /// The copy names a signing key for its creating device that is not an Ed25519 key. Read as naming none, the copy
+    /// could be bound to whoever sends the session's first message, so it is refused instead.
+    case invalidClaimedKey
 }
 
 /// Why a held session could not be encoded.

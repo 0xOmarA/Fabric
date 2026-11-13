@@ -31,11 +31,11 @@ package enum E2EEModule: SchemaModule {
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
     package static let currentVersion = SchemaVersion.fourth
-    /// Every build reads version 4: its additions are tables an older build never queries.
+    /// Every build that knows version 4 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 4: no row of an earlier version changes meaning (backbone 3.8 raises the floor only
-    /// for that). An older build that restores again drops the copies it cannot attribute, as it always did, and leaves
-    /// the held ones alone.
+    /// Every build that knows version 4 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
     package static let creation: [StaticString] =
