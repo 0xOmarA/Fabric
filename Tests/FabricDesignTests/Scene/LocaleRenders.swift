@@ -196,7 +196,8 @@ enum LocaleState: String, Sendable, CaseIterable {
     /// sign-in server step.
     var keys: [L10nKey] {
         switch self {
-        case .s1: [.railHome, .railMentions, .listSectionDirectMessages, .headerTabMessages, .headerTabPins]
+        // The header draws the tabs the window serves (Messages and Threads; Threads is the same word in German).
+        case .s1: [.railHome, .railMentions, .listSectionDirectMessages, .headerTabMessages]
         case .s4: [.railHome, .headerTabMessages, .searchOnServer, .searchScopeEverywhere]
         case .settings:
             [.settingsWindowTitle, .settingsAddAccount, .settingsPaneMessagesAndMedia, .settingsPanePrivacyAndSecurity, .settingsDownloadLabel, .settingsClearMediaCache]
