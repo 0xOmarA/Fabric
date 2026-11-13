@@ -73,6 +73,31 @@ class WindowsUnreachable(Exception):
     """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
 
 
+class LaunchRefused(Exception):
+    """macOS refused to start the app (its security policy check timed out on an overloaded Mac): the row is skipped
+    and retried once after the load drops, never failed."""
+
+
+REFUSED_SKIP = "skipped: macOS refused to start the app (system overloaded)"
+
+
+def launch_refusal(bundle: Path, since: datetime) -> str:
+    """The kernel's refusal to start a process of `bundle` since `since` ("ASP: Security policy would not allow
+    process: <pid>, <path>"), or "". The log is read by time window and a fixed phrase; the path is matched here, so no
+    path or secret goes into a `log` command's arguments."""
+    result = run(["/usr/bin/log", "show", "--start", since.strftime("%Y-%m-%d %H:%M:%S"), "--style", "ndjson",
+                  "--predicate", 'eventMessage CONTAINS "Security policy would not allow process"'], check=False,
+                 timeout=120)
+    executable_path = os.path.realpath(bundle) + "/Contents/MacOS/"
+    for line in result.stdout.splitlines():
+        if executable_path in line and line.startswith("{"):
+            try:
+                return json.loads(line).get("eventMessage", "")
+            except json.JSONDecodeError:
+                return "ASP: Security policy would not allow process"
+    return ""
+
+
 def windows_unreachable() -> bool:
     """Whether the driver can reach no window now: the session's screen is locked, and the outside driver (Accessibility
     from another process, `axdrive`) is given no windows while it is, hidden or not."""
@@ -127,12 +152,12 @@ class Instance:
 
     def sweep(self) -> None:
         """Removes what an earlier run of this number left behind (killed before its clean-up)."""
-        stop_processes_under(self.folder)
         bootout(self.label)
         if self.folder.exists():
+            stop_processes(self.folder)
             for bundle in self.folder.glob("*/Fabric.app"):
                 run([LSREGISTER, "-u", str(bundle)], check=False)
-            shutil.rmtree(self.folder, ignore_errors=True)
+            shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
         if not keep:
@@ -243,13 +268,13 @@ def processes_under(folder: Path) -> List[int]:
     roles, the agent launchd runs from the copy, their helper tools) and tuwunel servers whose configuration lies inside
     it. Never a process matched only by a path in its arguments: a shell, `tail` or wrapper that names a file of the
     folder is someone else's and is left running."""
+    prefix = guarded_folder(folder) + "/"
     out = run(["/bin/ps", "-axo", "pid=,command="], check=False).stdout
-    prefix = os.path.realpath(folder) + "/"
     server = os.path.realpath(TUWUNEL)
     pids = []
     for line in out.splitlines():
         pid, _, command = line.strip().partition(" ")
-        if not pid.isdigit() or int(pid) == os.getpid():
+        if not pid.isdigit() or not valid_pid(int(pid)):
             continue
         path = executable(int(pid))
         if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
@@ -257,7 +282,36 @@ def processes_under(folder: Path) -> List[int]:
     return pids
 
 
+class SignalRefused(SetupError):
+    """A clean-up refused to signal anything: its folder or its targets failed a guard (`stop_processes`)."""
+
+
+# The most processes one clean-up may signal: an app, its agent and helper tools, a few servers and peers. More means
+# the selection is wrong, so it signals nothing and fails the run.
+SIGNAL_CEILING = 16
+# Seconds a clean-up waits after SIGTERM before it sends SIGKILL to the runner's own processes that still run.
+STOP_GRACE = 5
+
+
+def valid_pid(pid: Any) -> bool:
+    """Whether `pid` can name one other process: an int above 1 that is not this runner or its parent. 0, -1 and every
+    negative number name process groups or every process of the user to `kill`, so nothing here ever passes them on
+    (on 2026-11-13 a launch macOS refused reported pid -1, and `os.kill(-1, SIGTERM)` ended the owner's session)."""
+    return type(pid) is int and pid > 1 and pid not in (os.getpid(), os.getppid())
+
+
+def _send(pid: int, sig: int) -> None:
+    """The one place the runner signals a process. Every caller has passed `stop_processes`' guards; this checks the pid
+    once more."""
+    if not valid_pid(pid):
+        raise SignalRefused(f"refusing to signal pid {pid!r}")
+    os.kill(pid, sig)
+
+
 def alive(pid: int) -> bool:
+    """Whether the process `pid` exists; False for anything `valid_pid` refuses (never a broadcast check)."""
+    if not valid_pid(pid):
+        return False
     try:
         os.kill(pid, 0)
         return True
@@ -267,22 +321,101 @@ def alive(pid: int) -> bool:
         return True
 
 
-def stop_processes_under(folder: Path) -> None:
-    pids = processes_under(folder)
-    for pid in pids:
+def running(pid: int) -> bool:
+    """Whether `pid` exists and has not ended: a process that ended but whose parent has not yet collected it (a zombie,
+    as a server this runner started is until `Server.stop` waits for it) counts as ended."""
+    if not alive(pid):
+        return False
+    state = run(["/bin/ps", "-o", "stat=", "-p", str(pid)], check=False).stdout.strip()
+    return bool(state) and not state.startswith("Z")
+
+
+def guarded_folder(folder: Any) -> str:
+    """`folder` resolved, when the runner may stop processes for it: a real, existing directory strictly inside the
+    runner's root, in an instance's folder (`<root>/<number>[/...]`), and not the root, `/`, a home folder or the working
+    directory, once every symlink is resolved. Anything else raises SignalRefused."""
+    raw = "" if folder is None else str(folder)
+    if not raw.strip():
+        raise SignalRefused("refusing to clean up an empty folder path")
+    resolved = os.path.realpath(raw)
+    root = os.path.realpath(SCRATCH)
+    forbidden = {"", "/", root, os.path.realpath(Path.home()), os.path.realpath(os.getcwd()), os.path.realpath(REPO)}
+    if resolved in forbidden:
+        raise SignalRefused(f"refusing to clean up {raw!r} (resolves to {resolved!r})")
+    if not resolved.startswith(root + "/") or not resolved[len(root) + 1:].split("/")[0].isdigit():
+        raise SignalRefused(f"refusing to clean up {raw!r}: {resolved!r} is not inside an instance folder of {root}")
+    if not os.path.isdir(resolved):
+        raise SignalRefused(f"refusing to clean up {raw!r}: not an existing directory")
+    return resolved
+
+
+def launched_process(answer: str, bundle: Path) -> int:
+    """The pid the driver's `launch` printed, when it names a running process of `bundle`; 0 otherwise (the driver
+    prints -1 when the process ended at once, as when macOS refuses to start it)."""
+    text = answer.strip()
+    pid = int(text) if text.isdigit() else 0
+    if not valid_pid(pid) or not executable(pid).startswith(os.path.realpath(bundle) + "/"):
+        return 0
+    return pid
+
+
+def children_of(pids: Any) -> List[int]:
+    """Every descendant of `pids`, found by walking parent ids in one process listing."""
+    out = run(["/bin/ps", "-axo", "pid=,ppid="], check=False).stdout
+    parents: Dict[int, int] = {}
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0].isdigit() and fields[1].isdigit():
+            parents[int(fields[0])] = int(fields[1])
+    found: set = set()
+    frontier = {p for p in pids if valid_pid(p)}
+    while frontier:
+        frontier = {child for child, parent in parents.items() if parent in frontier and child not in found} - set(pids)
+        found |= frontier
+    return sorted(found)
+
+
+def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
+    """Stops what the runner started for `folder`: the processes it recorded (`recorded`: the apps it launched, the
+    servers it started) and their descendants, plus strays an earlier run of the same folder left (`processes_under`).
+    Before any signal: the folder passes `guarded_folder`; every target's executable lies inside it or is the tools'
+    tuwunel; there are at most SIGNAL_CEILING targets. Otherwise nothing is signalled and SignalRefused says what was
+    found. Strays get SIGTERM only; SIGKILL goes only to recorded processes and their descendants. Returns the pids."""
+    resolved = guarded_folder(folder)
+    prefix = resolved + "/"
+    server = os.path.realpath(TUWUNEL)
+    own = sorted({p for p in recorded if valid_pid(p) and alive(p)})
+    own += [p for p in children_of(own) if p not in own]
+    strays = [p for p in processes_under(Path(resolved)) if p not in own]
+    targets = own + strays
+    outside = [(p, executable(p)) for p in targets if not (executable(p).startswith(prefix) or executable(p) == server)]
+    gone = [p for p, path in outside if not alive(p)]
+    outside = [(p, path) for p, path in outside if p not in gone]
+    targets = [p for p in targets if p not in gone]
+    if outside or len(targets) > SIGNAL_CEILING:
+        listed = ", ".join(f"{p} {path or '?'}" for p, path in outside) or ", ".join(map(str, targets))
+        raise SignalRefused(f"the clean-up of {resolved} signalled nothing: it found {len(targets)} processes (ceiling "
+                            f"{SIGNAL_CEILING}), {len(outside)} of them running something outside the folder: {listed}")
+    for pid in targets:
         try:
-            os.kill(pid, signal.SIGTERM)
+            _send(pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and any(alive(p) for p in pids):
+    deadline = time.monotonic() + STOP_GRACE
+    while time.monotonic() < deadline and any(running(p) for p in targets):
         time.sleep(0.1)
-    for pid in pids:
-        if alive(pid):
+    for pid in own:
+        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server):
             try:
-                os.kill(pid, signal.SIGKILL)
+                _send(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+    return targets
+
+
+def stop_processes_under(folder: Path) -> None:
+    """Stops the strays of `folder` (`stop_processes` with nothing recorded); kept for rows that call it."""
+    stop_processes(folder)
 
 
 def channel_state() -> List[Optional[float]]:
@@ -709,11 +842,26 @@ class Row:
             command += ["--arg", "--no-agent-registration"]
         for argument in arguments or []:
             command += ["--arg", argument]
-        pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
+        launched_at = datetime.now()
+        launch = run(command, check=False, timeout=90)
+        answer = (launch.stdout.strip().splitlines() or [""])[-1] if launch.returncode == 0 else launch.stderr.strip()
+        pid = launched_process(answer, self.bundle)
+        if not pid:
+            # No process of the row's bundle came of it (the driver prints -1 then): never record it as the app.
+            refusal = launch_refusal(self.bundle, launched_at)
+            if refusal:
+                raise LaunchRefused(refusal)
+            raise Fail(f"the launch of {self.bundle.name} reported no running process of it ({answer[-200:]})")
         app = App(self, pid, launched=not hidden and frames == "display")
         self.apps.append(app)
         if not hidden:
-            self.wait("the app's first window", lambda: app.tree(1), 30)
+            try:
+                self.wait("the app's first window", lambda: app.tree(1), 30)
+            except Fail:
+                refusal = launch_refusal(self.bundle, launched_at)
+                if refusal:
+                    raise LaunchRefused(refusal) from None
+                raise
         return app
 
     def refuse_unless_contained(self, env: Dict[str, str]) -> None:
@@ -805,19 +953,14 @@ class Row:
     def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
-        for app in self.apps:
-            if app.alive():
-                try:
-                    os.kill(app.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
         bootout(self.instance.label)
-        stop_processes_under(self.folder)
+        recorded = [app.pid for app in self.apps] + [s.process.pid for s in self.servers if s.process]
+        stop_processes(self.folder, recorded)
         for server in self.servers:
             server.stop()
         run([LSREGISTER, "-u", str(self.bundle)], check=False)
         if not keep:
-            shutil.rmtree(self.folder, ignore_errors=True)
+            shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
 
 # MARK: The unified log
