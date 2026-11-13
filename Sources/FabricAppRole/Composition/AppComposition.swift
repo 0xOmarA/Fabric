@@ -64,7 +64,7 @@ package final class AppComposition {
     /// What stops each opened account's helpers, by key: notified once its session is dropped (`dropSession(of:)`).
     private var helperStops: [AccountKey: WakeSignal] = [:]
     /// The work of the accounts that left: their calls ending, their helpers stopping and their surfaces closing.
-    private let departures = ModelTasks()
+    private let departures: ModelTasks
     /// How long the launch waits for the display refresh that shows its content before the runtime starts without it. A
     /// window that is hidden, minimized, covered or on another Space gets no refresh, and the engine never waits on the
     /// window being visible.
@@ -72,7 +72,7 @@ package final class AppComposition {
     /// The launch's first-frame gate while the launch waits at it: a quit during the launch fires it.
     private var launchGate: FirstFrameGate?
     /// The launch's deadline for its first frame, cancelled once the gate fired.
-    private let launchDeadline = ModelTasks()
+    private let launchDeadline: ModelTasks
     /// Reads of the registry that failed while deciding whether an account is signed in (for tests and diagnostics):
     /// none of them dropped a session or said an account was signed out.
     package private(set) var unreadableRegistryReads = 0
@@ -116,7 +116,7 @@ package final class AppComposition {
     /// The benchmark scenario a bench bundle drives (ES-S4).
     private let scenario: PerfScenarioRun
     /// The suite's own work (its call).
-    private let suiteTasks = ModelTasks()
+    private let suiteTasks: ModelTasks
     /// Whether the first frame was drawn: sessions opened from then on start watching at once.
     private var firstFrameDrawn = false
     /// Whether the app became active while the runtime did not run yet, which the runtime hears once it starts.
@@ -138,6 +138,14 @@ package final class AppComposition {
     ) {
         self.parts = parts
         self.interval = interval
+        /* The composition's own work counts in its activity, whatever task built the composition: built from a task
+           outside it (the app's launch, a test), the roots would take that task's activity and run uncounted, so a
+           manual clock's rest would not wait for a departure still closing its surface, nor for the first-frame
+           deadline to park its sleep. Production's activity is untracked, as before. */
+        let census = ResourceCensus(activity: parts.time.activity)
+        departures = ModelTasks(census: census)
+        launchDeadline = ModelTasks(census: census)
+        suiteTasks = ModelTasks(census: census)
         suiteSignIn = signIn
         suiteCall = call
         self.scenario = scenario
@@ -466,6 +474,12 @@ package final class AppComposition {
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
         }
+        // Account Information's Sign Out of All Devices…, Deactivate Account… and a guest's Create Account… open what the
+        // window presents (DESIGN 3.30.5, 3.22.11); the slots hold it weakly, and the composition keeps the window.
+        let departures = AccountDepartureSlot()
+        departures.register(window)
+        let upgrades = GuestUpgradeSlot()
+        upgrades.register(window)
         window.signedInUsers = {
             try? await process.signedInAccounts().map(\.userId)
         }
@@ -480,6 +494,14 @@ package final class AppComposition {
                 agentStore: process.agentStore, paths: process.system.paths,
                 anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
                 sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
+            agentActivity: AgentActivityReader(
+                agentStore: process.agentStore, paths: process.system.paths, sealing: CustodianAccessSealing(custodian: environment.custodian),
+                conversationName: { [locale = parts.locale] account, room in
+                    guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+                        return nil
+                    }
+                    return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
+                }),
             accounts: { await process.listedAccounts() },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
@@ -489,7 +511,11 @@ package final class AppComposition {
                 }
             },
             leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
-            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) })
+            guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
+            departures: departures, guestUpgrades: upgrades,
+            upgradeGuest: { account, password, stages in
+                await process.runtime.guestUpgrade(authenticator: authenticator).attempt(account, password: password, responder: stages)
+            })
         let tile: any DockTileShowing =
             switch parts.presentation {
             case .onScreen: SystemDockTile()
@@ -766,7 +792,7 @@ package final class AppComposition {
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
-                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested,
+                    case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
                     }

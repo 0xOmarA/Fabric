@@ -30,6 +30,10 @@ package final class ThreadCardController: NSViewController {
     package let composerSurface: ComposerSurfaceView
     /// The thread's composer, while a thread is shown.
     package private(set) var composer: ComposerController?
+    /// The thread's timeline model the composer came with, which the box's upload pill follows: the card the composer's
+    /// sends count as uploads of (DESIGN.md 3.11.8). It is the composer's own, whatever the card's timeline shows at the
+    /// moment a send is made, so a file sent from the box is always noted where the pill looks.
+    package private(set) var composerTimeline: TimelineModel?
     /// What the card shows.
     package private(set) var content: ThreadCardContent?
     /// Where actions the card does not take itself go: the window's timeline handler.
@@ -169,6 +173,7 @@ package final class ThreadCardController: NSViewController {
         timeline.threadRoot = root
         timeline.show(model, history: history)
         self.composer = composer
+        composerTimeline = model
         composer.host = relay
         composer.prompts = composerPrompts
         composer.window = hostWindow
@@ -302,6 +307,7 @@ package final class ThreadCardController: NSViewController {
         uploads.follow(nil)
         composerSurface.bind(nil)
         composer = nil
+        composerTimeline = nil
         content = nil
     }
 
@@ -340,7 +346,7 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload:
             fallback?.perform(action, on: item, in: key)
         }
     }

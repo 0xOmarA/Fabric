@@ -148,7 +148,9 @@ struct RoomSettingsAndReportTests {
         #expect(model.runningTasks == 0)
     }
 
-    /// Settings the room changes to while editing replace the form; settings that arrive while saving wait.
+    /// Settings the room changes to while editing replace the form; settings that arrive while saving wait, and the
+    /// saved name is laid over them once it is applied: the store held "Again" before the inbox took "Ideas", so the
+    /// server orders "Ideas" after it, and only a reading that holds "Ideas" (or another name) ends it.
     @Test func newerSettingsReplaceTheFormButNotARunningSave() async {
         // Arrange
         let release = Gate()
@@ -171,10 +173,14 @@ struct RoomSettingsAndReportTests {
         release.open()
         await model.settled()
         model.dismiss()
+        let applied = model.state
+        model.update(Self.edited(name: "Ideas"))
+        model.update(Self.edited(name: "Again"))
 
         // Assert
         #expect(editing == .editing(newer))
         #expect(saving == .saving(done: [], remaining: 1))
+        #expect(applied == .editing(Self.edited(name: "Ideas")))
         #expect(model.state == .editing(Self.edited(name: "Again")))
     }
 

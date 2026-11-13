@@ -1,0 +1,391 @@
+internal import FabricStrings
+package import Foundation
+package import SwiftUI
+
+/// The words of the activity sheet (DESIGN.md 3.24.13, AA 11).
+nonisolated package enum AgentActivityCopy {
+    /// The sheet's title.
+    package static var title: String { L10n.agentsActivityTitle() }
+    /// The App pop-up's label.
+    package static var app: String { L10n.agentsActivityApp() }
+    /// The App pop-up's first item.
+    package static var allApps: String { L10n.agentsAllApps() }
+    /// The Time column.
+    package static var time: String { L10n.agentsColumnTime() }
+    /// The Account column.
+    package static var account: String { L10n.agentsColumnAccount() }
+    /// The Action column.
+    package static var action: String { L10n.agentsColumnAction() }
+    /// The Conversation column.
+    package static var conversation: String { L10n.agentsColumnConversation() }
+    /// The Result column.
+    package static var result: String { L10n.agentsColumnResult() }
+    /// Reads the next older page.
+    package static var showMore: String { L10n.agentsShowMore() }
+    /// Closes the sheet.
+    package static var done: String { L10n.agentsDone() }
+    /// Nothing recorded.
+    package static var empty: String { L10n.agentsNoActivity() }
+    /// The log being read.
+    package static var reading: String { L10n.agentsActivityReading() }
+    /// The log could not be read.
+    package static var unreadable: String { L10n.agentsActivityUnreadable() }
+    /// The row where older activity was lost to a reset of the agent's file.
+    package static var historyReset: String { L10n.agentsHistoryReset() }
+    /// The app of a row whose app is gone.
+    package static var removedApp: String { L10n.agentsRemovedApp() }
+    /// The account of a row whose account is gone.
+    package static var removedAccount: String { L10n.agentsRemovedAccount() }
+    /// The time of a row recorded without one.
+    package static var noTime: String { L10n.agentsNoTime() }
+    /// The account of a row that used none.
+    package static var noAccount: String { L10n.agentsNoAccount() }
+    /// The conversation of a row that involved none.
+    package static var noConversation: String { L10n.agentsNoConversation() }
+
+    /// What VoiceOver reads for one row: every column, labelled, in the table's order.
+    package static func spoken(_ entry: AgentActivityEntry, locale: Locale) -> String {
+        if entry.isReset {
+            return historyReset
+        }
+        let when = entry.at.map { AgentsCopy.time($0, locale: locale) } ?? noTime
+        return [
+            "\(time): \(when)", "\(app): \(entry.app)", "\(action): \(entry.action)", "\(account): \(entry.account)",
+            "\(conversation): \(entry.conversation)", "\(result): \(entry.result)",
+        ]
+        .joined(separator: ", ")
+    }
+}
+
+/// One row of the activity sheet, its every column already in words: the log holds references only, and the app
+/// renders names from the account store at display time (AA 11), so no message text or secret ever reaches a row.
+nonisolated package struct AgentActivityEntry: Sendable, Hashable, Identifiable {
+    /// The row's seq in the log.
+    package let id: Int64
+    /// When, on the account's homeserver clock; `nil` when recorded without a time.
+    package let at: Date?
+    /// The app's measured name.
+    package let app: String
+    /// The account's user ID.
+    package let account: String
+    /// What the app did, in words.
+    package let action: String
+    /// The conversation's name.
+    package let conversation: String
+    /// How it ended, in words.
+    package let result: String
+    /// Whether this is the row that says older activity was lost.
+    package let isReset: Bool
+
+    /// A row of its parts.
+    package init(id: Int64, at: Date?, app: String, account: String, action: String, conversation: String, result: String) {
+        self.id = id
+        self.at = at
+        self.app = app
+        self.account = account
+        self.action = action
+        self.conversation = conversation
+        self.result = result
+        isReset = false
+    }
+
+    /// The row that says older activity was lost when the agent's file was reset (AA 11).
+    package static func reset(id: Int64) -> AgentActivityEntry {
+        AgentActivityEntry(id: id)
+    }
+
+    /// The reset row.
+    private init(id: Int64) {
+        self.id = id
+        at = nil
+        app = ""
+        account = ""
+        action = ""
+        conversation = ""
+        result = ""
+        isReset = true
+    }
+}
+
+/// An app the activity sheet's App pop-up offers.
+nonisolated package struct AgentActivityApp: Sendable, Hashable {
+    /// The app's key (`AgentAppRow.id`).
+    package let id: String
+    /// Its name.
+    package let name: String
+
+    /// An app of its parts.
+    package init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// The activity sheet's rows.
+nonisolated package enum AgentActivityRows: Sendable, Hashable {
+    /// Being read.
+    case reading
+    /// Newest first; `more` while older rows remain for Show More.
+    case listed([AgentActivityEntry], more: Bool)
+    /// The log could not be read.
+    case unreadable
+}
+
+/// What the activity sheet shows (DESIGN.md 3.24.13): the app it is filtered to, the apps its pop-up offers, and the
+/// rows read so far.
+nonisolated package struct AgentActivityFacts: Sendable, Hashable {
+    /// The app shown, by its key; `nil` for every app.
+    package var filter: String?
+    /// The apps the pop-up offers after All Apps.
+    package var apps: [AgentActivityApp]
+    /// The rows.
+    package var rows: AgentActivityRows
+
+    /// Facts of their parts.
+    package init(filter: String?, apps: [AgentActivityApp], rows: AgentActivityRows) {
+        self.filter = filter
+        self.apps = apps
+        self.rows = rows
+    }
+
+    /// The rows listed, none while they are read or cannot be.
+    package var entries: [AgentActivityEntry] {
+        guard case .listed(let entries, _) = rows else {
+            return []
+        }
+        return entries
+    }
+}
+
+/// The selected app's section of Settings › Agents (DESIGN.md 3.24.13): titled with its name, "Signed by", the Access
+/// pop-up and its accounts while it holds a verified grant, when it was approved, when it was last used, Show
+/// Activity…, and Remove…, whose alert asks first.
+struct AgentAppSection: View {
+    /// The app's row.
+    let app: AgentAppRow
+    /// What the section shows of it.
+    let detail: AgentAppDetail
+    /// Whether the last change could not be written.
+    let failed: Bool
+    /// Carries out the section's actions.
+    let perform: (AgentsAction) -> Void
+    /// The person's locale, for the times.
+    @Environment(\.locale) private var locale
+
+    /// The section.
+    var body: some View {
+        PrefsSection(app.name) {
+            PrefsValueRow(AgentsCopy.signedBy, value: detail.signer)
+            if let scope = detail.scope {
+                PrefsPopUpRow(
+                    AgentsCopy.access, items: AgentsCopy.scopes,
+                    selection: Binding(get: { scope == .readAndSend ? 1 : 0 }, set: { index in
+                        let chosen: AgentScope = index == 1 ? .readAndSend : .readOnly
+                        if chosen != scope {
+                            perform(.setScope(app.id, chosen))
+                        }
+                    }))
+                PrefsValueRow(AgentsCopy.accounts, value: detail.accounts.joined(separator: ", "))
+                PrefsValueRow(AgentsCopy.approved, value: detail.approved.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.timeNotKnown)
+            }
+            PrefsValueRow(AgentsCopy.lastUsed, value: detail.lastUsed.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.notUsedYet)
+            PrefsText(AgentsCopy.activity, role: .prefsLabel, colour: .fixed(.bodyText)).padding(.bottom, 6)
+            PrefsButtonRow([
+                PrefsButton(AgentsCopy.showActivity) { perform(.showActivity(app.id)) },
+                PrefsButton(AgentsCopy.remove) { perform(.ask(.remove(app.id, name: app.name))) },
+            ])
+            if failed {
+                PrefsStatusLine(AgentsCopy.changeFailed).padding(.bottom, 10)
+            }
+        }
+    }
+}
+
+/// The activity sheet (DESIGN.md 3.24.13, AA 11): a [C67] sheet 720 pt wide holding the App pop-up and a table of what
+/// apps did (Time, App, Account, Action, Conversation, Result), newest first, Show More for older rows, Clear
+/// History… at the footer's leading edge, whose alert asks first, and Done. Each row is one VoiceOver element that
+/// reads every column with its heading.
+package struct AgentActivitySheet: View {
+    /// The pane's model.
+    let model: AgentsPaneModel
+    /// The person's locale, for the times.
+    @Environment(\.locale) private var locale
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The sheet's width.
+    static let width: CGFloat = 720
+    /// The widths of the columns before Result, in order (Time, App, Account, Action, Conversation).
+    static let columns: [CGFloat] = [100, 88, 128, 104, 92]
+    /// The most the table grows before it scrolls.
+    static let tableHeight: CGFloat = 340
+
+    /// The sheet of `model`'s activity facts.
+    package init(model: AgentsPaneModel) {
+        self.model = model
+    }
+
+    /// The sheet.
+    package var body: some View {
+        let facts = model.facts.activity ?? AgentActivityFacts(filter: nil, apps: [], rows: .reading)
+        PrefsSheet(
+            AgentActivityCopy.title, width: Self.width,
+            leading: AnyView(
+                Button(AgentsCopy.clearHistory) { model.perform(.ask(.clearHistory)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                    .accessibilityLabel(AgentsCopy.clearHistory).disabled(facts.entries.allSatisfy(\.isReset))),
+            close: { model.perform(.closeActivity) }
+        ) {
+            PrefsPopUpRow(AgentActivityCopy.app, items: [AgentActivityCopy.allApps] + facts.apps.map(\.name), selection: filter(facts))
+            table(facts)
+            if model.facts.changeFailed {
+                PrefsStatusLine(AgentsCopy.changeFailed)
+            }
+        } footer: {
+            Button(AgentActivityCopy.done) { model.perform(.closeActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(AgentActivityCopy.done)
+        }
+        .agentsConfirmation(model) { $0 == .clearHistory }
+    }
+
+    /// The App pop-up's binding: All Apps first, then each app.
+    private func filter(_ facts: AgentActivityFacts) -> Binding<Int> {
+        Binding(get: {
+            facts.filter.flatMap { id in facts.apps.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+        }, set: { index in
+            let chosen = index == 0 ? nil : facts.apps[safe: index - 1]?.id
+            if chosen != facts.filter {
+                model.perform(.filterActivity(chosen))
+            }
+        })
+    }
+
+    /// The table, or the line in its place.
+    @ViewBuilder private func table(_ facts: AgentActivityFacts) -> some View {
+        switch facts.rows {
+        case .reading:
+            PrefsStatusLine(AgentActivityCopy.reading)
+        case .unreadable:
+            PrefsStatusLine(AgentActivityCopy.unreadable, button: PrefsButton(AgentsCopy.tryAgain) { model.perform(.filterActivity(facts.filter)) })
+        case .listed(let entries, let more):
+            if entries.isEmpty {
+                PrefsEmptyWell(AgentActivityCopy.empty)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    hairline
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(entries) { entry in
+                                row(entry)
+                                hairline
+                            }
+                            if more {
+                                Button(AgentActivityCopy.showMore) { model.perform(.moreActivity) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                                    .accessibilityLabel(AgentActivityCopy.showMore).padding(.vertical, 10)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: Self.tableHeight)
+                }
+            }
+        }
+    }
+
+    /// The column headings; VoiceOver reads them in each row instead.
+    private var header: some View {
+        cells([AgentActivityCopy.time, AgentActivityCopy.app, AgentActivityCopy.account, AgentActivityCopy.action, AgentActivityCopy.conversation, AgentActivityCopy.result], role: .prefsLabel, colour: .bodyText)
+            .padding(.bottom, 6).accessibilityHidden(true)
+    }
+
+    /// One row: the reset line across the table, or one cell per column.
+    @ViewBuilder private func row(_ entry: AgentActivityEntry) -> some View {
+        Group {
+            if entry.isReset {
+                PrefsText(AgentActivityCopy.historyReset, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                cells(
+                    [entry.at.map { AgentsCopy.time($0, locale: locale) } ?? AgentActivityCopy.noTime, entry.app, entry.account, entry.action, entry.conversation, entry.result],
+                    role: .prefsDescription, colour: .prefsDescriptionText)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AgentActivityCopy.spoken(entry, locale: locale))
+    }
+
+    /// One line of cells at the columns' widths, Result taking the rest.
+    private func cells(_ texts: [String], role: TextRole, colour: ColourRole) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            ForEach(Array(texts.enumerated()), id: \.offset) { index, text in
+                PrefsText(text, role: role, colour: .fixed(colour)).lineLimit(2)
+                    .frame(width: Self.columns[safe: index], alignment: .leading)
+                    .frame(maxWidth: index < Self.columns.count ? nil : .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// A hairline between rows.
+    private var hairline: some View {
+        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1)
+    }
+}
+
+/// The alerts of Settings › Agents' destructive changes.
+extension View {
+    /// The alert of the confirmation shown now when `shows` accepts it ([C68]): its title and message, Cancel (the
+    /// default, also Escape) and the destructive button, which writes the change.
+    func agentsConfirmation(_ model: AgentsPaneModel, shows: @escaping (AgentsConfirmation) -> Bool) -> some View {
+        let shown = model.facts.confirming.flatMap { shows($0) ? $0 : nil }
+        return alert(
+            shown.map(AgentsConfirmationText.init).map(\.title) ?? "",
+            isPresented: Binding(get: { model.facts.confirming.map(shows) ?? false }, set: { presented in
+                if !presented, model.facts.confirming.map(shows) == true {
+                    model.perform(.cancelConfirmation)
+                }
+            }),
+            presenting: shown
+        ) { confirmation in
+            let text = AgentsConfirmationText(confirmation)
+            Button(AgentsCopy.cancel, role: .cancel) { model.perform(.cancelConfirmation) }.accessibilityLabel(AgentsCopy.cancel)
+            Button(text.confirm, role: .destructive) { model.perform(.confirm(confirmation)) }.accessibilityLabel(text.confirm)
+        } message: { confirmation in
+            Text(AgentsConfirmationText(confirmation).message)
+        }
+    }
+}
+
+/// The words of a confirmation's alert.
+nonisolated package struct AgentsConfirmationText: Sendable, Hashable {
+    /// The title.
+    package let title: String
+    /// The message.
+    package let message: String
+    /// The destructive button.
+    package let confirm: String
+
+    /// The words of `confirmation`.
+    package init(_ confirmation: AgentsConfirmation) {
+        switch confirmation {
+        case .remove(_, let name):
+            title = AgentsCopy.removeTitle(name)
+            message = AgentsCopy.removeMessage
+            confirm = AgentsCopy.removeConfirm
+        case .clearHistory:
+            title = AgentsCopy.clearTitle
+            message = AgentsCopy.clearMessage
+            confirm = AgentsCopy.clearConfirm
+        case .forgetAll:
+            title = AgentsCopy.forgetAllTitle
+            message = AgentsCopy.forgetAllMessage
+            confirm = AgentsCopy.forgetAllConfirm
+        }
+    }
+}
+
+/// Reading an index that may be out of range.
+extension Array {
+    /// The element at `index`, `nil` outside the array.
+    fileprivate subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

@@ -26,6 +26,14 @@ enum PlantedRule: String, CaseIterable, Sendable {
     case unreachableButton
     /// A symbol button that reads its key.
     case keyInTheLabel
+    /// A role set on a button's control, which never reaches the cell VoiceOver reads (a pop-up read as a button).
+    case roleOnTheControl
+    /// A button that draws its title in a label inside it and reads other words ("Message Alice" for "Message").
+    case labelBesideTheDrawnTitle
+    /// A button that shows, hidden from VoiceOver with no named reason.
+    case hiddenButton
+    /// Image-only radio buttons with no tooltip, outside a named group.
+    case looseChoiceRows
 }
 
 /// FabricUI's accessibility audit (ES 1.8.9; DESIGN.md 3.32.3) over planted views: each rule reports its defect and
@@ -115,6 +123,38 @@ struct AccessibilityAuditRulesTests {
             button.toolTip = "Bold ⌘B"
             button.setVoiceOverLabel(fixed ? VoiceOverText.withoutKeys("Bold ⌘B") : "Bold ⌘B")
             return [button]
+        case .roleOnTheControl:
+            let button = NSButton(title: "Everyone", target: nil, action: nil)
+            if fixed {
+                button.setVoiceOverRole(.popUpButton)
+            } else {
+                button.setAccessibilityRole(.popUpButton)
+            }
+            return [button]
+        case .labelBesideTheDrawnTitle:
+            let button = DrawnTitleButton(words: "Message")
+            if fixed {
+                button.setVoiceOverLabel("Message")
+                button.setVoiceOverHelp("Message Alice")
+            } else {
+                button.setVoiceOverLabel("Message Alice")
+            }
+            return [button]
+        case .hiddenButton:
+            let button = NSButton(title: "Retry", target: nil, action: nil)
+            if fixed {
+                button.hideFromVoiceOver(because: .rowAction)
+            } else {
+                button.hideFromVoiceOver()
+            }
+            return [button]
+        case .looseChoiceRows:
+            let rows = ["Anyone", "Only invited people"].map { FormChoiceRow(title: $0, line: nil, selected: $0 == "Anyone", target: nil, action: nil) }
+            if !fixed {
+                rows.forEach { $0.radio.toolTip = nil }
+                return [FormKit.column(rows, spacing: 4)]
+            }
+            return [FormChoiceList(question: "Who can join", rows: rows, spacing: 4)]
         }
     }
 
@@ -131,6 +171,10 @@ struct AccessibilityAuditRulesTests {
         case (.unnamedTable, .unnamedList): true
         case (.unreachableButton, .unreachable): true
         case (.keyInTheLabel, .keyInLabel): true
+        case (.roleOnTheControl, .roleNotOnCell(_, "AXPopUpButton")): true
+        case (.labelBesideTheDrawnTitle, .labelIsNotTitle(_, "Message Alice", "Message")): true
+        case (.hiddenButton, .unreachable): true
+        case (.looseChoiceRows, .looseRadioButton): true
         default: false
         }
     }
@@ -149,6 +193,51 @@ struct AccessibilityAuditRulesTests {
         // Assert
         #expect(flagged.contains { Self.isPlanted($0, by: rule) }, "\(flagged)")
         #expect(clean.isEmpty, "\(clean)")
+    }
+
+    /// The loose choice rows trip both rules of an image-only radio: no tooltip that starts with its label, and no named
+    /// group; in a `FormChoiceList` each radio reads inside the group named after the question.
+    @Test func choiceRowsReadInsideTheirQuestionsGroup() {
+        // Arrange
+        let loose = Self.window(holding: Self.views(for: .looseChoiceRows, fixed: false))
+        let grouped = Self.window(holding: Self.views(for: .looseChoiceRows, fixed: true))
+
+        // Act
+        let flagged = AccessibilityAudit.audit(loose.contentView)
+        let clean = AccessibilityAudit.audit(grouped.contentView)
+
+        // Assert
+        #expect(flagged.findings.contains { if case .tooltipDoesNotStartWithLabel = $0 { true } else { false } }, "\(flagged.findings)")
+        #expect(clean.elements.filter { $0.role == .radioButton }.map(\.group) == ["Who can join", "Who can join"])
+    }
+
+    /// A key glyph in content is no key the control reads (DESIGN.md 3.32.3): a row whose message says "press ⌘K", a
+    /// button named after a conversation called "⇧ club", and a title with a glyph inside it are no finding, while a
+    /// control whose label ends in its key still is.
+    @Test func keysInContentAreNoFinding() {
+        // Arrange
+        let row = NSView()
+        row.setAccessibilityElement(true)
+        row.setAccessibilityRole(.row)
+        row.setAccessibilityLabel("Alice, press ⌘K to search, 3:04 PM")
+        let message = NSView()
+        message.setAccessibilityElement(true)
+        message.setAccessibilityRole(.row)
+        message.setAccessibilityLabel("Alice, the key is ⌘K")
+        let club = NSButton(title: "⇧ club", target: nil, action: nil)
+        let tips = NSButton(title: "⌘K tips", target: nil, action: nil)
+        let bold = Self.symbolButton()
+        bold.toolTip = "Bold ⌘B"
+        bold.setVoiceOverLabel("Bold ⌘B")
+        let window = Self.window(holding: [row, message, club, tips, bold])
+
+        // Act
+        let keys = AccessibilityAudit.audit(window.contentView).findings.compactMap { finding -> String? in
+            if case .keyInLabel(_, let label) = finding { label } else { nil }
+        }
+
+        // Assert
+        #expect(keys == ["Bold ⌘B"])
     }
 
     /// A label given through `setVoiceOverLabel` is what VoiceOver reads of a symbol button, where one set on the
@@ -258,5 +347,29 @@ final class ClosedGroup: NSView {
     /// Its children, none in the planted form.
     override func accessibilityChildren() -> [Any]? {
         fixed ? super.accessibilityChildren() : []
+    }
+}
+
+/// A borderless button with no title that draws `words` in a label inside it, as the profile card's buttons do, and
+/// an initial in a label hidden from VoiceOver, as a monogram's, which is part of its picture and no title.
+@MainActor
+final class DrawnTitleButton: NSButton {
+    /// A button drawing `words` after a monogram's initial.
+    init(words: String) {
+        super.init(frame: CGRect(x: 0, y: 0, width: 120, height: 28))
+        isBordered = false
+        title = ""
+        let initial = NSTextField(labelWithString: "A")
+        initial.frame = CGRect(x: 2, y: 4, width: 10, height: 18)
+        initial.hideFromVoiceOver()
+        addSubview(initial)
+        let label = NSTextField(labelWithString: words)
+        label.frame = CGRect(x: 14, y: 4, width: 100, height: 18)
+        addSubview(label)
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) {
+        nil
     }
 }

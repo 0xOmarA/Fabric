@@ -119,6 +119,261 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the optional notice that an app sent a message in a conversation (agent access 4.2, "Notify me when it sends").
     case agentSentBody
 
+    /// Settings › Agents: the label of the selected app's signer row.
+    case agentsSignedBy
+
+    /// Settings › Agents: the signer of an app signed by a developer: the team ID, then the code's identifier.
+    case agentsSignerTeam
+
+    /// Settings › Agents: the signer of an app that is part of macOS, with the code's identifier.
+    case agentsSignerMacOS
+
+    /// Settings › Agents: the signer of an unsigned program, with its path.
+    case agentsSignerUnsigned
+
+    /// Settings › Agents: the label of the accounts an approved app may use.
+    case agentsAccounts
+
+    /// Settings › Agents: the label of when an app was approved.
+    case agentsApproved
+
+    /// Settings › Agents: the label of when an app last acted through Fabric.
+    case agentsLastUsed
+
+    /// Settings › Agents: the value of Last used for an app that has done nothing yet.
+    case agentsNotUsedYet
+
+    /// Settings › Agents: the value of Approved when the approval's time is not known.
+    case agentsTimeNotKnown
+
+    /// Settings › Agents: the label of the row that opens the activity log.
+    case agentsActivity
+
+    /// Settings › Agents: the button that opens the activity log.
+    case agentsShowActivity
+
+    /// Settings › Agents: the button that takes an app's access away.
+    case agentsRemove
+
+    /// Settings › Agents: the title of the alert that confirms removing an app.
+    case agentsRemoveTitle
+
+    /// Settings › Agents: the message of the alert that confirms removing an app.
+    case agentsRemoveMessage
+
+    /// Settings › Agents: the destructive button of the alert that confirms removing an app.
+    case agentsRemoveConfirm
+
+    /// Settings › Agents: the cancel button of the pane's confirmation alerts.
+    case agentsCancel
+
+    /// Settings › Agents: the title of the section that forgets every app.
+    case agentsForget
+
+    /// Settings › Agents: the button that forgets every app.
+    case agentsForgetAll
+
+    /// Settings › Agents: the title of the alert that confirms forgetting every app.
+    case agentsForgetAllTitle
+
+    /// Settings › Agents: the message of the alert that confirms forgetting every app.
+    case agentsForgetAllMessage
+
+    /// Settings › Agents: the destructive button of the alert that confirms forgetting every app.
+    case agentsForgetAllConfirm
+
+    /// Settings › Agents: the activity sheet's button that deletes the activity log.
+    case agentsClearHistory
+
+    /// Settings › Agents: the title of the alert that confirms clearing the activity log.
+    case agentsClearTitle
+
+    /// Settings › Agents: the message of the alert that confirms clearing the activity log.
+    case agentsClearMessage
+
+    /// Settings › Agents: the destructive button of the alert that confirms clearing the activity log.
+    case agentsClearConfirm
+
+    /// Settings › Agents: the line shown when a change to an app's access could not be saved.
+    case agentsChangeFailed
+
+    /// Settings › Agents: the title of the activity sheet.
+    case agentsActivityTitle
+
+    /// Settings › Agents: the label of the activity sheet's pop-up that chooses which app's activity is shown.
+    case agentsActivityApp
+
+    /// Settings › Agents: the activity sheet's pop-up item that shows every app's activity.
+    case agentsAllApps
+
+    /// Settings › Agents: the activity sheet's column of when something happened.
+    case agentsColumnTime
+
+    /// Settings › Agents: the activity sheet's column of the account used.
+    case agentsColumnAccount
+
+    /// Settings › Agents: the activity sheet's column of what the app did.
+    case agentsColumnAction
+
+    /// Settings › Agents: the activity sheet's column of the conversation involved.
+    case agentsColumnConversation
+
+    /// Settings › Agents: the activity sheet's column of how it ended.
+    case agentsColumnResult
+
+    /// Settings › Agents: the activity sheet's button that reads older activity.
+    case agentsShowMore
+
+    /// Settings › Agents: the activity sheet's button that closes it.
+    case agentsDone
+
+    /// Settings › Agents: the activity sheet when nothing is recorded.
+    case agentsNoActivity
+
+    /// Settings › Agents: the activity sheet while the log is read.
+    case agentsActivityReading
+
+    /// Settings › Agents: the activity sheet when the log could not be read.
+    case agentsActivityUnreadable
+
+    /// Settings › Agents: the activity sheet's row where older activity was lost because Fabric's agent data was reset.
+    case agentsHistoryReset
+
+    /// Settings › Agents: the activity sheet's app of a row whose app was removed since.
+    case agentsRemovedApp
+
+    /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.
+    case agentsRemovedAccount
+
+    /// Settings › Agents: the activity sheet's time of a row recorded without one.
+    case agentsNoTime
+
+    /// Settings › Agents: the activity sheet's account of a row that used no account.
+    case agentsNoAccount
+
+    /// Settings › Agents: the activity sheet's conversation of a row that involved none.
+    case agentsNoConversation
+
+    /// Agent activity: listing the accounts.
+    case agentsToolListAccounts
+
+    /// Agent activity: listing the conversations.
+    case agentsToolListConversations
+
+    /// Agent activity: looking at one conversation.
+    case agentsToolGetConversation
+
+    /// Agent activity: reading messages.
+    case agentsToolReadMessages
+
+    /// Agent activity: waiting for new events.
+    case agentsToolWaitForEvents
+
+    /// Agent activity: sending a message.
+    case agentsToolSendMessage
+
+    /// Agent activity: searching for people.
+    case agentsToolSearchPeople
+
+    /// Agent activity: messaging a person.
+    case agentsToolMessagePerson
+
+    /// Agent activity: searching public rooms.
+    case agentsToolSearchPublicRooms
+
+    /// Agent activity: joining a conversation.
+    case agentsToolJoinConversation
+
+    /// Agent activity: answering an invitation.
+    case agentsToolRespondToInvite
+
+    /// Agent activity: reading the user's own profile.
+    case agentsToolGetMyProfile
+
+    /// Agent activity: changing the user's display name.
+    case agentsToolSetDisplayName
+
+    /// Agent activity: renaming a conversation.
+    case agentsToolRenameConversation
+
+    /// Agent activity: checking an earlier request.
+    case agentsToolGetOperation
+
+    /// Agent activity: withdrawing an earlier request.
+    case agentsToolCancelOperation
+
+    /// Agent activity: events pushed into the app's session.
+    case agentsToolPush
+
+    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    case agentsToolOther
+
+    /// Agent activity: the app was approved.
+    case agentsEventApproved
+
+    /// Agent activity: the app's access was widened.
+    case agentsEventWidened
+
+    /// Agent activity: the app's access was narrowed.
+    case agentsEventNarrowed
+
+    /// Agent activity: the accounts the app may use changed.
+    case agentsEventAccountsChanged
+
+    /// Agent activity: the app's access was removed.
+    case agentsEventRevoked
+
+    /// Agent activity: the app was not allowed.
+    case agentsEventDenied
+
+    /// Agent activity: another change of the app's access.
+    case agentsEventOther
+
+    /// Agent activity: the user approved the app, with the access granted (Read Only or Read and Send).
+    case agentsEventApprovedAt
+
+    /// Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send).
+    case agentsEventChangedTo
+
+    /// Agent activity: the user cleared the activity history.
+    case agentsEventHistoryCleared
+
+    /// Agent activity: the user forgot every app.
+    case agentsEventAppsForgotten
+
+    /// Agent activity result of a change the user made in Settings › Agents.
+    case agentsResultByYou
+
+    /// Agent activity result: the action succeeded.
+    case agentsResultDone
+
+    /// Agent activity result: the action waits for the user.
+    case agentsResultWaiting
+
+    /// Agent activity result: the action failed, with Fabric's error code.
+    case agentsResultFailed
+
+    /// Agent activity result: refused because the app is not approved.
+    case agentsResultNotApproved
+
+    /// Agent activity result: refused because the app is not allowed.
+    case agentsResultDenied
+
+    /// Agent activity result: refused because the app may only read.
+    case agentsResultReadOnly
+
+    /// Agent activity result: refused because the app asked too often.
+    case agentsResultRateLimited
+
+    /// Agent activity result: refused for another reason, with Fabric's error code.
+    case agentsResultRefused
+
+    /// Agent activity result: an action recorded as a count, with how many times it happened.
+    case agentsResultTimes
+
+    /// Agent activity result: a refusal recorded as a count, with how many times it happened.
+    case agentsResultRepeated
+
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
     case roomTitleNamesAndOthers
 
@@ -271,6 +526,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The more menu's item that takes the call off hold.
     case callResumeCall
+
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    case callShowKeypad
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    case callKeypad
+
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadStar
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadPound
 
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
@@ -1094,6 +1361,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer when a send could not be recorded because of another storage failure.
     case composerSendFailedStorage
 
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.
+    case composerForwardFailedDiskFull
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available.
+    case composerForwardFailedKeyUnavailable
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure.
+    case composerForwardFailedStorage
+
+    /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
+    case composerForwardUnreadable
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -1195,6 +1474,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label and tooltip of the composer's emoji button.
     case composerEmoji
+
+    /// Accessibility label of the emoji picker that the composer's Emoji button opens.
+    case emojiPickerLabel
+
+    /// Placeholder of the emoji picker's search field.
+    case emojiPickerSearch
+
+    /// Heading of the emoji picker's grid while a search is typed.
+    case emojiPickerResults
+
+    /// Shown in the emoji picker's grid when no emoji matches the search.
+    case emojiPickerNoMatch
+
+    /// Title of the emoji picker's button that chooses the default skin tone.
+    case emojiPickerSkinTone
+
+    /// Title over the emoji picker's six skin tones.
+    case emojiPickerChooseSkinTone
+
+    /// Emoji picker section: faces, gestures and people.
+    case emojiSectionSmileysPeople
+
+    /// Emoji picker section: animals and plants.
+    case emojiSectionNature
+
+    /// Emoji picker section: food and drink.
+    case emojiSectionFoodDrink
+
+    /// Emoji picker section: travel and places.
+    case emojiSectionTravelPlaces
+
+    /// Emoji picker section: sports and activities.
+    case emojiSectionActivity
+
+    /// Emoji picker section: objects.
+    case emojiSectionObjects
+
+    /// Emoji picker section: symbols.
+    case emojiSectionSymbols
+
+    /// Emoji picker section: flags.
+    case emojiSectionFlags
+
+    /// VoiceOver name of the skin tone that leaves emoji as they are drawn by default.
+    case emojiToneDefault
+
+    /// VoiceOver name of the lightest skin tone.
+    case emojiToneLight
+
+    /// VoiceOver name of the medium-light skin tone.
+    case emojiToneMediumLight
+
+    /// VoiceOver name of the medium skin tone.
+    case emojiToneMedium
+
+    /// VoiceOver name of the medium-dark skin tone.
+    case emojiToneMediumDark
+
+    /// VoiceOver name of the darkest skin tone.
+    case emojiToneDark
 
     /// Accessibility label and tooltip of the composer's mention button.
     case composerMention
@@ -2270,8 +2609,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     case a11yUnreadOnly
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    case a11yTaggedFilter
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    case a11yAllConversations
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
@@ -2783,7 +3128,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the profile card a click on a person opens.
     case detailsProfileCard
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     case detailsMessagePerson
 
     /// Tooltip and accessibility label of the profile's call button.
@@ -2909,6 +3254,156 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The space tile's menu item that opens the space's details.
     case menuSpaceDetails
 
+    /// The title of the consent sheet that signs the account out of every device (Settings > Account Information).
+    case departureSignOutAllTitle
+
+    /// What signing out of all devices does, naming the account.
+    case departureSignOutAllBody
+
+    /// The destructive button of the sign-out-everywhere consent.
+    case departureSignOutAllButton
+
+    /// The title of the consent sheet that deactivates the account.
+    case departureDeactivateTitle
+
+    /// What deactivating does: the loss the user consents to.
+    case departureDeactivateBody
+
+    /// The checkbox in the deactivation consent that asks the server to erase the user's messages.
+    case departureEraseCheckbox
+
+    /// The help line under the erase checkbox.
+    case departureEraseHelp
+
+    /// The destructive button of the deactivation consent.
+    case departureDeactivateButton
+
+    /// The cancel button of the departure consents, the default button.
+    case departureCancel
+
+    /// The button that closes a departure consent's outcome.
+    case departureOK
+
+    /// The button that removes a departure request still waiting on this Mac.
+    case departureCancelRequest
+
+    /// The progress line while every device is being signed out.
+    case departureSigningOut
+
+    /// The progress line while the account is being deactivated.
+    case departureDeactivating
+
+    /// The outcome after the account was deactivated.
+    case departureDeactivated
+
+    /// Added to the deactivation outcome when the identity server could not unbind the user's addresses.
+    case departureUnbindMayRemain
+
+    /// The outcome when the server did not confirm the departure but this Mac is signed out.
+    case departureUnconfirmed
+
+    /// The second sentence of an unconfirmed sign-out-everywhere.
+    case departureUnconfirmedSessions
+
+    /// The second sentence of an unconfirmed deactivation.
+    case departureUnconfirmedDeactivation
+
+    /// The outcome when this Mac's session ended another way while signing out everywhere.
+    case departureSessionEndedSignOutAll
+
+    /// The outcome when this Mac's session ended another way while deactivating.
+    case departureSessionEndedDeactivate
+
+    /// The outcome when this Mac was already signed out before anything was sent.
+    case departureAlreadySignedOut
+
+    /// The outcome when the server ended the session but this Mac's copy could not be removed yet (sign out everywhere).
+    case departureJournalNotEnteredSignOutAll
+
+    /// The outcome when the server deactivated the account but this Mac's copy could not be removed yet.
+    case departureJournalNotEnteredDeactivate
+
+    /// The outcome when the server refused or the request failed.
+    case departureFailed
+
+    /// The outcome when the account is held for another reason (a restriction, an ended session) and nothing was sent.
+    case departureParked
+
+    /// The outcome when Fabric stopped waiting after the sign-out-everywhere request may have left.
+    case departureMayHaveLeftSignOutAll
+
+    /// The outcome when Fabric stopped waiting after the deactivation request may have left.
+    case departureMayHaveLeftDeactivate
+
+    /// The outcome when the background process owns the account.
+    case departureNotOwned
+
+    /// The outcome when the account's data cannot be read.
+    case departureStoreUnreadable
+
+    /// The outcome when the confirmation named another account (a fault).
+    case departureConsentMismatch
+
+    /// The outcome when another departure of the account is already running.
+    case departureAnotherRunning
+
+    /// The outcome when a sign-out-everywhere request is still queued on this Mac.
+    case departureQueuedSignOutAll
+
+    /// The outcome when a deactivation request is still queued on this Mac.
+    case departureQueuedDeactivate
+
+    /// The outcome when a deactivation stopped while it waited for the user's password.
+    case departureAwaitingUserDeactivate
+
+    /// Added when a waiting request could not be removed.
+    case departureRequestStays
+
+    /// The title of a guest's Create an Account sheet.
+    case guestUpgradeTitle
+
+    /// What creating an account keeps, naming the guest's Matrix ID.
+    case guestUpgradeBody
+
+    /// The outcome after a guest's account was created.
+    case guestUpgradeReady
+
+    /// The outcome when the server cannot turn guests into full accounts.
+    case guestUpgradeNotOffered
+
+    /// The button that opens the sign-in to create a new account instead.
+    case guestUpgradeCreateNew
+
+    /// The outcome when the server made a separate account instead of upgrading the guest.
+    case guestUpgradeSeparate
+
+    /// The outcome when the account was created but this Mac's session could not be kept.
+    case guestUpgradeContinuityFailed
+
+    /// The line when creating the account failed.
+    case guestUpgradeFailed
+
+    /// The progress line while the account is being created.
+    case guestUpgradeCreating
+
+    /// The question before removing an email address or phone number from the account (Settings > Account Information).
+    case contactRemoveQuestion
+
+    /// What removing an address from the account means.
+    case contactRemoveDetail
+
+    /// The destructive button that removes an address from the account.
+    case contactRemoveButton
+
+    /// The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip.
+    case contactRemoveLabel
+
+    /// The line when the identity server could not unbind a removed address.
+    case contactMayStillBeLinked
+
+    /// The line when an address could not be removed.
+    case contactRemoveFailed
+
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
 
@@ -2989,6 +3484,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The setup window's primary footer button on most pages.
     case setupContinue
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    case roomPreviewTitle
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    case roomPreviewJoinToSee
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    case roomPreviewAskToSee
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    case roomPreviewMessagesUnavailable
+
+    /// The room preview sheet: the line when the server knows no such room.
+    case roomPreviewNotFound
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    case roomPreviewNotAllowed
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    case roomPreviewRecentMessages
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    case spaceRemoveFromSpace
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    case composerAddLocation
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefused
+
+    /// Said when Location was chosen and no position could be read.
+    case locationUnavailable
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    case locationNotRecorded
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    case actionSaveToFile
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    case mediaNotSaved
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    case actionCancelUpload
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -3170,6 +3710,364 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" sent a message in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .agentsSignedBy:
+            L10nTemplate(segments: [
+                .literal("Signed by"),
+            ])
+        case .agentsSignerTeam:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .agentsSignerMacOS:
+            L10nTemplate(segments: [
+                .literal("Part of macOS · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsSignerUnsigned:
+            L10nTemplate(segments: [
+                .literal("Unsigned program · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsAccounts:
+            L10nTemplate(segments: [
+                .literal("Accounts"),
+            ])
+        case .agentsApproved:
+            L10nTemplate(segments: [
+                .literal("Approved"),
+            ])
+        case .agentsLastUsed:
+            L10nTemplate(segments: [
+                .literal("Last used"),
+            ])
+        case .agentsNotUsedYet:
+            L10nTemplate(segments: [
+                .literal("Not used yet"),
+            ])
+        case .agentsTimeNotKnown:
+            L10nTemplate(segments: [
+                .literal("Not known"),
+            ])
+        case .agentsActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .agentsShowActivity:
+            L10nTemplate(segments: [
+                .literal("Show Activity…"),
+            ])
+        case .agentsRemove:
+            L10nTemplate(segments: [
+                .literal("Remove…"),
+            ])
+        case .agentsRemoveTitle:
+            L10nTemplate(segments: [
+                .literal("Remove “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .agentsRemoveMessage:
+            L10nTemplate(segments: [
+                .literal("It loses its access and leaves this list. If it asks again, it appears here as a new request."),
+            ])
+        case .agentsRemoveConfirm:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .agentsCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .agentsForget:
+            L10nTemplate(segments: [
+                .literal("Forget"),
+            ])
+        case .agentsForgetAll:
+            L10nTemplate(segments: [
+                .literal("Forget All Apps…"),
+            ])
+        case .agentsForgetAllTitle:
+            L10nTemplate(segments: [
+                .literal("Forget all apps?"),
+            ])
+        case .agentsForgetAllMessage:
+            L10nTemplate(segments: [
+                .literal("Every app loses its access and needs your permission again. Waiting requests and the activity history are deleted."),
+            ])
+        case .agentsForgetAllConfirm:
+            L10nTemplate(segments: [
+                .literal("Forget All"),
+            ])
+        case .agentsClearHistory:
+            L10nTemplate(segments: [
+                .literal("Clear History…"),
+            ])
+        case .agentsClearTitle:
+            L10nTemplate(segments: [
+                .literal("Clear agent activity?"),
+            ])
+        case .agentsClearMessage:
+            L10nTemplate(segments: [
+                .literal("The record of what apps did through Fabric is deleted from this Mac."),
+            ])
+        case .agentsClearConfirm:
+            L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
+        case .agentsChangeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save the change. Try again."),
+            ])
+        case .agentsActivityTitle:
+            L10nTemplate(segments: [
+                .literal("Agent Activity"),
+            ])
+        case .agentsActivityApp:
+            L10nTemplate(segments: [
+                .literal("App"),
+            ])
+        case .agentsAllApps:
+            L10nTemplate(segments: [
+                .literal("All Apps"),
+            ])
+        case .agentsColumnTime:
+            L10nTemplate(segments: [
+                .literal("Time"),
+            ])
+        case .agentsColumnAccount:
+            L10nTemplate(segments: [
+                .literal("Account"),
+            ])
+        case .agentsColumnAction:
+            L10nTemplate(segments: [
+                .literal("Action"),
+            ])
+        case .agentsColumnConversation:
+            L10nTemplate(segments: [
+                .literal("Conversation"),
+            ])
+        case .agentsColumnResult:
+            L10nTemplate(segments: [
+                .literal("Result"),
+            ])
+        case .agentsShowMore:
+            L10nTemplate(segments: [
+                .literal("Show More"),
+            ])
+        case .agentsDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
+            ])
+        case .agentsNoActivity:
+            L10nTemplate(segments: [
+                .literal("No activity yet."),
+            ])
+        case .agentsActivityReading:
+            L10nTemplate(segments: [
+                .literal("Reading the activity…"),
+            ])
+        case .agentsActivityUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read the activity."),
+            ])
+        case .agentsHistoryReset:
+            L10nTemplate(segments: [
+                .literal("Earlier activity was lost when Fabric's agent data was reset."),
+            ])
+        case .agentsRemovedApp:
+            L10nTemplate(segments: [
+                .literal("Removed app"),
+            ])
+        case .agentsRemovedAccount:
+            L10nTemplate(segments: [
+                .literal("Removed account"),
+            ])
+        case .agentsNoTime:
+            L10nTemplate(segments: [
+                .literal("Time not known"),
+            ])
+        case .agentsNoAccount:
+            L10nTemplate(segments: [
+                .literal("No account"),
+            ])
+        case .agentsNoConversation:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .agentsToolListAccounts:
+            L10nTemplate(segments: [
+                .literal("List accounts"),
+            ])
+        case .agentsToolListConversations:
+            L10nTemplate(segments: [
+                .literal("List conversations"),
+            ])
+        case .agentsToolGetConversation:
+            L10nTemplate(segments: [
+                .literal("Look at a conversation"),
+            ])
+        case .agentsToolReadMessages:
+            L10nTemplate(segments: [
+                .literal("Read messages"),
+            ])
+        case .agentsToolWaitForEvents:
+            L10nTemplate(segments: [
+                .literal("Wait for new events"),
+            ])
+        case .agentsToolSendMessage:
+            L10nTemplate(segments: [
+                .literal("Send a message"),
+            ])
+        case .agentsToolSearchPeople:
+            L10nTemplate(segments: [
+                .literal("Search people"),
+            ])
+        case .agentsToolMessagePerson:
+            L10nTemplate(segments: [
+                .literal("Message a person"),
+            ])
+        case .agentsToolSearchPublicRooms:
+            L10nTemplate(segments: [
+                .literal("Search public rooms"),
+            ])
+        case .agentsToolJoinConversation:
+            L10nTemplate(segments: [
+                .literal("Join a conversation"),
+            ])
+        case .agentsToolRespondToInvite:
+            L10nTemplate(segments: [
+                .literal("Answer an invitation"),
+            ])
+        case .agentsToolGetMyProfile:
+            L10nTemplate(segments: [
+                .literal("Read your profile"),
+            ])
+        case .agentsToolSetDisplayName:
+            L10nTemplate(segments: [
+                .literal("Change your display name"),
+            ])
+        case .agentsToolRenameConversation:
+            L10nTemplate(segments: [
+                .literal("Rename a conversation"),
+            ])
+        case .agentsToolGetOperation:
+            L10nTemplate(segments: [
+                .literal("Check a request"),
+            ])
+        case .agentsToolCancelOperation:
+            L10nTemplate(segments: [
+                .literal("Withdraw a request"),
+            ])
+        case .agentsToolPush:
+            L10nTemplate(segments: [
+                .literal("Push events"),
+            ])
+        case .agentsToolOther:
+            L10nTemplate(segments: [
+                .literal("Use "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsEventApproved:
+            L10nTemplate(segments: [
+                .literal("Approved"),
+            ])
+        case .agentsEventWidened:
+            L10nTemplate(segments: [
+                .literal("Access widened"),
+            ])
+        case .agentsEventNarrowed:
+            L10nTemplate(segments: [
+                .literal("Access narrowed"),
+            ])
+        case .agentsEventAccountsChanged:
+            L10nTemplate(segments: [
+                .literal("Accounts changed"),
+            ])
+        case .agentsEventRevoked:
+            L10nTemplate(segments: [
+                .literal("Access removed"),
+            ])
+        case .agentsEventDenied:
+            L10nTemplate(segments: [
+                .literal("Not allowed"),
+            ])
+        case .agentsEventOther:
+            L10nTemplate(segments: [
+                .literal("Access changed"),
+            ])
+        case .agentsEventApprovedAt:
+            L10nTemplate(segments: [
+                .literal("Approved: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsEventChangedTo:
+            L10nTemplate(segments: [
+                .literal("Access changed to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .agentsEventHistoryCleared:
+            L10nTemplate(segments: [
+                .literal("History cleared"),
+            ])
+        case .agentsEventAppsForgotten:
+            L10nTemplate(segments: [
+                .literal("All apps forgotten"),
+            ])
+        case .agentsResultByYou:
+            L10nTemplate(segments: [
+                .literal("By you"),
+            ])
+        case .agentsResultDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
+            ])
+        case .agentsResultWaiting:
+            L10nTemplate(segments: [
+                .literal("Waiting for you"),
+            ])
+        case .agentsResultFailed:
+            L10nTemplate(segments: [
+                .literal("Failed ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsResultNotApproved:
+            L10nTemplate(segments: [
+                .literal("Refused: not approved"),
+            ])
+        case .agentsResultDenied:
+            L10nTemplate(segments: [
+                .literal("Refused: not allowed"),
+            ])
+        case .agentsResultReadOnly:
+            L10nTemplate(segments: [
+                .literal("Refused: read only"),
+            ])
+        case .agentsResultRateLimited:
+            L10nTemplate(segments: [
+                .literal("Refused: too many requests"),
+            ])
+        case .agentsResultRefused:
+            L10nTemplate(segments: [
+                .literal("Refused ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsResultTimes:
+            L10nTemplate(segments: [
+                .literal("Done "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" times"),
+            ])
+        case .agentsResultRepeated:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" times"),
             ])
         case .roomTitleNamesAndOthers:
             L10nTemplate(segments: [
@@ -3383,6 +4281,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callResumeCall:
             L10nTemplate(segments: [
                 .literal("Resume Call"),
+            ])
+        case .callShowKeypad:
+            L10nTemplate(segments: [
+                .literal("Show Keypad"),
+            ])
+        case .callKeypad:
+            L10nTemplate(segments: [
+                .literal("Keypad"),
+            ])
+        case .callKeypadStar:
+            L10nTemplate(segments: [
+                .literal("Star"),
+            ])
+        case .callKeypadPound:
+            L10nTemplate(segments: [
+                .literal("Pound"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -4517,6 +5431,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Your message wasn't sent because of a storage problem. It's back in the composer."),
             ])
+        case .composerForwardFailedDiskFull:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because the disk is full."),
+            ])
+        case .composerForwardFailedKeyUnavailable:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because Fabric can't unlock its storage right now."),
+            ])
+        case .composerForwardFailedStorage:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because of a storage problem."),
+            ])
+        case .composerForwardUnreadable:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because it was removed or can't be read any more."),
+            ])
         case .composerSendAsText:
             L10nTemplate(segments: [
                 .literal("Send as Text"),
@@ -4531,7 +5461,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerEditSave:
             L10nTemplate(segments: [
-                .literal("Save Changes"),
+                .literal("Save"),
             ])
         case .composerEditLabel:
             L10nTemplate(segments: [
@@ -4661,6 +5591,86 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerEmoji:
             L10nTemplate(segments: [
                 .literal("Emoji"),
+            ])
+        case .emojiPickerLabel:
+            L10nTemplate(segments: [
+                .literal("Emoji picker"),
+            ])
+        case .emojiPickerSearch:
+            L10nTemplate(segments: [
+                .literal("Search all emoji"),
+            ])
+        case .emojiPickerResults:
+            L10nTemplate(segments: [
+                .literal("Search Results"),
+            ])
+        case .emojiPickerNoMatch:
+            L10nTemplate(segments: [
+                .literal("No emoji match your search"),
+            ])
+        case .emojiPickerSkinTone:
+            L10nTemplate(segments: [
+                .literal("Skin Tone"),
+            ])
+        case .emojiPickerChooseSkinTone:
+            L10nTemplate(segments: [
+                .literal("Choose your default skin tone"),
+            ])
+        case .emojiSectionSmileysPeople:
+            L10nTemplate(segments: [
+                .literal("Smileys & People"),
+            ])
+        case .emojiSectionNature:
+            L10nTemplate(segments: [
+                .literal("Nature"),
+            ])
+        case .emojiSectionFoodDrink:
+            L10nTemplate(segments: [
+                .literal("Food & Drink"),
+            ])
+        case .emojiSectionTravelPlaces:
+            L10nTemplate(segments: [
+                .literal("Travel & Places"),
+            ])
+        case .emojiSectionActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .emojiSectionObjects:
+            L10nTemplate(segments: [
+                .literal("Objects"),
+            ])
+        case .emojiSectionSymbols:
+            L10nTemplate(segments: [
+                .literal("Symbols"),
+            ])
+        case .emojiSectionFlags:
+            L10nTemplate(segments: [
+                .literal("Flags"),
+            ])
+        case .emojiToneDefault:
+            L10nTemplate(segments: [
+                .literal("Default skin tone"),
+            ])
+        case .emojiToneLight:
+            L10nTemplate(segments: [
+                .literal("Light skin tone"),
+            ])
+        case .emojiToneMediumLight:
+            L10nTemplate(segments: [
+                .literal("Medium-light skin tone"),
+            ])
+        case .emojiToneMedium:
+            L10nTemplate(segments: [
+                .literal("Medium skin tone"),
+            ])
+        case .emojiToneMediumDark:
+            L10nTemplate(segments: [
+                .literal("Medium-dark skin tone"),
+            ])
+        case .emojiToneDark:
+            L10nTemplate(segments: [
+                .literal("Dark skin tone"),
             ])
         case .composerMention:
             L10nTemplate(segments: [
@@ -6306,6 +7316,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
+        case .a11yTaggedFilter:
+            L10nTemplate(segments: [
+                .literal("Tagged "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yAllConversations:
+            L10nTemplate(segments: [
+                .literal("All conversations"),
+            ])
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
                 .literal("Browse Conversations"),
@@ -7229,6 +8248,244 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Space Details…"),
             ])
+        case .departureSignOutAllTitle:
+            L10nTemplate(segments: [
+                .literal("Sign Out of All Devices?"),
+            ])
+        case .departureSignOutAllBody:
+            L10nTemplate(segments: [
+                .literal("This signs "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" out everywhere, including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages."),
+            ])
+        case .departureSignOutAllButton:
+            L10nTemplate(segments: [
+                .literal("Sign Out of All Devices"),
+            ])
+        case .departureDeactivateTitle:
+            L10nTemplate(segments: [
+                .literal("Deactivate "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .departureDeactivateBody:
+            L10nTemplate(segments: [
+                .literal("You can't use this account or get its Matrix ID back. This Mac's conversations and keys for it are removed."),
+            ])
+        case .departureEraseCheckbox:
+            L10nTemplate(segments: [
+                .literal("Also erase my messages"),
+            ])
+        case .departureEraseHelp:
+            L10nTemplate(segments: [
+                .literal("People who join conversations later won't see what you sent."),
+            ])
+        case .departureDeactivateButton:
+            L10nTemplate(segments: [
+                .literal("Deactivate"),
+            ])
+        case .departureCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .departureOK:
+            L10nTemplate(segments: [
+                .literal("OK"),
+            ])
+        case .departureCancelRequest:
+            L10nTemplate(segments: [
+                .literal("Cancel Request"),
+            ])
+        case .departureSigningOut:
+            L10nTemplate(segments: [
+                .literal("Signing out of all devices…"),
+            ])
+        case .departureDeactivating:
+            L10nTemplate(segments: [
+                .literal("Deactivating…"),
+            ])
+        case .departureDeactivated:
+            L10nTemplate(segments: [
+                .literal("Your account was deactivated."),
+            ])
+        case .departureUnbindMayRemain:
+            L10nTemplate(segments: [
+                .literal("Your email address or phone number may still be linked on the identity server."),
+            ])
+        case .departureUnconfirmed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" didn't confirm it, but this Mac is signed out."),
+            ])
+        case .departureUnconfirmedSessions:
+            L10nTemplate(segments: [
+                .literal("Sign in on another device to check whether your other sessions ended."),
+            ])
+        case .departureUnconfirmedDeactivation:
+            L10nTemplate(segments: [
+                .literal("Sign in on another device to check whether the account was deactivated."),
+            ])
+        case .departureSessionEndedSignOutAll:
+            L10nTemplate(segments: [
+                .literal("This Mac's session for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended another way, so your other devices weren't signed out."),
+            ])
+        case .departureSessionEndedDeactivate:
+            L10nTemplate(segments: [
+                .literal("This Mac's session for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended another way, so the account wasn't deactivated."),
+            ])
+        case .departureAlreadySignedOut:
+            L10nTemplate(segments: [
+                .literal("This Mac was already signed out of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", so nothing was sent."),
+            ])
+        case .departureJournalNotEnteredSignOutAll:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
+            ])
+        case .departureJournalNotEnteredDeactivate:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" deactivated "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(", but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again."),
+            ])
+        case .departureFailed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" couldn't do this, so nothing was changed."),
+            ])
+        case .departureParked:
+            L10nTemplate(segments: [
+                .literal("Fabric can't make account changes right now. Check the account's notice in the window."),
+            ])
+        case .departureMayHaveLeftSignOutAll:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting, but "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may already have signed out your devices. If it did, this Mac will show that it was signed out."),
+            ])
+        case .departureMayHaveLeftDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting, but "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may already have deactivated "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". If it did, this Mac will show that it was signed out."),
+            ])
+        case .departureNotOwned:
+            L10nTemplate(segments: [
+                .literal("Fabric's background process is using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" right now, so nothing was changed. Wait a moment, then try again."),
+            ])
+        case .departureStoreUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings > Storage."),
+            ])
+        case .departureConsentMismatch:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm which account this was for, so nothing was sent."),
+            ])
+        case .departureAnotherRunning:
+            L10nTemplate(segments: [
+                .literal("Fabric is already signing this account out or deactivating it. Wait for that to finish."),
+            ])
+        case .departureQueuedSignOutAll:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting before anything was sent, but the request to sign out your devices is still on this Mac and may go out later."),
+            ])
+        case .departureQueuedDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting before anything was sent, but the request to deactivate "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is still on this Mac and may go out later."),
+            ])
+        case .departureAwaitingUserDeactivate:
+            L10nTemplate(segments: [
+                .literal("Fabric stopped waiting for your answer, so "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" wasn't deactivated."),
+            ])
+        case .departureRequestStays:
+            L10nTemplate(segments: [
+                .literal("The request is still on this Mac and holds back other account changes until it's removed."),
+            ])
+        case .guestUpgradeTitle:
+            L10nTemplate(segments: [
+                .literal("Create an Account"),
+            ])
+        case .guestUpgradeBody:
+            L10nTemplate(segments: [
+                .literal("Your conversations stay, and your Matrix ID stays "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .guestUpgradeReady:
+            L10nTemplate(segments: [
+                .literal("Your account is ready."),
+            ])
+        case .guestUpgradeNotOffered:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't turn guest accounts into full accounts."),
+            ])
+        case .guestUpgradeCreateNew:
+            L10nTemplate(segments: [
+                .literal("Create New Account…"),
+            ])
+        case .guestUpgradeSeparate:
+            L10nTemplate(segments: [
+                .literal("The server created a separate account, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", which is now on this Mac. This guest account stays as it was."),
+            ])
+        case .guestUpgradeContinuityFailed:
+            L10nTemplate(segments: [
+                .literal("Your account was created, but this Mac couldn't keep its session. Sign in again to keep using it."),
+            ])
+        case .guestUpgradeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't create your account."),
+            ])
+        case .guestUpgradeCreating:
+            L10nTemplate(segments: [
+                .literal("Creating your account…"),
+            ])
+        case .contactRemoveQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .contactRemoveDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" won't use it to reach you or to reset your password."),
+            ])
+        case .contactRemoveButton:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .contactRemoveLabel:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .contactMayStillBeLinked:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may still be linked on an identity server."),
+            ])
+        case .contactRemoveFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't remove this address."),
+            ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
                 .literal("Preferences"),
@@ -7340,6 +8597,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .roomPreviewTitle:
+            L10nTemplate(segments: [
+                .literal("Conversation Preview"),
+            ])
+        case .roomPreviewJoinToSee:
+            L10nTemplate(segments: [
+                .literal("Join to see messages"),
+            ])
+        case .roomPreviewAskToSee:
+            L10nTemplate(segments: [
+                .literal("Ask to join to see messages"),
+            ])
+        case .roomPreviewMessagesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Messages from this room aren't available right now"),
+            ])
+        case .roomPreviewNotFound:
+            L10nTemplate(segments: [
+                .literal("This conversation can't be found"),
+            ])
+        case .roomPreviewNotAllowed:
+            L10nTemplate(segments: [
+                .literal("You can't preview this conversation"),
+            ])
+        case .roomPreviewRecentMessages:
+            L10nTemplate(segments: [
+                .literal("Recent messages"),
+            ])
+        case .spaceRemoveFromSpace:
+            L10nTemplate(segments: [
+                .literal("Remove from Space"),
+            ])
+        case .composerAddLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .locationRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+            ])
+        case .locationUnavailable:
+            L10nTemplate(segments: [
+                .literal("Your location isn't available right now."),
+            ])
+        case .locationNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .actionSaveToFile:
+            L10nTemplate(segments: [
+                .literal("Save to File…"),
+            ])
+        case .mediaNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save the file there. Choose another place and try again."),
+            ])
+        case .actionCancelUpload:
+            L10nTemplate(segments: [
+                .literal("Cancel Upload"),
             ])
         }
     }
@@ -7673,6 +8990,699 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentSentBody(client: String, room: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.agentSentBody, arguments: [.plain(client), .user(room)])
+    }
+
+    /// Settings › Agents: the label of the selected app's signer row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsSignedBy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsSignedBy, arguments: [])
+    }
+
+    /// Settings › Agents: the signer of an app signed by a developer: the team ID, then the code's identifier.
+    ///
+    /// - Parameters:
+    ///   - team: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - identifier: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsSignerTeam(team: String, identifier: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsSignerTeam, arguments: [.plain(team), .plain(identifier)])
+    }
+
+    /// Settings › Agents: the signer of an app that is part of macOS, with the code's identifier.
+    ///
+    /// - Parameters:
+    ///   - identifier: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsSignerMacOS(identifier: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsSignerMacOS, arguments: [.plain(identifier)])
+    }
+
+    /// Settings › Agents: the signer of an unsigned program, with its path.
+    ///
+    /// - Parameters:
+    ///   - path: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsSignerUnsigned(path: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsSignerUnsigned, arguments: [.plain(path)])
+    }
+
+    /// Settings › Agents: the label of the accounts an approved app may use.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsAccounts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsAccounts, arguments: [])
+    }
+
+    /// Settings › Agents: the label of when an app was approved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsApproved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsApproved, arguments: [])
+    }
+
+    /// Settings › Agents: the label of when an app last acted through Fabric.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsLastUsed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsLastUsed, arguments: [])
+    }
+
+    /// Settings › Agents: the value of Last used for an app that has done nothing yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsNotUsedYet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsNotUsedYet, arguments: [])
+    }
+
+    /// Settings › Agents: the value of Approved when the approval's time is not known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsTimeNotKnown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsTimeNotKnown, arguments: [])
+    }
+
+    /// Settings › Agents: the label of the row that opens the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivity, arguments: [])
+    }
+
+    /// Settings › Agents: the button that opens the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsShowActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsShowActivity, arguments: [])
+    }
+
+    /// Settings › Agents: the button that takes an app's access away.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemove, arguments: [])
+    }
+
+    /// Settings › Agents: the title of the alert that confirms removing an app.
+    ///
+    /// - Parameters:
+    ///   - client: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemoveTitle(client: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemoveTitle, arguments: [.plain(client)])
+    }
+
+    /// Settings › Agents: the message of the alert that confirms removing an app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemoveMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemoveMessage, arguments: [])
+    }
+
+    /// Settings › Agents: the destructive button of the alert that confirms removing an app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemoveConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemoveConfirm, arguments: [])
+    }
+
+    /// Settings › Agents: the cancel button of the pane's confirmation alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsCancel, arguments: [])
+    }
+
+    /// Settings › Agents: the title of the section that forgets every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsForget(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsForget, arguments: [])
+    }
+
+    /// Settings › Agents: the button that forgets every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsForgetAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsForgetAll, arguments: [])
+    }
+
+    /// Settings › Agents: the title of the alert that confirms forgetting every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsForgetAllTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsForgetAllTitle, arguments: [])
+    }
+
+    /// Settings › Agents: the message of the alert that confirms forgetting every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsForgetAllMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsForgetAllMessage, arguments: [])
+    }
+
+    /// Settings › Agents: the destructive button of the alert that confirms forgetting every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsForgetAllConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsForgetAllConfirm, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's button that deletes the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsClearHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsClearHistory, arguments: [])
+    }
+
+    /// Settings › Agents: the title of the alert that confirms clearing the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsClearTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsClearTitle, arguments: [])
+    }
+
+    /// Settings › Agents: the message of the alert that confirms clearing the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsClearMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsClearMessage, arguments: [])
+    }
+
+    /// Settings › Agents: the destructive button of the alert that confirms clearing the activity log.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsClearConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsClearConfirm, arguments: [])
+    }
+
+    /// Settings › Agents: the line shown when a change to an app's access could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsChangeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsChangeFailed, arguments: [])
+    }
+
+    /// Settings › Agents: the title of the activity sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityTitle, arguments: [])
+    }
+
+    /// Settings › Agents: the label of the activity sheet's pop-up that chooses which app's activity is shown.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityApp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityApp, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's pop-up item that shows every app's activity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsAllApps(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsAllApps, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's column of when something happened.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsColumnTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsColumnTime, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's column of the account used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsColumnAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsColumnAccount, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's column of what the app did.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsColumnAction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsColumnAction, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's column of the conversation involved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsColumnConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsColumnConversation, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's column of how it ended.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsColumnResult(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsColumnResult, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's button that reads older activity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsShowMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsShowMore, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's button that closes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsDone, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet when nothing is recorded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsNoActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsNoActivity, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet while the log is read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityReading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityReading, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet when the log could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsActivityUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsActivityUnreadable, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's row where older activity was lost because Fabric's agent data was reset.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsHistoryReset(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsHistoryReset, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's app of a row whose app was removed since.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemovedApp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemovedApp, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsRemovedAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsRemovedAccount, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's time of a row recorded without one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsNoTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsNoTime, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's account of a row that used no account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsNoAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsNoAccount, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's conversation of a row that involved none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsNoConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsNoConversation, arguments: [])
+    }
+
+    /// Agent activity: listing the accounts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolListAccounts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolListAccounts, arguments: [])
+    }
+
+    /// Agent activity: listing the conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolListConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolListConversations, arguments: [])
+    }
+
+    /// Agent activity: looking at one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolGetConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolGetConversation, arguments: [])
+    }
+
+    /// Agent activity: reading messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMessages, arguments: [])
+    }
+
+    /// Agent activity: waiting for new events.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolWaitForEvents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolWaitForEvents, arguments: [])
+    }
+
+    /// Agent activity: sending a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolSendMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolSendMessage, arguments: [])
+    }
+
+    /// Agent activity: searching for people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolSearchPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolSearchPeople, arguments: [])
+    }
+
+    /// Agent activity: messaging a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolMessagePerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolMessagePerson, arguments: [])
+    }
+
+    /// Agent activity: searching public rooms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolSearchPublicRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolSearchPublicRooms, arguments: [])
+    }
+
+    /// Agent activity: joining a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolJoinConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolJoinConversation, arguments: [])
+    }
+
+    /// Agent activity: answering an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolRespondToInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolRespondToInvite, arguments: [])
+    }
+
+    /// Agent activity: reading the user's own profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolGetMyProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolGetMyProfile, arguments: [])
+    }
+
+    /// Agent activity: changing the user's display name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolSetDisplayName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolSetDisplayName, arguments: [])
+    }
+
+    /// Agent activity: renaming a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolRenameConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolRenameConversation, arguments: [])
+    }
+
+    /// Agent activity: checking an earlier request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolGetOperation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolGetOperation, arguments: [])
+    }
+
+    /// Agent activity: withdrawing an earlier request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolCancelOperation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolCancelOperation, arguments: [])
+    }
+
+    /// Agent activity: events pushed into the app's session.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolPush(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolPush, arguments: [])
+    }
+
+    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    ///
+    /// - Parameters:
+    ///   - tool: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolOther(tool: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolOther, arguments: [.plain(tool)])
+    }
+
+    /// Agent activity: the app was approved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventApproved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventApproved, arguments: [])
+    }
+
+    /// Agent activity: the app's access was widened.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventWidened(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventWidened, arguments: [])
+    }
+
+    /// Agent activity: the app's access was narrowed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventNarrowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventNarrowed, arguments: [])
+    }
+
+    /// Agent activity: the accounts the app may use changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventAccountsChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventAccountsChanged, arguments: [])
+    }
+
+    /// Agent activity: the app's access was removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventRevoked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventRevoked, arguments: [])
+    }
+
+    /// Agent activity: the app was not allowed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventDenied(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventDenied, arguments: [])
+    }
+
+    /// Agent activity: another change of the app's access.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventOther(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventOther, arguments: [])
+    }
+
+    /// Agent activity: the user approved the app, with the access granted (Read Only or Read and Send).
+    ///
+    /// - Parameters:
+    ///   - scope: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventApprovedAt(scope: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventApprovedAt, arguments: [.plain(scope)])
+    }
+
+    /// Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send).
+    ///
+    /// - Parameters:
+    ///   - scope: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventChangedTo(scope: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventChangedTo, arguments: [.plain(scope)])
+    }
+
+    /// Agent activity: the user cleared the activity history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventHistoryCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventHistoryCleared, arguments: [])
+    }
+
+    /// Agent activity: the user forgot every app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsEventAppsForgotten(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsEventAppsForgotten, arguments: [])
+    }
+
+    /// Agent activity result of a change the user made in Settings › Agents.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultByYou, arguments: [])
+    }
+
+    /// Agent activity result: the action succeeded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultDone, arguments: [])
+    }
+
+    /// Agent activity result: the action waits for the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultWaiting, arguments: [])
+    }
+
+    /// Agent activity result: the action failed, with Fabric's error code.
+    ///
+    /// - Parameters:
+    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultFailed(code: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultFailed, arguments: [.plain(code)])
+    }
+
+    /// Agent activity result: refused because the app is not approved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotApproved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotApproved, arguments: [])
+    }
+
+    /// Agent activity result: refused because the app is not allowed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultDenied(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultDenied, arguments: [])
+    }
+
+    /// Agent activity result: refused because the app may only read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultReadOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultReadOnly, arguments: [])
+    }
+
+    /// Agent activity result: refused because the app asked too often.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRateLimited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRateLimited, arguments: [])
+    }
+
+    /// Agent activity result: refused for another reason, with Fabric's error code.
+    ///
+    /// - Parameters:
+    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRefused(code: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRefused, arguments: [.plain(code)])
+    }
+
+    /// Agent activity result: an action recorded as a count, with how many times it happened.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultTimes(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultTimes, arguments: [.integer(count)])
+    }
+
+    /// Agent activity result: a refusal recorded as a count, with how many times it happened.
+    ///
+    /// - Parameters:
+    ///   - result: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRepeated(result: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRepeated, arguments: [.plain(result), .integer(count)])
     }
 
     /// Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others.
@@ -8088,6 +10098,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callResumeCall(resolver: L10nResolver = .main) -> String {
         resolver.render(.callResumeCall, arguments: [])
+    }
+
+    /// The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callShowKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callShowKeypad, arguments: [])
+    }
+
+    /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypad, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadStar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadStar, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadPound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadPound, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.
@@ -10311,6 +12353,38 @@ package enum L10n {
         resolver.render(.composerSendFailedStorage, arguments: [])
     }
 
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedDiskFull(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedDiskFull, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedKeyUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedKeyUnavailable, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardFailedStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardFailedStorage, arguments: [])
+    }
+
+    /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardUnreadable, arguments: [])
+    }
+
     /// Button that sends an unknown slash command as ordinary text.
     ///
     /// - Parameters:
@@ -10589,6 +12663,166 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerEmoji(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerEmoji, arguments: [])
+    }
+
+    /// Accessibility label of the emoji picker that the composer's Emoji button opens.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerLabel, arguments: [])
+    }
+
+    /// Placeholder of the emoji picker's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerSearch, arguments: [])
+    }
+
+    /// Heading of the emoji picker's grid while a search is typed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerResults, arguments: [])
+    }
+
+    /// Shown in the emoji picker's grid when no emoji matches the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerNoMatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerNoMatch, arguments: [])
+    }
+
+    /// Title of the emoji picker's button that chooses the default skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerSkinTone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerSkinTone, arguments: [])
+    }
+
+    /// Title over the emoji picker's six skin tones.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiPickerChooseSkinTone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiPickerChooseSkinTone, arguments: [])
+    }
+
+    /// Emoji picker section: faces, gestures and people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionSmileysPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionSmileysPeople, arguments: [])
+    }
+
+    /// Emoji picker section: animals and plants.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionNature(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionNature, arguments: [])
+    }
+
+    /// Emoji picker section: food and drink.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionFoodDrink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionFoodDrink, arguments: [])
+    }
+
+    /// Emoji picker section: travel and places.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionTravelPlaces(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionTravelPlaces, arguments: [])
+    }
+
+    /// Emoji picker section: sports and activities.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionActivity, arguments: [])
+    }
+
+    /// Emoji picker section: objects.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionObjects(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionObjects, arguments: [])
+    }
+
+    /// Emoji picker section: symbols.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionSymbols(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionSymbols, arguments: [])
+    }
+
+    /// Emoji picker section: flags.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiSectionFlags(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiSectionFlags, arguments: [])
+    }
+
+    /// VoiceOver name of the skin tone that leaves emoji as they are drawn by default.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneDefault(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneDefault, arguments: [])
+    }
+
+    /// VoiceOver name of the lightest skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneLight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneLight, arguments: [])
+    }
+
+    /// VoiceOver name of the medium-light skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMediumLight(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMediumLight, arguments: [])
+    }
+
+    /// VoiceOver name of the medium skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMedium(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMedium, arguments: [])
+    }
+
+    /// VoiceOver name of the medium-dark skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneMediumDark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneMediumDark, arguments: [])
+    }
+
+    /// VoiceOver name of the darkest skin tone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func emojiToneDark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.emojiToneDark, arguments: [])
     }
 
     /// Accessibility label and tooltip of the composer's mention button.
@@ -13622,12 +15856,29 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadOnly, arguments: [])
+    }
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    ///
+    /// - Parameters:
+    ///   - tag: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yTaggedFilter(tag: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yTaggedFilter, arguments: [.user(tag)])
+    }
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAllConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAllConversations, arguments: [])
     }
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
@@ -15030,7 +17281,7 @@ package enum L10n {
         resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -15383,6 +17634,429 @@ package enum L10n {
         resolver.render(.menuSpaceDetails, arguments: [])
     }
 
+    /// The title of the consent sheet that signs the account out of every device (Settings > Account Information).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllTitle, arguments: [])
+    }
+
+    /// What signing out of all devices does, naming the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllBody(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllBody, arguments: [.plain(user)])
+    }
+
+    /// The destructive button of the sign-out-everywhere consent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSignOutAllButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSignOutAllButton, arguments: [])
+    }
+
+    /// The title of the consent sheet that deactivates the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateTitle(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateTitle, arguments: [.plain(user)])
+    }
+
+    /// What deactivating does: the loss the user consents to.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateBody, arguments: [])
+    }
+
+    /// The checkbox in the deactivation consent that asks the server to erase the user's messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureEraseCheckbox(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureEraseCheckbox, arguments: [])
+    }
+
+    /// The help line under the erase checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureEraseHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureEraseHelp, arguments: [])
+    }
+
+    /// The destructive button of the deactivation consent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivateButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivateButton, arguments: [])
+    }
+
+    /// The cancel button of the departure consents, the default button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureCancel, arguments: [])
+    }
+
+    /// The button that closes a departure consent's outcome.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureOK(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureOK, arguments: [])
+    }
+
+    /// The button that removes a departure request still waiting on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureCancelRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureCancelRequest, arguments: [])
+    }
+
+    /// The progress line while every device is being signed out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSigningOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSigningOut, arguments: [])
+    }
+
+    /// The progress line while the account is being deactivated.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivating(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivating, arguments: [])
+    }
+
+    /// The outcome after the account was deactivated.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureDeactivated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureDeactivated, arguments: [])
+    }
+
+    /// Added to the deactivation outcome when the identity server could not unbind the user's addresses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnbindMayRemain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnbindMayRemain, arguments: [])
+    }
+
+    /// The outcome when the server did not confirm the departure but this Mac is signed out.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmed, arguments: [.plain(server)])
+    }
+
+    /// The second sentence of an unconfirmed sign-out-everywhere.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmedSessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmedSessions, arguments: [])
+    }
+
+    /// The second sentence of an unconfirmed deactivation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureUnconfirmedDeactivation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureUnconfirmedDeactivation, arguments: [])
+    }
+
+    /// The outcome when this Mac's session ended another way while signing out everywhere.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSessionEndedSignOutAll(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSessionEndedSignOutAll, arguments: [.plain(user)])
+    }
+
+    /// The outcome when this Mac's session ended another way while deactivating.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureSessionEndedDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureSessionEndedDeactivate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when this Mac was already signed out before anything was sent.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAlreadySignedOut(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAlreadySignedOut, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the server ended the session but this Mac's copy could not be removed yet (sign out everywhere).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureJournalNotEnteredSignOutAll(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureJournalNotEnteredSignOutAll, arguments: [.plain(server)])
+    }
+
+    /// The outcome when the server deactivated the account but this Mac's copy could not be removed yet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - user: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureJournalNotEnteredDeactivate(server: String, user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureJournalNotEnteredDeactivate, arguments: [.plain(server), .plain(user)])
+    }
+
+    /// The outcome when the server refused or the request failed.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureFailed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureFailed, arguments: [.plain(server)])
+    }
+
+    /// The outcome when the account is held for another reason (a restriction, an ended session) and nothing was sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureParked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureParked, arguments: [])
+    }
+
+    /// The outcome when Fabric stopped waiting after the sign-out-everywhere request may have left.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureMayHaveLeftSignOutAll(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureMayHaveLeftSignOutAll, arguments: [.plain(server)])
+    }
+
+    /// The outcome when Fabric stopped waiting after the deactivation request may have left.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - user: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureMayHaveLeftDeactivate(server: String, user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureMayHaveLeftDeactivate, arguments: [.plain(server), .plain(user)])
+    }
+
+    /// The outcome when the background process owns the account.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureNotOwned(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureNotOwned, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the account's data cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureStoreUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureStoreUnreadable, arguments: [])
+    }
+
+    /// The outcome when the confirmation named another account (a fault).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureConsentMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureConsentMismatch, arguments: [])
+    }
+
+    /// The outcome when another departure of the account is already running.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAnotherRunning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAnotherRunning, arguments: [])
+    }
+
+    /// The outcome when a sign-out-everywhere request is still queued on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureQueuedSignOutAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureQueuedSignOutAll, arguments: [])
+    }
+
+    /// The outcome when a deactivation request is still queued on this Mac.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureQueuedDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureQueuedDeactivate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when a deactivation stopped while it waited for the user's password.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureAwaitingUserDeactivate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureAwaitingUserDeactivate, arguments: [.plain(user)])
+    }
+
+    /// Added when a waiting request could not be removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func departureRequestStays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.departureRequestStays, arguments: [])
+    }
+
+    /// The title of a guest's Create an Account sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeTitle, arguments: [])
+    }
+
+    /// What creating an account keeps, naming the guest's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeBody(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeBody, arguments: [.plain(user)])
+    }
+
+    /// The outcome after a guest's account was created.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeReady(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeReady, arguments: [])
+    }
+
+    /// The outcome when the server cannot turn guests into full accounts.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeNotOffered(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeNotOffered, arguments: [.plain(server)])
+    }
+
+    /// The button that opens the sign-in to create a new account instead.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeCreateNew(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeCreateNew, arguments: [])
+    }
+
+    /// The outcome when the server made a separate account instead of upgrading the guest.
+    ///
+    /// - Parameters:
+    ///   - user: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeSeparate(user: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeSeparate, arguments: [.plain(user)])
+    }
+
+    /// The outcome when the account was created but this Mac's session could not be kept.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeContinuityFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeContinuityFailed, arguments: [])
+    }
+
+    /// The line when creating the account failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeFailed, arguments: [])
+    }
+
+    /// The progress line while the account is being created.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func guestUpgradeCreating(resolver: L10nResolver = .main) -> String {
+        resolver.render(.guestUpgradeCreating, arguments: [])
+    }
+
+    /// The question before removing an email address or phone number from the account (Settings > Account Information).
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveQuestion(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveQuestion, arguments: [.plain(address)])
+    }
+
+    /// What removing an address from the account means.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveDetail(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveDetail, arguments: [.plain(server)])
+    }
+
+    /// The destructive button that removes an address from the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveButton, arguments: [])
+    }
+
+    /// The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveLabel(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveLabel, arguments: [.plain(address)])
+    }
+
+    /// The line when the identity server could not unbind a removed address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactMayStillBeLinked(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactMayStillBeLinked, arguments: [.plain(address)])
+    }
+
+    /// The line when an address could not be removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactRemoveFailed, arguments: [])
+    }
+
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     ///
     /// - Parameters:
@@ -15599,5 +18273,125 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewTitle, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewJoinToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewJoinToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewAskToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewAskToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewMessagesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewMessagesUnavailable, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server knows no such room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotFound, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotAllowed, arguments: [])
+    }
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceRemoveFromSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceRemoveFromSpace, arguments: [])
+    }
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddLocation, arguments: [])
+    }
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefused, arguments: [])
+    }
+
+    /// Said when Location was chosen and no position could be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationUnavailable, arguments: [])
+    }
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaNotSaved, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCancelUpload, arguments: [])
     }
 }

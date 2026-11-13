@@ -218,9 +218,10 @@ enum TextFitAudit {
     /// wide; it can still overlap a label the field holds. None while it holds no text or laid none out.
     private static func fieldEditorText(_ editor: NSTextView, name: String, window: NSWindow, room: NSRect) -> [ShownText] {
         let string = editor.string
-        guard !string.isEmpty, let storage = ViewTreeIsland.textStorage(of: editor) else {
+        guard !string.isEmpty else {
             return []
         }
+        let storage = editor.attributedString()
         let screen = ViewTreeIsland.firstLineRect(of: editor, range: NSRange(location: 0, length: (string as NSString).length))
         guard screen.width > 0, screen.height > 0 else {
             return []

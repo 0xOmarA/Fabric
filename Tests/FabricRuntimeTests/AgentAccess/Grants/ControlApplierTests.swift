@@ -5,9 +5,10 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import Testing
 
-/// The agent's applier of Clear History… and Forget All Apps… (agent access 11, CR-W12-108): a request the app wrote
-/// is applied once, and only while it is genuine (every MAC it needs verifies), current (its generation is the
-/// module's) and names this `agent.sqlite`; anything else erases nothing.
+/// The agent's applier of Clear History…, Forget All Apps… and Remove… (agent access 4.6, 11, CR-W12-108): a request
+/// the app wrote is applied once, and only while it is genuine (every MAC it needs verifies), current (its generation
+/// is the module's) and names this `agent.sqlite`; anything else erases nothing. A clear and a forget leave one entry
+/// saying so, dated on a registered account's homeserver clock.
 @Suite(.scratchDirectory)
 struct ControlApplierTests {
     /// The client.
@@ -29,12 +30,14 @@ struct ControlApplierTests {
         let sealing = grants.sealing
         let signals = RecordedSignals()
         let applier = AccessControlApplier(
-            registry: grants.registry, store: store, accounts: { registered.map { AccessKeyring(account: $0, source: sealing) } }, signals: signals)
+            registry: grants.registry, store: store, accounts: { registered.map { AccessKeyring(account: $0, source: sealing) } }, signals: signals,
+            now: { Self.noon })
         return ApplierWorld(grants: grants, store: store, applier: applier, signals: signals)
     }
 
     /// Forget All Apps through the app's writer is applied by the agent: the request names the generation its own
-    /// deletion moved the module to, so it is current when it lands, and every activity row goes.
+    /// deletion moved the module to, so it is current when it lands, and every activity row goes but the entry that
+    /// says so, dated on the homeserver clock.
     @Test func forgetAllFromTheWriterIsAppliedOnce() async throws {
         // Arrange
         let world = try await Self.world("forget")
@@ -53,12 +56,14 @@ struct ControlApplierTests {
         #expect(request.generation == generation)
         #expect(first.map(\.verdict) == [.applied])
         #expect(second.map(\.verdict) == [.alreadyApplied])
-        #expect(rows.isEmpty)
+        #expect(rows.map(\.outcome) == [.appsForgotten])
+        #expect(rows.map(\.at) == [Self.noon])
+        #expect(rows.map(\.client) == [nil])
         #expect(world.signals.posted == [.agentStatusChanged])
     }
 
     /// A clear deletes the rows of the accounts whose MAC it carries below its bound, and the account-less rows with
-    /// them; bob's row stays.
+    /// them; bob's row stays, and an entry dated on the homeserver clock says the history was cleared.
     @Test func clearDeletesOnlyTheCoveredAccountsRows() async throws {
         // Arrange
         let world = try await Self.world("clear")
@@ -71,7 +76,63 @@ struct ControlApplierTests {
 
         // Assert
         #expect(decisions.map(\.verdict) == [.applied])
-        #expect(rows.map(\.account) == [GrantWorld.bob])
+        #expect(rows.map(\.account) == [GrantWorld.bob, nil])
+        #expect(rows.last?.outcome == .historyCleared)
+        #expect(rows.last?.at == Self.noon)
+    }
+
+    /// Remove… through the app's writer deletes the client's row and grants and, in the same write, asks the agent to
+    /// forget its stored request: applied, the client's request rows go and another client's stay, and the client's
+    /// activity is kept.
+    @Test func removeForgetsOnlyThatClientsRequest() async throws {
+        // Arrange
+        let world = try await Self.world("remove")
+        try await world.grants.approve(on: [GrantWorld.alice])
+        let both = [GrantWorld.alice, GrantWorld.bob]
+        for identity in [GrantWorld.claude, GrantWorld.script] {
+            let request = try world.grants.request(for: identity, verifiedFor: both)
+            let fields = AccessRequestFields(
+                identity: identity, teamName: nil, declaredName: nil, code: request.code, activationHash: Array(repeating: 9, count: 32))
+            try await world.store.recordAccessRequest(fields, macs: fields.macs(under: both.map { AccessKeyring(account: $0, source: world.grants.sealing) }))
+        }
+        let file = try await world.store.fileID()
+
+        // Act
+        try await world.grants.writer.remove(Self.client, forgetting: file, accounts: both)
+        let snapshot = try await world.grants.registry.snapshot()
+        let decisions = await world.applier.applyPending()
+        let requests = try await world.store.accessRequests()
+        let rows = try await world.store.activity(after: 0, limit: 10)
+
+        // Assert
+        #expect(snapshot.clients.isEmpty)
+        #expect(decisions.map(\.verdict) == [.applied])
+        #expect(decisions.map(\.action) == [.forgetClient(file: file, client: Self.client)])
+        #expect(requests.map(\.fields.identity.key) == [GrantWorld.script.key])
+        #expect(rows.count == 3)
+    }
+
+    /// Forgetting a client's request erases what every account signed, so it needs every registered account's MAC: a
+    /// removal made with alice's alone leaves the request.
+    @Test func removeNeedsTheMacOfEveryRegisteredAccount() async throws {
+        // Arrange
+        let world = try await Self.world("remove-every")
+        try await world.grants.approve(on: [GrantWorld.alice])
+        let request = try world.grants.request(for: GrantWorld.claude, verifiedFor: [GrantWorld.alice, GrantWorld.bob])
+        let fields = AccessRequestFields(
+            identity: GrantWorld.claude, teamName: nil, declaredName: nil, code: request.code, activationHash: Array(repeating: 9, count: 32))
+        try await world.store.recordAccessRequest(
+            fields, macs: fields.macs(under: [GrantWorld.alice, GrantWorld.bob].map { AccessKeyring(account: $0, source: world.grants.sealing) }))
+        let file = try await world.store.fileID()
+
+        // Act
+        try await world.grants.writer.remove(Self.client, forgetting: file, accounts: [GrantWorld.alice])
+        let decisions = await world.applier.applyPending()
+        let requests = try await world.store.accessRequests()
+
+        // Assert
+        #expect(decisions.map(\.verdict) == [.macRefused])
+        #expect(requests.count == 1)
     }
 
     /// An approval written after a forget request moves the generation past it: the agent then erases nothing.
@@ -159,7 +220,7 @@ struct ControlApplierTests {
 
         // Assert
         #expect(decisions.map(\.verdict) == [.applied])
-        #expect(rows.isEmpty)
+        #expect(rows.map(\.outcome) == [.appsForgotten])
     }
 }
 

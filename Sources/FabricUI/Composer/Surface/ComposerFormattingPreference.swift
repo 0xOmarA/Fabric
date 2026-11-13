@@ -1,8 +1,9 @@
 /// Whether the message boxes show Slack's formatting bar (Aa), one choice for every composer of a window's app
 /// (DESIGN.md 3.11.7): Aa in the conversation's box shows or hides the bar in the thread's box and in an edit too. Slack
-/// shows its bar until the person hides it, so it starts shown. The app builds one from its stored preference and keeps
-/// every change there (`keep`), so the choice comes back after a relaunch; a test builds one of its own, so no two
-/// compositions of a process share it.
+/// shows its bar until the person hides it, so it starts shown. The boxes' emoji picker keeps its default skin tone here
+/// too (C50), one choice for every box, none until the person picks one. The app builds one from its stored preferences
+/// and keeps every change there (`keep`, `keepSkinTone`), so the choices come back after a relaunch; a test builds one
+/// of its own, so no two compositions of a process share it.
 ///
 /// ```swift
 /// let preference = ComposerFormattingPreference(shown: preferences.formattingBarShown) { preferences.formattingBarShown = $0 }
@@ -21,15 +22,30 @@ package final class ComposerFormattingPreference {
             observers.forEach { $0.changed() }
         }
     }
+    /// The emoji picker's default skin tone.
+    package var skinTone: EmojiSkinTone {
+        didSet {
+            if skinTone != oldValue {
+                keepSkinTone(skinTone)
+            }
+        }
+    }
     /// Stores each change of the choice.
     private let keep: @MainActor (Bool) -> Void
+    /// Stores each change of the skin tone.
+    private let keepSkinTone: @MainActor (EmojiSkinTone) -> Void
     /// The surfaces following the choice.
     private var observers: [Observer] = []
 
-    /// A choice starting `shown`, each change of it handed to `keep`.
-    package init(shown: Bool = true, keep: @escaping @MainActor (Bool) -> Void = { _ in }) {
+    /// A choice starting `shown` with the skin tone `skinTone`, each change of them handed to `keep` and `keepSkinTone`.
+    package init(
+        shown: Bool = true, skinTone: EmojiSkinTone = .none, keep: @escaping @MainActor (Bool) -> Void = { _ in },
+        keepSkinTone: @escaping @MainActor (EmojiSkinTone) -> Void = { _ in }
+    ) {
         self.shown = shown
+        self.skinTone = skinTone
         self.keep = keep
+        self.keepSkinTone = keepSkinTone
     }
 
     /// Calls `changed` whenever the choice changes, while `target` lives.

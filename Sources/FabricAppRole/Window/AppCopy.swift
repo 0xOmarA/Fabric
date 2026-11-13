@@ -121,10 +121,6 @@ nonisolated package enum AppCopy {
     package static let forwardDetail = "A copy of the message is sent to the conversation you choose. It mentions nobody."
     /// The chooser's confirming button.
     package static let forwardConfirm = "Forward"
-    /// Forward… when no conversation may take the copy.
-    package static let forwardNoDestination = "There's no conversation you can send this message to."
-    /// Forward… on a message whose content Fabric cannot read now (not decrypted yet, or removed meanwhile).
-    package static let forwardNotForwardable = "This message can't be forwarded right now."
     /// Pin to Conversation or Unpin from Conversation that the room's power levels refuse (DESIGN.md 3.8.5).
     package static let pinRefused = "You can't change the pinned messages of this conversation."
     /// What a row's Delete does.
@@ -224,7 +220,7 @@ nonisolated package enum AppCopy {
     }
 
     /// The sign-out question's sentences about the message keys it loses.
-    private static func keysLost(_ risk: SignOutRisk?) -> String {
+    static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
             return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
                 + "unless another device has them."

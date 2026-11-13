@@ -19,7 +19,8 @@ struct QRVerificationCapabilityTests {
     /// Bob's device asks to verify Alice and can scan; Alice accepts and her sheet shows a code that names her master key
     /// and Bob's as tuwunel publishes them; Bob returns the code's secret in `m.reciprocate.v1`; the sheet asks whether
     /// Bob's screen showed the scan, Alice confirms, the sheet ends verified naming Bob, and tuwunel lists Bob's master key
-    /// signed by Alice's user-signing key.
+    /// signed by Alice's user-signing key. The request's timestamp is on tuwunel's clock, which the app measures its age
+    /// by: the time tuwunel gave the room's newest event, read as Bob's client reads it.
     @Test func bobScansAlicesCodeAndAliceSignsHisIdentity() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -35,6 +36,10 @@ struct QRVerificationCapabilityTests {
             let aliceKeys = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice)
             let aliceMaster = try #require(aliceKeys.master?.key)
             let txn = UUID().uuidString
+            let path = "/_matrix/client/v3/rooms/\(room.rawValue)/messages?dir=b&limit=1"
+            let newest = try await bob.nio.peer.send("raw_request", ["method": "GET", "path": .string(path)])
+            let timestamp = try JSONDocument.parse(Array(try newest.decode(String.self, at: "body").utf8)).root
+                .member("chunk").elements()[0].member("origin_server_ts").value()
             let peer = QRPeer(peer: bob, user: alice.userID, device: mac, txn: txn)
 
             // Act
@@ -42,7 +47,7 @@ struct QRVerificationCapabilityTests {
                 "m.key.verification.request",
                 [
                     "from_device": .string(bob.device.rawValue), "methods": ["m.qr_code.scan.v1", "m.reciprocate.v1"],
-                    "timestamp": .number(JSONNumber(Int64(Date().timeIntervalSince1970 * 1000))), "transaction_id": .string(txn),
+                    "timestamp": timestamp, "transaction_id": .string(txn),
                 ])
             let sheet = try await app.settle(sheet: "the incoming request's sheet") { $0 == .incomingRequest }
             await app.press(.accept, on: sheet)

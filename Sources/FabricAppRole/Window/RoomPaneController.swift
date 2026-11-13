@@ -68,13 +68,16 @@ package final class RoomPaneController: NSViewController {
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
+    package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
     /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
     /// last closure.
     package var sendFiles: ([PlannedFileSend], MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _ in }
-    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the card whose uploads
-    /// that composer's files count as.
+    /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the thread model that
+    /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
+    /// the card's timeline shows a model at the moment of the send.
     package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
     /// Send as File on a message too long to send as text: the window sends the file where the message was going and
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
@@ -159,7 +162,7 @@ package final class RoomPaneController: NSViewController {
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
-        status.setAccessibilityRole(.staticText)
+        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
         apply(content)
@@ -323,6 +326,16 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             fix(action, on: item, in: timeline)
             return
+        case .saveToFile:
+            if case .media(let media) = item.content {
+                saveMedia(media, timeline)
+            }
+            return
+        case .cancelUpload:
+            if case .outgoing(let echo) = item.content {
+                discardOutgoing(echo.transaction, timeline)
+            }
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
             break
         }
@@ -360,7 +373,8 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+            .saveToFile, .cancelUpload:
             break
         }
     }
@@ -396,7 +410,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .showMessage,
-            .openEncryptionSettings:
+            .openEncryptionSettings, .saveToFile, .cancelUpload:
             break
         }
     }
@@ -441,7 +455,7 @@ extension RoomPaneController: TimelineActionHandling {
         }
     }
 
-    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `composer/047`), with focus in the editor; the
+    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
         guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {

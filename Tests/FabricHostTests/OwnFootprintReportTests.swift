@@ -29,4 +29,19 @@ struct OwnFootprintReportTests {
         #expect(reading.lifetimeMaximum >= reading.current, "reading: \(reading)")
         #expect(remembered.lifetimeMaximum >= reading.lifetimeMaximum, "reading: \(reading), remembered: \(remembered)")
     }
+
+    /// `OwnHeap.bytesInUse()`, the `footprint` line's `heapInUse`, counts live allocations: while the test holds a
+    /// 64 MiB block from the Swift allocator, the bytes in use are at least its size, whatever else the process frees
+    /// meanwhile. A reading of nothing (zeros instead of libmalloc's figures) fails.
+    @Test func heapInUseCountsABlockTheProcessHolds() throws {
+        // Arrange
+        let held = [UInt8](repeating: 1, count: 64 << 20)
+
+        // Act
+        let inUse = withExtendedLifetime(held) { OwnHeap.bytesInUse() }
+        try ReportRun.record(ReportFigure(scenario: "host.ownHeap.inUseWhileHolding64MiB", unit: .bytes, samples: [Int64(inUse)]))
+
+        // Assert
+        #expect(inUse >= held.count, "in use: \(inUse)")
+    }
 }

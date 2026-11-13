@@ -13,6 +13,9 @@ internal import Security
 /// ```swift
 /// let custodian = KeyCustodian(backend: SystemKeychain(), namespace: .channel(BuildIdentity.channel), time: .system)
 /// ```
+///
+/// Safety: `SecItemCopyMatching` writes into a local `CFTypeRef?` that outlives the call, and Swift owns the object it
+/// returns; the item's bytes go straight into `SecretBytes`.
 package struct SystemKeychain: KeychainBackend {
     /// The login keychain.
     package init() {}

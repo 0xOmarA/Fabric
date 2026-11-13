@@ -6,11 +6,10 @@ import Foundation
 /// let pass), so an audit that stops working fails its test instead of passing every render.
 @MainActor
 enum FixtureWindows {
-    /// A titled window of `size` that is never ordered onto the screen, with its content view layer-backed.
-    static func make(size: DesignSize = .standard) -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    /// A window of `size` that is never ordered onto the screen, with its content view layer-backed: titled unless
+    /// `styleMask` says otherwise (a borderless one holds a popover's content for a render).
+    static func make(size: DesignSize = .standard, styleMask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height), styleMask: styleMask, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true

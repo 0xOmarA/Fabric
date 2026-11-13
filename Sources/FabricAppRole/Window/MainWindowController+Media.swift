@@ -189,25 +189,24 @@ extension MainWindowController {
         card?.noteCardUploads([fileTransaction])
         tasks.spawn { [weak self, weak session, weak card] in
             defer { self?.sendingAsFile.remove(transaction) }
-            switch await recorded.state(of: fileTransaction, in: timeline.room) {
-            case .recorded:
-                self?.statistics.repeatedSendsAsFile += 1
-            case .notRecorded:
-                switch await sends.send(file, in: timeline.room, placement: placement, caption: .none, transaction: fileTransaction) {
-                case .sent:
-                    self?.statistics.filesSent += 1
-                case .notPrepared(let failure):
-                    card?.forgetCardUploads([fileTransaction])
-                    ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
-                    return
-                case .notRecorded:
-                    card?.forgetCardUploads([fileTransaction])
-                    ui.inform(AppCopy.fileNotRecorded, on: self?.window)
-                    return
+            let ending: SendAsFileEnding =
+                switch await recorded.state(of: fileTransaction, in: timeline.room) {
+                case .recorded: .alreadyRecorded
+                case .notRecorded: SendAsFileEnding(await sends.send(file, in: timeline.room, placement: placement, caption: .none, transaction: fileTransaction))
+                case .unreadable: .unreadable
                 }
-            case .unreadable:
+            switch ending {
+            case .alreadyRecorded: self?.statistics.repeatedSendsAsFile += 1
+            case .sent: self?.statistics.filesSent += 1
+            case .notPrepared, .notRecorded, .unreadable: break
+            }
+            guard ending.fileRecorded else {
+                // Every ending without a recorded file (not prepared, not recorded, its state unreadable) drops the
+                // card's note of the upload, which no send's record will ever end, and says why.
                 card?.forgetCardUploads([fileTransaction])
-                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                if let refusal = ending.refusal {
+                    ui.inform(refusal, on: self?.window)
+                }
                 return
             }
             guard let session else {
@@ -235,7 +234,7 @@ extension MainWindowController {
     }
 
     /// Tells the user, for the account of `ui`, why a file did not open.
-    private func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
+    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
         ui.inform(failure.explanation, on: window)
@@ -263,6 +262,50 @@ nonisolated struct RecordedFileSend: Sendable {
         } catch {
             Log.ui.error("whether a file was sent for a message could not be read: \(String(describing: error), privacy: .public)")
             return .unreadable
+        }
+    }
+}
+
+/// How a Send as File run ended: its file recorded before (the run sent nothing) or now, or never recorded: not prepared,
+/// not recorded, or its stored state unreadable. Only a recorded file drops the message it replaces and keeps the card's
+/// note of its upload; every other ending drops the note and tells the user `refusal`.
+nonisolated enum SendAsFileEnding: Sendable, Equatable {
+    /// The file was recorded by an earlier run.
+    case alreadyRecorded
+    /// The file's send was recorded now.
+    case sent
+    /// The file could not be staged.
+    case notPrepared(MediaPreparationFailure)
+    /// The staged file's send could not be recorded.
+    case notRecorded
+    /// Whether the file was recorded could not be read.
+    case unreadable
+
+    /// The ending of a send this run made.
+    init(_ outcome: MediaSendOutcome) {
+        switch outcome {
+        case .sent: self = .sent
+        case .notPrepared(let failure): self = .notPrepared(failure)
+        case .notRecorded: self = .notRecorded
+        }
+    }
+
+    /// Whether the file is recorded, so the message it replaces goes and the card's upload note stays until the
+    /// upload's record ends it.
+    var fileRecorded: Bool {
+        switch self {
+        case .alreadyRecorded, .sent: true
+        case .notPrepared, .notRecorded, .unreadable: false
+        }
+    }
+
+    /// What the user is told when the file was never recorded; nil when it was.
+    var refusal: String? {
+        switch self {
+        case .alreadyRecorded, .sent: nil
+        case .notPrepared(let failure): AppCopy.fileNotSent(failure)
+        case .notRecorded: AppCopy.fileNotRecorded
+        case .unreadable: RoomAdminCopy.failure(.storage)
         }
     }
 }

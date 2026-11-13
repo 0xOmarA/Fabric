@@ -29,7 +29,7 @@ package struct TimelineRowDescription {
     /// The description of `item` in `context`.
     package init(item: TimelineItem, context: TimelineRowContext) {
         label = Self.label(of: item, context: context)
-        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
+        actions = TimelineRowAction.available(for: item, in: context)
     }
 
     /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
@@ -165,6 +165,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// What the account may do in the room under its power rules (DC 9.7): the rows offer the actions those rules
     /// decide only once they allow them.
     package let room: RowRoomCapabilities
+    /// Whether Forward… has a conversation to send to: the rows leave it out once none qualifies (DESIGN.md 3.8.5).
+    package let forwarding: ForwardReach
     /// The timeline the rows are in: in a thread's view Reply in Thread answers within that thread on every row
     /// (`ThreadReplyRule`).
     package let thread: ThreadSelection
@@ -180,11 +182,12 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let introPresence: PresenceMark?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
-    /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise, with the day not known
+    /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
     /// unless `today` gives it.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
+        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, forwarding: ForwardReach = .unknown,
+        thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
         introPresence: PresenceMark? = nil
     ) {
@@ -193,6 +196,7 @@ nonisolated package struct TimelineRowContext: Equatable {
         self.introPresence = introPresence
         self.capabilities = capabilities
         self.room = room
+        self.forwarding = forwarding
         self.thread = thread
         self.today = today
         self.backward = backward
@@ -202,9 +206,10 @@ nonisolated package struct TimelineRowContext: Equatable {
         self.locale = locale
     }
 
-    /// Whether `other` offers every row the same actions: the same account capabilities, room power rules and timeline.
+    /// Whether `other` offers every row the same actions: the same account capabilities, room power rules, Forward…
+    /// destinations and timeline.
     package func offersSameActions(as other: TimelineRowContext) -> Bool {
-        capabilities == other.capabilities && room == other.room && thread == other.thread
+        capabilities == other.capabilities && room == other.room && forwarding == other.forwarding && thread == other.thread
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -215,7 +220,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.forwarding == rhs.forwarding,
+            lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
             lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
             same(lhs.backward, rhs.backward),
@@ -285,6 +291,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Open Settings › Privacy & Security, where verifying this Mac or entering the recovery key may bring the key of a
     /// message this Mac cannot decrypt (`UndecryptableText.remedy`).
     case openEncryptionSettings
+    /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
+    case saveToFile
+    /// Stop a picture's, video's, audio's or file's upload before its message is sent, and remove the message (Cancel
+    /// Upload, DESIGN 3.11.8).
+    case cancelUpload
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -310,7 +321,14 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
+        case .saveToFile: L10n.actionSaveToFile()
+        case .cancelUpload: L10n.actionCancelUpload()
         }
+    }
+
+    /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
+    package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
+        available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
     }
 
     /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the
@@ -320,12 +338,17 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
     /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
-    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5).
+    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5). Forward…
+    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known.
     package static func available(
-        for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, thread: ThreadSelection = .main
+        for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
+        thread: ThreadSelection = .main
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
             guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
+                return false
+            }
+            guard action != .forward || forwarding != .unreachable else {
                 return false
             }
             let account =
@@ -356,7 +379,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings:
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -378,7 +401,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
-            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource]
+            let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
+            return [.reply, .react, .replyInThread, .copyLink] + save + pin + (own ? [.delete] : []) + [.viewSource]
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -394,9 +418,21 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             if let fixes = SendingFixes.of(item) {
                 return fixes.actions
             }
-            return echo.body == nil ? [] : [.copy]
+            return (echo.body == nil ? [] : [.copy]) + (uploadCancellable(echo) ? [.cancelUpload] : [])
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+
+    /// Whether `echo` is media whose upload can still be stopped: queued, waiting or uploading, before its message is
+    /// sent (once it is sending, its bytes may have reached the server, and only a deletion takes it back).
+    private static func uploadCancellable(_ echo: OutgoingEchoItem) -> Bool {
+        guard echo.media != nil else {
+            return false
+        }
+        switch echo.phase {
+        case .queued, .waiting, .uploading: return true
+        case .sending, .sent, .blocked, .failed: return false
         }
     }
 
@@ -457,7 +493,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _):
             true
         }
     }

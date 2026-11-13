@@ -186,7 +186,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }
@@ -244,8 +244,7 @@ extension TimelineViewController: TimelineRowHandling {
         guard let row = messageItemsRow else {
             return false
         }
-        return TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities, room: rowContext.room, thread: rowContext.thread)
-            .contains(action)
+        return TimelineRowAction.available(for: displayed[row], in: rowContext).contains(action)
     }
 
     /// Performs `action` on the row the message items act on when it offers it.

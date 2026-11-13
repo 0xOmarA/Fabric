@@ -12,7 +12,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ReceiptCapabilityTests {
     /// Bob's message is in the room Alice opens with the window brought forward: once it has been on screen for the
-    /// receipt gate's dwell, tuwunel serves Alice's public `m.read` receipt on it for the main timeline, and nio's sync
+    /// receipt gate's dwell (`AttentionFacts.seenDwell`, the test's to advance), tuwunel serves Alice's public `m.read` receipt on it for the main timeline, and nio's sync
     /// applies the same receipt.
     @Test func readReceiptFromTheOpenTimelineReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
@@ -27,6 +27,8 @@ struct ReceiptCapabilityTests {
 
             // Act
             try await app.attend()
+            try await app.settle("the window brought forward with Bob's message on screen") { true }
+            try await scenario.server.timeline.advance(by: AttentionFacts.seenDwell)
             try await app.settle("Alice's receipt at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID }) == true
             })

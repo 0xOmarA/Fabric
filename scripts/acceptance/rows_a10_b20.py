@@ -1,0 +1,609 @@
+"""A10 (the session survives access-token refresh) and B20 (profile: display name, picture, time zone)."""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+
+# MARK: A short-lived token server and a recording proxy
+
+
+ACCESS_TTL = 40
+"""The access token's lifetime the A10 server issues, in seconds: the app refreshes at half of it."""
+
+
+def token_server(t: Row, access_ttl: int, refresh_ttl: int = 3600) -> kit.Server:
+    """The row's server, issuing refresh tokens with access tokens that live `access_ttl` seconds. tuwunel reads its
+    settings from `TUWUNEL_<KEY>` environment variables over the config file, and the runner starts it with this
+    process's environment, so the two keys are set only while it starts."""
+    keys = {"TUWUNEL_ACCESS_TOKEN_TTL": str(access_ttl), "TUWUNEL_REFRESH_TOKEN_TTL": str(refresh_ttl)}
+    saved = {key: os.environ.get(key) for key in keys}
+    os.environ.update(keys)
+    try:
+        return t.server()
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def short(token: Optional[str]) -> str:
+    """A token's fingerprint for evidence; the token itself never goes into evidence."""
+    return hashlib.sha256(token.encode()).hexdigest()[:8] if token else "-"
+
+
+class TokenProxy:
+    """An HTTP forwarder in front of the server that the app is signed in through. It records, for every request, when
+    it arrived, its method, path, the access token it presented and the answer's status, and every token the server
+    issued in a login or refresh answer: the independent view of which token the app and its agent use."""
+
+    def __init__(self, upstream: kit.Server, port: int):
+        self.upstream = upstream
+        self.port = port
+        self.url = f"http://127.0.0.1:{port}"
+        self.requests: List[Dict[str, Any]] = []
+        self.issued: List[Dict[str, Any]] = []
+        self.lock = threading.Lock()
+        proxy = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def forward(self) -> None:
+                proxy.forward(self)
+
+            do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward
+
+        class Quiet(ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                pass  # a client that closed its connection (a cancelled long-poll); every answer is recorded above
+
+        self.httpd = Quiet(("127.0.0.1", port), Handler)
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def forward(self, handler: BaseHTTPRequestHandler) -> None:
+        arrived = time.monotonic()
+        length = int(handler.headers.get("Content-Length") or 0)
+        body = handler.rfile.read(length) if length else None
+        headers = {k: v for k, v in handler.headers.items() if k.lower() not in ("host", "connection", "keep-alive")}
+        auth = handler.headers.get("Authorization", "")
+        token = auth[7:] if auth.startswith("Bearer ") else None
+        if token is None and "access_token=" in handler.path:
+            token = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query).get("access_token", [None])[0]
+        connection = http.client.HTTPConnection("127.0.0.1", self.upstream.port, timeout=300)
+        try:
+            connection.request(handler.command, handler.path, body=body, headers=headers)
+            answer = connection.getresponse()
+            payload = answer.read()
+            status, reason, answer_headers = answer.status, answer.reason, answer.getheaders()
+        except OSError as error:
+            payload, status, reason, answer_headers = str(error).encode(), 502, "Bad Gateway", []
+        finally:
+            connection.close()
+        path = urllib.parse.urlsplit(handler.path).path
+        record = {"at": arrived, "done": time.monotonic(), "method": handler.command, "path": path, "token": token,
+                  "status": status, "body": payload if path.endswith("/sync") else b"", "sent": body or b"",
+                  "errcode": errcode(payload) if status >= 400 else None}
+        with self.lock:
+            self.requests.append(record)
+            if status == 200 and handler.command == "POST" and (path.endswith("/login") or path.endswith("/refresh")):
+                try:
+                    issued = json.loads(payload)
+                    presented = json.loads(body or b"{}").get("refresh_token") if path.endswith("/refresh") else None
+                except ValueError:
+                    issued, presented = {}, None
+                self.issued.append({"at": record["done"], "kind": "login" if path.endswith("/login") else "refresh",
+                                    "access": issued.get("access_token"), "refresh": issued.get("refresh_token"),
+                                    "expires_ms": issued.get("expires_in_ms"), "presented": presented})
+        try:
+            handler.send_response(status, reason)
+            for key, value in answer_headers:
+                if key.lower() not in ("transfer-encoding", "connection", "content-length", "keep-alive"):
+                    handler.send_header(key, value)
+            handler.send_header("Content-Length", str(len(payload)))
+            handler.end_headers()
+            if handler.command != "HEAD":
+                handler.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            # The client gave up on the request (a long-poll it cancelled); the record above still holds.
+            handler.close_connection = True
+
+    def grants(self, kind: Optional[str] = None, after: float = 0.0) -> List[Dict[str, Any]]:
+        with self.lock:
+            return [g for g in self.issued if (kind is None or g["kind"] == kind) and g["at"] > after]
+
+    def seen(self, after: float = 0.0) -> List[Dict[str, Any]]:
+        with self.lock:
+            return [r for r in self.requests if r["at"] > after]
+
+    def all_secrets(self) -> List[str]:
+        with self.lock:
+            return [s for g in self.issued for s in (g["access"], g["refresh"]) if s]
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def errcode(payload: bytes) -> Optional[str]:
+    try:
+        return json.loads(payload or b"{}").get("errcode")
+    except (ValueError, AttributeError):
+        return None
+
+
+def refresh_timing(proxy: TokenProxy) -> List[Dict[str, Any]]:
+    """For each refresh: how long after the replaced token was issued it came, that token's lifetime, and how many
+    requests carrying the replaced token the server answered M_UNKNOWN_TOKEN before it."""
+    with proxy.lock:
+        grants, requests = list(proxy.issued), list(proxy.requests)
+    found = []
+    for grant in grants:
+        if grant["kind"] != "refresh":
+            continue
+        replaced = next((g for g in grants if g["refresh"] == grant["presented"]), None)
+        if replaced is None:
+            continue
+        refused = [r for r in requests if r["token"] == replaced["access"] and r["errcode"] == "M_UNKNOWN_TOKEN"]
+        found.append({"after": grant["at"] - replaced["at"], "lifetime": (replaced["expires_ms"] or 0) / 1000,
+                      "refused": len(refused), "first_refused": refused[0]["path"] if refused else None,
+                      "token": short(replaced["access"])})
+    return found
+
+
+class Via:
+    """The proxy in the place of the server for `steps.sign_in`, which types the server's address."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+
+def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
+    """Whether a sync request with `token` that arrived after `after` was answered with `event_id`."""
+    return any(r["path"].endswith("/sync") and r["token"] == token and r["status"] == 200
+               and event_id.encode() in r["body"] for r in proxy.seen(after))
+
+
+def stale_use(proxy: TokenProxy, grace: float = 3.0) -> List[str]:
+    """Requests that presented an access token later than `grace` seconds after a refresh answer replaced it."""
+    found = []
+    with proxy.lock:
+        grants, requests = list(proxy.issued), list(proxy.requests)
+    for index, grant in enumerate(grants[:-1]):
+        successor = next((g for g in grants[index + 1:] if g["presented"] == grant["refresh"]), None)
+        if successor is None:
+            continue
+        late = [r for r in requests if r["token"] == grant["access"] and r["at"] > successor["at"] + grace]
+        if late:
+            found.append(f"{len(late)} requests with access token {short(grant['access'])} after it was replaced, "
+                         f"first {late[0]['method']} {late[0]['path']} {late[0]['at'] - successor['at']:.1f} s later")
+    return found
+
+
+def refresh_reuse(proxy: TokenProxy) -> List[str]:
+    """Refresh tokens presented more than once."""
+    presented = [g["presented"] for g in proxy.grants("refresh")]
+    return [short(p) for p in set(presented) if p and presented.count(p) > 1]
+
+
+def rejected(token: str, base: str) -> Optional[str]:
+    """The server's errcode for `token` on whoami, or None while it is accepted."""
+    try:
+        matrix.request(base, "GET", "/_matrix/client/v3/account/whoami", token)
+        return None
+    except matrix.MatrixError as error:
+        if error.status != 401:
+            raise
+        return json.loads(error.body or "{}").get("errcode", "401")
+
+
+# MARK: The unified log
+
+
+def log_leaks(t: Row, pids: List[int], words: List[str], marker: str, since: str) -> List[str]:
+    """Which of `words` the unified log entries of `pids` (the app's launches and the agent) hold since `since`, at
+    every level, searched here rather than in the predicate, because /usr/bin/log writes its own arguments into the
+    log. The entries are chosen by process id, not by path: every row's bundle is a clone of the same binary, and the
+    log names all of them by the path of whichever copy it saw first. `marker` was written into the log by the row
+    itself (/usr/bin/logger) and must come back, and the processes must have logged something, so an empty answer
+    means the search worked and found nothing, not that it saw no log at all."""
+    chosen = " OR ".join(f"processID == {pid}" for pid in sorted(set(pids)))
+    predicate = f'({chosen}) OR eventMessage == "{marker}"'
+    result = kit.run(["/usr/bin/log", "show", "--start", since, "--style", "ndjson", "--info", "--debug",
+                      "--predicate", predicate], check=False, timeout=600)
+    entries = []
+    for line in result.stdout.splitlines():
+        if line.startswith("{"):
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    messages = [e.get("eventMessage", "") for e in entries if "eventMessage" in e]
+    own = [e for e in entries if e.get("processID") in pids]
+    if marker not in messages or not own:
+        raise Fail(f"the unified log search since {since} found the row's marker: {marker in messages}, entries of "
+                   f"pids {sorted(set(pids))}: {len(own)} (exit {result.returncode}: {result.stderr.strip()[:200]}), "
+                   f"so it cannot vouch that nothing was logged")
+    fabric = sum(1 for e in own if str(e.get("subsystem", "")).startswith("app.fabric"))
+    t.note(f"read {len(own)} unified log entries of pids {sorted(set(pids))} since {since}, {fabric} of them under "
+           f"Fabric's own subsystem")
+    return [w for w in words if any(w in m for m in messages)]
+
+
+def mark_log(text: str) -> None:
+    subprocess.run(["/usr/bin/logger", text], check=False, stdin=subprocess.DEVNULL, capture_output=True)
+
+
+def act(app: kit.App, *arguments: str, patience: float = 30) -> None:
+    """One driver command on the app, asked again while the driver answers "no windows" (exit 2): a busy app on a
+    loaded Mac does not answer Accessibility within the driver's 5 s, which is not an answer about its windows. Any
+    other failure, or "no windows" for `patience` seconds, fails the row."""
+    deadline = time.monotonic() + patience
+    while True:
+        result = app.ax(*arguments, check=False)
+        if result.returncode == 0:
+            return
+        if result.returncode != 2 or time.monotonic() > deadline:
+            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+        time.sleep(1)
+
+
+# MARK: A10
+
+
+def send_from_app(t: Row, app: kit.App, viewer: matrix.User, text: str) -> str:
+    act(app, "set", "role=AXTextArea;label=Message", text)
+    act(app, "press", "role=AXButton;exact=Send")
+    found = t.wait(f"“{text}” from the app on the server",
+                   lambda: [m for m in viewer.texts(t.room) if m["body"] == text], 30)
+    return found[0]["event_id"]
+
+
+def never_asked_to_sign_in(t: Row, app: kit.App, when: str) -> None:
+    shown = [s for s in app.texts() if "Sign in to Matrix" in s or "Your session ended" in s or s == "Sign In Again"]
+    t.check(not shown, f"{when}: the window shows no sign-in page and no session-ended banner ({shown or 'none'})")
+
+
+@row("A10", "The session survives access-token refresh", unlocked=True)
+def a10(t: Row) -> None:
+    since = kit.stamp()
+    marker = f"fabric-acceptance-a10-marker-{secrets.token_hex(6)}"
+    server = token_server(t, ACCESS_TTL)
+    alice, bob = server.register("alice"), server.register("bob")
+    proxy = TokenProxy(server, t.instance.port_base + 9)
+    try:
+        a10_body(t, server, proxy, alice, bob, marker, since)
+    finally:
+        proxy.close()
+
+
+def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User, marker: str,
+             since: str) -> None:
+    texts: List[str] = []
+    agents: List[int] = []
+
+    def note_agent() -> None:
+        pid = t.agent_pid()
+        if pid and pid not in agents:
+            agents.append(pid)
+
+    app = t.launch()
+    device = steps.sign_in(t, app, Via(proxy.url), alice)
+    login = t.wait("the app's login answer through the proxy", lambda: proxy.grants("login"), 10)[0]
+    t.check(bool(login["refresh"]) and bool(login["expires_ms"]),
+            f"the app's password login asked for and got a refresh token (access token {short(login['access'])} "
+            f"lives {login['expires_ms']} ms)")
+    name = f"Refresh room {secrets.token_hex(2)}"
+    steps.open_room(t, app, alice, bob, name)
+    note_agent()
+
+    # The app refreshes while it runs.
+    refreshed = t.wait("the app to refresh its access token", lambda: proxy.grants("refresh"), ACCESS_TTL * 3)[0]
+    t.check(refreshed["presented"] == login["refresh"],
+            f"the app refreshed {refreshed['at'] - login['at']:.1f} s after sign-in with the login's refresh token; "
+            f"new access token {short(refreshed['access'])}")
+    expiry = login["at"] + login["expires_ms"] / 1000
+    t.wait("the first access token's lifetime to end", lambda: time.monotonic() > expiry + 2, ACCESS_TTL * 2)
+    code = rejected(login["access"], server.url)
+    t.check(code is not None, f"the server now refuses the first access token ({code})")
+    heard = f"bob after the refresh {secrets.token_hex(3)}"
+    texts.append(heard)
+    event = bob.send_text(t.room, heard)
+    t.wait("a sync answer with bob's message to the app's refreshed token",
+           lambda: any(synced(proxy, g["access"], event, refreshed["at"]) for g in proxy.grants("refresh")), 30)
+    t.note(f"the app's sync with a refreshed token received bob's {event}")
+    steps.wait_shows(t, app, heard, timeout=20)
+    said = f"alice after the refresh {secrets.token_hex(3)}"
+    texts.append(said)
+    sent_at = time.monotonic()
+    sent = send_from_app(t, app, bob, said)
+    send = [r for r in proxy.seen(sent_at) if r["method"] == "PUT" and "/send/" in r["path"] and r["status"] == 200]
+    tokens = {g["access"]: g for g in proxy.grants("refresh")}
+    t.check(bool(send) and all(r["token"] in tokens for r in send),
+            f"the app sent “{said}” ({sent}) with a refreshed access token "
+            f"({', '.join(short(r['token']) for r in send) or 'no send seen'})")
+    never_asked_to_sign_in(t, app, "while the app ran")
+    t.check(device in {d["device_id"] for d in alice.devices()}, f"the server still lists the app's device {device}")
+
+    # Only the agent runs: it refreshes and goes on syncing.
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    app.quit()
+    quit_at = time.monotonic()
+    agent = t.wait("the agent launchd runs to hold the account store",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
+    note_agent()
+    handed = proxy.grants("refresh")[-1]
+    agent_refresh = t.wait("the agent to refresh the access token",
+                           lambda: proxy.grants("refresh", after=quit_at), ACCESS_TTL * 3)[0]
+    t.check(not app.alive() and agent_refresh["presented"] == handed["refresh"],
+            f"with the app quit, the agent (pid {agent}) refreshed {agent_refresh['at'] - quit_at:.1f} s after the "
+            f"quit with the refresh token the app last received; new access token {short(agent_refresh['access'])}")
+    expiry = handed["at"] + (handed["expires_ms"] or 0) / 1000
+    t.wait("the app's last access token's lifetime to end", lambda: time.monotonic() > expiry + 2, ACCESS_TTL * 2)
+    t.check(rejected(handed["access"], server.url) is not None,
+            f"the server now refuses the app's last access token {short(handed['access'])}")
+    background = f"bob while only the agent runs {secrets.token_hex(3)}"
+    texts.append(background)
+    event = bob.send_text(t.room, background)
+    t.wait("a sync answer with bob's message to the agent's refreshed token",
+           lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
+                       for g in proxy.grants("refresh", after=quit_at)), 60)
+    t.note(f"the agent's sync with its refreshed token received bob's {event}")
+
+    note_agent()
+    # The app comes back on the agent's tokens.
+    relaunched = time.monotonic()
+    second = t.launch()
+    t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
+    steps.wait_shows(t, second, name, timeout=30)
+    act(second, "select", f"role=AXCell;label={name}")
+    second.wait_for(f"the composer of “{name}” after the relaunch", 20, role="AXTextArea", label="Message")
+    steps.wait_shows(t, second, background, timeout=30)
+    back = f"alice after the relaunch {secrets.token_hex(3)}"
+    texts.append(back)
+    sent_at = time.monotonic()
+    sent = send_from_app(t, second, bob, back)
+    send = [r for r in proxy.seen(sent_at) if r["method"] == "PUT" and "/send/" in r["path"] and r["status"] == 200]
+    agent_tokens = {g["access"] for g in proxy.grants("refresh", after=quit_at)}
+    t.check(bool(send) and all(r["token"] in agent_tokens for r in send),
+            f"the relaunched app sent “{back}” ({sent}) with a token refreshed after the quit "
+            f"({', '.join(short(r['token']) for r in send) or 'no send seen'})")
+    never_asked_to_sign_in(t, second, "after the relaunch")
+    note_agent()
+    logins = proxy.grants("login")
+    t.check(len(logins) == 1, f"one password login in the whole run ({len(logins)}): nothing signed in again")
+
+    # Neither token, nor the password, nor a message text in the unified log.
+    mark_log(marker)
+    words = proxy.all_secrets() + [alice.password] + texts
+    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words, marker, since)
+    names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
+             for w in leaked]
+    t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
+            f"{len(texts)} message texts appears in the app's or agent's unified log entries"
+            + (f"; FOUND: {', '.join(names)}" if leaked else ""))
+
+    # No token was used after it was replaced, no refresh token twice, no 401 answered to the app or the agent.
+    stale = stale_use(proxy)
+    t.check(not stale, "no access token was presented after a refresh replaced it" + (f": {stale}" if stale else ""))
+    reused = refresh_reuse(proxy)
+    t.check(not reused, f"each refresh token was presented once ({len(proxy.grants('refresh'))} refreshes)"
+            + (f"; reused: {reused}" if reused else ""))
+    others = [f"{r['method']} {r['path']} {r['errcode']}" for r in proxy.seen() if r["status"] == 401
+              and r["errcode"] != "M_UNKNOWN_TOKEN"]
+    t.note(f"other 401 answers (user-interactive auth offers): {others}")
+    timing = refresh_timing(proxy)
+    late = [f"token {x['token']} refreshed {x['after']:.1f} s after issue, lifetime {x['lifetime']:.0f} s, "
+            f"{x['refused']} requests refused first ({x['first_refused']})" for x in timing if x["refused"]]
+    schedule = ", ".join(f"{x['after']:.1f} s of {x['lifetime']:.0f}" for x in timing)
+    t.check(not late, f"every refresh came before its token expired, so the server refused no request ({schedule})"
+            + (f"; LATE: {late}" if late else ""))
+    t.note(f"refreshes: {len(proxy.grants('refresh'))}, requests through the proxy: {len(proxy.seen())}, after the "
+           f"relaunch {len(proxy.seen(relaunched))}")
+
+
+# MARK: B20
+
+
+def png(side: int = 64, colour: bytes = b"\x2a\x7a\xe2") -> bytes:
+    """A small solid-colour PNG."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    raw = b"".join(b"\x00" + colour * side for _ in range(side))
+    header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def upload(user: matrix.User, data: bytes, content_type: str = "image/png") -> str:
+    """Uploads `data` as `user` and returns its mxc URI."""
+    import urllib.request
+
+    req = urllib.request.Request(user.base + "/_matrix/media/v3/upload?filename=photo.png", data=data, method="POST")
+    req.add_header("Content-Type", content_type)
+    req.add_header("Authorization", "Bearer " + user.token)
+    with urllib.request.urlopen(req, timeout=30) as answer:
+        return json.loads(answer.read())["content_uri"]
+
+
+def profile(user: matrix.User, of: str) -> Dict[str, Any]:
+    return user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(of)}")
+
+
+def mac_time_zone() -> str:
+    """The Mac's time zone identifier, as /etc/localtime names it."""
+    return os.readlink("/etc/localtime").split("zoneinfo/", 1)[1]
+
+
+def checkbox(app: kit.App, label: str) -> Optional[bool]:
+    """The state of the checkbox titled `label`, or None while the window shows none."""
+    node = app.find(role="AXCheckBox", label=label)
+    if node is None:
+        return None
+    return str(node.get("value")) in ("1", "true", "True")
+
+
+def field_value(app: kit.App, label: str) -> Optional[str]:
+    node = app.find(role="AXTextField", exact=label)
+    return None if node is None else node.get("value", "")
+
+
+NAME = "role=AXTextField;exact=Name"
+SHARE = "role=AXCheckBox;label=Share my time zone"
+PHOTO = "role=AXButton;exact=Profile photo"
+
+
+def open_account_information(t: Row, app: kit.App, user: matrix.User) -> None:
+    """Settings…, then the account's row, then its Account information tab, which shows the Name field. The
+    sidebar's rows carry no label through Accessibility (a defect, recorded), so the account's row is chosen by its
+    place: the list holds the account rows first."""
+    act(app, "menu", "Fabric/Settings…")
+    listing = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
+    rows = [n for n in app.tree() if n["path"].startswith(listing["path"] + "/") and n["role"] == "AXRow"]
+    t.note(f"the Settings sidebar lists {len(rows)} rows, of which "
+           f"{sum(1 for n in rows if n.get('title') or n.get('description'))} carry a label")
+    act(app, "select", f"path={listing['path']}/0")
+    app.wait_for(f"the account pane of {user.user_id}", 20, role="AXStaticText", label=user.user_id)
+    act(app, "press", "role=AXButton;exact=Account information")
+    app.wait_for("Account information's Name field", 20, role="AXTextField", exact="Name")
+
+
+def photo_actions(app: kit.App) -> List[str]:
+    node = app.find(role="AXButton", exact="Profile photo")
+    return [a for a in (node or {}).get("actions", [])]
+
+
+def fetched(proxy: TokenProxy, mxc: str, after: float) -> List[str]:
+    """The app's requests for the media `mxc` (download or thumbnail) that arrived after `after`."""
+    media = mxc.split("/")[-1]
+    return [r["path"] for r in proxy.seen(after) if "/media/" in r["path"] and r["path"].endswith(media)
+            and r["status"] == 200]
+
+
+@row("B20", "Profile: display name, picture, time zone", unlocked=True)
+def b20(t: Row) -> None:
+    server = t.server()
+    proxy = TokenProxy(server, t.instance.port_base + 9)
+    try:
+        b20_body(t, server, proxy)
+    finally:
+        proxy.close()
+
+
+def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
+    problems: List[str] = []
+
+    def expect(what: str, predicate: Any, timeout: float, evidence: str) -> bool:
+        """Waits for `predicate`; notes `evidence` when it holds, and the failure when it does not, then goes on, so
+        one defect does not hide the next. The row fails at the end with every failure."""
+        try:
+            t.wait(what, predicate, timeout)
+        except Fail as failure:
+            problems.append(str(failure))
+            t.note(f"FAILED: {failure}")
+            return False
+        t.note(evidence)
+        return True
+
+    alice, bob = server.register("alice"), server.register("bob")
+    room = bob.create_room(f"Profile room {secrets.token_hex(2)}", invite=[alice.user_id])
+    alice.join(room)
+    elsewhere = matrix.login(server.url, alice.localpart, alice.password, "ELSEWHERE")
+    me = matrix.quote(alice.user_id)
+    # A picture is already set when the app signs in: whether the app fetches that one tells a picture it never
+    # downloads from a change it does not follow.
+    first = upload(elsewhere, png(colour=b"\xe2\x7a\x2a"))
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": first})
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, Via(proxy.url), alice)
+    app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
+    open_account_information(t, app, alice)
+    expect("the app to fetch the picture set before it signed in", lambda: fetched(proxy, first, 0.0), 30,
+           f"the picture set before sign-in ({first}) was fetched by the app "
+           f"({', '.join(fetched(proxy, first, 0.0)[:2])})")
+
+    # Display name: the app sets it, the server and bob see it; another session sets it, the field follows.
+    name = f"Alice {secrets.token_hex(2)}"
+    # The field takes the text only while it has the focus, as a person typing it would give it.
+    act(app, "focus", NAME)
+    act(app, "set", NAME, name)
+    act(app, "action", NAME, "AXConfirm")
+    expect("the server's profile to hold the name typed in the app",
+           lambda: profile(bob, alice.user_id).get("displayname") == name, 30,
+           f"Name “{name}” typed in Settings: the server's profile holds it")
+    expect("bob's view of alice's member event to carry the new name",
+           lambda: bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
+                            ).get("displayname") == name, 30,
+           "alice's member event in the room, read by bob, carries it")
+    other = f"Alice elsewhere {secrets.token_hex(2)}"
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/displayname", {"displayname": other})
+    expect(f"the Name field to show “{other}” set from another session",
+           lambda: field_value(app, "Name") == other, 30,
+           f"Name set to “{other}” by another session over the API: the app's Name field shows it")
+
+    # Time zone: the app shares and stops sharing the Mac's; another session's change shows in the checkbox.
+    zone = mac_time_zone()
+    t.check(checkbox(app, "Share my time zone") is False,
+            "Account information offers “Share my time zone”, off by default (tuwunel offers m.profile_fields)")
+    act(app, "press", SHARE)
+    expect(f"the server's profile to hold m.tz {zone}", lambda: profile(bob, alice.user_id).get("m.tz") == zone, 30,
+           f"“Share my time zone” turned on in the app: the server's profile holds m.tz = {zone}, the Mac's zone")
+    act(app, "press", SHARE)
+    expect("the server's profile to drop m.tz", lambda: "m.tz" not in profile(bob, alice.user_id), 30,
+           "turned off again in the app: the server's profile holds no m.tz")
+    far = "Pacific/Auckland" if zone != "Pacific/Auckland" else "America/Lima"
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/m.tz", {"m.tz": far})
+    if not expect("the checkbox to turn on after another session shared a time zone",
+                  lambda: checkbox(app, "Share my time zone") is True, 30,
+                  f"another session set m.tz = {far}: the app's “Share my time zone” shows on"):
+        act(app, "press", "role=AXButton;exact=Close")
+        open_account_information(t, app, alice)
+        t.note(f"after closing and reopening Settings the checkbox shows "
+               f"{'on' if checkbox(app, 'Share my time zone') else 'off'}; the server holds m.tz = "
+               f"{profile(bob, alice.user_id).get('m.tz')}")
+    else:
+        elsewhere.call("DELETE", f"/_matrix/client/v3/profile/{me}/m.tz")
+        expect("the checkbox to turn off after another session removed m.tz",
+               lambda: checkbox(app, "Share my time zone") is False, 30,
+               "another session removed m.tz: the checkbox shows off")
+
+    # Picture from another session: the app fetches it from the server (the picture itself is not readable through
+    # Accessibility, so the proxy's record of the app's media requests is the outside view).
+    set_at = time.monotonic()
+    mxc = upload(elsewhere, png())
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": mxc})
+    expect("the app to fetch the picture another session set while it ran", lambda: fetched(proxy, mxc, set_at), 45,
+           f"another session set the picture {mxc}: the app fetched it from the server "
+           f"({', '.join(fetched(proxy, mxc, set_at)[:2])})")
+    media = sorted({r["path"].split("/media/")[1].split("/")[0] for r in proxy.seen() if "/media/" in r["path"]})
+    t.note(f"media requests the app made in the whole run, by kind: {media}")
+    actions = photo_actions(app)
+    t.note(f"the profile photo offers {actions} through Accessibility; its Choose Photo and Remove Photo actions "
+           f"are not among them (a defect, recorded), and its menu is not part of a window the driver reads")
+    problems.append("not automatable yet: choosing or removing a picture in the app. Choose Photo… opens the "
+                    "system open panel, which the suite bundle offers no stand-in for, and neither picture action "
+                    "is reachable through Accessibility (see the defect file)")
+    raise Fail(" | ".join(problems))

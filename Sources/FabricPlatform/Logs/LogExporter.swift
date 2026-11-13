@@ -76,7 +76,8 @@ package struct OSLogExporter: Sendable {
         do {
             switch scope {
             case .allProcesses: return try OSLogStore.local()
-            case .thisProcess: return try OSLogStore(scope: .currentProcessIdentifier)
+            // In a merged export this process reads its own store; the agent's part is the file the agent wrote.
+            case .thisProcess, .thisProcessAndAgent: return try OSLogStore(scope: .currentProcessIdentifier)
             }
         } catch {
             throw .storeUnavailable(scope)
@@ -90,6 +91,8 @@ package enum LogScope: Sendable, Equatable {
     case allProcesses
     /// Only the exporting process.
     case thisProcess
+    /// The exporting app and the agent, which wrote its own entries when the app asked (`AppLogExport`).
+    case thisProcessAndAgent
 }
 
 /// What an export wrote.

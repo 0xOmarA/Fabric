@@ -480,8 +480,9 @@ struct SettingsPaneRowsTests {
         #expect(here.line == PrivacyCopy.backupOff)
     }
 
-    /// Unchecking Key backup in Privacy & Security asks "Turn Off Key Backup?" and sends nothing; Cancel sends nothing;
-    /// Turn Off runs `disableBackup` once; checking runs `enableBackup` at once.
+    /// Unchecking Key backup in Privacy & Security asks "Turn off key backup?" in the card's confirmation strip, saying
+    /// what it loses, and sends nothing; Cancel sends nothing; Continue runs `disableBackup` once; checking runs
+    /// `enableBackup` at once.
     @Test func uncheckingKeyBackupInThePaneAsksThenDisables() async throws {
         // Arrange
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -490,27 +491,25 @@ struct SettingsPaneRowsTests {
         let account = SettingsAccount(key: key, userId: try UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }
-        let toggle = try #require(model.keyBackupToggle)
 
         // Act
         model.setKeyBackup(false)
-        let asked = toggle.state
+        let asked = EncryptionStatus(actions.state)
         let callsWhileAsking = gateway.calls
-        toggle.cancelTurnOff()
+        actions.decline()
         let afterCancel = gateway.calls
         model.setKeyBackup(false)
-        toggle.confirmTurnOff()
+        actions.confirm()
         await actions.settled()
         let afterTurnOff = gateway.calls
         model.setKeyBackup(true)
         await actions.settled()
 
         // Assert
-        #expect(asked == .askingToTurnOff)
+        #expect(asked == .confirming(title: "Turn off key backup?", consequences: [SecurityCopy.consequence(.newKeysNotBackedUp)]))
         #expect(callsWhileAsking.isEmpty)
         #expect(afterCancel.isEmpty)
         #expect(afterTurnOff == [SecurityCall(action: .disableBackup, consent: nil)])
-        #expect(toggle.state == .idle)
         #expect(gateway.calls == [SecurityCall(action: .disableBackup, consent: nil), SecurityCall(action: .enableBackup, consent: nil)])
     }
 }

@@ -3,7 +3,7 @@ internal import FabricAPI
 internal import FabricAccount
 package import FabricCore
 internal import FabricE2EE
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricSync
@@ -219,8 +219,9 @@ extension MainWindowController: MenuCommandHandling {
             return false
         }
         return TimelineRowAction.available(
-            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
-            .contains(action)
+            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
+            forwarding: model.forwardReach, thread: model.key.thread
+        ).contains(action)
     }
 
     /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
@@ -443,7 +444,7 @@ extension MainWindowController: MenuCommandHandling {
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions, chooser: self.parts.chooser))
         }
     }
 
@@ -517,11 +518,18 @@ extension MainWindowController: MenuCommandHandling {
         let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
         let account = session.surface.key
         let controller = FormHosting.directory(
-            model, server: session.surface.account.userId.server.rawValue,
+            model, server: session.surface.account.userId.server.rawValue, presentation: parts.presentation,
             open: { [weak self] link in
                 self?.closeForm()
                 self?.navigate(to: .link(account, link))
             },
+            preview: mayPreview(in: session)
+                ? { [weak self, weak session, weak model] room in
+                    guard let self, let session else {
+                        return
+                    }
+                    self.presentRoomPreview(.room(room.id), via: model?.state.query?.server.map { [$0] } ?? [], in: session)
+                } : nil,
             createAccount: processParts.flatMap { parts in
                 parts.guestUpgrades.isFilled
                     ? { [weak self] in
@@ -701,6 +709,8 @@ package enum PresentedFormKind {
     case report(ReportModel)
     /// Room Info › Explore Space.
     case spaceExplorer(SpaceExplorerModel)
+    /// A room the account has not joined, previewed from the directory or a link.
+    case roomPreview(RoomPreviewModel)
     /// An operation that waits for the user's authentication.
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.

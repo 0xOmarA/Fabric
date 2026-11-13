@@ -280,6 +280,11 @@ struct ScreenStandInEngine: CallMediaEngine {
         await base.setMute(session, track, state)
     }
 
+    /// The engine's `sendTone`.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
+        await base.sendTone(session, tone)
+    }
+
     /// The engine's `shareScreen`.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         try await base.shareScreen(session, selection)

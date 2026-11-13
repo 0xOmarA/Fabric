@@ -39,8 +39,11 @@ struct UndecryptableRowTests {
 
     /// Each reason has its own sentence; only the reason EI cannot establish uses the general one.
     @Test func everyReasonSaysItsOwnSentence() {
+        // Arrange
+        let reasons = Self.reasons
+
         // Act
-        let sentences = Self.reasons.map(UndecryptableText.sentence(of:))
+        let sentences = reasons.map(UndecryptableText.sentence(of:))
 
         // Assert
         #expect(Set(sentences).count == sentences.count)

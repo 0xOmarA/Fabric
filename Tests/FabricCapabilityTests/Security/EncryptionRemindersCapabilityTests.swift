@@ -108,8 +108,8 @@ struct EncryptionRemindersCapabilityTests {
         }
     }
 
-    /// Alice's identity was published by another client's device that has since signed out, so no device can verify
-    /// a new Mac. Use Another Device says so on Verify This Mac at once ("None of your devices can verify this one"),
+    /// Alice's identity was published by another client's device, which signs out while Verify This Mac shows, so no
+    /// device can verify the new Mac any more. Use Another Device says so on the page at once ("None of your devices can verify this one"),
     /// in place of waiting out its deadline with nothing sent, and Use Recovery Key is still offered.
     @Test func useAnotherDeviceSaysWhenNoDeviceCanVerify() async throws {
         try await SecurityPeers.run { scenario, peers in
@@ -117,12 +117,15 @@ struct EncryptionRemindersCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
             try await phone.publishIdentity()
-            let logout = try await phone.nio.peer.send("raw_request", ["method": "POST", "path": "/_matrix/client/v3/logout", "body": [:]])
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             let window = try app.window
             try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
             let pages = try #require(window.firstRun?.controller)
+            let logout = try await phone.nio.peer.send("raw_request", ["method": "POST", "path": "/_matrix/client/v3/logout", "body": [:]])
+            try await app.settle("the phone's sign-out read by the app") {
+                if case .thisDeviceUnverified(let options)? = try? app.ownIdentity() { options.verifiers.isEmpty } else { false }
+            }
 
             // Act
             await app.act { pages.perform(.verifyWithAnotherDevice) }
@@ -176,7 +179,7 @@ struct EncryptionRemindersCapabilityTests {
             try await app.settle("no reminder once recovery exists") { app.footBanner == nil }
 
             // Assert
-            #expect(steps == [.keepSafe, .notify, .loginItems, .done])
+            #expect(steps == [.keepSafe, .notify, .loginItems, .done], "\(steps)")
             #expect(offered == .makeRecoveryKey)
             #expect(untouched == .loaded(.notConfigured), "nothing is made before Set Up Recovery")
             #expect(next == .notify)

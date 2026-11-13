@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricPlatform
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -10,15 +11,17 @@ package import Foundation
 /// | Setting | Effect |
 /// |---------|--------|
 /// | `FABRIC_DATA_ROOT=<folder>` (environment) | the data root and cache root of the run, as the agent role reads it |
-/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2) |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), never the login keychain |
 /// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
+/// | `FABRIC_AGENT_LABEL=<label>` (environment, with `FABRIC_DATA_ROOT`) | the registrar runs the agent as a launchd job of that label with its plist in the data root (`AgentJobChoice`), never the bundle's Login Items entry |
 /// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
 /// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
+/// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -40,6 +43,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let keychain: AppKeychainChoice
     /// Whether the agent registrar runs.
     package let registration: AgentRegistrationChoice
+    /// Which background item the registrar registers.
+    package let agentJob: AgentJobChoice
     /// Where launch milestones are reported.
     package let report: SuiteReportChoice
     /// The benchmark scenario to run, if any.
@@ -54,6 +59,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let devices: AppDevices
     /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
     package let attendance: PerfAttendance
+    /// Where the window's frames come from.
+    package let frames: SuiteFramesChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -65,11 +72,12 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display
     ) {
         self.root = root
         self.keychain = keychain
         self.registration = registration
+        self.agentJob = agentJob
         self.report = report
         self.scenario = scenario
         self.selfTest = selfTest
@@ -77,6 +85,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.call = call
         self.devices = devices
         self.attendance = attendance
+        self.frames = frames
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -126,9 +135,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
             case .scenario, .none: .unattended
             }
+        let agentJob: AgentJobChoice =
+            switch root {
+            case .folder(let folder): .suite(environment: environment, root: folder)
+            case .channel: .bundleItem
+            }
+        let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames)
     }
 
     /// The data root's paths.
@@ -146,6 +161,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         switch keychain {
         case .channel: .channel(BuildIdentity.channel)
         case .testRun(let run): .testRun(run)
+        }
+    }
+
+    /// The namespace of the process signals: the channel's, or one of the suite's own data root
+    /// (`DistributedProcessSignals.namespace(root:)`), so suite runs on one Mac never wake each other.
+    package var signalNamespace: String {
+        switch root {
+        case .channel: DistributedProcessSignals.namespace(root: nil)
+        case .folder(let folder): DistributedProcessSignals.namespace(root: folder)
         }
     }
 
@@ -246,6 +270,20 @@ nonisolated package enum SuiteCallChoice: Sendable, Equatable {
     case none
     /// A voice call in this room, to its other member.
     case voice(room: RoomId)
+}
+
+/// Where a window's frames come from: its display link in every production bundle, a timer in a suite bundle that
+/// asks for one, so the acceptance runner can read a window no display shows.
+nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
+    /// The window's display link (`DisplayLinkFrameSource`): refreshes only while a display shows the window.
+    case display
+    /// A 60 Hz timer (`TimerFrameSource`): refreshes whether or not a display shows the window.
+    case timer
+
+    /// The environment variable.
+    package static let variable = "FABRIC_SUITE_FRAMES"
+    /// Its value that selects the timer.
+    package static let timerValue = "timer"
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).

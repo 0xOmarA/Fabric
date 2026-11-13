@@ -4,7 +4,6 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 package import FabricUI
-internal import Observation
 internal import os
 
 /// First run after a sign-in on this Mac (DESIGN 3.23; `end_to_end_encryption.md`: clients "SHOULD encourage users to
@@ -29,8 +28,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private let session: AccountSession
     /// The pages, once shown.
     package private(set) var controller: FirstRunController?
-    /// The window's controller the pages are a sheet of.
-    private weak var host: NSViewController?
+    /// The sheet window that holds the pages.
+    private var sheet: NSWindow?
+    /// The pages' registration with the account's scope, which closes them when the account leaves.
+    private var presentation: AccountPresentation?
     /// The security action this first run started and waits for.
     private var waiting: SecurityAction?
     /// Whether `start` ran.
@@ -89,23 +90,34 @@ package final class FirstRunCoordinator: FirstRunHandling {
 
     /// Shows the pages once the overview says whether this Mac is verified and whether recovery exists.
     private func present(identity: OwnIdentityState, recovery: SecretStorageState) {
-        guard case .loaded(let setup) = recovery, let window, let host = window.window?.contentViewController else {
+        guard case .loaded(let setup) = recovery, let window else {
             return
         }
         let guest = session.capabilities.current.tokenAccess != .member
+        // Verify This Mac only where one of its ways can work: another device that can verify this one, or recovery to
+        // enter. Without either (a new account while this Mac is still publishing its own identity, or an account whose
+        // devices all signed out) the page could do nothing, and the foot's reminder leads to This Mac's row instead.
         let unverified: Bool
         switch identity {
         case .loading: return
-        case .thisDeviceUnverified, .identityChanged: unverified = true
+        case .thisDeviceUnverified(let options): unverified = !options.verifiers.isEmpty || setup == .configured
+        case .identityChanged: unverified = setup == .configured
         case .verified, .noIdentity: unverified = false
         }
         let plan = FirstRunPlan(
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
+        let holder = NSWindow(contentViewController: made)
+        // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
+        // as the account's other sheets do, and is laid out off screen where the window is.
+        guard let presentation = session.ui.attach(holder, to: window.window, as: .firstRun, ended: { [weak self] in self?.close() }) else {
+            ended = true
+            return
+        }
         controller = made
-        self.host = host
-        host.presentAsSheet(made)
+        sheet = holder
+        self.presentation = presentation
     }
 
     /// Hands the end of the action this first run waits for to its page.
@@ -116,8 +128,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
         self.waiting = nil
         let actions = session.settings.securityActions
         switch (action, result) {
-        case (.setUpRecovery, .completed(.recoveryKeyCreated(let key?))):
-            controller.recoveryKeyMade(key.revealForRecovery())
+        case (.setUpRecovery, .completed(.recoveryKeyCreated(.some))):
+            // The key in words as the encryption card's strip shows it, read once from the finished action.
+            if case .finished(_, _, let key?, _) = EncryptionStatus(state) {
+                controller.recoveryKeyMade(key)
+            } else {
+                controller.recoveryKeyFailed()
+            }
         case (.setUpRecovery, _):
             Log.ui.notice("first run could not make the recovery key")
             controller.recoveryKeyFailed()
@@ -187,12 +204,21 @@ package final class FirstRunCoordinator: FirstRunHandling {
         session.health.actions.perform(.openLoginItems)
     }
 
-    /// Closes the pages.
+    /// Done: the pages close.
     package func finished() {
-        ended = true
-        if let controller {
-            host?.dismiss(controller)
+        close()
+    }
+
+    /// Closes the pages, once: Done, or the account left.
+    private func close() {
+        guard !ended else {
+            return
         }
+        ended = true
+        let shown = presentation
+        presentation = nil
+        shown?.end()
+        sheet = nil
     }
 
     /// What was typed, read as Settings reads it: a recovery key when it looks like one, otherwise a passphrase.

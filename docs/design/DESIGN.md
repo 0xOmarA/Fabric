@@ -1266,9 +1266,9 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `popoverRow` (readers, reactions) | 13 regular, one line | no | `bodyText` | [C66] |
 | `popoverDetail` | 12 regular, one line | no | `metaText` | [C66] |
 | `popoverSentence` ("Why?") | 13 regular, line height 18 | no | `bodyText` | [C66] |
-| `pickerSection` ("Frequently Used") | 12 semibold, one line | no | `metaText` | [C50] |
-| `pickerFooterName` | 13 semibold, one line | no | `bodyText` | [C50] |
-| `pickerFooterShortcode` | 12 regular, one line | no | `metaText` | [C50] |
+| `pickerSection` ("Smileys & People") | 15 bold, one line | no | `bodyText` | [C50] (`composer/033`) |
+| `pickerFooterName` | 15 bold, one line | no | `bodyText` | [C50] |
+| `pickerFooterShortcode` | 13 regular, one line | no | `metaText` | [C50] |
 | `profileCardName` | 17 bold, two lines | no | `bodyText` | [S13]; [SM60] |
 | `profilePaneName` | 22 bold, two lines | no | `bodyText` | [S13]; [SM61] |
 | `profileDetail` (user ID, presence, local time) | 12.5 regular, one line | no | `metaText` | [S13] |
@@ -1328,9 +1328,11 @@ Rules:
   by about 1.5 pt. Times and counts use monospaced digits so columns of times align.
 - Menus (13.5 pt on 26 pt rows, C65), tooltips, buttons, segmented controls, form controls and alerts use the system's
   fonts; Fabric sets none (`CustomViewAudit`, 5.5).
-- Nothing clips at the largest step: 3.0's `largestTextStepNeverClips` renders S1, S2 and S3 at `size28` and at
-  `size11`; every text run's sidecar frame is at least its fitting size, no run overlaps another, the avatar column
-  stays 36 pt and the body wraps.
+- Nothing clips at the largest step: 3.0's `largestTextStepNeverClips` renders the assembled window (the list, the
+  conversation with its message box, the thread in the right card) at `size30` (`t7`) and at `size11` (`t1`); in the
+  message rows and the composer, which the step scales, every label's sidecar frame holds its one line of text, no
+  run overlaps another of its row by more than a quarter of a line, the avatar column stays 36 pt and the body wraps
+  inside its card. Card headers keep their size and truncate a long topic by design, so they are not judged.
 - 2.6's contrast rules pair every role above with the background role it sits on (`textPairsMeetContrast`), and
   `ContrastSampler` (5.5) checks the rendered runs.
 
@@ -1430,7 +1432,7 @@ Density rules:
 | `dropTargetRadius` | 8 | a section's drop-target block, inset 4 | [C33] |
 | `headerButtonRadius` | 6 | the hover fills of the header's bare buttons (the star, the bell, Find and More) and of its title button | [C35] |
 | `tabUnderlineRadius` | 1 | the 2 pt selected-tab underline | [C35] |
-| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box is Slack's smaller 6 (`composer/047`) | [C55], [C61] |
+| `composerRadius` | 8 | the composer and the join and replacement bars, at every height: Slack's box (3.11.0); the inline editor's box too (`message-actions/033`) | [C55], [C61] |
 | `composerFillRadius` | 0 | the bands inside the composer, square, clipped by the box's corners | [C56] |
 | `hoverCellRadius` | 6 | hover and pressed fills of the hover bar's 32 pt cells, rounded squares 2 pt inside each cell (Slack's, `message-actions/007`) | [C51]; 2.5 `hoverBar` |
 | `mediaRadius` | 8 | images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge | [C42], [C43], [C44] |
@@ -1619,7 +1621,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `callControl` / `callSelfView` | 44 / 200 × 125 | the call window | revision 2; 3.25.4 |
 | `popoverList` | 300 wide, up to 420 tall; title row 36; rows 28; avatars 20 | readers, reactions | [C66] |
 | `sentencePopover` | 280 wide, 14 padding | "Why?" | [C66] |
-| `reactionPicker` | 344 wide, up to 420 tall; category strip 32; cells 36 on 8 columns, glyphs 28; footer 40 | | [C50]; [SM55] |
+| `reactionPicker` | 361 wide, up to 480 tall; category strip 41; cells 37 by 33 on 9 columns, glyphs 22; footer 52 | | [C50]; [SM55] |
 | `searchConversationRow` | 46; tile 32 | | [C64] |
 | `searchResultAvatar` | 28 | message result cards | [C64] |
 | `searchFileTile` / `searchDocumentRow` | 96 / 52 | the Files tab of results | [C64] |
@@ -1970,16 +1972,22 @@ exemption for code.
 | `composerFormatGlyph` | #5E5E5E | #9A9B9E | #3F3F3F | #C4C5C7 | `composerBand` | glyph 3:1. Slack's focused formatting bar | C55 formatting bar with the focus |
 | `composerGlyphIdle` | #C3C2C3 | #545558 | #8A898B | #8A8B8E | the message box's glass | decorative: the state, not the glyph, is the information (Slack greys its bar and Send this way) | C55 formatting bar without the focus, Send without content, tools while editing |
 | `composerPlaceholder` | #616061 | #8C8D90 | #454447 | #ABABAD | the message box's glass | 4.5:1. Slack's placeholder grey; L 6.26, D 4.6 on Slack's #222529 box | C55 placeholder |
-| `composerEdgeFocused` | #B6B6B7 | #6F7174 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus |
+| `composerEdgeFocused` | #B6B6B7 | #7D7F83 | #1D1C1D 60% | #E8E8E8 60% | the message box's glass | decorative; Slack's darker edge while the field has the focus (`composer/020`: #B6B6B7; dark `dark-extra/003`'s focused box, sampled #7D7F83 on its top and leading sides, #7C7E82 trailing, #7F8185 bottom, and `dark-extra/009`'s #7E8084); opaque, as `composerEdge` is, so all four sides read one colour | C55 message box edge with the focus; C61 edit box edge with the focus |
 | `composerText` | #1D1C1D | #D1D2D3 | #000000 | #E3E4E5 | the message box's glass | 7:1. Slack's message text | C55 typed text |
 | `composerFocusRing` | #46CFE7 | #46CFE7 | #1D9BD1 | #6FDDF0 | the card | decorative: the halo carries the state with it; Slack's own sky blue ring whatever the system accent (`composer/051`) | C55 keyboard focus ring line |
 | `composerFocusHalo` | #46CFE7 33%, renders #C0EFF7 | #46CFE7 33% | #1D9BD1 45% | #6FDDF0 45% | the card | decorative; Slack's 4 pt halo (`composer/051`) | C55 keyboard focus ring halo |
 | `composerEditFill` | #FFFFFF | #222529 | #FFFFFF | #222529 | the card | decorative; Slack's composer white and dark grey | C61 edit box |
-| `composerEditBand` | #1D1C1D 5%, renders #F4F4F4 | white 0% | #1D1C1D 8% | white 0% | `composerEditFill` | decorative; Slack's band along the edit box's bottom (`composer/047`) | C61 edit band |
-| `composerEditEdge` | #1D1C1D 15%, renders #DDDDDD | #E8E8E8 20%, renders #4A4C50 | #1D1C1D 40% | #E8E8E8 45% | the card | decorative; Slack keeps it light while the box has the focus (`composer/047`) | C61 edit box edge |
-| `composerEditRow` | #1D1C1D 2.5%, renders #F9F9F9 | white 3.5% | #1D1C1D 5% | white 6% | the card | decorative; Slack's neutral tint across the edited row (`composer/047`) | C61 edited row |
-| `composerCellPressed` | #1D1C1D 10%, renders #DEDEDE on the band | white 10% | #1D1C1D 18% | white 18% | `composerEditBand` | decorative; Slack's pressed cell, Aa while the cells show (`composer/047`) | C61 Aa and pressed format cells |
+| `composerEditEdge` | #DDDDDD | #4A4C50 | #A5A4A5 | #7B7D7F | the card | decorative; Slack's edit box edge at rest (`composer/047`: #DDDDDD); opaque, so the formatting band under its top side never darkens that side and all four sides read one colour; `composerEdgeFocused` while the box's text has the focus (`message-actions/033`, sampled #BABAB0 to #BEBBB6 at about 1.25x across the yellow row) | C61 edit box edge |
+| `composerEditRow` | #F2C744 20%, renders #FCF4DA | #F2C744 20%, renders #453F28 | #F2C744 30% | #F2C744 30% | the card | decorative; Slack's yellow across the row being edited (`message-actions/033`, sampled #FEF4D9 to #FFF5D7; `messages/049`): Slack's highlight yellow (#F2C744) at 20 percent, as its pinned row takes it at 10 percent (`dark-extra/003`'s pinned row #2F2D25 is that yellow at 10 percent over its #1B1D21 content; at 20 percent over #1A1D21 it renders #453F28) | C61 edited row |
 | `composerEditButtonEdge` | #1D1C1D 24%, renders #C9C9C9 | #E8E8E8 30% | #1D1C1D 50% | #E8E8E8 55% | the card | decorative; Slack's small outlined button (`composer/047`: #C5C4C3 to #CAC9C7) | C61 Cancel's outline |
+| `pickerCellHover` | #ECC3F9 | #AE80B6 | #D9A3EC | #C49ACB | the picker's popover | decorative; Slack's lilac behind the hovered or keyboard-chosen emoji (`message-actions/052` sampled #ECC3F9, `057` #AE80B6), radius 8 | C50 picker cell |
+| `pickerSearchEdge` | #7C7A7F | #75777A | #5E5D60 | #9A9C9E | the picker's popover | decorative; Slack's search field edge (`composer/033` and `message-actions/050` sampled #7C7A7F; dark Slack's `foreground_high`, `composer/044`); `composerFocusRing` while the field has the focus | C50 picker search |
+| `pickerFooter` | #1D1C1D 3% | white 3% | #1D1C1D 6% | white 6% | the picker's popover | decorative; Slack's footer band under the preview (`composer/033` #F8F8F8 on white) | C50 picker footer |
+| `suggestionFill` | #F8F8F8 | #222529 | #F8F8F8 | #222529 | the window | decorative; Slack's autocomplete list (`message-actions/060`, `composer/005` #F8F7F7) | C58 list |
+| `suggestionSelection` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `suggestionFill` | white text 6.2 m; Slack's full-bleed keyboard row (`message-actions/060`, `composer/005`; dark `message-actions/026`) | C58 chosen row |
+| `suggestionMatch` | #F4E5BA | #F2C744 25% | #F0D98F | #F2C744 35% | `suggestionFill` | decorative; Slack's pale yellow behind the typed part of a name (`message-actions/060` sampled #F4E5BA) | C58 match |
+| `suggestionMatchSelected` | #ECC75D | #ECC75D | #ECC75D | #ECC75D | `suggestionSelection` | decorative; Slack's deeper yellow behind the typed part on the chosen row (`message-actions/060` sampled #ECC75D) | C58 chosen match |
+| `suggestionMatchSelectedText` | #1E4D87 | #1E4D87 | #0B3A70 | #0B3A70 | `suggestionMatchSelected` | 5.3 m; Slack's dark blue for the typed part on the chosen row (`message-actions/060` sampled #1E4D87) | C58 chosen match text |
 | `composerBody` | white 0% | #1A1D21 60%, renders #26292D over the stand-in glass | white 0% | #1A1D21 60% | the message box's glass | decorative; keeps the dark box at Slack's graphite (owner/02: #222224) | C55 message box body |
 | `uploadPill` | #2E639E | #2E639E | #1E4D80 | #1E4D80 | the list under it | `onPrimary` L 6.19, L IC 8.65 | C56 upload toast: Slack's blue pill above the box (`composer/020`) |
 | `fileTilePDF` | #E12861 | #E12861 | #B8134A | #B8134A | the chip's `card` | glyph 3:1. `onPrimary` on it 4.49 | C56 attachment chip tile of a PDF (`composer/009`); C42's 40 pt file card tile of a PDF (`channel-header/003`) |
@@ -2454,7 +2462,6 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Add menu | `photo.on.rectangle` (Photo), `heart.square` (Sticker), `doc` (Attach Files…), `location` (Location), `chart.bar.xaxis` (Poll) | the composer's Add menu, images shown | 13.5 regular; Sticker is not a seal, which means only a verified person (3.14.1, G19), and not `face.smiling`, which 3.14's verification choice row uses for comparing emoji | 3.11; composer/026 |
 | Create menu | `square.and.pencil` (New Message), `person.2` (New Group or Room…), `square.grid.2x2` (Create Space…), `globe` (Browse Public Rooms…) | the rail's + menu, images shown | 13.5 regular | 3.3.4 |
 | Group mention | `megaphone` | the "@room" autocomplete row, in a 20 pt tile | 13 regular | [C58]; 3.11 |
-| Save an edit | `arrow.turn.down.left` | before the inline editor's Save title | 12 regular | [C61] |
 | Copy | `doc.on.doc` | a code block's copy cell (13), the recovery key's Copy (13), the message menu's Copy (13.5) | template, `metaText` on the code block | [C41], [C65]; 3.14 |
 | Message menu | `pencil` (Edit Message), `link` (Copy Link), `square.and.arrow.up` (Share), `pin` and `pin.slash` (Pin, Unpin), `person.2` (Reactions), `chart.bar.xaxis` (Poll Details, End Poll…), `chevron.left.forwardslash.chevron.right` (View Source), `exclamationmark.bubble` (Report…), `trash` (Undo Send…, Remove…) | the message menu, with the rows above for reactions, replies, forward and copy | 13.5 regular; destructive items take `systemRed` from the menu | [C65]; [Dir 10] |
 | Header ⋯ menu | `info.circle` (Conversation Details…), `star` and `star.slash` (Add to or Remove from Favourites), `message.badge` and `message` (Mark as Unread, Mark as Read), `arrow.down.to.line` (Move to Low Priority), `tag` (Tags), `link` (Copy Link to Conversation), `magnifyingglass` (Search in Conversation), `calendar` (Jump to Date…), `rectangle.portrait.and.arrow.right` (Leave Conversation…), `trash` (Forget Conversation…, Remove from List…) | the header's ⋯ menu | 13.5 regular | [C35], [C65] |
@@ -5349,15 +5356,18 @@ of the message's More actions menu [C65].
 #### C50 Reaction picker (owner W14.6; replaces C9's palette and picker)
 
 ```
- ╭──────────────────────────────────────────╮  NSPopover, 344 pt wide,
- │ 🕘 ☺ 🍃 🍴 ⚽ 🚗 💡 ♡ ⚑ [pack][pack]       │  up to 420 pt tall
- │ ( ⌕ Search Emoji                      )  │
- │ Frequently Used                          │
- │ 🎉 👀 ✅ 🔥 💜 🙌 👍 😂                  │  36 pt cells, 8 columns
- │ Smileys & People                         │
- │ 😀 😃 😄 😁 😆 🥹 😅 😂                  │
+ ╭──────────────────────────────────────────╮  NSPopover, 361 pt wide,
+ │  ☺   🍃   🍴   🚗   ⚽   💡   ♡   ⚑      │  480 pt tall (Slack's
+ │ ─────                                    │  composer/033, SM55)
+ │ ┌──────────────────────────────────────┐ │
+ │ │ Search all emoji                     │ │  36 pt field
+ │ └──────────────────────────────────────┘ │
+ │ Smileys & People                         │  15 pt bold heading
+ │ 😀 😃 😄 😁 😆 😅 🤣 😂 🙂               │  9 cells of 37 x 33 pt
+ │ 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘               │
  │──────────────────────────────────────────│
- │ 🎉  Party Popper                         │  footer, 40 pt
+ │ 😀  grinning               ✋ Skin Tone  │  52 pt footer
+ │     :grinning:                           │
  ╰──────────────────────────────────────────╯
 ```
 
@@ -5399,6 +5409,49 @@ of the message's More actions menu [C65].
   `:shortcode:` in 12 pt `metaText` (`pickerFooterShortcode`): from ES's
   generated emoji table for an emoji, the pack's shortcode for a pack image
   ("Party Popper  :tada:").
+- The composer's Emoji button [C55] and the edit's Emoji [C61] open Slack's other picker, the one `composer/033` measures
+  (`EmojiPickerController`, insertion mode), drawn as a popover (the card above serves reactions); its parts:
+- An `NSPopover` (`behavior = .transient`) springing with its arrow from the
+  control that opened it. The system draws its glass; Fabric sets nothing on it. 361 pt wide and 480 pt tall, Slack's picker without its
+  GIFs tab (`composer/033` measured about 355 to 361 pt; SM55).
+- Section strip, 41 pt: one tab per section spread across the width, each a
+  16 pt symbol: `fabric.face.smiling`, `leaf`, `fork.knife`, `car`,
+  `sportscourt`, `lightbulb`, `heart`, `flag`, then one 20 pt pack avatar per
+  image pack with emoticon usage in this conversation once packs reach the
+  picker (`image_packs.md`). The tab of the section at the grid's top
+  carries a 2 pt `tabUnderline` bar, over a `hairline` under the strip.
+  Clicking a tab scrolls the grid to its section.
+- Search: Slack's field, 36 pt tall, 14 pt in and 14 pt under the strip,
+  radius 6, a 1 pt `pickerSearchEdge` (`composerFocusRing` while it has the
+  focus), placeholder "Search all emoji" in 15 pt `composerPlaceholder`. It
+  has the focus when the picker opens. Typing shows one "Search Results"
+  section of the emoji whose short names (Slack's `:name:`s) equal the text,
+  then start with it, then hold it, then whose Unicode names hold it, the
+  first one chosen; nothing found says "No emoji match your search". The
+  emoji and their names come from the table `scripts/gen-emoji-table.rb`
+  generates from emoji-data, the set Slack's names come from (the table the
+  `:` panel uses, [C58]): every emoji Apple Color Emoji draws, fully
+  qualified, in Unicode's order and Slack's eight sections.
+- Grid: each section under its heading in 15 pt bold `bodyText`
+  (`pickerSection`, 32 pt), then its emoji in rows of 9 cells, 37 by 33 pt,
+  from 14 pt in (`composer/033`: glyphs 74 px apart at 2x, rows 66 px apart);
+  glyphs at 22 pt. The hovered or keyboard-chosen cell takes Slack's lilac
+  `pickerCellHover` at radius 8 (`message-actions/052`, `057`). The sections:
+  Smileys & People, Nature, Food & Drink, Travel & Places, Activity, Objects,
+  Symbols, Flags; then one section per available pack once packs reach the
+  picker. A key the user already gave on this message shows on a 32 pt
+  `ownReactionFill` square with a 1 pt `ownReactionEdge` in reaction mode;
+  choosing it takes the reaction back [C49].
+- Footer, 52 pt, on `pickerFooter`: the hovered or chosen emoji at 28 pt, its
+  short name in 15 pt bold (`pickerFooterName`) over its `:name:` in 13 pt
+  `metaText` (`pickerFooterShortcode`), Slack's ("hushed", ":hushed:",
+  `message-actions/057`); at the trailing end Skin Tone: the raised hand in
+  the tone kept and "Skin Tone" in 13 pt bold `metaText`. Skin Tone shows
+  Slack's chooser over the footer, "Choose your default skin tone" over six
+  hands (the default and Unicode's five tones); the tone picked draws every
+  emoji that takes one in it, is what choosing inserts, and is kept as one
+  choice for every box of the app across launches (`emojiSkinTone`, beside
+  the formatting bar's choice).
 - Frequently Used shows up to 16 of the most recent `m.recent_emoji` entries
   Fabric can draw as one emoji, then Slack's one-click defaults ✅ 👀 🙌 that
   are not among them (`RecentReactions`, the window's one list, which the
@@ -5422,32 +5475,31 @@ of the message's More actions menu [C65].
   key an annotation carries, U+FE0F after it (`ReactionKey.outgoing`). The
   write path keeps every entry as written (DC 13.3). With no entry to draw
   (a new account, a guest, which records no recents, DC 9.10) the section
-  holds the three defaults, as Slack's does for a new account. No server
-  fact gates the recents: they are the account's own account data. The
-  hover bar's three emoji [C51] are the first three of this list, after the
-  left-out rule of [C49], matched as the relations index groups keys ("❤"
+  holds the three defaults, as Slack's does for a new account. The
+  composer's picker does not read the recents yet, so its grid starts at
+  Smileys & People. No server fact gates the recents: they are the
+  account's own account data. The hover bar's three emoji [C51] are the
+  first three of this list, after the left-out rule of [C49], matched as the relations index groups keys ("❤"
   and "❤️" are one).
 - Caption: while a key of this message is left out [C49], one line in 12 pt
   `metaText` under the search field: "You can't remove your reactions in
   this conversation." (or the guest sentence). It is not a control;
   VoiceOver reads it as the search field's help.
-- Keyboard: the popover opens with focus in the search field; typing
-  filters; ↓ moves into the grid, arrows move in it, Return chooses, Tab
-  moves between the strip, the field and the grid, Escape closes and returns
-  focus to the message (or the composer field), even when its row reloaded
-  while the picker was open. Edit > Emoji & Symbols (⌃⌘Space) while the
-  picker is open shows the system Character Viewer
-  (`NSApp.orderFrontCharacterPalette(_:)`), and an emoji chosen there acts
-  as a choice in the picker; that is how skin-tone and other sequences the
-  grid leaves out are reached. There is no skin-tone control, no GIF tab and
-  no Add Emoji button: custom emoji come from image packs [S18].
-- Choosing, in reaction mode: `toggleReaction` [C49], the popover closes,
+- Keyboard: the picker opens with focus in the search field; typing
+  filters; ↓ and ↑ move the choice a row through the grid, ← and → a cell
+  once one is chosen, Return chooses, Escape closes and returns focus to the
+  message (or the composer field), even when its row reloaded while the
+  picker was open. Edit > Emoji & Symbols (⌃⌘Space) shows the
+  system Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) for the
+  sequences the grid leaves out. There is no GIF tab and no Add Emoji
+  button: custom emoji come from image packs [S18].
+- Choosing, in reaction mode: `toggleReaction` [C49], the picker closes,
   and the choice is recorded in `m.recent_emoji` (not for a guest). In
   insertion mode (from the composer): the emoji is inserted at the
   insertion point, a pack image as an emote attachment [C55], and the
   popover closes.
 - Reaction mode exists only where adding is allowed [C49].
-- Reduce Transparency: the system draws the popover opaque.
+- Reduce Transparency: the system draws the composer's popover opaque; the card is `menuCardFill`, already opaque.
 - Checks: `recentRowFollowsRecentEmojiAccountData`;
   `recentRowSkipsUnrecognisedEmoji` and `pickerWithoutRecentsOffersSlacksDefaults`
   (`recentReactionsAreTheAccountsEmojiThenSlacksDefaults`; the last
@@ -5456,7 +5508,9 @@ of the message's More actions menu [C65].
   app and checks its Frequently Used is the stored recents then the
   defaults, starting with the bar's three;
   `pickerGridComesFromEmojiTest`; `pickerSearchMatchesShortNamesAndShortcodes`;
-  `emojiButtonInsertsFromPicker` (3.11.7);
+  `emojiButtonInsertsFromPicker` (3.11.7); `editorEmojiInsertsIntoTheEdit`;
+  `pickerHasSlacksSectionsGridAndFooter`; `searchFiltersAndReturnChoosesTheFirstMatch`;
+  `skinToneIsDrawnInsertedAndKept`;
   `characterViewerChoiceReactsFromThePicker`; `pickerReturnsFocusToTheMessage`;
   `pickerCaptionShowsWhileAKeyIsLeftOut`; picker keys; render with and
   without recents, with a pack, with a selected key and with the caption.
@@ -6228,37 +6282,43 @@ of the message's More actions menu [C65].
   returns at most 50 results, and the panel never takes key status; arrows,
   Tab, Return and Escape reach it through `doCommand(by:)` only while it is
   visible (I18N-03).
-- Panel (`composer/005`, `composer/006`, `composer/032`): 2.9.1 layer 4's
-  menu-style panel, the same recipe as the search suggestions [C63]: a borderless,
-  non-activating child panel (`canBecomeKey` false) with a fixed 12 pt radius
-  in 2.9.9's opaque form in every appearance (`floatingPillOpaque` with a 1 pt
-  `hairline` edge; R12 in 4.2, CR-W14-57), rows drawn as plain content with
-  fills. Its
+- Panel (`message-actions/060`, `composer/005`): 2.9.1 layer 4's
+  menu-style panel: a borderless, non-activating child panel (`canBecomeKey`
+  false) in 2.9.9's opaque form in every appearance, Slack's
+  `suggestionFill` with a 1 pt `hairline` edge at a 6 pt radius, rows drawn
+  as plain content with fills, edge to edge. Its
   bottom edge is 6 pt above the composer's glass, so it never covers the
   composer; its leading edge is 12 pt before the trigger character's x,
   clamped to the card's 16 pt insets. 320 pt wide for `@`, `#` and `:`, 380
-  pt for `/`, never wider than the composer. Up to eight 32 pt rows or six
-  44 pt rows show, then it scrolls. With no result it closes; there is no "No
-  results" row.
-- Selection: the system menu selection (`accent` fill, white text,
-  secondary text white at 80 percent), the first row selected on open.
-  Return, Tab or a click chooses; Escape closes the panel and keeps the typed
-  text; typing refines. Matched characters are Semibold.
+  pt for `/`, never wider than the composer. Up to eight 32 pt rows show,
+  then it scrolls. With no result it closes; there is no "No results" row.
+- Selection: Slack's full-bleed `suggestionSelection` bar with white words,
+  drawn by the row itself (`AutocompleteRowView`), so the never-key panel
+  never shows the system's grey unemphasised selection; the first row
+  selected on open. Return, Tab or a click chooses; Escape closes the panel
+  and keeps the typed text; typing refines. The typed part of each title
+  sits on `suggestionMatch`, Slack's pale yellow, and on the chosen row on
+  `suggestionMatchSelected` in `suggestionMatchSelectedText`.
 - Rows (3.11.9 gives each row's words; the metrics are these):
-  - `@`, 32 pt: a 20 pt avatar ([C28], radius 5) with the
-    presence dot as the list draws it; the display name in 14 pt; the user ID
-    in 12 pt secondary, 8 pt after it, cut first. Choosing inserts a pill and
+  - Every row is 32 pt (`composer/030` at 2x measures 64 px; `message-actions/060`
+    57.6 px at the 1.76x its 15 pt titles give): a 20 pt picture 16 pt in, the
+    title in 15 pt 8 pt after it, a detail in 13 pt `metaText` 8 pt after the title, cut first
+    (`SuggestionCell`).
+  - `@`: the person's 20 pt avatar ([C28]); the display name; the user ID as
+    the detail. Choosing inserts a pill and
     adds the user to `m.mentions`. The "@room" row (`megaphone` in a 20 pt
     `tileFill` tile, "@room" Semibold, "Notify everyone in this conversation"
     in secondary) is listed only where the user's power reaches the room's
     `notifications.room` level (50 when absent), and while that is unknown,
     since below it an `m.mentions.room` notifies no one ([C41];
     `push.md` `sender_notification_permission`).
-  - `#`, 32 pt: the room's 20 pt avatar, or its `number` or `lock` glyph on
-    a 20 pt `tileFill` tile; the name; the canonical address in secondary.
+  - `#`: the room's 20 pt avatar; the address.
     Choosing inserts a link pill.
-  - `:`, 32 pt: the 20 pt emoji or pack image, `:shortcode:`, and for a pack
-    image the pack's name in secondary. Emote rules (`image_packs.md` "Emote
+  - `:`: the emoji or pack image in the 20 pt picture, Slack's `:name:`, and for a pack
+    image the pack's name as the detail. The emoji come from the generated
+    emoji table ([C50]), ordered as Slack's list: an equal short name, then
+    those starting with the text, then those holding it; choosing one
+    inserts the emoji itself, as text. Emote rules (`image_packs.md` "Emote
     picker suggestions"; CR-W14-22): `ImagePackSuggestions.matching` lists
     the images with emoticon usage in the packs available here. Two packs
     sharing a shortcode give two rows, told apart by the pack name (and the
@@ -6277,9 +6337,8 @@ of the message's More actions menu [C65].
     can see them." in 11.5 pt secondary; it is not a button, and VoiceOver
     reads it after the last row. Gating: images with emoticon usage available
     to this conversation; the v1.19 tag is not a gate [C57].
-  - `/`, 44 pt: the command and its argument in 13.5 pt Semibold
-    ("/invite @user"), its description under it in 12 pt secondary, in
-    3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only
+  - `/`: the command as the title ("/invite"), its argument and description
+    as the detail once the list carries them, in 3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only
     where `RoomCapabilities` lets the user invite, kick, ban or send
     `m.room.topic` here, and while the answer is unknown; `/unban` only where
     the user's level reaches both `ban` and `kick` (Room Settings' Unban gate
@@ -6292,8 +6351,9 @@ of the message's More actions menu [C65].
   `customEmoteSurvivesEditRoundTrip`; `packMediaWarningShowsOnlyInEncryptedRooms`;
   `malformedShortcodeIsListedAndChosen`; `slashCommandRefusalsShowNoticeAndKeepText`;
   `slashModerationSuggestionsFollowPower`; `roomMentionListedOnlyWithPower`;
-  `autocompletePanelNeverCoversComposer`; `autocompleteNeverTakesKey`; render
-  of each trigger in light and dark.
+  `autocompletePanelNeverCoversComposer`; `autocompleteNeverTakesKey`;
+  `rowsAreSlacksWithTheChosenRowFullBleed`; `emojiSearchPutsTheExactNameFirst`;
+  `emojiCompletionInsertsTheEmojiItself`; render of each trigger in light and dark.
 
 #### C59 Typing line (owner W14.5; replaces C12)
 
@@ -6727,11 +6787,13 @@ Additions of CR-W14-22:
 #### C61 Edit in place and edit history (owner W14.6; replaces C26)
 
 ```
-      ╭────╮ ╭──────────────────────────────────────────────╮    row on composerEditRow; the box
-      │ BO │ │ Header against the aubergine field, light|    │    2 pt above the avatar,
-      ╰────╯ │ B I U S </> 1. • ❝ ▢                [Aa]  ☺  │    radius 6, 33 pt band
-             ╰──────────────────────────────────────────────╯
-               ( Cancel )  ( ↵ Save Changes )                    12 pt below, just after the text
+ ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░    the row on composerEditRow
+ ░ ╭────╮ ╭──────────────────────────────────────────────────────╮░    (Slack's yellow), the box's
+ ░ │ BO │ │ B I U S │ 🔗 1. • │ ❝ </> ▢                         │░    top level with the avatar's,
+ ░ ╰────╯ │ Header against the aubergine field, light|           │░    radius 8, 39 pt bar on top,
+ ░        │ Aa ☺                         ( Cancel ) [  Save  ]   │░    44 pt row at the bottom
+ ░        ╰──────────────────────────────────────────────────────╯░
+ ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
 ```
 
 - Start: Edit Message in the message menu [C65], ⌘E (Conversation > Edit
@@ -6739,22 +6801,27 @@ Additions of CR-W14-22:
   composer. Only the sender can edit, and [S8.5]'s gates for Edit apply
   (membership `join`, the send level of the type on the wire, not an
   upgraded room).
-- Look (Slack's `composer/047`): the row keeps its avatar and takes Slack's neutral
-  `composerEditRow`; its name row and body give way to a small message box (`InlineEditorView`),
-  as Slack's does: `composerEditFill` with a 1 pt `composerEditEdge` at radius 6 that
-  stays light while the box has the focus, its top 2 pt above the avatar's, from the
-  text column to the pane's trailing margin; a `ComposerTextView` with every ES 1.8.6
-  rule, the text 9 pt from the top and 9 pt from the sides, growing a line at a time up
-  to 40 percent of the card and then scrolling; a 33 pt `composerEditBand`, the one fill
-  under the cells, along the box's bottom with the formatting cells in Slack's order
-  there and without rules (Bold, Italic, Underline, Strikethrough, Inline Code,
-  Numbered List, Bulleted List, Quote, Code Block: 26 x 24 pt cells 2.5 pt apart from
-  6 pt in, glyphs two thirds of [C55]'s, dark `composerFormatGlyph` while the text has
-  the focus and `composerGlyphIdle` without it) and Aa and Emoji 8 pt apart at its
-  trailing end, Aa pressed on `composerCellPressed` while the cells show (Aa hides
-  them). 12 pt under the box, 10 pt in, Cancel (outlined, `composerEdgeFocused`) and
-  Save Changes (`primaryGreen`, `arrow.turn.down.left` before its title), Slack's
-  28 pt buttons with 13 pt bold titles, 10 pt apart. The row ends 10 pt under them.
+- Look (Slack's current editor, `message-actions/033` and `messages/049`;
+  `composer/047` and `message-actions/034` show the older one, with the
+  buttons under the box): the row keeps its avatar and takes Slack's yellow
+  `composerEditRow` across its whole width and height; its name row and body give
+  way to a message box (`InlineEditorView`) whose top is level with the avatar's,
+  from the text column to the pane's 24 pt trailing margin: `composerEditFill` at
+  the message box's 8 pt radius with an opaque 1 pt `composerEditEdge` that darkens
+  to `composerEdgeFocused` while its text has the focus, so all four sides read one
+  colour. Top to bottom inside it: the message box's own formatting bar [C55]
+  (`composerBand`, its cells and rules in Slack's order, dark `composerFormatGlyph`
+  while the text has the focus and `composerGlyphIdle` without it), shown while Aa
+  is on; a `ComposerTextView` with every ES 1.8.6 rule, 13 pt in, 8 pt under the bar
+  (9 pt from the top without it) and 4 pt above the bottom row, growing a line at a
+  time up to 40 percent of the card and then scrolling; and a 44 pt row with Aa
+  (underlined while the bar shows) and Emoji as the message box's 28 pt cells, 8 pt
+  in and 4 pt apart, and at its trailing end Cancel (outlined in
+  `composerEditButtonEdge`) and Save (`primaryGreen`, no glyph), Slack's 28 pt
+  buttons with 13 pt bold titles 12 pt in, at least 56 pt wide, 8 pt apart and 8 pt
+  from the box's trailing and bottom edges. Emoji opens the emoji picker [C50] from
+  its cell, inserting at the edit's caret. A save that fails says why under the
+  box. The row ends 8 pt under the box.
   The list scrolls the least that shows the whole edited row when the edit opens and
   each time it grows, and a list following the newest message keeps following it; an
   editor whose row leaves the list for a moment (the rows measured again at a new
@@ -6771,9 +6838,9 @@ Additions of CR-W14-22:
   that conversation or thread has then, once its message's row shows again in the
   same account's timeline. A kept edit whose message went away meanwhile, or whose
   save was recorded while it was away, is dropped when its place shows again; one
-  whose save failed comes back with its text. Each card keeps at most 10 edits
-  (`ParkedInlineEdits.capacity`): keeping one more lets go of the one kept longest,
-  unsaved, but never one whose save is being recorded. An account that leaves
+  whose save failed comes back with its text. Typed text is never let go silently
+  (owner decision, round 3): a card keeps every edit with typed changes, however
+  many, until it is saved or cancelled where it comes back. An account that leaves
   (signed out or removed, 3.19) takes its kept edits with it, in both cards, so none
   keeps its session alive or comes back to a later sign-in of the same user.
 - Return or Save saves (`m.replace`); Escape or Cancel cancels. An unchanged
@@ -7531,7 +7598,7 @@ cannot hide.
 | SM52 | `windowCorner` | 20 | about 10 to 12 | threads/003, visual-language/037, visual-language/045 | Slack's own window art | index | system [G 6] | |
 | SM53 | menu rows | system, 26 | 26 to 28 | channel-header/017, threads/011, message-actions/015 | menu rows | index | system | |
 | SM54 | `sheetTitle` | 22 bold | 22 bold | messages/051, message-actions/036, channel-header/038 | modal titles | index | equal | 0.5 |
-| SM55 | `reactionPicker` | 344; 36 cells on 8 columns | 355 to 360; 32 to 36 cells on 9 columns | composer/033, message-actions/050 | the emoji picker | index | deviation: 8 columns of 36 fill the 344 pt popover with 28 pt margins [C50] | exact |
+| SM55 | `reactionPicker` | 361; 37 by 33 cells on 9 columns | 355 to 361; 37 by 33 cells on 9 columns | composer/033 (2x), message-actions/050 | the emoji picker | measured: glyph runs 76 to 115, 150 to 189 px (74 px, 37 pt, apart), rows 699 to 742, 765 to 808 px (66 px, 33 pt, apart), 9 to a row with about 14 pt either side | equal | exact |
 | SM56 | `headerKindAvatar` | 24, radius 6 | 24, radius 6 | channel-header/008 | the DM header | index | equal | 0.5 |
 | SM57 | `introTitle` | 22 heavy | 22 bold | messages/032 | the history intro title | index | equal | 0.5 |
 | SM58 | `introAvatar` | 72 | about 72 | messages/052, channel-header/013 | the DM intro | index | equal | 2 |
@@ -9820,7 +9887,7 @@ edit history; [C46] draws the removal row.
 |------|-------|
 | Edited | "(edited)" after the last word, on every sender's edited messages [C61]; a click expands the earlier versions inline, oldest first, each with its time, and the word becomes "(hide edits)". Any message edited by anyone can show its history; only the sender can edit, with no time limit (`event_replacements.md`) |
 | Edit not decrypted | the text so far and "(edited · waiting for the edit)" until the edit decrypts |
-| Editing | the inline editor in place of the name row and body [C61], Cancel and Save Changes under it; Return or Save Changes sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
+| Editing | the inline editor in place of the name row and body on Slack's yellow row [C61], Cancel and Save inside its box at the bottom trailing corner; Return or Save sends the `m.replace`, Escape or Cancel cancels, an unchanged text saves nothing; no other row dims; the composer stays live with its draft, as Slack's does [S11] |
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
@@ -10005,7 +10072,12 @@ Each item's own gate, applied after the general rules:
   destination whose encryption is unknown is listed unless both answers deny, since the forward goes through the send
   queue like any message and a refusal shows as Not Delivered there [S12]). Forward… and the hover bar's Forward are
   absent when no conversation qualifies, for example for a guest joined to one room that denies it that type; the
-  check stops at the first destination that qualifies, reading each room's memoised `RoomCapabilities`.
+  check stops at the first destination that qualifies, reading each room's memoised `RoomCapabilities`. A sent copy
+  shows the "Forwarded to …" toast [C70]. A forward that sends no copy says why in the notice row [C56] of the
+  composer of the card the row is on (the conversation card, or the thread card for a thread's rows), never in a sheet
+  or a toast (3.0): the store could not read the conversations to offer (no chooser opens), read the message or record
+  the copy (the disk is full, the storage key is not available, another storage failure), or the message was removed
+  or can no longer be read by the time the copy is made. Check: `ForwardFailureCompositionTests`.
 - Copy Link copies the event's permalink from the shared permalink builder (`Permalink`, FabricRichText, CR-W14-35), never
   a string assembled in the view: `https://matrix.to/#/` and the percent-encoded room ID and event ID, then up to
   three `via` servers chosen by `appendices.md` "Routing" (the server of the highest user at power 50 or more,
@@ -10721,7 +10793,7 @@ Each mode is a `ComposerMode` (ES 1.8.6) or a state of the same field. One Retur
 - Editing. Up in an empty field edits the last own message of that card (the thread card: the last own reply in the
   thread) in place, as ⌘E and Edit Message do [D16]; the composer hands the message to its host and keeps what it
   holds. Checks: `editInPlaceKeepsTheDraftAndRecordsOneReplacement` (a draft "half a thought" stays in the box, live,
-  while the message is edited in its row; Save Changes records one `m.replace`, the editor goes and the draft is
+  while the message is edited in its row; Save records one `m.replace`, the editor goes and the draft is
   still there), `escapeInTheEditorRecordsNothingAndKeepsTheDraft`, `upInTheEmptyBoxHandsTheEditToTheHost`.
 
 #### 3.11.7 Tools: Add menu, Aa, Emoji, Mention, Commands, Send
@@ -10806,6 +10878,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | A slash command the room's rules refuse | that command's sentence (3.11.9) |
 | A slash command with a missing or invalid argument (ES rule 10) | "Type a user ID after /invite, like @ava:example.org." (likewise /kick, /ban, /unban); "Type a conversation address or room ID after /join, like #design:example.org."; "Type the new topic after /topic."; "Type the new name after /myroomnick." |
 | Submission failed before leaving (disk full or any submit failure, ES rule 9) | "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again." The text is restored and the echo removed |
+| Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the pause row ([C60]'s trust-policy state, drawn as this notice row [C56]): "Sending is paused until you verify Ava Chen or choose Send Anyway", with the links Review Devices… and Send Anyway; the field is kept |
 
@@ -10875,24 +10948,27 @@ with and without Hide Preview).
 the main thread, the next keystroke cancels it, at most 50 results, and the panel never takes key status; arrows, Tab,
 Return and Escape reach it through `doCommand(by:)` only while it is visible.
 
-- Panel. The recipe of the search suggestions panel [S6]: a child panel in 2.9.9's opaque form (`floatingPillOpaque`
-  with a 1 pt `hairline` edge at its 12 pt radius; R12 in 4.2, CR-W14-57), anchored to the composer, never key. Its
+- Panel. Slack's list (`message-actions/060`, `composer/005`): a child panel in 2.9.9's opaque form, `suggestionFill`
+  with a 1 pt `hairline` edge at a 6 pt radius, its rows edge to edge, anchored to the composer, never key. Its
   bottom edge is 6 pt above the glass's top edge, so it never covers the composer; its leading edge is 12 pt before
   the trigger character's x, clamped to the card's 16 pt insets (`composer/022`, `030`). Width 320 pt for `@`, `#` and
-  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt or 6 rows of 44 pt are visible, then it
-  scrolls. With no result it closes; there is no "No results" row.
-- Selection: the system menu selection (`accent` fill, white text, secondary text white at 80 percent), first row
-  selected on open. Return, Tab or a click chooses; Escape closes the panel and keeps the typed text; typing refines.
-  Matched characters are Semibold.
-- `@` rows (32 pt): a 20 pt avatar [C28] (rounded square, radius 5) with the presence dot as the sidebar draws it; the
-  display name in 14 pt `body`; the user ID in 12 pt secondary, 8 pt after it, cut first. Choosing inserts a pill and
+  `:`, 380 pt for `/`, never wider than the composer. Up to 8 rows of 32 pt are visible, then it scrolls. With no
+  result it closes; there is no "No results" row.
+- Selection: Slack's full-bleed `suggestionSelection` bar with white words, drawn by the row itself, so a panel that is
+  never key never shows the system's grey selection; first row selected on open. Return, Tab or a click chooses;
+  Escape closes the panel and keeps the typed text; typing refines. The typed part of each title sits on Slack's pale
+  yellow (`suggestionMatch`), and on the chosen row on its deeper yellow (`suggestionMatchSelected`) in dark blue
+  (`suggestionMatchSelectedText`).
+- `@` rows (32 pt): a 20 pt avatar [C28] 16 pt in; the display name in 15 pt, 8 pt after it; the user ID in 13 pt
+  `metaText`, 8 pt after it, cut first. Choosing inserts a pill and
   adds the user to `m.mentions`. An "@room" row (`megaphone` in a 20 pt tile, "@room" Semibold, "Notify everyone in
   this conversation" in secondary) is listed only where the user's power reaches the room's `notifications.room` level
   (default 50), and while it is unknown; a lower user's `@room` would notify no one (`push.md`
   `.m.rule.is_room_mention`). Check: `roomMentionListedOnlyWithPower`.
-- `#` rows (32 pt): the room's 20 pt avatar, or its `number` or `lock` glyph in a 20 pt tile; the name; the canonical
-  address in secondary. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
-- `:` rows (32 pt): the 20 pt emoji or pack image, `:shortcode:`, and for pack images the pack's name in secondary.
+- `#` rows (32 pt): the room's 20 pt avatar; the address in 15 pt. Choosing inserts a link pill to the address (the room ID with `via` servers where it has none).
+- `:` rows (32 pt): the emoji or pack image in the 20 pt picture, Slack's `:name:` in 15 pt (`message-actions/060`), and for pack
+  images the pack's name in `metaText`. The emoji come from the generated emoji table ([C50]); choosing one inserts the
+  emoji itself, as text.
   Emote rules (`image_packs.md` "Emote picker suggestions"; CR-W14-22), all kept:
   - `:` lists the images with emoticon usage that `ImagePackSuggestions.matching` finds in the packs available here.
   - Two packs sharing a shortcode give two rows, told apart by the pack name (and the `shortcode/pack` text the
@@ -10913,8 +10989,8 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
     them."
   - Gating: images with emoticon usage available to this conversation, from room state and account data. The v1.19
     added-in tag of `image_packs.md` is not a gate ([C57] gives the reason).
-- `/` rows (44 pt): the command and its argument in 13.5 pt Semibold (`/invite @user`), its description under it in
-  12 pt secondary. Listed in this order, filtered by prefix:
+- `/` rows (36 pt): the command in 15 pt (`/invite`), its argument and description as the row's detail once the list
+  carries them. Listed in this order, filtered by prefix:
 
 | Command | Description |
 |---------|-------------|
@@ -19516,7 +19592,10 @@ the docked call bar's and the header's plain title, `toolbarBandControlsAreTheTo
 - Words: Fabric's (3.0). Counts as digits with their noun ("2 mentions"). No colour words ("red"), no symbol names
   ("at sign"), and no role words ("button"), since VoiceOver speaks the role.
 - A symbol-only control's label is its action ("Add Reaction"); its tooltip adds the key ("Add Reaction ⌘T", 3.0). A
-  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it.
+  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it; what the title leaves to
+  the context is its help (the profile's Message reads "Message", its help "Message Alice Liddell"). A text field reads
+  the visible label over it ("Name", "Topic"), never its example placeholder ("e.g. Design Review"), which VoiceOver
+  reads as the placeholder it is; a field with no label over it (a page's search field) reads its placeholder.
 - State lives in values: a switch, a checkbox and a checkmark item expose on or off as their value, not in the label.
   A flipping menu item is read by its current title.
 - Hidden from VoiceOver: the avatar beside a name it repeats, the field, the gutters, separators and a skeleton's
@@ -19534,27 +19613,38 @@ title; for every symbol-only control, the tooltip starts with the label).
   (3.4.10). Check: 3.4's `rowActionsAreVoiceOverActions`; 3.8's `hoverBarMatchesTheMenu`.
 - Rotors (`NSAccessibilityCustomRotor`) in the transcript: Messages, Unread Messages, Mentions, Links, Days (3.8).
   Check: `AccessibilityAudit` (each rotor reaches its targets in order).
-- Headings (`NSAccessibilityHeadingRole`, macOS 26). The conversation's name in the channel header, the right card's
-  title, the search results' title and every sheet's title are level 1; groups inside them (the Keyboard Shortcuts
-  page's groups, the support sheet's cards) are level 2. VoiceOver's heading keys then move from card to card. Check:
-  `cardTitlesAreHeadings` (new).
+- Headings (`NSAccessibilityHeadingRole`, macOS 26; `VoiceOverHeading`). The conversation's name in the channel header
+  (a heading around the name button, or around the name where no details open), the right card's title (the thread
+  card's "Thread", the profile panel's "Profile"), the search results' title and every sheet's title (C67's and the
+  forms' `FormSheetView`, a title of parts read as one heading) are headings; groups inside them (the Keyboard Shortcuts
+  page's groups, the support sheet's cards) will be too once those pages draw groups of their own. AppKit has no setter
+  for a heading's level (`NSAccessibilityHeadingLevelAttribute` is read only through the deprecated attribute API), so
+  Fabric's headings carry the role alone; VoiceOver's heading keys move from card to card all the same. Check:
+  `cardTitlesAreHeadings` (new; `HeadingsCompositionTests`, with its planted-mistake self-test).
 - The rail, the list pane, the conversation card, the right card and the search results are named groups, so
   VoiceOver's Window Spots reaches each (3.32.2).
 
 #### 3.32.5 Focus
 
-- Order. The key-view loop runs through the toolbar (Show Sidebar, Back, Forward, search), the rail (account tile,
-  tabs, space tiles, +, own avatar), the list pane (Filter, New Message, the outline, the "Unread mentions" capsule,
-  the footer lines' buttons), the conversation card (the header's star, name button, facepile, call split button, bell,
-  Find and More, the tabs, the message list, the jump pills, the composer and its controls) and the right card
-  (its header capsule, its content, its composer). F6 and ⇧F6 move to each region's first stop (3.0). With Keyboard
-  Navigation off, buttons take no keyboard focus, so a region whose first stop is a button takes focus on its content
-  instead: the list on its rows, the conversation card on its transcript, the right card on the thread card's
-  transcript or the first control of what it shows (decided for revision 3: F6 never lands where Tab could not).
-  Whether Keyboard Navigation is on is read from the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the
-  running app), so the loop's checks set it. The right card takes focus as a focus owner, so Escape there closes it
-  and returns focus to the owner before it. Check: `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and
-  `f6CyclesTheFiveRegions`; `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
+- Order. The key-view loop runs through the toolbar (Back, Forward, search, Help: the band has no Show Sidebar,
+  3.3.2), the rail (account tile, tabs, space tiles, +, own avatar), the list pane (the scope button, Filter, New
+  Message, the outline, the "Unread mentions" capsule, the footer lines' buttons), the conversation card (the header's
+  star, name button, facepile, call split button, bell, Find and More, the tabs, the message list, the jump pills, the
+  composer's text view and then its controls) and the right card (its header capsule, its content, its composer's text
+  view and then its controls), then any control no region holds (a banner along the window's foot, the docked call
+  bar). F6 and ⇧F6 move to each region's first stop (3.0). The loop is Fabric's own (`KeyViewLoop`): `ShellWindow`
+  links it after every layout and before every Tab and ⇧Tab, the regions in this order as the window controller names
+  them and each region's stops in reading order (rows from the top, each from the leading edge), so the static
+  `nextKeyView` chain Full Keyboard Access and the audits read is the one Tab walks; AppKit's own recalculation, which
+  orders by geometry alone and ran only when Tab was pressed, is off. With Keyboard Navigation off, buttons take no
+  keyboard focus, so a region whose first stop is a button takes focus on its content instead: the list on its rows,
+  the conversation card on its transcript, the right card on the thread card's transcript or the first control of what
+  it shows (decided for revision 3: F6 never lands where Tab could not). Whether Keyboard Navigation is on is read from
+  the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the running app), so the loop's checks set it. The
+  right card takes focus as a focus owner, so Escape there closes it and returns focus to the owner before it. Check:
+  `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` (`KeyViewLoopCompositionTests`, with the rail's order and
+  a planted-mistake self-test; `KeyViewLoopTests` for the reading order) and `f6CyclesTheFiveRegions`;
+  `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
   `escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner` (the profile panel's header buttons are stops, and
   Escape there closes the details as the panel's close does).
 - Where focus goes (ES 1.8.7): a click on a conversation row moves focus to that conversation's composer; Return in
@@ -19583,8 +19673,11 @@ title; for every symbol-only control, the tooltip starts with the label).
 
 #### 3.32.6 Announcements
 
-Announcements go out only while VoiceOver runs, as `NSAccessibility` `.announcementRequested` with a priority. They
-never repeat what the user just did and can see (no "Message sent"), and an event announces once.
+Announcements go out as the Accessibility framework's announcement with the table's priority (`VoiceOverPriority`,
+carried as the text's announcement priority attribute), and only while VoiceOver runs. They never repeat what the user just did and can see (no "Message sent"), and an event
+announces once. Toasts ([C70]'s `ToastPresenter`) and a sheet's outcome sentence have no production call site yet:
+the presenter announces at medium priority in its component test, and the departure sheets' outcomes are SwiftUI's
+(3.30.10), which the XCUI suite reads.
 
 | Event | Priority | Cap | Specified in |
 |-------|----------|-----|--------------|
@@ -19600,10 +19693,22 @@ never repeat what the user just did and can see (no "Message sent"), and an even
 | A field's error line appearing | medium | once per line | 3.22 |
 | An alert or sheet opening | none | VoiceOver reads a dialog by itself | 3.30.10 |
 
-Check: `announcementsStayWithinTheirCaps` (new: the accessibility recorder on the injected clock over a 100-message
-flood, two typers starting 1 s apart, a scope change, a toast, a health fact and a departure outcome: counts and
-priorities as the table); 3.10's `typingAnnouncementIsLimited`; 3.5's `scopeAndFilterChangesAreAnnounced`; [C70]'s
-`toastIsAnnounced`.
+Every announcement goes through `AccessibilityPosting.announce(_:priority:from:)` with its row's priority, and an
+announcer reads `ScreenReaderStatus` first (the window's `InterfaceParts.screenReader`, the workspace's in the app), as
+`NewMessageAnnouncer` and `TypingAnnouncer` do. A filter change announces what the list shows now: "Unread only",
+"Tagged Work", both, or "All conversations" (3.5.10). The search result count waits until neither the words nor the
+scope have changed for 1 s on the window's clock, then is announced once for those words, that scope and that count;
+the same words in another scope, and server results that arrive later and change the count, are announced again.
+
+Check: `announcementsStayWithinTheirCaps` (new, `AnnouncementsCompositionTests`: the scene's accessibility recorder
+on the injected clock over a 100-message flood, two typers starting 1 s apart through the window's `TypingAnnouncer`, a
+scope change and a health fact: counts and priorities as the table, with a planted-mistake self-test of the caps
+check; the toast and the departure outcome join it when they have production call sites); 3.10's
+`typingAnnouncementIsLimited` (`TypingAnnouncerTests`); 3.5's `scopeAndFilterChangesAreAnnounced` (the scope, "All
+conversations", "Unread only", "Tagged Work" and the views, once each at medium priority); [C70]'s `toastIsAnnounced`;
+the sweep's `viewChangesAreAnnouncedOnceEach`, `spaceScopeIsAnnouncedByItsNameOnlyWhileVoiceOverRuns` and
+`filterChangesAreAnnouncedOnceEach`; `resultCountIsAnnouncedOnceTypingPauses` and
+`laterServerResultsAreAnnouncedOnlyWhileVoiceOverRuns` on a manual clock.
 
 #### 3.32.7 Display settings and contrast
 
@@ -19615,7 +19720,8 @@ priorities as the table); 3.10's `typingAnnouncementIsLimited`; 3.5's `scopeAndF
   rows. Menus, popovers, alerts and sheets follow the system in each, with nothing set by Fabric.
 - Text size: the transcript, the composer and the right card follow `TranscriptScale`; the list follows the system's
   sidebar size (3.0). Menus, alerts, sheets and the Keyboard Shortcuts page keep the system's sizes. Nothing clips at
-  the largest step. Check: 3.0's `largestTextStepNeverClips`.
+  the largest step. Check: 3.0's `largestTextStepNeverClips` (`AccessibilityRenders`: set E's `t1` and `t7`, 11 and
+  30 pt, of the assembled window with the thread beside it, light and dark, read from the sidecars).
 - Voice Control: labels match visible titles and tooltips (3.32.3), so every control can be named aloud.
 
 #### 3.32.8 Checks and rubric
@@ -19628,6 +19734,51 @@ composer; a 100-message flood stays within the cap); `KeyViewLoopAudit`; 3.4's `
 `differentiateWithoutColorHasShapes`, `increaseContrastAddsEdges`, `reduceTransparencyFlattensFieldAndList` and
 `largestTextStepNeverClips`; `textPairsMeetContrast`; ES's freeze tests. New: `cardTitlesAreHeadings`,
 `focusRingsMeetThreeToOne`, `announcementsStayWithinTheirCaps`.
+
+The audit and its helpers, which every package that builds a control uses:
+
+- `AccessibilityAudit`'s rules (FabricUI; each planted as a defect and in its fixed form in
+  `AccessibilityAuditRulesTests`). ES 1.8.9's: every interactive element has a role (`missingRole`), a label, title
+  or value (`missingLabel`), and a name for each custom action (`unnamedAction`). On a control's cell, the element
+  VoiceOver reads:
+  - `labelNotOnCell`: a label set on the control that its cell does not carry;
+  - `roleNotOnCell`: a role set on the control that its cell does not answer (a pop-up still read as "button");
+  - `labelIsNotTitle`: a titled control whose label is not its visible title and does not start it with its first
+    phrase ("Members, 3" for "Members 3"); the title is the button's own, or for a button that draws its words in a
+    label inside it (a pill's "Message" beside its glyph), those words;
+  - `tooltipDoesNotStartWithLabel`: a symbol-only control (an image-only radio among them) whose tooltip does not start
+    with its label's first phrase;
+  - `keyInLabel`: a control's label that ends in a key equivalent ("Bold ⌘B"), which belongs in its tooltip. A glyph in
+    a row's label or inside a title is content (a message saying "press ⌘K", a conversation named "⇧ club"), not a key.
+
+  On every element: `unknownRole` (no role, or the unknown one), `unnamedImage`, `symbolName` (an element read by a
+  symbol's built-in words, "go down"), `looseRadioButton` (a radio button outside a named radio or tab group) and
+  `unnamedList` (a table, outline or list without a name). Over the views: `unreachable`, a control or table row that
+  shows and that the walk never reached. A control or row hidden on purpose names why with
+  `hideFromVoiceOver(because:)`; its reasons, `VoiceOverStandIn`, are the rule's named allow-list: `rowAction` (a
+  custom action of its row does the same, as a failed message's Retry and Delete) and `separator` (a table row that
+  only separates others, as Settings' hairline under Add Account). A control or row that shows and is hidden any other
+  way is unreachable, so hiding one by mistake fails the audit. A new reason is a new case with its doc comment, never a
+  type or a path.
+- The control helpers (`ControlAccessibility.swift`). AppKit reads a control through its cell and leaves the control out
+  of the tree, so a control is named, given a role, a value or help, and hidden only through the helpers, which write
+  the cell and the control: `setVoiceOverLabel`, `setVoiceOverRole`, `setVoiceOverValue`, `setVoiceOverHelp`,
+  `setVoiceOverElement`, `hideFromVoiceOver()` (a part that only repeats or decorates: a caption, a glyph),
+  `hideFromVoiceOver(because:)` (a control that shows) and `hideTreeFromVoiceOver()` (a row's parts that its own label
+  reads). `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with
+  a cell are lint L44 findings. A view that is no control (a row, a card, a group) keeps AppKit's own setters.
+- `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
+  Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
+  named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio
+  list is a `FormChoiceList`, a radio group named after its question ("Who can join", "Who Can Read History"), each
+  image-only radio's tooltip its title.
+- System parts. The VoiceOver sweep and the render matrix's audit leave out the same parts the system draws and names
+  (`AccessibilityAudit.isSystemPart`: the traffic lights, the toolbar's item viewers, a scroller's arrows and pages), so
+  the findings the critic packets and W14.15's whole-matrix check read are the sweep's.
+- The sweep (`VoiceOverSweepTests`, the production composition): the main window with a conversation and its thread,
+  the call window, the health card and footer, the details beside the conversation and the invite form, the details
+  sheet's About, Members and Settings tabs with Who Can Join and Who Can Read History, New Room's steps 1 and 2 and
+  Join Room, the profile card and panel, the sign-in pages and every Settings pane.
 
 - Rubric 3.32.a: the reading-order transcript `AccessibilityAudit` writes for the production window (S1's state, then
   S2's and S4's) reads like a person describing the screen: each region named once, each message once in 3.32.3's

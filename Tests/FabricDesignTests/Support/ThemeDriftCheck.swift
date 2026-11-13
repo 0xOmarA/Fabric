@@ -29,6 +29,7 @@ enum ThemeDriftCheck {
     static func findings(in sidecar: RenderSidecar, pixels: RenderPixels, theme: FabricTheme = .aubergine) -> [DesignFinding] {
         let mode: DriftMode = sidecar.render.appearance == .dark ? .dark : .light
         let drawing = sidecar.views.filter { $0.visibility == .shown && draws($0) }
+        let frames = drawing.indices.map { DrawnFrame(drawing[$0].frame, index: $0) }
         var findings: [DesignFinding] = []
         let byID = Dictionary(uniqueKeysWithValues: sidecar.views.map { ($0.id, $0) })
         for view in sidecar.views where view.visibility == .shown {
@@ -36,7 +37,8 @@ enum ThemeDriftCheck {
                 continue
             }
             var reported: Set<DriftReason> = []
-            for point in samples(in: view.frame) where topmost(at: point, among: drawing).map({ stands(for: view, $0, region: region, views: byID) }) == true {
+            for point in samples(in: view.frame, over: frames)
+            where point.topmost.map({ stands(for: view, drawing[$0], region: region, views: byID) }) == true {
                 guard let colour = pixels.colour(x: Int(point.x * Double(pixels.scale)), y: Int(point.y * Double(pixels.scale))) else {
                     continue
                 }
@@ -107,21 +109,16 @@ enum ThemeDriftCheck {
             || view.colours.contains { $0.colour.alpha > 0.01 } || view.control != .notAControl
     }
 
-    /// The last (topmost) view of `views` whose frame holds `point`.
-    private static func topmost(at point: SamplePoint, among views: [SidecarView]) -> SidecarView? {
-        views.last { view in
-            point.x >= view.frame.x && point.x < view.frame.maxX && point.y >= view.frame.y && point.y < view.frame.maxY
-        }
-    }
-
-    /// The grid points inside `frame`, inset.
-    private static func samples(in frame: DesignRect) -> [SamplePoint] {
+    /// The grid points inside `frame`, inset, each with the topmost drawing view whose frame holds it: the last of
+    /// `frames` (the drawing views in order) to hold it, looked for among the frames that span the point's row.
+    private static func samples(in frame: DesignRect, over frames: [DrawnFrame]) -> [SamplePoint] {
         var points: [SamplePoint] = []
         var y = frame.y + inset
         while y < frame.maxY - inset {
+            let row = frames.filter { y >= $0.minY && y < $0.maxY }
             var x = frame.x + inset
             while x < frame.maxX - inset {
-                points.append(SamplePoint(x: x, y: y))
+                points.append(SamplePoint(x: x, y: y, topmost: row.last { x >= $0.minX && x < $0.maxX }?.index))
                 x += pitch
             }
             y += pitch
@@ -130,10 +127,35 @@ enum ThemeDriftCheck {
     }
 }
 
-/// One sample position in window points, top-left origin.
+/// One sample position in window points, top-left origin, with the topmost drawing view there.
 struct SamplePoint {
     /// Points from the left.
     let x: Double
     /// Points from the top.
     let y: Double
+    /// The index, among the drawing views, of the last one whose frame holds the point; `nil` when none does.
+    let topmost: Int?
+}
+
+/// A drawing view's frame edges, read once: the sample grid compares thousands of points with every frame.
+struct DrawnFrame {
+    /// The left edge.
+    let minX: Double
+    /// The top edge.
+    let minY: Double
+    /// The right edge.
+    let maxX: Double
+    /// The bottom edge.
+    let maxY: Double
+    /// The view's index among the drawing views.
+    let index: Int
+
+    /// The edges of `frame`, the drawing view at `index`.
+    init(_ frame: DesignRect, index: Int) {
+        minX = frame.x
+        minY = frame.y
+        maxX = frame.maxX
+        maxY = frame.maxY
+        self.index = index
+    }
 }

@@ -9,6 +9,7 @@ import FabricTestScratchTesting
 import FabricTestServer
 import FabricUI
 import Foundation
+import SwiftUI
 import Testing
 
 /// The Settings window (DESIGN.md 3.24) rendered through `DesignScene` after Noor signs in: every pane of the list and
@@ -191,6 +192,74 @@ struct SettingsRenders {
         #expect(run.value.rested == run.value.addAccount)
         #expect(run.value.stayed)
         #expect(run.value.outputs.count == 2)
+    }
+
+    /// Agents with an approved app chosen (3.24.13): its section (Signed by, Access, Accounts, Approved, Last used, Show
+    /// Activity… and Remove…) under the card, and the Forget section; then the activity sheet, with rows, the reset row
+    /// and Show More. Each light and dark. The scene never shows the Settings window, so AppKit attaches no sheet to it
+    /// (the approval sheet neither): the activity sheet is hosted in a window of its own over the pane's facts.
+    @Test func agentsPaneShowsTheChosenAppAndItsActivity() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings")
+        let approved = Date(timeIntervalSince1970: 1_767_000_000)
+        let app = AgentAppRow(
+            id: "a4d08f90a75ea67ecdb546cecb2447bd", name: "Claude Code", status: AgentsCopy.canReadAndSend,
+            detail: AgentAppDetail(
+                signer: AgentsCopy.signer(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"), scope: .readAndSend,
+                accounts: ["@noor:example.org"], approved: approved, lastUsed: approved.addingTimeInterval(3_600)))
+        let waiting = AgentAppRow(id: "K7Q-42F", name: "Claude Desktop", status: AgentsCopy.waiting, request: "K7Q-42F")
+        let rows = [
+            AgentActivityEntry(
+                id: 3, at: approved.addingTimeInterval(3_600), app: "Claude Code", account: "@noor:example.org", action: "Send a message",
+                conversation: "Plans", result: "Done"),
+            AgentActivityEntry(
+                id: 2, at: approved.addingTimeInterval(1_800), app: "Claude Code", account: "@noor:example.org", action: "Read messages",
+                conversation: "Plans", result: "Done 4 times"),
+            AgentActivityEntry(
+                id: 1, at: nil, app: "Claude Code", account: AgentActivityCopy.noAccount, action: "List accounts", conversation: AgentActivityCopy.noConversation,
+                result: "Refused: not approved"),
+            .reset(id: 0),
+        ]
+
+        // Act
+        let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
+            await Self.answerAccountReads(of: corpus.session, in: scene)
+            let window = try await Self.open(.agents(request: nil), in: scene)
+            let agents = try #require(scene.composition.window?.settings?.panes.agents)
+            try await scene.settle("the pane read") { agents.facts.apps != .reading }
+            var facts = agents.facts
+            facts.access = .known(true)
+            facts.apps = .listed([waiting, app])
+            facts.selectedRequest = app.id
+            let chosen = facts
+            await scene.operate("scene.chooseApp") { agents.show(chosen) }
+            var outputs: [RenderOutput] = []
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "agents-chosen-app-whole", appearance: appearance, size: Self.wholeForm)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+            }
+            facts.activity = AgentActivityFacts(filter: app.id, apps: [AgentActivityApp(id: app.id, name: app.name)], rows: .listed(rows, more: true))
+            let sheetModel = AgentsPaneModel(facts: facts) { _ in }
+            let sheet = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 560), styleMask: [.titled], backing: .buffered, defer: true)
+            sheet.isReleasedWhenClosed = false
+            await scene.operate("scene.hostActivitySheet") {
+                let host = NSHostingView(rootView: AgentActivitySheet(model: sheetModel))
+                sheet.contentView = host
+                sheet.setContentSize(host.fittingSize)
+            }
+            defer { sheet.close() }
+            for appearance in RenderSet.a.appearances {
+                let key = try RenderKey(surface: "s24", state: "agents-activity-sheet", appearance: appearance, size: Self.size)
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheet, into: folder))
+            }
+            return (outputs, sheet.frame.width)
+        }
+
+        // Assert
+        let (outputs, sheetWidth) = run.value
+        #expect(outputs.count == 4)
+        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
+        #expect(sheetWidth == 720)
     }
 
     /// Opens Settings on `pane` through the window inside a scene operation, and waits until the pane list names every

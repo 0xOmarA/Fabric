@@ -6,6 +6,10 @@ internal import CommonCrypto
 /// Every function takes and returns arrays, so pointers never leave this file; length rules are checked by
 /// the safe callers in `AES.swift` before a call reaches here. A status other than success, or a short
 /// output, is `CipherError.commonCrypto` with the status.
+///
+/// Safety: every pointer comes from `withUnsafeBytes` of a Swift array and goes to CommonCrypto with that array's own
+/// count, every output array is allocated at the full size the call may write before it runs, and no pointer outlives
+/// its closure.
 enum CommonCryptoShim {
     /// AES-256-CBC over whole blocks without padding (the callers pad and unpad strictly themselves).
     static func cbc(_ direction: CipherDirection, key: [UInt8], iv: [UInt8], input: [UInt8])

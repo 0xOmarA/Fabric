@@ -125,11 +125,7 @@ enum AgentMain {
         await system.responses.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
-        var companions = [
-            AgentCompanion("agent.relay") { await relay.run() },
-            AgentCompanion("agent.activations") { await forwardActivations(activations, to: relay) },
-            AgentCompanion("agent.diskWatch") { await forwardDiskChanges(system.builds.changes(), to: events) },
-        ]
+        var companions = companions(process: process, system: system, relay: relay, activations: activations, events: events)
         if let access {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
@@ -141,6 +137,28 @@ enum AgentMain {
             system.exit.exit()
         }
         return EXIT_SUCCESS
+    }
+
+    /// The children the role runs beside its lifecycle, agent access's server aside: the activation relay and its
+    /// forwarder, the disk watch, and the log-export responder. Every subscription is made here, before the role's tasks
+    /// start.
+    static func companions(
+        process: AgentProcess, system: AgentSystem, relay: ActivationRelay, activations: ActivationFeed, events: AgentEventFeed
+    ) -> [AgentCompanion] {
+        [
+            AgentCompanion("agent.relay") { await relay.run() },
+            AgentCompanion("agent.activations") { await forwardActivations(activations, to: relay) },
+            AgentCompanion("agent.diskWatch") { await forwardDiskChanges(system.builds.changes(), to: events) },
+            logExport(process: process, system: system),
+        ]
+    }
+
+    /// The companion that answers the app's "Export Logs…" for a user who is not an administrator (PN 1.14): it writes
+    /// the agent's own entries (`system.logs`) into the data root's exchange folder for each request another process
+    /// signals on the platform.
+    private static func logExport(process: AgentProcess, system: AgentSystem) -> AgentCompanion {
+        let responder = AgentLogExportResponder(folder: LogExportFolder(paths: process.paths), source: system.logs, signals: process.platformSignals)
+        return AgentCompanion("agent.logExport") { await responder.run() }
     }
 
     /// Checks the disk build on every change of the bundle's `Info.plist`.

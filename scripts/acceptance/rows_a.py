@@ -1,0 +1,140 @@
+"""A. Launch and accounts."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import socket
+import threading
+import time
+
+import steps
+from kit import Fail, Row, row
+
+
+class SilentServer:
+    """Listens on the server's port, accepts every connection and never answers: nothing the app shows while it runs
+    can have come from the network."""
+
+    def __init__(self, port: int):
+        self.connections = 0
+        self.first: float = 0.0
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", port))
+        self.sock.listen(64)
+        self.sock.settimeout(0.2)
+        self.open = []
+        self.running = True
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while self.running:
+            try:
+                connection, _ = self.sock.accept()
+            except OSError:
+                continue
+            if not self.connections:
+                self.first = time.monotonic()
+            self.connections += 1
+            self.open.append(connection)
+
+    def close(self) -> None:
+        self.running = False
+        for connection in self.open:
+            connection.close()
+        self.sock.close()
+
+
+@row("A1", "First launch shows sign-in; a later launch shows cached content before any network request", unlocked=True)
+def a1(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+    steps.wait_shows(t, app, "Sign in to Matrix", timeout=15)
+    t.note("first launch on an empty data root shows “Sign in to Matrix”")
+    steps.sign_in(t, app, server, alice)
+    name = f"Cached room {secrets.token_hex(2)}"
+    room = bob.create_room(name, invite=[alice.user_id])
+    alice.join(room)
+    steps.wait_shows(t, app, name)
+    app.quit()
+    server.stop()
+    silent = SilentServer(server.port)
+    try:
+        launched = time.monotonic()
+        second = t.launch(agent=False)
+        t.wait(f"the second launch to show “{name}”", lambda: steps.shows(second, name), 15)
+        shown = time.monotonic()
+        answered = "none could be answered"
+        first = f"{silent.first - launched:.2f} s" if silent.connections else "none yet"
+        t.note(f"second launch showed “{name}” from the cache {shown - launched:.2f} s after launch with the "
+               f"server replaced by a listener that never answers ({silent.connections} connections, first at {first}; "
+               f"{answered})")
+        t.check(second.alive(), "the second launch kept running with the server unreachable")
+    finally:
+        silent.close()
+
+
+@row("A2", "Sign in with a password by server address and by Matrix ID", unlocked=True, frames="display")
+def a2(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    app.wait_for("the main window after signing in by user name", 20, role="AXRadioButton", label="Home")
+    t.note("by server address and user name: the main window replaced the sign-in pages")
+    account = t.wait("the account's store", t.stores, 15)[0].parent.name
+    keychain = json.loads((t.root / "host-keychain.json").read_text())
+    services = sorted(item["service"] for item in keychain["items"] if item["account"] == account)
+    t.check(any(service.endswith(".account") for service in services),
+            f"the account's sealing key is in the run's keychain file in its data root ({', '.join(services)}), not the "
+            f"login keychain")
+    app.quit()
+    t.new_root()
+    second = t.launch(agent=False)
+    steps.sign_in(t, second, server, bob, identifier=bob.user_id)
+    second.wait_for("the main window after signing in by Matrix ID", 20, role="AXRadioButton", label="Home")
+    t.note(f"by server address and Matrix ID {bob.user_id}: the main window replaced the sign-in pages")
+    t.note("not covered: a Matrix ID typed on the first page, whose discovery is https only and so cannot reach a "
+           "local test server")
+
+
+@row("A8", "Quit from the menu ends the app and the background agent takes over", unlocked=True)
+def a8(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
+    app = t.launch()
+    steps.sign_in(t, app, server, alice)
+    t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    t.note(f"before Quit: the app (pid {app.pid}) holds the account store for writing; the agent job runs "
+           f"(pid {t.agent_pid()})")
+    took = app.quit()
+    t.note(f"the app process ended {took:.1f} s after its Quit menu item")
+    agent = t.wait("the agent launchd runs to hold the account store",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 30)
+    t.wait("the agent to talk to the server", lambda: t.connected(agent, server.port), 30)
+    t.note(f"after Quit: only the agent launchd runs (pid {agent}) holds the account store for writing, and it has "
+           f"a connection to the server")
+
+
+@row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")
+def a9(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    room = bob.create_room(f"Hidden room {secrets.token_hex(2)}", invite=[alice.user_id])
+    alice.join(room)
+    app.quit()
+    bob.send_text(room, "sent while the app was closed")
+    launched = time.monotonic()
+    hidden = t.launch(agent=False, hidden=True)
+    t.wait("the hidden app to hold the account store", lambda: set(t.store_writers()) == {hidden.pid}, 30)
+    t.wait("the hidden app's engine to connect to the server", lambda: t.connected(hidden.pid, server.port), 30)
+    took = time.monotonic() - launched
+    on_screen = t.onscreen_windows(hidden.pid)
+    t.check(on_screen == 0 and hidden.alive(),
+            f"launched hidden, no window on screen ({on_screen}); {took:.1f} s after launch the app holds the account "
+            f"store and has a connection to the server, which nothing opens before the engine starts")

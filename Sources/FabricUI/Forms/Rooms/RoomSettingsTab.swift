@@ -290,12 +290,18 @@ package final class RoomSettingsTabController: NSViewController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: RoomSettingsState?
+    /// The settings last drawn.
+    private var drawnSettings: RoomSettings?
     /// The stacked sheet shown, if any.
     package private(set) var editSheet: FormSheetController?
+    /// The open panel Name and Photo's Choose Photo… asks for a picture (images only, `FileChoosing.choosePicture`):
+    /// the window's chooser, which a composition's test column answers with a file.
+    private let chooser: any FileChoosing
 
-    /// The tab over `model`.
-    package init(model: RoomSettingsModel) {
+    /// The tab over `model`, choosing photos through `chooser`.
+    package init(model: RoomSettingsModel, chooser: any FileChoosing = PanelFileChooser()) {
         self.model = model
+        self.chooser = chooser
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -372,14 +378,19 @@ package final class RoomSettingsTabController: NSViewController {
         model.changeAvailability == .offered
     }
 
-    /// Draws `state`: the groups, and the alert of a question.
+    /// Draws `state` with the settings the room shows now (`settingsShown`, which a reading changes in every state): the
+    /// groups, and the alert of a question when the state became one. Behind a question and under a save's result the
+    /// cards show the room as it is, another member's change included, never the draft as Save was pressed.
     private func draw(_ state: RoomSettingsState) {
-        guard state != drawn else {
+        let settings = model.settingsShown
+        guard state != drawn || settings != drawnSettings else {
             return
         }
+        let entered = state != drawn
         drawn = state
+        drawnSettings = settings
         switch state {
-        case .editing(let settings), .confirmingEncryption(let settings), .confirmingGuestsOff(let settings):
+        case .editing, .confirmingEncryption, .confirmingGuestsOff:
             show(settings, failure: nil)
         case .saving:
             break
@@ -390,10 +401,20 @@ package final class RoomSettingsTabController: NSViewController {
                 case .failed?, .refused?, nil: true
                 }
             }
-            editSheet = nil
+            if entered {
+                editSheet = nil
+            }
             /* The model's settings hold what was applied; the result stays until the next change dismisses it, so the
                model is never moved from inside this tracked application. */
-            show(model.settingsShown, failure: failed.map(RoomCopy.result))
+            show(settings, failure: failed.map(RoomCopy.result))
+        }
+        guard entered else {
+            return
+        }
+        switch state {
+        case .confirmingEncryption(let draft): askEncryption(draft)
+        case .confirmingGuestsOff: askGuestsOff()
+        case .editing, .saving, .saved: break
         }
     }
 
@@ -473,12 +494,6 @@ package final class RoomSettingsTabController: NSViewController {
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        if case .confirmingEncryption = model.state {
-            askEncryption(settings)
-        }
-        if case .confirmingGuestsOff = model.state {
-            askGuestsOff()
-        }
     }
 
     /// Opens `sheet` stacked over the tab, the last save's result dismissed. The sheet is presented only over a window
@@ -501,7 +516,9 @@ package final class RoomSettingsTabController: NSViewController {
 
     /// Edit on the Name row.
     @objc package func editName() {
-        open(SettingsEditSheet(model: model, kind: .name))
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        sheet.chooser = chooser
+        open(sheet)
     }
 
     /// Edit on the Topic row.
@@ -576,9 +593,12 @@ package final class RoomSettingsTabController: NSViewController {
         }
     }
 
-    /// Shows `alert` on the tab's window, answering whether the first button was chosen.
+    /// Shows `alert` on the tab's window, answering whether the first button was chosen. As with the edit sheets
+    /// (`open`), the alert is begun only on a window that is on screen: AppKit runs an alert sheet begun on a hidden
+    /// window as a modal session of its own, whose end stops the main run loop, so a tab in a window nobody sees (an
+    /// offscreen composition) leaves the question to the model's own confirm and decline.
     private func present(_ alert: NSAlert, answer: @escaping @MainActor (Bool) -> Void) {
-        guard let window = FormKit.window(of: view) else {
+        guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
         alert.beginSheetModal(for: window) { response in
@@ -618,6 +638,9 @@ package final class SettingsEditSheet: FormSheetController {
     package let kind: Kind
     /// The settings as the sheet opened, with its section as edited; only that section is saved (`edited`).
     package private(set) var draft: RoomSettings
+    /// The settings as the sheet opened: a section whose draft still equals them was not edited, so Save sends the value
+    /// the tab shows when it is pressed, never this one back.
+    private let opened: RoomSettings
     /// The rules Who Can Join lists, the same list whichever row is chosen and whatever rule another member sets while
     /// the sheet is open: those for the rule the room had when the sheet opened, so its space rows and an unrecognised
     /// rule stay, the person can click back to the rule they started from, and a row's place always names its rule.
@@ -634,9 +657,9 @@ package final class SettingsEditSheet: FormSheetController {
     package var showMenu: (NSMenu, NSView) -> Void = { menu, anchor in
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
-    /// Runs the photo's open panel for one file as a sheet on the sheet's window (`FilePanels`; FabricUI does not
-    /// import UniformTypeIdentifiers, BB 1.1, so the panel cannot filter by type); tests answer with a file.
-    package var panels = FilePanels.system
+    /// Chooses the photo's file: the open panel for one picture (images only, `FileChoosing.choosePicture`), run as a
+    /// sheet on the sheet's own window (`FilePanels`); tests answer with a file.
+    package var chooser: any FileChoosing = PanelFileChooser()
     /// Decodes a chosen file's picture once, when it is chosen, away from the main actor, so a large file never stalls
     /// the sheet; nil when the file is not a picture Image I/O can read. Tests answer with a picture or with none.
     package var readPhoto: @Sendable (URL) async -> CGImage? = { url in await SettingsEditSheet.picture(at: url) }
@@ -654,6 +677,7 @@ package final class SettingsEditSheet: FormSheetController {
         self.model = model
         self.kind = kind
         draft = model.settingsShown
+        opened = model.settingsShown
         joinRules = model.pickableJoinRules(current: model.settingsShown.joinRule)
         super.init()
     }
@@ -733,7 +757,7 @@ package final class SettingsEditSheet: FormSheetController {
                 row.radio.tag = index
                 return row
             }
-            body = [FormKit.column(rows, spacing: 10)]
+            body = [FormChoiceList(question: title, rows: rows, spacing: 10)]
         case .history:
             title = "Who can read history"
             width = 420
@@ -743,7 +767,7 @@ package final class SettingsEditSheet: FormSheetController {
                 row.radio.tag = index
                 return row
             }
-            body = [FormKit.column(rows, spacing: 8)]
+            body = [FormChoiceList(question: title, rows: rows, spacing: 8)]
             if let footer = SettingsWords.historyFooter(draft.history, encrypted: model.settingsShown.encrypted) {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }
@@ -759,14 +783,16 @@ package final class SettingsEditSheet: FormSheetController {
 
     /// What Save Changes saves: the settings the tab shows now with this sheet's section as edited, so a name, topic,
     /// rule or history another member changed while the sheet was open is kept, never sent back as the sheet first read
-    /// it (3.18.1: saving sends only that section's change).
+    /// it (3.18.1: saving sends only that section's change). A section the person left as it opened is not edited and
+    /// stays as the tab shows it: choosing only a photo in Name and Photo saves the photo alone, even when another member
+    /// renamed the room meanwhile.
     package var edited: RoomSettings {
         let shown = model.settingsShown
         return switch kind {
-        case .name: shown.with(name: draft.name)
-        case .topic: shown.with(topic: draft.topic)
-        case .joinRule: shown.with(joinRule: draft.joinRule)
-        case .history: shown.with(history: draft.history)
+        case .name: draft.name == opened.name ? shown : shown.with(name: draft.name)
+        case .topic: draft.topic == opened.topic ? shown : shown.with(topic: draft.topic)
+        case .joinRule: draft.joinRule == opened.joinRule ? shown : shown.with(joinRule: draft.joinRule)
+        case .history: draft.history == opened.history ? shown : shown.with(history: draft.history)
         }
     }
 
@@ -810,8 +836,8 @@ package final class SettingsEditSheet: FormSheetController {
     /// Choose Photo… was chosen: the open panel runs as a sheet on the sheet's own window, which shows where the room's
     /// window was placed; the chosen image shows in the avatar and Save Changes saves it with the name.
     @objc private func choosePhotoChosen() {
-        panels.choose(.openFile, on: FormKit.window(of: view)) { [weak self] files in
-            if let file = files.first {
+        chooser.choosePicture(on: FormKit.window(of: view)) { [weak self] file in
+            if let file {
                 self?.choose(file)
             }
         }

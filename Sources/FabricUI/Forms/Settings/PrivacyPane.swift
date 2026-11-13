@@ -254,8 +254,6 @@ package final class PrivacyPaneModel: Observable {
     package let capabilities: LiveCapabilities
     /// A read of the overview the card shows in place of `security`'s (the gallery and the renders' states).
     private let fixedRead: EncryptionRead?
-    /// The Key backup checkbox, which asks "Turn Off Key Backup?" before turning the backup off (DESIGN.md 3.14.12).
-    package let keyBackupToggle: KeyBackupToggle?
 
     /// A model over `facts`; `encryptionRead` fixes the encryption card's read (renders only).
     package init(
@@ -268,12 +266,12 @@ package final class PrivacyPaneModel: Observable {
         self.securityActions = securityActions
         self.capabilities = capabilities
         self.perform = perform
-        keyBackupToggle = securityActions.map(KeyBackupToggle.init(actions:))
     }
 
-    /// The Key backup checkbox was set to `on`: on turns the backup on at once; off asks first (`keyBackupToggle`).
+    /// The Key backup checkbox was set to `on`: on turns the backup on at once; off asks first in the card's
+    /// confirmation strip ("Turn off key backup?", with what it loses), inside the account's pane.
     package func setKeyBackup(_ on: Bool) {
-        keyBackupToggle?.set(on)
+        securityActions?.begin(on ? .enableBackup : .disableBackup)
     }
 
     /// Where the encryption card's read stands.
@@ -798,12 +796,6 @@ private struct EncryptionCard: View {
                     PrivacyCopy.backUpKeys, help: content.line,
                     isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
                     .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
-                    .alert(SecurityRowCopy.turnOffTitle, isPresented: turningOff) {
-                        Button(SecurityRowCopy.cancel, role: .cancel) { model.keyBackupToggle?.cancelTurnOff() }.accessibilityLabel(SecurityRowCopy.cancel)
-                        Button(SecurityRowCopy.turnOff) { model.keyBackupToggle?.confirmTurnOff() }.accessibilityLabel(SecurityRowCopy.turnOff)
-                    } message: {
-                        Text(SecurityRowCopy.turnOffMessage)
-                    }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -827,13 +819,6 @@ private struct EncryptionCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-    }
-
-    /// Whether "Turn Off Key Backup?" shows; closing it any way but Turn Off cancels.
-    private var turningOff: Binding<Bool> {
-        Binding(
-            get: { model.keyBackupToggle?.state == .askingToTurnOff },
-            set: { shown in if !shown { model.keyBackupToggle?.cancelTurnOff() } })
     }
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
