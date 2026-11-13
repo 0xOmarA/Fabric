@@ -104,9 +104,10 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | G1 | Voice call placed, received with ring and notification, answered, ended. | not automated yet |
-| G2 | Video, camera and microphone permission, screen share. | not automated yet; needs an unlocked screen (camera and screen capture) |
+| G2 | Video, camera and microphone permission, screen share. | not automated yet; needs the owner present. A `--suite gui` bundle never opens a camera, microphone or screen and never asks for access (`CaptureAccessPolicy.syntheticMicrophone`: the microphone is the silent device's tone, a camera or screen plan becomes no video, its screen picker answers unavailable at once). So a suite bundle can show only: receiving aiortc's video in a video call, a video call placed with no camera of its own (receive-only video), and Share My Screen ending without a share. The camera and microphone prompts, a real camera picture, the system screen picker, screen capture and the denied-permission alerts need the shipping app, real devices and a person at the Mac |
 | G3 | Answered elsewhere stops the ring; both sides calling at once. | not automated yet |
 | G4 | TURN servers from the homeserver. | not automated yet |
+| G5 | Keypad tones (DTMF) reach the other side. | not automated yet |
 
 ## H. Search
 

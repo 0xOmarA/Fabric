@@ -241,7 +241,9 @@ def g5(t: Row) -> None:
     place_from_header(t, app)
     call = callpeer.wait_phase(t, peer, "connected", 30)
     t.wait("aiortc to hear Fabric", lambda: peer.matching("audio_heard"), 30)
-    app.press("role=AXButton;id=more")
+    # More pops its menu up in a menu-tracking loop, so the press is answered with kAXErrorCannotComplete although it
+    # opened the menu; the menu item found next is the check.
+    app.ax("press", "role=AXButton;id=more", check=False)
     app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
     app.press("role=AXMenuItem;exact=Show Keypad")
     app.wait_for("the keypad", 10, role="AXGroup", label="keypad")
