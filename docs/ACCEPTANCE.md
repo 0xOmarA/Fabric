@@ -52,7 +52,7 @@ runs the rows that are not marked as one batch.
 | B20 | Profile: name, picture, time zone. | not automated yet |
 | B21 | Third-party identifiers and invitations. | not automated yet |
 | B22 | Maths in messages. | `scripts/acceptance.sh --only B22`; needs an unlocked screen: bob sends `data-mx-maths` block, inline and unsettable formulas over the API with plain-text controls; a formula's label reads its TeX either way, so each row's Accessibility height (`axdrive frames`) is compared with its control: the typeset block and inline matrix are more than half a line taller, the unsettable formula is as tall as its three-paragraph fallback, and that row's label must read the fallback it draws; height shows the layout, not the pixels |
-| B23 | Only controls the server and room support are shown. | not automated yet |
+| B23 | Only controls the server and room support are shown. | `scripts/acceptance.sh --only B23`; needs an unlocked screen (sign-in reads the window). 20 checks, each limit checked both ways: on tuwunel and behind a proxy that answers `/capabilities` and `/versions` as a stricter v1.15 server, Settings shows Change Password…, an editable name, Share my time zone and Add Email or Phone Number exactly as the capabilities allow; Who can join offers knocking from room version 7 and knock_restricted from 10 (versions from the create events); at power 0 and after another member raises the account to 50, the name's Edit, Add people, Pin to Conversation and Delete on another's message follow the server's power levels, and the server accepts the redaction the window should offer |
 
 ## C. Media
 
