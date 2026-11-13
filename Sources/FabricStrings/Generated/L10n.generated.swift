@@ -1694,14 +1694,134 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     case timelineRedacted
 
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    case firstRunRecoveryTitle
+
+    /// First run's recovery key page: what to type.
+    case firstRunRecoveryBody
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    case firstRunRecoveryField
+
+    /// First run's recovery key page while the key is being checked.
+    case firstRunRecoveryChecking
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    case firstRunVerifyWaiting
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    case firstRunMakingKey
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    case firstRunKeyFailed
+
+    /// The Back button of a first-run page.
+    case firstRunBack
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    case bannerThisMacUnverified
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    case bannerVerifyThisMac
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    case bannerRecoveryNotSetUp
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    case bannerSetUpRecovery
+
     /// Timeline row of an encrypted message whose key has not arrived yet.
     case timelineAwaitingDecryption
 
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
+    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    case timelineUndecryptableKeyNotReceived
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
+    case timelineUndecryptableBeforeThisDevice
+
+    /// Timeline row of an encrypted message sent before the user joined.
+    case timelineUndecryptableBeforeJoin
+
+    /// Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified.
+    case timelineUndecryptableWithheldUnverified
+
+    /// Timeline row of an encrypted message whose sender's device blocked this Mac.
+    case timelineUndecryptableWithheldBlocked
+
+    /// Timeline row of an encrypted message whose sender's device chose not to share the key with the user.
+    case timelineUndecryptableWithheldUnauthorised
+
+    /// Timeline row of an encrypted message whose key the asked device no longer has.
+    case timelineUndecryptableWithheldUnavailable
+
+    /// Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac.
+    case timelineUndecryptableWithheldNoSecureConnection
+
+    /// Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history.
+    case timelineUndecryptableHistoryNotShared
+
+    /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
+    case timelineUndecryptableWithheld
+
+    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
+    case timelineUndecryptableRestoring
+
+    /// Timeline row of an encrypted message whose key backup copy cannot be used.
+    case timelineUndecryptableBackupUnusable
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
+    case timelineUndecryptableLaterKeyOnly
+
+    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    case timelineUndecryptableRepairing
+
+    /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
+    case timelineUndecryptableReplayed
+
+    /// Timeline row of an encrypted message whose ciphertext or contents failed validation.
+    case timelineUndecryptableDamaged
+
+    /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
+    case timelineUndecryptableUnsupported
+
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    case a11yAuthenticityIdentityless
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    case a11yAuthenticityUnverifiedDevice
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    case a11yAuthenticityUnconfirmedKey
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    case a11yAuthenticityDeletedDevice
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    case a11yAuthenticityOtherUsersDevice
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    case a11yAuthenticityIdentityChanged
+
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    case timelineEncryptionSettings
+
+    /// Help of Encryption Settings… on a message this Mac cannot decrypt.
+    case timelineEncryptionSettingsHelp
+
     /// Timeline row of an event Fabric cannot show.
     case timelineUnsupported
+
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    case timelineFromUnverifiedDevice
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    case timelineShowMessage
+
+    /// Help of Show Message on a message from an unverified device.
+    case timelineShowMessageHelp
 
     /// Timeline row at the start of a room's history.
     case timelineRoomStart
@@ -5951,6 +6071,54 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This message was deleted."),
             ])
+        case .firstRunRecoveryTitle:
+            L10nTemplate(segments: [
+                .literal("Enter your recovery key"),
+            ])
+        case .firstRunRecoveryBody:
+            L10nTemplate(segments: [
+                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+            ])
+        case .firstRunRecoveryField:
+            L10nTemplate(segments: [
+                .literal("Recovery key or passphrase"),
+            ])
+        case .firstRunRecoveryChecking:
+            L10nTemplate(segments: [
+                .literal("Checking your recovery key…"),
+            ])
+        case .firstRunVerifyWaiting:
+            L10nTemplate(segments: [
+                .literal("Accept the request on your other device, then compare the emoji."),
+            ])
+        case .firstRunMakingKey:
+            L10nTemplate(segments: [
+                .literal("Making your recovery key…"),
+            ])
+        case .firstRunKeyFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security."),
+            ])
+        case .firstRunBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .bannerThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so it can't read your earlier encrypted messages."),
+            ])
+        case .bannerVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify…"),
+            ])
+        case .bannerRecoveryNotSetUp:
+            L10nTemplate(segments: [
+                .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerSetUpRecovery:
+            L10nTemplate(segments: [
+                .literal("Set Up Recovery…"),
+            ])
         case .timelineAwaitingDecryption:
             L10nTemplate(segments: [
                 .literal("Waiting for this message"),
@@ -5959,9 +6127,129 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unable to decrypt this message"),
             ])
+        case .timelineUndecryptableKeyNotReceived:
+            L10nTemplate(segments: [
+                .literal("The sender's device hasn't shared the key to this message yet."),
+            ])
+        case .timelineUndecryptableBeforeThisDevice:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it."),
+            ])
+        case .timelineUndecryptableBeforeJoin:
+            L10nTemplate(segments: [
+                .literal("Sent before you joined, so you can't read it."),
+            ])
+        case .timelineUndecryptableWithheldUnverified:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share this message because this Mac isn't verified."),
+            ])
+        case .timelineUndecryptableWithheldBlocked:
+            L10nTemplate(segments: [
+                .literal("The sender's device blocked this Mac from reading their messages."),
+            ])
+        case .timelineUndecryptableWithheldUnauthorised:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share this message with you."),
+            ])
+        case .timelineUndecryptableWithheldUnavailable:
+            L10nTemplate(segments: [
+                .literal("The key to this message is no longer available."),
+            ])
+        case .timelineUndecryptableWithheldNoSecureConnection:
+            L10nTemplate(segments: [
+                .literal("The sender's device couldn't set up a secure connection with this Mac."),
+            ])
+        case .timelineUndecryptableHistoryNotShared:
+            L10nTemplate(segments: [
+                .literal("Sent before you joined, and this conversation doesn't share earlier messages."),
+            ])
+        case .timelineUndecryptableWithheld:
+            L10nTemplate(segments: [
+                .literal("The sender's device didn't share the key to this message."),
+            ])
+        case .timelineUndecryptableRestoring:
+            L10nTemplate(segments: [
+                .literal("Restoring this message from your key backup…"),
+            ])
+        case .timelineUndecryptableBackupUnusable:
+            L10nTemplate(segments: [
+                .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
+            ])
+        case .timelineUndecryptableLaterKeyOnly:
+            L10nTemplate(segments: [
+                .literal("This Mac has the key only for later messages. Your key backup may have this one."),
+            ])
+        case .timelineUndecryptableRepairing:
+            L10nTemplate(segments: [
+                .literal("Fabric is repairing the secure connection with the sender's device."),
+            ])
+        case .timelineUndecryptableReplayed:
+            L10nTemplate(segments: [
+                .literal("This message reuses another message's key, so Fabric won't show it."),
+            ])
+        case .timelineUndecryptableDamaged:
+            L10nTemplate(segments: [
+                .literal("This message is damaged and can't be read."),
+            ])
+        case .timelineUndecryptableUnsupported:
+            L10nTemplate(segments: [
+                .literal("This message uses encryption Fabric doesn't support."),
+            ])
+        case .a11yAuthenticityIdentityless:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't use verification, so Fabric can't confirm this message came from them."),
+            ])
+        case .a11yAuthenticityUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .a11yAuthenticityUnconfirmedKey:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
+            ])
+        case .a11yAuthenticityDeletedDevice:
+            L10nTemplate(segments: [
+                .literal("Sent from a device that has since been removed."),
+            ])
+        case .a11yAuthenticityOtherUsersDevice:
+            L10nTemplate(segments: [
+                .literal("Encrypted by a device of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", not of the sender."),
+            ])
+        case .a11yAuthenticityIdentityChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity has changed since this message was sent."),
+            ])
+        case .timelineEncryptionSettings:
+            L10nTemplate(segments: [
+                .literal("Encryption Settings…"),
+            ])
+        case .timelineEncryptionSettingsHelp:
+            L10nTemplate(segments: [
+                .literal("Open Privacy & Security to verify this Mac or enter your recovery key."),
+            ])
         case .timelineUnsupported:
             L10nTemplate(segments: [
                 .literal("Unsupported or invalid event"),
+            ])
+        case .timelineFromUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Hidden: sent from a device "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" hasn't verified."),
+            ])
+        case .timelineShowMessage:
+            L10nTemplate(segments: [
+                .literal("Show Message"),
+            ])
+        case .timelineShowMessageHelp:
+            L10nTemplate(segments: [
+                .literal("Fabric can't confirm this message came from the person named. Show it only if you trust where it came from."),
             ])
         case .timelineRoomStart:
             L10nTemplate(segments: [
@@ -13677,6 +13965,102 @@ package enum L10n {
         resolver.render(.timelineRedacted, arguments: [])
     }
 
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryTitle, arguments: [])
+    }
+
+    /// First run's recovery key page: what to type.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryField(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryField, arguments: [])
+    }
+
+    /// First run's recovery key page while the key is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryChecking, arguments: [])
+    }
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunVerifyWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunVerifyWaiting, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunMakingKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunMakingKey, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunKeyFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunKeyFailed, arguments: [])
+    }
+
+    /// The Back button of a first-run page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunBack, arguments: [])
+    }
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerThisMacUnverified, arguments: [])
+    }
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerVerifyThisMac, arguments: [])
+    }
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSetUpRecovery, arguments: [])
+    }
+
     /// Timeline row of an encrypted message whose key has not arrived yet.
     ///
     /// - Parameters:
@@ -13693,12 +14077,241 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
+    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableKeyNotReceived(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableKeyNotReceived, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDevice, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before the user joined.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeJoin, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnverified, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device blocked this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldBlocked, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device chose not to share the key with the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnauthorised(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnauthorised, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key the asked device no longer has.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldUnavailable, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheldNoSecureConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheldNoSecureConnection, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableHistoryNotShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableHistoryNotShared, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWithheld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWithheld, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableRestoring, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key backup copy cannot be used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBackupUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBackupUnusable, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableLaterKeyOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableLaterKeyOnly, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableRepairing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableRepairing, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableReplayed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableReplayed, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose ciphertext or contents failed validation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableDamaged, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableUnsupported, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityless(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityless, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnconfirmedKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnconfirmedKey, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityDeletedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityDeletedDevice, arguments: [])
+    }
+
+    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    ///
+    /// - Parameters:
+    ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner)])
+    }
+
+    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityIdentityChanged(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
+    }
+
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEncryptionSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEncryptionSettings, arguments: [])
+    }
+
+    /// Help of Encryption Settings… on a message this Mac cannot decrypt.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEncryptionSettingsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEncryptionSettingsHelp, arguments: [])
+    }
+
     /// Timeline row of an event Fabric cannot show.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUnsupported(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUnsupported, arguments: [])
+    }
+
+    /// Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFromUnverifiedDevice(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFromUnverifiedDevice, arguments: [.user(name)])
+    }
+
+    /// The link on a collapsed message from an unverified device that shows it, also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessage, arguments: [])
+    }
+
+    /// Help of Show Message on a message from an unverified device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowMessageHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowMessageHelp, arguments: [])
     }
 
     /// Timeline row at the start of a room's history.

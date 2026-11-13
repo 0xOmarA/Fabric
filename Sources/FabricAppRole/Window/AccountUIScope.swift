@@ -503,6 +503,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case settingsPanes
     /// The quit alert, while it names the account.
     case quitQuestion
+    /// The first-run pages after the account's sign-in (`FirstRunCoordinator`), a sheet on its window.
+    case firstRun
     /// A question on a window.
     case question
     /// A message on a window.

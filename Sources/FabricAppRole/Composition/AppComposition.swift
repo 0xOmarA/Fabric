@@ -420,6 +420,9 @@ package final class AppComposition {
         guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
             return
         }
+        let firstRun = FirstRunCoordinator(window: window, session: session)
+        window.firstRun = firstRun
+        firstRun.start()
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
     }
 

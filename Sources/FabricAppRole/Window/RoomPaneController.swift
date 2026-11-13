@@ -95,6 +95,8 @@ package final class RoomPaneController: NSViewController {
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
+    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.remedy`).
+    package var openEncryptionSettings: () -> Void = {}
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
@@ -314,8 +316,11 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         switch action {
-        case .loadMissing:
-            self.timeline.perform(.loadMissing, on: item)
+        case .loadMissing, .showMessage:
+            self.timeline.perform(action, on: item)
+            return
+        case .openEncryptionSettings:
+            openEncryptionSettings()
             return
         case .copy:
             copyText(of: item)
@@ -370,7 +375,8 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+            .saveToFile, .cancelUpload:
             break
         }
     }
@@ -405,7 +411,8 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .saveToFile, .cancelUpload:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .showMessage,
+            .openEncryptionSettings, .saveToFile, .cancelUpload:
             break
         }
     }

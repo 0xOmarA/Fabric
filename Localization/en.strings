@@ -1799,14 +1799,139 @@
 /* Timeline row of a message that was deleted (Slack's tombstone), also the preview of one. */
 "timelineRedacted" = "This message was deleted.";
 
+/* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
+"firstRunRecoveryTitle" = "Enter your recovery key";
+
+/* First run's recovery key page: what to type. */
+"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+
+/* First run's recovery key field placeholder, also its VoiceOver label. */
+"firstRunRecoveryField" = "Recovery key or passphrase";
+
+/* First run's recovery key page while the key is being checked. */
+"firstRunRecoveryChecking" = "Checking your recovery key…";
+
+/* First run's Verify This Mac page while the user's other device is asked. */
+"firstRunVerifyWaiting" = "Accept the request on your other device, then compare the emoji.";
+
+/* First run's Keep Your Messages Safe page while the recovery key is being made. */
+"firstRunMakingKey" = "Making your recovery key…";
+
+/* First run's Keep Your Messages Safe page when the recovery key could not be made. */
+"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security.";
+
+/* The Back button of a first-run page. */
+"firstRunBack" = "Back";
+
+/* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages. */
+"bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages.";
+
+/* The link of the foot banner of an unverified Mac, which starts verifying it. */
+"bannerVerifyThisMac" = "Verify…";
+
+/* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
+"bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet. */
+"bannerSetUpRecovery" = "Set Up Recovery…";
+
 /* Timeline row of an encrypted message whose key has not arrived yet. */
 "timelineAwaitingDecryption" = "Waiting for this message";
 
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
+/* Timeline row of an encrypted message whose key the sender's device has not shared yet. */
+"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared the key to this message yet.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
+"timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
+
+/* Timeline row of an encrypted message sent before the user joined. */
+"timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
+
+/* Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified. */
+"timelineUndecryptableWithheldUnverified" = "The sender's device didn't share this message because this Mac isn't verified.";
+
+/* Timeline row of an encrypted message whose sender's device blocked this Mac. */
+"timelineUndecryptableWithheldBlocked" = "The sender's device blocked this Mac from reading their messages.";
+
+/* Timeline row of an encrypted message whose sender's device chose not to share the key with the user. */
+"timelineUndecryptableWithheldUnauthorised" = "The sender's device didn't share this message with you.";
+
+/* Timeline row of an encrypted message whose key the asked device no longer has. */
+"timelineUndecryptableWithheldUnavailable" = "The key to this message is no longer available.";
+
+/* Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac. */
+"timelineUndecryptableWithheldNoSecureConnection" = "The sender's device couldn't set up a secure connection with this Mac.";
+
+/* Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history. */
+"timelineUndecryptableHistoryNotShared" = "Sent before you joined, and this conversation doesn't share earlier messages.";
+
+/* Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know. */
+"timelineUndecryptableWithheld" = "The sender's device didn't share the key to this message.";
+
+/* Timeline row of an encrypted message whose key is being fetched from the key backup. */
+"timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
+
+/* Timeline row of an encrypted message whose key backup copy cannot be used. */
+"timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+
+/* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
+"timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
+
+/* Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show. */
+"timelineUndecryptableReplayed" = "This message reuses another message's key, so Fabric won't show it.";
+
+/* Timeline row of an encrypted message whose ciphertext or contents failed validation. */
+"timelineUndecryptableDamaged" = "This message is damaged and can't be read.";
+
+/* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
+"timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
+
+/* VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked. */
+/* @args name:user */
+"a11yAuthenticityIdentityless" = "%1$@ doesn't use verification, so Fabric can't confirm this message came from them.";
+
+/* VoiceOver's warning on a shown message from a device its sender has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedDevice" = "Sent from a device %1$@ hasn't verified.";
+
+/* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
+"a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+
+/* VoiceOver's warning on a message sent from a device that has since been removed. */
+"a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
+
+/* VoiceOver's warning on a message encrypted by another person's device (a bridge). */
+/* @args owner:user */
+"a11yAuthenticityOtherUsersDevice" = "Encrypted by a device of %1$@, not of the sender.";
+
+/* VoiceOver's warning on a message whose sender's identity has changed since. */
+/* @args name:user */
+"a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
+
+/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
+"timelineEncryptionSettings" = "Encryption Settings…";
+
+/* Help of Encryption Settings… on a message this Mac cannot decrypt. */
+"timelineEncryptionSettingsHelp" = "Open Privacy & Security to verify this Mac or enter your recovery key.";
+
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
+
+/* Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed. */
+/* @args name:user */
+"timelineFromUnverifiedDevice" = "Hidden: sent from a device %1$@ hasn't verified.";
+
+/* The link on a collapsed message from an unverified device that shows it, also its VoiceOver action. */
+"timelineShowMessage" = "Show Message";
+
+/* Help of Show Message on a message from an unverified device. */
+"timelineShowMessageHelp" = "Fabric can't confirm this message came from the person named. Show it only if you trust where it came from.";
 
 /* Timeline row at the start of a room's history. */
 "timelineRoomStart" = "Beginning of the conversation";

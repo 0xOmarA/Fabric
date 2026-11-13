@@ -1,0 +1,39 @@
+internal import FabricCore
+internal import FabricPresentation
+internal import FabricUI
+
+/// What the encryption reminders along the window's foot open (DESIGN.md 3.20.2's explained banner; owner decision:
+/// banners, no first-run pages, nothing blocks the app).
+enum EncryptionReminder {
+    /// Verify…: the This Mac row's own control.
+    case verifyThisMac
+    /// Set Up Recovery…: the Recovery row's sheet.
+    case setUpRecovery
+}
+
+extension MainWindowController {
+    /// Opens Settings › Privacy & Security at This Mac for the shown account, then what `reminder` names there: Verify…
+    /// runs the This Mac row's control (verification with another device of the account, or the recovery key's sheet
+    /// when no device can verify it), Set Up Recovery… opens the Recovery row's sheet. With nothing to run, the pane
+    /// stays open at This Mac, whose row says what remains (Reset Identity…).
+    func openEncryptionReminder(_ reminder: EncryptionReminder) {
+        guard let key = session?.surface.key else {
+            return
+        }
+        openSettings(.privacyAndSecurity, account: key, focus: .thisMac)
+        guard let panes = settings?.panes, case .ready(let models) = panes.paneState(of: key) else {
+            return
+        }
+        let privacy = models.privacy
+        switch reminder {
+        case .setUpRecovery:
+            privacy.showSheet(.encryption(.setUpRecovery))
+        case .verifyThisMac:
+            switch EncryptionRows.thisMac(privacy.encryptionRead.overview).button {
+            case .action(_, let action)?: privacy.securityActions?.begin(action)
+            case .sheet(_, let sheet)?: privacy.showSheet(.encryption(sheet))
+            case nil: break
+            }
+        }
+    }
+}
