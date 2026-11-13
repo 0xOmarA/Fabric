@@ -41,9 +41,11 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
 
   --plant-crash POINT
                   every launch of the run's app gets FABRIC_CRASH_POINTS=POINT=trap, so a debug copy dies of
-                  the trap instruction, as of a Swift runtime trap, when it first reaches the crash point POINT (such as sync.afterParse): the proof
+                  the trap instruction, as of a Swift runtime trap, when it first reaches the crash point POINT: the proof
                   that a crashed copy shows no Problem Reporter window and that its row fails with "the app crashed"
-                  and the crash's top frames. A run with it is never recorded
+                  and the crash's top frames. shared.uiState.afterCommit is reached by the app alone, as it opens its
+                  window state at launch; a sync point such as sync.afterParse is reached by whichever process owns the
+                  account. A run with it is never recorded
 
   --prepare-notification-identity
                   build the app (unless --no-build) and install it as the notification test identity's one bundle
@@ -453,7 +455,7 @@ def main(argv: List[str]) -> int:
     args = parser.parse_args(argv)
     if args.plant_crash is not None:
         if not re.fullmatch(r"[A-Za-z0-9_.]+(\([0-9*]+\))?", args.plant_crash):
-            print(f"--plant-crash takes a crash point's name, such as sync.afterParse, not {args.plant_crash!r}",
+            print(f"--plant-crash takes a crash point's name, such as shared.uiState.afterCommit, not {args.plant_crash!r}",
                   file=sys.stderr)
             return 64
         kit.PLANTED_CRASH = args.plant_crash
