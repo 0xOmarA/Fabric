@@ -37,7 +37,7 @@ struct ProbeRecorder: Sendable {
                 "probe \(role.rawValue, privacy: .public) recorded \(kind.rawValue, privacy: .public)")
         } catch {
             Log.platform.error(
-                "probe could not write \(kind.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
+                "probe could not write \(kind.rawValue, privacy: .public): \(cases: error)")
         }
     }
 }

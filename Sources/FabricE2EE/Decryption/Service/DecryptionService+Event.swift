@@ -121,7 +121,7 @@ extension DecryptionService {
                 event: target.event.nid, room: target.roomNid, session: session, sender: target.sender, reason: reason,
                 priority: try priority(of: target, in: txn)),
             scope: target.scope, in: &txn)
-        Log.crypto.debug("event undecryptable: \(String(describing: reason), privacy: .public)")
+        Log.crypto.debug("event undecryptable: \(cases: reason)")
         return .undecryptable(reason)
     }
 

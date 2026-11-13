@@ -68,7 +68,7 @@ package struct OwnershipGeneration: Sendable, Hashable, Comparable, CustomString
 
 /// The correlation ID of one sync request, command or job (backbone 7.4): 16 random bytes, logged
 /// `.public` as 32 hex digits because it is Fabric-generated and carries no user data (7.2).
-package struct TraceID: Sendable, Hashable, CustomStringConvertible {
+package struct TraceID: Sendable, Hashable, PublicLogValue {
     /// The 16 bytes.
     package let bytes: [UInt8]
 

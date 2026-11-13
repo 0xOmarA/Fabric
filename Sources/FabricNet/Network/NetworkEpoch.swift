@@ -1,7 +1,9 @@
+package import FabricCore
+
 /// The coordinator's count of network changes (ES 1.3.7, attacks R1-P11, R2-PERFORMANCE-03,
 /// R3-PERFORMANCE-01). Requests remember the epoch they were issued in; when it advances, every read issued
 /// earlier that has no response byte is cancelled and reissued on a new connection.
-package struct NetworkEpoch: Sendable, Hashable, Comparable, CustomStringConvertible {
+package struct NetworkEpoch: Sendable, Hashable, Comparable, PublicLogValue {
     /// The count, from 0 at process start.
     package let value: Int
 

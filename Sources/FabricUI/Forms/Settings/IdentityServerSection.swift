@@ -1,0 +1,298 @@
+internal import AppKit
+internal import FabricStrings
+internal import Foundation
+internal import SwiftUI
+
+/// What Server Settings' identity server section shows (DESIGN 3.24.4), read by the composition from the account's
+/// `m.identity_server` and its homeserver's discovery. The section is absent when the form's `identityServer` is nil.
+nonisolated package struct IdentityServerFacts: Sendable, Equatable {
+    /// The account's choice.
+    package var current: IdentityServerShown
+    /// The server the homeserver's discovery suggests, when it is not the one in use.
+    package var suggestion: IdentityServerSuggestion?
+    /// The line under the pop-up when the last choice could not be saved.
+    package var failure: String?
+    /// Whether the server in use has terms the user has not accepted: Accept Terms… shows, and inviting by email waits
+    /// for them.
+    package var termsMissing: Bool
+
+    /// Facts of their parts.
+    package init(current: IdentityServerShown, suggestion: IdentityServerSuggestion?, failure: String? = nil, termsMissing: Bool = false) {
+        self.current = current
+        self.suggestion = suggestion
+        self.failure = failure
+        self.termsMissing = termsMissing
+    }
+
+    /// The pop-up's entries: Ask when needed (only while nothing is chosen), the server in use, the suggestion under
+    /// its "Suggested by" header, None, a separator, then Other….
+    package var entries: [IdentityServerEntry] {
+        var entries: [IdentityServerEntry] = []
+        switch current {
+        case .askWhenNeeded: entries.append(.item(.askWhenNeeded, L10n.identityServerAskWhenNeeded()))
+        case .server(let name): entries.append(.item(.current, name))
+        case .unusable: entries.append(.item(.current, L10n.identityServerUnusable()))
+        case .none: break
+        }
+        if let suggestion {
+            entries.append(.header(L10n.identityServerSuggestedBy(server: suggestion.by)))
+            entries.append(.item(.suggested, suggestion.server))
+        }
+        entries.append(.item(.none, L10n.identityServerNone()))
+        entries.append(.separator)
+        entries.append(.item(.other, L10n.identityServerOther()))
+        return entries
+    }
+
+    /// The item checked in the pop-up.
+    package var checked: IdentityServerItem {
+        switch current {
+        case .askWhenNeeded: .askWhenNeeded
+        case .server, .unusable: .current
+        case .none: .none
+        }
+    }
+}
+
+/// The account's identity server choice as the section names it.
+nonisolated package enum IdentityServerShown: Sendable, Equatable {
+    /// Not chosen yet.
+    case askWhenNeeded
+    /// This server, by its name ("id.example.org").
+    case server(String)
+    /// None.
+    case none
+    /// A setting that names no usable server.
+    case unusable
+}
+
+/// The homeserver's suggestion.
+nonisolated package struct IdentityServerSuggestion: Sendable, Equatable {
+    /// The suggested server's name.
+    package let server: String
+    /// The homeserver's name, which suggests it.
+    package let by: String
+
+    /// `server`, suggested by `by`.
+    package init(server: String, by: String) {
+        self.server = server
+        self.by = by
+    }
+}
+
+/// One entry of the identity server pop-up.
+nonisolated package enum IdentityServerEntry: Sendable, Equatable {
+    /// A choice with its title.
+    case item(IdentityServerItem, String)
+    /// A section header (`NSMenuItem.sectionHeader`), never chosen.
+    case header(String)
+    /// A separator.
+    case separator
+}
+
+/// A choice of the identity server pop-up.
+nonisolated package enum IdentityServerItem: Sendable, Hashable {
+    /// Ask when needed: writes nothing.
+    case askWhenNeeded
+    /// The server in use: writes nothing.
+    case current
+    /// The suggested server: checked, then written.
+    case suggested
+    /// None: writes `"base_url": null`.
+    case none
+    /// Other…: opens the address sheet.
+    case other
+}
+
+/// What the identity server section and its sheet ask the composition to do.
+nonisolated package enum IdentityServerAction: Sendable, Hashable {
+    /// The user chose an item of the pop-up.
+    case choose(IdentityServerItem)
+    /// The sheet's Use with the typed address.
+    case use(String)
+    /// The sheet's Cancel or close ×; Cancel stops a check that runs.
+    case closeSheet
+    /// Accept Terms…: puts the server's missing terms to the user.
+    case acceptTerms
+    /// The terms sheet's Agree.
+    case agreeTerms
+    /// The terms sheet's Not Now or close ×.
+    case declineTerms
+}
+
+/// Where the identity server sheet stands.
+nonisolated package enum IdentityServerSheetState: Sendable, Hashable {
+    /// The address field, with the last check's problem.
+    case entering(problem: String?)
+    /// The typed server is being checked.
+    case checking
+}
+
+/// The identity server section of Server Settings (3.24.4): its description, the pop-up without a label of its own,
+/// the statement of what the identity server learns, and the line when a choice could not be saved.
+struct IdentityServerSection: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The section's facts.
+    let facts: IdentityServerFacts
+
+    /// The section.
+    var body: some View {
+        PrefsSection(L10n.identityServerTitle(), description: L10n.identityServerDescription()) {
+            IdentityServerPopUp(entries: facts.entries, checked: facts.checked) { model.perform(.identityServer(.choose($0))) }
+                .accessibilityLabel(L10n.identityServerTitle())
+            PrefsText(L10n.identityServerLearns(), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
+            if facts.termsMissing {
+                PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
+                PrefsButtonRow([PrefsButton(L10n.identityServerAcceptTerms()) { model.perform(.identityServer(.acceptTerms)) }]).padding(.bottom, 10)
+            }
+            if let failure = facts.failure {
+                PrefsErrorLine(failure).padding(.bottom, 10)
+            }
+        }
+    }
+}
+
+/// The identity server pop-up: Slack's select (`PrefsSelectButton`) whose menu carries a section header and a
+/// separator, which the plain item list of `PopUpButton` cannot. A long server name truncates in the middle, with the
+/// whole name as the tooltip.
+struct IdentityServerPopUp: NSViewRepresentable {
+    /// The entries.
+    let entries: [IdentityServerEntry]
+    /// The checked item.
+    let checked: IdentityServerItem
+    /// Called with the chosen item.
+    let choose: (IdentityServerItem) -> Void
+
+    /// The select.
+    func makeNSView(context: Context) -> PrefsSelectButton {
+        let button = PrefsSelectButton()
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.changed(_:))
+        (button.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingMiddle
+        return button
+    }
+
+    /// Rebuilds the menu when the entries changed and checks the chosen item.
+    func updateNSView(_ button: PrefsSelectButton, context: Context) {
+        button.contrast = context.environment.fabricContrast
+        context.coordinator.choose = choose
+        if context.coordinator.entries != entries {
+            context.coordinator.entries = entries
+            button.removeAllItems()
+            for (index, entry) in entries.enumerated() {
+                switch entry {
+                case .item(_, let title):
+                    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                    item.tag = index
+                    button.menu?.addItem(item)
+                case .header(let title):
+                    button.menu?.addItem(NSMenuItem.sectionHeader(title: title))
+                case .separator:
+                    button.menu?.addItem(.separator())
+                }
+            }
+            button.invalidateIntrinsicContentSize()
+        }
+        if let index = entries.firstIndex(where: { if case .item(let item, _) = $0 { item == checked } else { false } }) {
+            button.selectItem(withTag: index)
+            button.toolTip = button.titleOfSelectedItem
+        }
+        button.needsDisplay = true
+    }
+
+    /// As wide as the widest item, at least 240 pt and at most the measure; 36 pt tall.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsSelectButton, context: Context) -> CGSize? {
+        CGSize(width: PopUpButton.width(fitting: nsView.intrinsicContentSize.width), height: PrefsSelectButton.height)
+    }
+
+    /// The coordinator that reports the choice.
+    func makeCoordinator() -> Coordinator {
+        Coordinator(choose: choose)
+    }
+
+    /// Reports the chosen item.
+    @MainActor
+    final class Coordinator: NSObject {
+        /// Called with the chosen item.
+        var choose: (IdentityServerItem) -> Void
+        /// The entries the menu shows.
+        var entries: [IdentityServerEntry] = []
+
+        /// A coordinator calling `choose`.
+        init(choose: @escaping (IdentityServerItem) -> Void) {
+            self.choose = choose
+        }
+
+        /// The person chose an item.
+        @objc func changed(_ sender: NSPopUpButton) {
+            guard let tag = sender.selectedItem?.tag, entries.indices.contains(tag), case .item(let item, _) = entries[tag] else {
+                return
+            }
+            choose(item)
+        }
+    }
+}
+
+/// The Identity Server sheet (3.24.4, [C67], 420 pt): one address field, Cancel and Use; while the server is checked,
+/// "Checking…" with a small spinner at the leading end of the button row, the field and Use disabled, and Cancel stops
+/// the check. The check's problem shows under the field.
+struct IdentityServerSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The typed address.
+    @State private var address = ""
+
+    /// The sheet's width.
+    static let width: CGFloat = 420
+
+    /// The sheet.
+    var body: some View {
+        let state = model.identityServerSheet ?? .entering(problem: nil)
+        let checking = state == .checking
+        PrefsSheet(L10n.identityServerSheetTitle(), width: Self.width, leading: checking ? AnyView(progress) : nil, close: close) {
+            PrefsTextInput(L10n.identityServerAddressPlaceholder(), text: $address).disabled(checking)
+            if case .entering(.some(let problem)) = state {
+                PrefsErrorLine(problem)
+            }
+        } footer: {
+            Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(AccountFormCopy.cancel)
+            Button(L10n.identityServerUse()) { model.perform(.identityServer(.use(address))) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.identityServerUse())
+                .disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+
+    /// "Checking…" with its spinner.
+    private var progress: some View {
+        HStack(spacing: 8) {
+            SlackSpinner()
+            PrefsText(L10n.identityServerChecking(), role: .prefsHelp, colour: .fixed(.metaText))
+        }
+    }
+
+    /// Cancel and the close ×.
+    private func close() {
+        model.perform(.identityServer(.closeSheet))
+    }
+}
+
+/// The sheet Server Settings show: the terms sheet while the identity server's terms are asked (over the Identity
+/// Server sheet when its check asked), else the Identity Server sheet.
+struct IdentityServerSheets: View {
+    /// The form.
+    let model: AccountFormModel
+
+    /// The sheet.
+    var body: some View {
+        if let terms = model.termsSheet {
+            IdentityTermsSheet(
+                terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
+            )
+            .id(terms)
+        } else {
+            IdentityServerSheet(model: model)
+        }
+    }
+}

@@ -133,6 +133,9 @@ nonisolated package struct SourceEvent: Sendable {
     /// Whether the room's pinned list names it: a timeline page sets it from the room's `m.room.pinned_events` in the
     /// page's snapshot; a quoted event has none.
     package var pinned: PinnedMark = .notPinned
+    /// What an in-room verification request's line says: who asked whom and how its flow came out on this Mac (3.14.7);
+    /// nil for any other event, and for a quoted one.
+    package var verification: VerificationRequestLine? = nil
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -579,7 +582,7 @@ nonisolated struct SourceEventReader {
         if case .summary = thread {
             repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
         }
-        let event = SourceEvent(
+        var event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: relational ? try edit(of: columns.id, in: snapshot) : .unedited,
@@ -591,7 +594,37 @@ nonisolated struct SourceEventReader {
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
+            let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)
+            let peer: UserText =
+                switch try names.name(of: read.peer, in: room, snapshot: snapshot) {
+                case .named(let named): named
+                case .notNamed: UserText(read.peer.rawValue)
+                }
+            event.verification = VerificationRequestLine(direction: read.direction, peer: peer, outcome: read.outcome)
+        }
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// Whether the event is an in-room verification request (an `m.room.message` of `msgtype`
+    /// `m.key.verification.request`, in the clear or decrypted), and whom it asks.
+    private static func verificationRequest(of columns: EventColumns, decryption: DecryptionSource) -> VerificationRequestLines.RequestContent {
+        switch decryption {
+        case .notEncrypted:
+            guard columns.type.rawValue == "m.room.message", let document = try? JSONDocument.parse(columns.raw),
+                let content = try? document.root.member("content")
+            else {
+                return .notARequest
+            }
+            return VerificationRequestLines.requestTarget(of: content.raw.bytes)
+        case .decrypted(let contents):
+            guard contents.type.rawValue == "m.room.message" else {
+                return .notARequest
+            }
+            return VerificationRequestLines.requestTarget(of: contents.content.bytes)
+        case .undecryptable, .pending, .defective:
+            return .notARequest
+        }
     }
 
     /// Whether a thread may start from the event (`threading.md` 14 to 18): only when its cleartext content has no

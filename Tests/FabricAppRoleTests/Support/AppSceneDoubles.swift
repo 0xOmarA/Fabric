@@ -163,6 +163,16 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
+    /// Answers every later `method` request whose path starts with `prefix` and that carries `authorization`, and the
+    /// ones held now, with `status` and the JSON text `body`, before any other answer: one account's refusal on a path
+    /// several accounts of the same user share (the account's one rollback-marker document).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, authorization: RequestAuthorization, status: Int, body: String) {
+        deliver(
+            state.withLock {
+                $0.script { $0.credentialed.append(CredentialedAnswer(prefix: "\(method) \(prefix)", authorization: authorization, answer: ScriptedAnswer.of(status: status, body: body))) }
+            })
+    }
+
     /// Serves the later `access` requests whose path starts with `prefix`, and the ones held now, as a server keeps
     /// account data: a write (`PUT`) stores its body under its path and is answered `200 {}`; a read (`GET`) is answered
     /// the body the last write to its path stored, `404 M_NOT_FOUND` before any (the spec's answer for account data never
@@ -259,7 +269,8 @@ final class HeldTransport: HTTPTransport {
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         let waiting = HeldRequest(
-            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, destination: request.destination, observer: observer)
+            key: key, path: path, since: query.first { $0.name == "since" }?.value, body: body, authorization: request.authorization,
+            destination: request.destination, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -490,6 +501,8 @@ private struct WireScripts {
     /// transaction ID a producer generates, the device an account data type names); an exact answer wins, then the
     /// longest prefix.
     var prefixed: [String: PrefixedAnswer] = [:]
+    /// The standing answers for one credential's requests by method and path prefix, which win over every other.
+    var credentialed: [CredentialedAnswer] = []
     /// The account data the wire keeps (`HeldTransport.keepAccountData(_:pathPrefix:)`): the body of the last write
     /// taken, by path.
     var accountData: [String: [UInt8]] = [:]
@@ -533,6 +546,9 @@ private struct WireScripts {
         }
         if holding.contains(request.key) {
             return nil
+        }
+        if let credentialed = credentialed.last(where: { request.key.hasPrefix($0.prefix) && request.authorization == $0.authorization }) {
+            return credentialed.answer
         }
         let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
         switch standing[request.key].map(PrefixedAnswer.fixed) ?? byPrefix {
@@ -634,10 +650,22 @@ private struct HeldRequest {
     let since: String?
     /// Its body bytes: what a write to account data the wire keeps stores.
     let body: [UInt8]
+    /// Its credential.
+    let authorization: RequestAuthorization
     /// Where its response body goes.
     let destination: BodyDestination
     /// Its exchange's observer.
     let observer: any TransportObserver
+}
+
+/// A standing answer for the requests of one credential whose method and path start with `prefix`.
+private struct CredentialedAnswer {
+    /// The method and path prefix.
+    let prefix: String
+    /// The credential.
+    let authorization: RequestAuthorization
+    /// The answer.
+    let answer: ScriptedAnswer
 }
 
 /// The requests a held wire holds, by ticket.
@@ -1087,6 +1115,16 @@ final class ScriptedPrompts: WindowPrompting {
         let reaction = reaction
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
+
+    /// Cancels the composer's Add Link and counts it.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkPrompts += 1
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Times the composer's Add Link was asked.
+    private(set) var linkPrompts = 0
 
     /// Records the prompt and answers it, or holds it open.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {

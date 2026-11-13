@@ -1,0 +1,134 @@
+internal import AppKit
+internal import FabricStrings
+internal import Foundation
+internal import SwiftUI
+
+/// "Let people find me" on the email and phone card (DESIGN 3.24.2; identity-service-api.md "Establishing
+/// associations"): whether each listed address can be found through the account's identity server. Present only while
+/// an identity server is chosen and the homeserver lets addresses be bound (`m.3pid_changes`).
+nonisolated package struct FindMeFacts: Sendable, Equatable {
+    /// The identity server's name ("id.example.org").
+    package var server: String
+    /// Each listed address's box.
+    package var boxes: [String: FindMeBox]
+    /// Whether a bind or unbind runs: the boxes are disabled meanwhile.
+    package var busy: Bool
+    /// The line under the card after a bind or unbind failed.
+    package var failure: String?
+
+    /// Facts of their parts.
+    package init(server: String, boxes: [String: FindMeBox], busy: Bool = false, failure: String? = nil) {
+        self.server = server
+        self.boxes = boxes
+        self.busy = busy
+        self.failure = failure
+    }
+
+    /// Whether any box is not known yet.
+    package var mixed: Bool {
+        boxes.values.contains(.unknown)
+    }
+}
+
+/// The country a listed phone number is read from when it is bound: the Mac's region (DESIGN 3.24.2).
+package enum FindMeCountry {
+    /// The Mac's region's ISO 3166 code, "US" when it names none.
+    package static var current: String {
+        Locale.current.region?.identifier ?? "US"
+    }
+}
+
+/// One address's find-me box.
+nonisolated package enum FindMeBox: Sendable, Equatable {
+    /// The identity server finds the account by this address.
+    case checked
+    /// It does not.
+    case unchecked
+    /// Fabric has not asked the identity server yet (it holds no token for it, or the lookup failed).
+    case unknown
+}
+
+/// Where the find-me confirmation sheet stands.
+nonisolated package enum FindMeSheetState: Sendable, Hashable {
+    /// The identity server sent its message to `address`: the user follows the link or types the code, with the last
+    /// step's problem.
+    case confirming(address: String, server: String, problem: String?)
+    /// The address is being bound.
+    case finishing(address: String)
+}
+
+/// One address of the email and phone card with its find-me box (3.24.2): the box, then the address.
+struct FindMeAddressRow: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The address.
+    let address: String
+    /// The find-me facts, nil when the boxes are not drawn.
+    let findMe: FindMeFacts?
+
+    /// The row.
+    var body: some View {
+        if let findMe {
+            let box = findMe.boxes[address] ?? .unknown
+            PrefsChoiceLine(
+                kind: .checkbox, title: address, help: nil, isOn: box == .checked, titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+            ) { model.perform(.findMe(address, box != .checked)) }
+            .disabled(findMe.busy)
+            .accessibilityLabel(L10n.findMeBoxLabel(address: address))
+            .accessibilityValue(box == .unknown ? L10n.findMeNotChecked() : "")
+        } else {
+            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
+        }
+    }
+}
+
+/// The help line under the card: what the boxes do, and while any is not known yet, that Fabric has not asked.
+struct FindMeHelp: View {
+    /// The facts.
+    let findMe: FindMeFacts
+
+    /// The line.
+    var body: some View {
+        let sentence = findMe.mixed ? L10n.findMeHelp() + " " + L10n.findMeNotCheckedYet(server: findMe.server) : L10n.findMeHelp()
+        PrefsText(sentence, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 10)
+        if let failure = findMe.failure {
+            PrefsErrorLine(failure).padding(.bottom, 10)
+        }
+    }
+}
+
+/// The find-me confirmation sheet (3.24.2, [C67], 420 pt): "Confirm ava@example.org", what the identity server sent,
+/// an optional code field, Cancel and Continue.
+struct FindMeSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The typed code.
+    @State private var code = ""
+
+    /// The sheet.
+    var body: some View {
+        let state = model.findMeSheet ?? .finishing(address: "")
+        let finishing = if case .finishing = state { true } else { false }
+        let address: String =
+            switch state {
+            case .confirming(let address, _, _), .finishing(let address): address
+            }
+        PrefsSheet(L10n.findMeConfirmTitle(address: address), width: AddContactSheet.width, close: { model.perform(.closeFindMeSheet) }) {
+            if case .confirming(_, let server, let problem) = state {
+                PrefsText(L10n.findMeConfirmBody(server: server, address: address), role: .prefsBody, colour: .fixed(.bodyText))
+                PrefsTextInput(AccountFormCopy.code, text: $code)
+                if let problem {
+                    PrefsErrorLine(problem)
+                }
+            }
+        } footer: {
+            if finishing {
+                SlackSpinner()
+            }
+            Button(AccountFormCopy.cancel) { model.perform(.closeFindMeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(finishing)
+            Button(AccountFormCopy.continueTitle) { model.perform(.submitFindMeCode(code)) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle).disabled(finishing)
+        }
+    }
+}

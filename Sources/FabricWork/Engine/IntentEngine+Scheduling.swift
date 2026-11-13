@@ -24,7 +24,7 @@ extension IntentEngine {
                     census: census)
             }.value
         } catch {
-            Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
+            Log.intents.error("intent engine could not read the store: \(cases: error)")
             retryScheduling(mailbox: mailbox, group: &group)
             return
         }

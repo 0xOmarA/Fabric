@@ -63,7 +63,7 @@ extension PlatformChecks {
         /// and is refused by the measurement of the connecting code, which the bridge sees as the agent closing it as
         /// unidentifiable; a copy re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) is served. Each copy
         /// sits in a scratch bundle's `Contents/Helpers` beside the scratch app's own `Info.plist`, so it looks up the
-        /// scratch bundle's service as the bundled bridge does (`BridgeMain.enclosingBundleIdentifier`).
+        /// scratch bundle's service as the bundled bridge does (`BridgeMain.enclosingBundle`).
         @Test(.registersABackgroundItem) func peerRequirementsRefuseAnImpostorOnEitherSide() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle

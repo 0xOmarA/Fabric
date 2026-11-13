@@ -62,8 +62,8 @@ extension MainWindowController {
             case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
             case .needsFullAccount: Log.voip.notice("a call was asked for by an account not offered calls")
             case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
-            case .refused(let refusal): Log.voip.notice("a call was refused: \(String(describing: refusal), privacy: .public)")
-            case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(String(describing: failure), privacy: .public)")
+            case .refused(let refusal): Log.voip.notice("a call was refused: \(cases: refusal)")
+            case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(cases: failure)")
             case .accountLeft: Log.voip.notice("a call was not placed: its account left")
             }
         }

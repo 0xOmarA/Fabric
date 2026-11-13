@@ -71,8 +71,37 @@ A swap is done on its own branch, behind the wrapping module, and merges only wh
 |---|---|---|---|---|---|---|
 | WebRTC (binary framework) | M154 | Google | BSD 3-clause | Voice and video calls | `FabricCallMedia` | 2026-10 |
 
-Test and script tools: tuwunel (homeserver), matrix-nio, vodozemac bindings, aiortc and the MCP Python SDK, all under `.tools/` and never shipped.
+## Used only by tests and scripts
+
+Nothing here ships or is linked into the app; `scripts/acceptance` row K1 reads only the table of "In use" as what the bundle must ship and link.
+
+Tools: tuwunel (homeserver), matrix-nio, vodozemac bindings, aiortc and the MCP Python SDK, all under `.tools/` and never shipped.
+
+Test data, checked in and never shipped, read only by `ParserConformanceTests` (FabricRichTextTests):
+
+| Corpus | Pinned at | From | Licence | Evidence, checked 2026-11-13 | Where |
+|---|---|---|---|---|---|
+| html5lib-tests, tokenizer tests | commit `c5495c539ca8a79c3c5107f5f14010bcff9a35d5` | [html5lib organisation](https://github.com/html5lib/html5lib-tests) | MIT | Organisation-owned; maintained by people from browser and standards work (top contributors hsivonen, annevk, jgraham, gsnedders, zcorpan); in use since 2013; last commit 2026-11-05. JSON data only: nothing runs, no build step, no dependencies. | `Tests/FabricRichTextTests/Fixtures/html5lib-tokenizer` |
+| web-platform-tests, HTML tree construction (`.dat`) | commit `4aa56d3beafc5655fa55491169eb14845b44eab3` | [web-platform-tests organisation](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources) | 3-clause BSD | Organisation-owned cross-browser test suite; html5lib-tests moved its tree construction tests here in June 2026 (its README says so); last change to these files 2026-10-16. Text data only. | `Tests/FabricRichTextTests/Fixtures/wpt-tree-construction` |
+
+Each file's git blob hash was checked against the repository's listing when it was fetched, its SHA-256 is in the folder's `SOURCE.md`, and the test checks it, so the corpus cannot change unnoticed. No advisory database covers test data; neither corpus is code.
 
 ## Considered and refused
 
-None yet. Every candidate that fails a gate is recorded here with the gate it failed, so nobody evaluates it twice.
+Every candidate that fails a gate is recorded here with the gate it failed, so nobody evaluates it twice. Evidence is from the primary sources named, checked on the date given; advisories from [OSV](https://osv.dev) (ecosystem SwiftURL) and [GitHub's advisory database](https://github.com/advisories) (ecosystem swift).
+
+| Candidate | Version checked | For | Refused on | Evidence (2026-11-13) |
+|---|---|---|---|---|
+| [SwiftSoup](https://github.com/scinfu/SwiftSoup) | 2.14.4 | FabricRichText's HTML tokenizer and tree builder | **Established**: "widely used" cannot be verified. Also the swap no longer pays (below). | GitHub's dependents page lists 0 repositories and 0 packages; the Swift Package Index shows no dependents; 5,141 stars prove nothing alone. Passed: owner a personal account (scinfu), every GitHub release published by a second person (aehlke); MIT; no plugins, macros or package dependencies; Swift Package Index reports no data-race errors; 0 advisories; release 2026-11-12. Does not pay: Fabric's parser now matches all 6,699 applicable html5lib-tests tokenizer cases and every applicable web-platform-tests tree case except 10 where a link covers different text and 4 `selectedcontent` copies; the sanitiser stays either way, and SwiftSoup's DOM is reference types where Fabric's tree is a value. |
+| [GRDB.swift](https://github.com/groue/GRDB.swift) | v7.12.0 | FabricSQLite's connection and statement layer | **Who is behind it**: one person can release. | Personal account (groue); all 40 GitHub releases published by groue; 10,998 commits by groue, 55 by the next contributor. Its manifest also pulls SQLCipher.swift and swift-docc-plugin. Would replace about 800 lines that count every statement and page for the counted tests; the test VFS and power-loss model have no GRDB counterpart. 0 advisories. |
+| [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) | 0.12.1 | FabricMCP's Model Context Protocol layer | **Established**: no 1.0 release. **Safe to bring in**: a dependency it cannot be pinned with. | Organisation-owned, releases by two people (mattt, movetz), latest 2026-05-07, but still 0.x. Its manifest declares swift-docc-plugin on `branch: "main"` and depends on a personal account's package (mattt/eventsource); GitHub reports its licence as NOASSERTION. Fabric serves three protocol revisions, including 2026-07-28. 0 advisories. |
+| [SwiftMath](https://github.com/mgriebling/SwiftMath) | 1.7.3 | FabricTextLayout's maths typesetter | **Maintained**: no release in twelve months. **Who is behind it**: one person releases. | Last release 2025-08-03; personal account, every release by mgriebling; 410 stars. It also draws into its own views, not into the `PreparedText` boxes the timeline caches and clips. 0 advisories. |
+| [libolm](https://gitlab.matrix.org/matrix-org/olm) | 3.2.16 | Olm and Megolm (FabricCrypto) | **Maintained** and **safe to bring in**: deprecated, open advisories. | Its README says "libolm is now deprecated"; last activity 2024-08-20; CVE-2024-45191 (AES cache timing), CVE-2024-45192 (base64 timing on group session keys) and CVE-2024-45193 (Ed25519 malleability) affect every version through 3.2.16. Its successor, vodozemac, is Element-made and excluded. No other Olm implementation exists to consider, so the encryption core stays in-house. |
+
+Apple facilities considered and not adopted (no gates apply; recorded so the question is not reopened without new facts):
+
+| Facility | For | Why not | Evidence (2026-11-13) |
+|---|---|---|---|
+| String catalogs (`.xcstrings`, `xcstringstool`, `String(localized:)`, generated string symbols) | FabricStrings, as the whole strings runtime | It does not keep Fabric's guarantees. It formats integers with the locale's digits and separators, never re-checks a translation's placeholders with a fallback to the base, and does not isolate inserted text for bidirectional rendering. Its generated symbols are `internal`, take `String` and `Int` labelled `arg1`, and read `Bundle.module`, which the assembled app does not have (no SwiftPM resources, backbone G7). | SwiftPM 6.4 does compile a catalog in a package target (checked in a scratch package). Measured: `ar-EG` writes 1000 as "١٬٠٠٠", `de` as "1.000". What was adopted instead is Apple's `.stringsdict` plural format for the base strings' plural forms (`Localization/en.stringsdict`). Foundation's CLDR plural rules are reachable only through a table file in a bundle; they chose the right category for ru, ar, pl, lv, cy and fr in the check, so they are the way to go when a second language ships. |
+| NaturalLanguage `NLTokenizer` | FabricSearch's word, trigram and CJK tokens | Its segmentation can change between macOS versions, which would orphan the keyed hashes already stored in the blind index. | Not re-measured; the reason is structural. |
+| Foundation `JSONDecoder` and `JSONSerialization` | FabricJSON | They accept duplicate keys without an error, merge keys that are canonically equivalent but differ in bytes, do not keep a number's spelling, and hold a whole body in memory. Matrix canonical JSON and signatures over the original bytes need exact keys and numbers, and the stream reader exists for a measured 40,000-member state array. | Measured with `JSONSerialization`: `{"a": 1, "a": 2}` reads as one key; `"é"` (U+00E9) and `"e"` + U+0301 become one key; `1.0` writes back as `1`. A 2^53 + 1 integer did survive. |

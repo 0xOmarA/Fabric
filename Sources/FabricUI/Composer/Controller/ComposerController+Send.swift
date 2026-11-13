@@ -65,7 +65,7 @@ extension ComposerController {
         do {
             read = try await drafts.draft(for: draftKey)
         } catch {
-            Log.ui.error("draft not read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("draft not read: \(cases: error)")
             return
         }
         guard case .saved(let document) = read, textView.string.isEmpty, !textView.hasMarkedText() else {
@@ -91,7 +91,7 @@ extension ComposerController {
         do {
             try await drafts.save(document, for: draftKey)
         } catch {
-            Log.ui.error("draft not saved: \(String(describing: error), privacy: .public)")
+            Log.ui.error("draft not saved: \(cases: error)")
         }
     }
 
@@ -138,7 +138,7 @@ extension ComposerController {
         do {
             try await drafts.delete(draftKey)
         } catch {
-            Log.ui.error("sent draft not deleted: \(String(describing: error), privacy: .public)")
+            Log.ui.error("sent draft not deleted: \(cases: error)")
         }
     }
 

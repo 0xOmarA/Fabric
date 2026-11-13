@@ -212,7 +212,8 @@ extension SharedDocumentEdit {
         case .secretStorageKey(_, let patch): patch
         case .secret(_, let patch): patch
         case .defaultKey(let patch): patch
-        case .rollbackMarker(_, let patch): patch
+        case .rollbackMarker(let device, let patch): MarkerEntryRule(device: device, patch: patch)
+        case .retiredRollbackMarker: RetiredMarkerRule()
         case .powerLevels(_, let patch, let creators): PowerLevelRule(patch: patch, creators: creators)
         case .pinnedEvents(_, let patch): patch
         case .imagePack(_, _, let patch): patch

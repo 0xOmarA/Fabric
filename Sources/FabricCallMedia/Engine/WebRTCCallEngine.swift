@@ -143,7 +143,7 @@ package final class WebRTCCallEngine {
             id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: events.continuation,
             deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers,
             stream: stream, sampler: StatisticsSampler(time: time))
-        Log.voip.info("media session prepared: \(id.description, privacy: .public)")
+        Log.voip.info("media session prepared: \(id, privacy: .public)")
         return id
     }
 
@@ -287,7 +287,7 @@ package final class WebRTCCallEngine {
                 try await media.peerConnection.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: ""))
             }
         } catch {
-            Log.voip.notice("an unanswered offer was not rolled back: \(session.description, privacy: .public)")
+            Log.voip.notice("an unanswered offer was not rolled back: \(session, privacy: .public)")
         }
     }
 
@@ -303,7 +303,7 @@ package final class WebRTCCallEngine {
                 do {
                     try await media.peerConnection.add(webRTC)
                 } catch {
-                    Log.voip.debug("remote candidate refused: \(session.description, privacy: .public)")
+                    Log.voip.debug("remote candidate refused: \(session, privacy: .public)")
                 }
             case .endOfCandidates, .unplaceable:
                 continue
@@ -359,7 +359,7 @@ package final class WebRTCCallEngine {
         }
         await media.release()
         followConnections()
-        Log.voip.info("media session ended: \(session.description, privacy: .public)")
+        Log.voip.info("media session ended: \(session, privacy: .public)")
     }
 
     /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened), in the

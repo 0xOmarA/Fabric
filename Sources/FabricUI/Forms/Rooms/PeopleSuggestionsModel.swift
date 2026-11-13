@@ -95,7 +95,7 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
         do {
             return .found(try await finder.people(matching: UserText(typed)))
         } catch {
-            Log.ui.error("people search could not read the local people: \(String(describing: error), privacy: .public)")
+            Log.ui.error("people search could not read the local people: \(cases: error)")
             return .unavailable
         }
     }

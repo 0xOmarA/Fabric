@@ -70,9 +70,10 @@ extension MainWindowController {
     private func invite(_ user: UserId, to room: RoomId, through inviter: any RoomInviting, in ui: AccountUIScope) {
         tasks.spawn { [weak self] in
             switch await inviter.invite(user, to: room) {
-            case .invited: break
+            case .invited, .invitedByEmail: break
             case .alreadyMember: self?.tell(AppCopy.alreadyInRoom, in: ui)
             case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure), in: ui)
+            case .notInvitedByEmail(let refusal): self?.tell(RoomCopy.emailRefusal(refusal), in: ui)
             }
         }
     }
@@ -89,7 +90,7 @@ extension MainWindowController {
                 case .notPermitted(let refused, let denial):
                     self?.tell(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, in: ui)
                 case .notRecorded(let failure):
-                    Log.ui.error("a moderation could not be recorded: \(String(describing: failure), privacy: .public)")
+                    Log.ui.error("a moderation could not be recorded: \(cases: failure)")
                     self?.tell(RoomAdminCopy.failure(.storage), in: ui)
                 }
             }

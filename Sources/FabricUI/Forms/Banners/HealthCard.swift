@@ -1,3 +1,4 @@
+internal import FabricStrings
 package import FabricCore
 package import FabricAPI
 package import FabricPresentation
@@ -97,7 +98,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
             return HealthCard(
                 fact: .health(banner), kind: .warning, title: BannerCopy.text(of: banner), body: "Update Fabric to keep using it.",
                 buttons: [], dismissible: false)
-        case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .identityChanged:
+        case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .identityChanged, .thisMacUnverified, .recoveryNotSetUp:
             let (title, body) = split(BannerCopy.text(of: banner))
             return HealthCard(fact: .health(banner), kind: .warning, title: title, body: body, buttons: content.button.map { [$0] } ?? [], dismissible: false)
         }
@@ -237,6 +238,10 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return details("\(wording.server)'s answers can't be read", banner)
         case .delivery(.posterStalled):
             return details("Notifications are stuck", banner)
+        case .thisMacUnverified:
+            return HealthLine(glyph: .attention, text: L10n.bannerThisMacUnverified(), button: (L10n.bannerVerifyThisMac(), .fix(.verifyThisMac)))
+        case .recoveryNotSetUp:
+            return HealthLine(glyph: .attention, text: L10n.bannerRecoveryNotSetUp(), button: (L10n.bannerSetUpRecovery(), .fix(.setUpRecovery)))
         case .storage, .session, .delivery, .identityChanged:
             let card = HealthCard.of(banner, wording: wording, reason: reason)
             return HealthLine(glyph: .attention, text: card.title, button: card.buttons.first.map { (BannerCopy.label(of: $0), .fix($0)) })

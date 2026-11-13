@@ -110,6 +110,42 @@
 /* @args requester:user */
 "verificationRequestUserUnsupported" = "%1$@ wants to verify, but their device doesn't offer a method Fabric supports.";
 
+/* The conversation's one line for the account's own in-room request to verify a person, while it is open (DESIGN.md 3.14.7, C46). */
+/* @args name:user */
+"verificationLineAsked" = "You asked %1$@ to verify";
+
+/* The conversation's line for an in-room verification that ended with the account verifying the person (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineVerified" = "You verified %1$@";
+
+/* The conversation's line for an in-room verification the other person cancelled (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByThem" = "%1$@ cancelled the verification";
+
+/* The conversation's line for an in-room verification the user cancelled or ignored on this Mac (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineCancelledByYou" = "You cancelled the verification with %1$@";
+
+/* The conversation's line for another person's in-room request to verify that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheirsExpired" = "%1$@'s request to verify expired";
+
+/* The conversation's line for the account's own in-room request to verify a person that lapsed unanswered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineYoursExpired" = "Your request to verify %1$@ expired";
+
+/* The conversation's line for another person's in-room request to verify that another of the user's devices answered (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineAnsweredElsewhere" = "You answered %1$@'s request on another device";
+
+/* The conversation's line for an in-room verification that ended without trust: the codes differed, a key did not match, or a signature could not be made (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineFailed" = "The verification with %1$@ failed";
+
+/* The conversation's line for another person's in-room request to verify that this Mac holds no flow for (sent before it joined, or answered elsewhere): the past tense, true whatever happened (DESIGN.md 3.14.7). */
+/* @args name:user */
+"verificationLineTheyAsked" = "%1$@ asked to verify";
+
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 
@@ -1105,7 +1141,6 @@
 
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
-
 /* View menu item that shows each message's time in the transcript. */
 "menuShowTimes" = "Show Times";
 
@@ -1479,6 +1514,18 @@
 /* Button that applies the link address the user entered. */
 "composerLinkApply" = "Add Link";
 
+/* Label of the link prompt's field for the words the link shows; it starts with the selected text. */
+"composerLinkText" = "Text";
+
+/* Label of the link prompt's field for the link's address. */
+"composerLinkAddress" = "Link";
+
+/* Placeholder of the link prompt's address field. */
+"composerLinkAddressPlaceholder" = "https://";
+
+/* The link prompt's line when the address can't be used as a link. */
+"composerLinkInvalid" = "Enter a web or email address, such as https://example.org.";
+
 /* Placeholder of the quick switcher's search field. */
 "quickSwitcherPlaceholder" = "Go to room";
 
@@ -1641,6 +1688,22 @@
 /* The add menu's item that attaches files. */
 "composerAddFiles" = "Files…";
 
+/* The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen". */
+/* @args name:user */
+"composerDropTitle" = "Upload to %1$@";
+
+/* The drop highlight's title over a conversation that has no name yet. */
+"composerDropTitleUnnamed" = "Upload to this conversation";
+
+/* The drop highlight's second line: where dropped files go. */
+"composerDropDetail" = "Files are added to your message, ready to send.";
+
+/* The drop highlight's title over a conversation where the account can't send. */
+"composerDropRefusedTitle" = "You can't share files here";
+
+/* The drop highlight's second line over a conversation where the account can't send. */
+"composerDropRefusedDetail" = "You can't send messages in this conversation.";
+
 /* The reply row inside the composer; the argument is the name of the person replied to. */
 /* @args name:user */
 "composerReplyingTo" = "Replying to %1$@";
@@ -1771,14 +1834,139 @@
 /* Timeline row of a message that was deleted (Slack's tombstone), also the preview of one. */
 "timelineRedacted" = "This message was deleted.";
 
+/* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
+"firstRunRecoveryTitle" = "Enter your recovery key";
+
+/* First run's recovery key page: what to type. */
+"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+
+/* First run's recovery key field placeholder, also its VoiceOver label. */
+"firstRunRecoveryField" = "Recovery key or passphrase";
+
+/* First run's recovery key page while the key is being checked. */
+"firstRunRecoveryChecking" = "Checking your recovery key…";
+
+/* First run's Verify This Mac page while the user's other device is asked. */
+"firstRunVerifyWaiting" = "Accept the request on your other device, then compare the emoji.";
+
+/* First run's Keep Your Messages Safe page while the recovery key is being made. */
+"firstRunMakingKey" = "Making your recovery key…";
+
+/* First run's Keep Your Messages Safe page when the recovery key could not be made. */
+"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security.";
+
+/* The Back button of a first-run page. */
+"firstRunBack" = "Back";
+
+/* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages. */
+"bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages.";
+
+/* The link of the foot banner of an unverified Mac, which starts verifying it. */
+"bannerVerifyThisMac" = "Verify…";
+
+/* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
+"bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet. */
+"bannerSetUpRecovery" = "Set Up Recovery…";
+
 /* Timeline row of an encrypted message whose key has not arrived yet. */
 "timelineAwaitingDecryption" = "Waiting for this message";
 
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
+/* Timeline row of an encrypted message whose key the sender's device has not shared yet. */
+"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared the key to this message yet.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
+"timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
+
+/* Timeline row of an encrypted message sent before the user joined. */
+"timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
+
+/* Timeline row of an encrypted message whose sender withheld the key because this Mac is not verified. */
+"timelineUndecryptableWithheldUnverified" = "The sender's device didn't share this message because this Mac isn't verified.";
+
+/* Timeline row of an encrypted message whose sender's device blocked this Mac. */
+"timelineUndecryptableWithheldBlocked" = "The sender's device blocked this Mac from reading their messages.";
+
+/* Timeline row of an encrypted message whose sender's device chose not to share the key with the user. */
+"timelineUndecryptableWithheldUnauthorised" = "The sender's device didn't share this message with you.";
+
+/* Timeline row of an encrypted message whose key the asked device no longer has. */
+"timelineUndecryptableWithheldUnavailable" = "The key to this message is no longer available.";
+
+/* Timeline row of an encrypted message whose sender's device could not set up an encrypted channel to this Mac. */
+"timelineUndecryptableWithheldNoSecureConnection" = "The sender's device couldn't set up a secure connection with this Mac.";
+
+/* Timeline row of an encrypted message sent before the user joined, in a conversation that does not share its history. */
+"timelineUndecryptableHistoryNotShared" = "Sent before you joined, and this conversation doesn't share earlier messages.";
+
+/* Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know. */
+"timelineUndecryptableWithheld" = "The sender's device didn't share the key to this message.";
+
+/* Timeline row of an encrypted message whose key is being fetched from the key backup. */
+"timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
+
+/* Timeline row of an encrypted message whose key backup copy cannot be used. */
+"timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+
+/* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
+"timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
+
+/* Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show. */
+"timelineUndecryptableReplayed" = "This message reuses another message's key, so Fabric won't show it.";
+
+/* Timeline row of an encrypted message whose ciphertext or contents failed validation. */
+"timelineUndecryptableDamaged" = "This message is damaged and can't be read.";
+
+/* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
+"timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
+
+/* VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked. */
+/* @args name:user */
+"a11yAuthenticityIdentityless" = "%1$@ doesn't use verification, so Fabric can't confirm this message came from them.";
+
+/* VoiceOver's warning on a shown message from a device its sender has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedDevice" = "Sent from a device %1$@ hasn't verified.";
+
+/* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
+"a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+
+/* VoiceOver's warning on a message sent from a device that has since been removed. */
+"a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
+
+/* VoiceOver's warning on a message encrypted by another person's device (a bridge). */
+/* @args owner:user */
+"a11yAuthenticityOtherUsersDevice" = "Encrypted by a device of %1$@, not of the sender.";
+
+/* VoiceOver's warning on a message whose sender's identity has changed since. */
+/* @args name:user */
+"a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
+
+/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
+"timelineEncryptionSettings" = "Encryption Settings…";
+
+/* Help of Encryption Settings… on a message this Mac cannot decrypt. */
+"timelineEncryptionSettingsHelp" = "Open Privacy & Security to verify this Mac or enter your recovery key.";
+
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
+
+/* Timeline row of a message from a device its sender has not verified, collapsed until Show Message is pressed. */
+/* @args name:user */
+"timelineFromUnverifiedDevice" = "Hidden: sent from a device %1$@ hasn't verified.";
+
+/* The link on a collapsed message from an unverified device that shows it, also its VoiceOver action. */
+"timelineShowMessage" = "Show Message";
+
+/* Help of Show Message on a message from an unverified device. */
+"timelineShowMessageHelp" = "Fabric can't confirm this message came from the person named. Show it only if you trust where it came from.";
 
 /* Timeline row at the start of a room's history. */
 "timelineRoomStart" = "Beginning of the conversation";
@@ -1838,17 +2026,32 @@
 /* Failure line under a message in a conversation the account is no longer in (DESIGN 3.12). */
 "timelineNotSentLeft" = "Not sent · You left this conversation";
 
+/* Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12). */
+"timelineNotSentNoServer" = "Not sent · The server is not answering";
+
+/* Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineNotSentIdentity" = "Not sent · Fabric could not confirm this Mac's identity";
+
 /* Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12). */
 "timelineWaitingJoin" = "Joining…";
 
 /* Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12). */
 "timelineWaitingKeys" = "Waiting for encryption keys";
 
+/* Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12). */
+"timelineWaitingServer" = "Waiting for the server";
+
+/* Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineWaitingIdentity" = "Checking this Mac's identity";
+
 /* Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2). */
 "timelineWaitingSuspended" = "Waiting · Account suspended";
 
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
+
+/* Delivery words of an own message the server is holding back for its rate limit: it is still on its way and goes by itself once the server's wait has passed (DESIGN 3.12.2). */
+"timelineSendingSlowed" = "Sending · The server asked Fabric to slow down";
 
 /* The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
 "timelineFixTryAgain" = "Try Again";
@@ -1940,6 +2143,12 @@
 /* The fix menu's first line for a message the server never answered (DESIGN 3.12.2). */
 "timelineReasonNoAnswer" = "Your server didn't respond, so this message wasn't sent.";
 
+/* The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2). */
+"timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
+
+/* The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2). */
+"timelineReasonIdentityUnconfirmed" = "Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac.";
+
 /* The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2). */
 "timelineReasonEncryption" = "This conversation uses encryption Fabric doesn't support, so this message can't be sent.";
 
@@ -1958,6 +2167,9 @@
 
 /* The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5). */
 "a11ySending" = "sending";
+
+/* The ending of a pending message's VoiceOver label after 2 s while the server holds it back for its rate limit (DESIGN 3.12.5). */
+"a11ySendingSlowed" = "sending, the server asked Fabric to slow down";
 
 /* The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */
@@ -2396,6 +2608,9 @@
 /* The thread part of a message's label: how many replies its thread has. */
 /* @args count:int */
 "a11yThreadReplies" = "%1$d replies in thread";
+
+/* The thread part of a message's label when its thread has one reply. */
+"a11yThreadRepliesOne" = "1 reply in thread";
 
 /* The reply context in a rich reply's name row: who the original is from (DESIGN.md C52). */
 /* @args name:user */
@@ -3247,6 +3462,10 @@
 /* The static row for a verified person. */
 "detailsVerified" = "Verified";
 
+/* The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5). */
+/* @args name:user */
+"trustPersonVerified" = "%1$@ is verified";
+
 /* The disclosure row that lists the conversations the user shares with the person. */
 "detailsSharedConversations" = "Shared conversations";
 
@@ -3570,8 +3789,153 @@
 /* @args address:text */
 "contactMayStillBeLinked" = "%1$@ may still be linked on an identity server.";
 
+/* Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here. */
+/* @args server:text */
+"contactsManaged" = "%1$@ doesn't allow changing email addresses and phone numbers here.";
+
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
+
+/* Settings > Accounts > Server Settings: the identity server section's title. */
+"identityServerTitle" = "Identity server";
+
+/* Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for. */
+"identityServerDescription" = "Used to find people, and to let people find you, by email address or phone number.";
+
+/* Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns. */
+"identityServerLearns" = "The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages.";
+
+/* The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks. */
+"identityServerAskWhenNeeded" = "Ask when needed";
+
+/* The identity server pop-up's item that turns every identity feature off. */
+"identityServerNone" = "None";
+
+/* The identity server pop-up's last item, which opens the sheet for another server's address. */
+"identityServerOther" = "Other…";
+
+/* The identity server pop-up's item while the account's identity server setting names no usable server. */
+"identityServerUnusable" = "Not usable";
+
+/* The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name. */
+/* @args server:text */
+"identityServerSuggestedBy" = "Suggested by %1$@";
+
+/* The title of the sheet that asks for another identity server's address. */
+"identityServerSheetTitle" = "Identity Server";
+
+/* The identity server sheet's address field placeholder. */
+"identityServerAddressPlaceholder" = "https://";
+
+/* The identity server sheet's line while the server is being checked. */
+"identityServerChecking" = "Checking…";
+
+/* The identity server sheet's default button, which checks and then uses the server. */
+"identityServerUse" = "Use";
+
+/* The identity server sheet's error when the address does not start with https://. */
+"identityServerMustUseHTTPS" = "Identity servers must use https.";
+
+/* The identity server sheet's error when the text is not an address. */
+"identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
+
+/* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
+/* @args server:text */
+"identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";
+
+/* The identity server sheet's error when the server did not answer. */
+/* @args server:text */
+"identityServerNotResponding" = "%1$@ isn't responding.";
+
+/* The identity server sheet's error when the server's terms were not accepted. */
+/* @args server:text */
+"identityServerTermsNotAccepted" = "%1$@ can't be used until you accept its terms.";
+
+/* The line under the identity server pop-up when the choice could not be saved. */
+"identityServerNotSaved" = "Fabric couldn't save your identity server. Try again.";
+
+/* The title of the sheet that asks the user to accept an identity server's terms. */
+/* @args server:text */
+"identityTermsTitle" = "Terms of %1$@";
+
+/* The line at the top of the identity server terms sheet. */
+/* @args server:text */
+"identityTermsBody" = "%1$@ needs you to accept its terms before Fabric can use it to find people and to let people find you.";
+
+/* The link under one policy of the identity server terms sheet, which opens it in the browser. */
+/* @args policy:text */
+"identityTermsRead" = "Read %1$@";
+
+/* The identity server terms sheet's button that declines for now. */
+"identityTermsNotNow" = "Not Now";
+
+/* The identity server terms sheet's default button, enabled once every policy is ticked. */
+"identityTermsAgree" = "Agree";
+
+/* Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted. */
+"identityServerTermsMissing" = "Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you.";
+
+/* Settings > Accounts > Server Settings: the button that shows the identity server's terms. */
+"identityServerAcceptTerms" = "Accept Terms…";
+
+/* Members tab: the line under a pending invitation by email in the Invited group. */
+"detailsInvitedByEmail" = "Invited by email";
+
+/* Members tab: the button that revokes a pending invitation by email. */
+"detailsRevokeInvite" = "Revoke";
+
+/* Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email. */
+/* @args name:text */
+"detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
+
+/* The alert when a pending invitation by email could not be revoked. */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+
+/* New Room: why the room was not created when its email invitees could not be looked up or invited. */
+"newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
+
+/* Settings > Account Information: VoiceOver label of the find-me checkbox of one address. */
+/* @args address:text */
+"findMeBoxLabel" = "Let people find me by %1$@";
+
+/* Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for. */
+"findMeNotChecked" = "not checked yet";
+
+/* Settings > Account Information: the help line under the email and phone card, what the find-me boxes do. */
+"findMeHelp" = "People can find you by checked addresses.";
+
+/* Settings > Account Information: the sentence after the find-me help line while some box is not known yet. */
+/* @args server:text */
+"findMeNotCheckedYet" = "Fabric hasn't checked %1$@ yet.";
+
+/* The title of the sheet that confirms an address before people can find you by it. */
+/* @args address:text */
+"findMeConfirmTitle" = "Confirm %1$@";
+
+/* The body of the find-me confirmation sheet. */
+/* @args server:text, address:text */
+"findMeConfirmBody" = "%1$@ sent a message to %2$@. Open its link, or type the code it contains, then click Continue.";
+
+/* The find-me confirmation sheet's error when the code was not accepted. */
+"findMeWrongCode" = "That code isn't right.";
+
+/* The line under the email and phone card when letting people find you, or stopping it, failed. */
+"findMeFailed" = "Fabric couldn't change who can find you by this address.";
+
+/* Add People: the result of an email address the identity server now holds an invitation for. */
+"inviteSentByEmail" = "Invitation sent by email";
+
+/* Add People: why an email address was not invited when no identity server is in use. */
+"inviteEmailIdentityServerOff" = "Finding people by email address and phone number is turned off in Settings.";
+
+/* Add People: why an email address was not invited when the identity server's terms were not accepted. */
+"inviteEmailTermsNotAccepted" = "Your identity server needs you to accept its terms.";
+
+/* Add People: why an email address was not invited when the server refused the invitation. */
+"inviteEmailRefusedByServer" = "The server didn't accept an invitation by email.";
+
+/* Add People: why an email address was not invited when the invitation could not be sent. */
+"inviteEmailFailed" = "Fabric couldn't send this invitation.";
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 
@@ -3655,6 +4019,38 @@
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
 
+/* Title row of the New Message pane over the conversation card. */
+"newMessagePaneTitle" = "New Message";
+
+/* Label before New Message's people field, as Slack's "To:". */
+"newMessageTo" = "To:";
+
+/* Accessibility label of New Message's people field. */
+"newMessageToLabel" = "To";
+
+/* Placeholder of New Message's people field while no one is chosen. */
+"newMessageToPlaceholder" = "Name or Matrix ID";
+
+/* New Message's button that starts the conversation with the chosen people. */
+"newMessageStartChat" = "Start Chat";
+
+/* Line under New Message's To row when Start Chat is pressed with no one chosen. */
+"newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
+
+/* Line under New Message's To row when Start Chat is pressed while a grey chip finds no one. */
+"newMessageUnknownChosen" = "A name in To: finds no one. Remove it, or type the person's full Matrix ID.";
+
+/* Accessibility label of a people suggestion: the person's name, then their Matrix ID. */
+/* @args name:user, userID:text */
+"peopleSuggestionSpoken" = "%1$@, %2$@";
+
+/* Line ending New Message's suggestions when no one matches what was typed; the server is the account's. */
+/* @args server:text */
+"peopleSearchNoMatch" = "No one found. Type their full Matrix ID, such as @name:%1$@.";
+
+/* Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's. */
+/* @args server:text */
+"peopleSearchDirectoryFailed" = "The people directory couldn't be searched. Type their full Matrix ID, such as @name:%1$@.";
 /* The room preview sheet: its title for VoiceOver and the window list. */
 "roomPreviewTitle" = "Conversation Preview";
 

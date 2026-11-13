@@ -75,7 +75,7 @@ nonisolated package struct InboxReceipts: ReceiptSink {
             }
             _ = try await submitter.submit(command)
         } catch {
-            Log.ui.error("a receipt could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a receipt could not be recorded: \(cases: error)")
         }
     }
 }

@@ -113,7 +113,7 @@ struct HostOptions: Sendable {
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
-            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), role: role, access: agentAccess),
+            agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), access: agentAccess),
             locale: try values.take("locale").map(HostLocale.init(parsing:)),
             storeSyncs: try values.take("store-syncs").map(Self.storeSyncs(parsing:)) ?? .declared)
         if let presenter = values.take("presenter"), presenter != "record" {

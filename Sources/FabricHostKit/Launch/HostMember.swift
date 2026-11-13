@@ -275,12 +275,6 @@ final class HostMember: Sendable {
                 let serving = serving
                 let seeded = options.seededFault
                 group.addTask("host.agentAccess") {
-                    do {
-                        try await SeededFault.seed(seeded, into: environment.paths, profile: environment.runtime.role.connectionProfile)
-                    } catch {
-                        output.event("accessFailed", ["reason": .string("seeded fault: \(error)")])
-                        return .helper
-                    }
                     await HostAgentAccessServer.run(
                         port: port, listening: environment.platform.accessListening, rates: rates, catalog: SeededFault.entries(of: catalog, seeding: seeded),
                         listPageSize: catalog.listPageSize, environment: environment, access: access, demand: demand, serving: serving, output: output)

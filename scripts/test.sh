@@ -1018,9 +1018,10 @@ NON_UNIT_BUNDLES=(
     FabricPlatformChecks
 )
 # The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]` (FabricHost through
-# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it): a planned build (`plan_build`) builds them with the
-# target, which does not depend on them. FabricToolingTests checks the table against the targets' sources.
-RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost")
+# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it, the bridge the relay tests find beside their bundle): a
+# planned build (`plan_build`) builds them with the target, which does not depend on them. scripts/test-target.sh keeps
+# the same table; FabricToolingTests checks both against the targets' sources.
+RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge")
 # Set while `plan_build` walks a suite: `swift_test` collects targets instead of running anything.
 PLAN=0
 # The unit bundles launched before the others, longest first by their measured times (Search, Runtime, Sync, Notify,

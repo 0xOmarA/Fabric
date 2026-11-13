@@ -74,7 +74,7 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
                 store, modules: modules, connections: .forRole(.agent), profile: environment.role.connectionProfile,
                 sealing: environment.custodian.sealingKey(for: source.account), census: environment.resources)
         } catch {
-            Log.ownership.notice("a retired store could not be opened for salvage now: \(String(describing: error), privacy: .public)")
+            Log.ownership.notice("a retired store could not be opened for salvage now: \(cases: error)")
             return .notNow
         }
         switch outcome {

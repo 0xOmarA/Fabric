@@ -115,7 +115,7 @@ package final class SystemScreenPicker: NSObject, SCContentSharingPickerObserver
 
     /// The system could not show the picker.
     nonisolated package func contentSharingPickerStartDidFailWithError(_ error: any Error) {
-        Log.voip.notice("the screen picker could not be shown: \(String(describing: error), privacy: .public)")
+        Log.voip.notice("the screen picker could not be shown: \(cases: error)")
         end(.unavailable)
     }
 

@@ -46,6 +46,16 @@ package struct SharedDocumentEditor: Sendable {
         }
     }
 
+    /// The device IDs the server lists for the account (`GET /devices`), so a document keyed by device can drop the
+    /// entries of devices that no longer exist; `nil` when the list could not be read, which drops nothing.
+    package func accountDevices(trace: TraceID) async -> Set<String>? {
+        do {
+            return Set((try await get(GetDevices(), trace: trace).devices ?? []).map(\.deviceId.rawValue))
+        } catch {
+            return nil
+        }
+    }
+
     /// Sends the frozen request once.
     package func put(_ write: SharedDocumentWrite, to key: SharedDocumentKey, trace: TraceID) async throws(RemoteFailure) {
         do {

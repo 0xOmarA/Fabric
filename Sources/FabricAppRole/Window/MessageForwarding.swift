@@ -54,7 +54,7 @@ nonisolated package struct MessageForwarding: Sendable {
                 ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
-            Log.ui.error("the conversations to forward to could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the conversations to forward to could not be read: \(cases: error)")
             throw CommandSubmitFailure(error)
         }
     }
@@ -65,7 +65,7 @@ nonisolated package struct MessageForwarding: Sendable {
         do {
             content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
         } catch {
-            Log.ui.error("a forwarded message could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a forwarded message could not be read: \(cases: error)")
             return .failed(CommandSubmitFailure(error))
         }
         guard let content, let type = ForwardDestinations.messageType else {
@@ -76,7 +76,7 @@ nonisolated package struct MessageForwarding: Sendable {
             _ = try await sends.submit(send, origin: .ui)
             return .sent
         } catch {
-            Log.ui.error("a forwarded message could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a forwarded message could not be recorded: \(cases: error)")
             return .failed(error)
         }
     }

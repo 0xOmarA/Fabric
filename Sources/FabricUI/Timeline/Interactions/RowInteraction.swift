@@ -32,10 +32,10 @@ extension TimelineRowHandling {
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
     /// A secondary click on `row`; a handler that shows no card leaves the system's menu.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
-    /// Whether `row` keeps its hover look; a handler that shows no menu card never holds it.
-    package func holdsHover(of row: TimelineRowView) -> Bool { false }
-    /// Whether another row's menu card covers `row`; a handler that shows no menu card never covers one.
-    package func menuCovers(_ row: TimelineRowView) -> Bool { false }
+    /// The pointer entered `row`; a handler with no hover bar lets the row take the hover.
+    package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(true) }
+    /// The pointer left `row`; a handler with no hover bar lets the row drop the hover.
+    package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(false) }
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision
@@ -113,7 +113,7 @@ nonisolated package enum HoverBarCells {
             return false
         }
         switch item.content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             return true
         case .outgoing(let echo):
             switch echo.phase {

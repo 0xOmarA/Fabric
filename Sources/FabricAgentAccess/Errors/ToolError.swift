@@ -271,7 +271,7 @@ package struct FaultReference: Sendable, Hashable {
     /// broken invariant.
     package static func logged(_ what: StaticString) -> FaultReference {
         let reference = FaultReference(random: UInt32.random(in: .min ... .max))
-        Log.agentAccess.fault("internal fault \(reference.text, privacy: .public): \(what.description, privacy: .public)")
+        Log.agentAccess.fault("internal fault \(reference.text, privacy: .public): \(what, privacy: .public)")
         return reference
     }
 

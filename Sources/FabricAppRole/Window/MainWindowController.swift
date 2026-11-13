@@ -131,6 +131,8 @@ package final class MainWindowController: NSWindowController {
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
+    /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
+    var peopleTrust: PeopleTrustWatch?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
@@ -172,6 +174,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
+    /// The New Message pane over the conversation card, while it shows (3.17.1).
+    package internal(set) var newMessage: NewMessagePresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
@@ -208,6 +212,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var settings: SettingsWindowController?
     /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
     package let settingsModel: SettingsModel
+    /// First run of the account this window just signed in (`FirstRunCoordinator`), while it runs.
+    package var firstRun: FirstRunCoordinator?
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
@@ -299,7 +305,7 @@ package final class MainWindowController: NSWindowController {
         window.contentView = content
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
-        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
+        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
@@ -444,6 +450,7 @@ package final class MainWindowController: NSWindowController {
             self?.openThread(root, in: timeline)
         }
         configureThreadCard()
+        configureTabs()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
@@ -503,6 +510,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.needsFullAccount = { [weak self] action in
             self?.explainNeedsFullAccount(action)
+        }
+        pane.openEncryptionSettings = { [weak self] in
+            self?.openSettings(.privacyAndSecurity, focus: .thisMac)
         }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {

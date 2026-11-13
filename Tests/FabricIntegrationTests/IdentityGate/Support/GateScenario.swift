@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricNet
+import FabricProtocol
 import FabricStore
 import FabricTestHarness
 import FabricTestTime
@@ -138,30 +139,42 @@ struct GateScenario: Sendable {
         return claimed
     }
 
-    /// Alice's rollback marker as tuwunel holds it, read directly; `nil` when there is none.
+    /// The shared marker document as tuwunel holds it, read directly; `nil` when there is none.
+    func markerDocument() async throws -> JSONObject? {
+        let response = try await server.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(RollbackMarkerDocument.type)"), as: alice)
+        guard response.status != 404 else {
+            return nil
+        }
+        return try JSONObject(json: try response.requiring(status: 200..<300, path: "marker").document().root)
+    }
+
+    /// Alice's device's entry in the shared marker document as tuwunel holds it; `nil` when there is none.
     func markerOnServer() async throws -> JSONValue? {
-        let response = try await server.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)"), as: alice)
-        guard response.status != 404 else {
+        guard let document = try await markerDocument(), case .present(let entry) = RollbackMarkerDocument.entry(of: alice.deviceID.rawValue, in: document) else {
             return nil
         }
-        return try response.requiring(status: 200..<300, path: "marker").document().root.value()
+        return .object(entry)
     }
 
-    /// The watermark alice's marker on tuwunel names; `nil` when there is no marker.
+    /// The watermark alice's device's entry names; `nil` when there is none.
     func markerWatermark() async throws -> Int64? {
-        let response = try await server.request(
-            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)"), as: alice)
-        guard response.status != 404 else {
+        guard case .some(.object(let entry)) = try await markerOnServer(), case .some(.number(let watermark)) = entry["watermark"] else {
             return nil
         }
-        return try response.requiring(status: 200..<300, path: "marker").document().root.decode(Int64.self, at: "watermark")
+        return try watermark.int64()
     }
 
-    /// Writes alice's rollback marker directly on tuwunel, as another store of the same device would.
+    /// Writes alice's device's entry directly on tuwunel, keeping the other entries, as another store of the same
+    /// device would.
     func putMarker(_ content: JSONValue) async throws {
+        guard case .object(let entry) = content else {
+            throw GateDeviceError.notSent("a marker entry is an object")
+        }
+        let document = RollbackMarkerDocument.setting(entry, for: alice.deviceID.rawValue, in: try await markerDocument() ?? JSONObject()) ?? JSONObject()
         _ = try await server.request(
-            RawAdminRequest(method: .put, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(markerType)", body: content),
+            RawAdminRequest(
+                method: .put, path: "/_matrix/client/v3/user/\(alice.userID.rawValue)/account_data/\(RollbackMarkerDocument.type)", body: .object(document)),
             as: alice
         ).requiring(status: 200..<300, path: "marker")
     }
@@ -216,7 +229,4 @@ struct GateScenario: Sendable {
     func markerRequests(since mark: Int) async throws -> [ProxyLogEntry] {
         try await proxy.log().dropFirst(mark).filter { $0.path.contains("app.fabric.rollback_marker") }
     }
-
-    /// The marker's event type for alice's device.
-    private var markerType: String { "app.fabric.rollback_marker.\(alice.deviceID.rawValue)" }
 }

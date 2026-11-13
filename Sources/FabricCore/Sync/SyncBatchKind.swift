@@ -54,7 +54,8 @@ package struct SyncPositionDigest: Sendable, Hashable {
 }
 
 /// Why a pagination page was fetched (backbone 2.3; set by DC's pagination controller). It supplies focus
-/// context and gap-fill bookkeeping; it never decides whether an event can notify (PN 1.7.3).
+/// context and gap-fill bookkeeping; it never decides whether an event can notify (PN 1.7.3), only, for a page the
+/// user viewed or an unignore refetch, that an eligible one is not presented.
 package enum PaginationPurpose: Sendable, Equatable {
     /// Older history the user scrolled towards (before the notification horizon, or in a visible gap).
     case visibleGap(RoomId)
@@ -66,4 +67,7 @@ package enum PaginationPurpose: Sendable, Equatable {
     case searchBackfill
     /// A focused view around an event (`/context`, permalinks, server search results).
     case focus
+    /// The events the server withheld from a room while the account ignored their sender, fetched after the unignore
+    /// (DC `sync.unignoreRefetch`). PN presents none of them: they are old news by then.
+    case unignoreRefetch(RoomId)
 }

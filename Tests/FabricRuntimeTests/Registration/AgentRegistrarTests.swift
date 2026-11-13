@@ -328,6 +328,68 @@ struct AgentRegistrarTests {
         #expect(rig.time.sleeperCount == 0)
     }
 
+    /// The overlap at Quit (preview P1, the release build's Quit that never ended): one pass held inside `register()`, as a
+    /// launchd slow to load the job holds it, and a second request arriving meanwhile, as the agent's report and the
+    /// account's change bring one; then the app quits and both are cancelled. The second never runs a pass of its own and
+    /// ends at once with `cancelled`; the held one, once launchd answers, ends with `cancelled` at its first wait and
+    /// touches nothing more. launchd sees one `register` and no `unregister`, so termination has nothing left to wait for
+    /// and launchd keeps the agent it started.
+    @Test func aQuitDuringAHeldRegistrationRegistersOnceAndRemovesNothing() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly, holdsFirstRegister: true)
+        let registrar = rig.registrar(launchd)
+        let first = await rig.startReconcile(registrar)
+        let second = await rig.startReconcile(registrar)
+        let heldWhileTheSecondArrived = launchd.heldRegisters
+
+        // Act
+        second.cancel()
+        let secondOutcome = await second.value
+        first.cancel()
+        launchd.releaseRegister()
+        let firstOutcome = await first.value
+        await rig.time.settle()
+
+        // Assert
+        #expect(heldWhileTheSecondArrived == 1)
+        #expect(secondOutcome == .failure(.cancelled))
+        #expect(firstOutcome == .failure(.cancelled))
+        #expect(launchd.calls == ["register"])
+        #expect(rig.time.sleeperCount == 0)
+    }
+
+    /// A request that arrives already cancelled (a signal the app's loop takes while it quits) with no pass running starts
+    /// none: it ends with `cancelled` before it reads the item's status, so the quit costs no launchd call and no state is
+    /// published for it.
+    @Test func aRequestArrivingCancelledStartsNoPass() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .runs)
+        let registrar = rig.registrar(launchd)
+        let gate = WakeSignal()
+        let calling = rig.time.activity.root("test.registrar.cancelledCaller") { () async -> Result<RegistrationState, RegistrarFailure> in
+            await gate.wait(since: 0)
+            do throws(RegistrarFailure) {
+                return .success(try await registrar.reconcile())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await rig.time.settle()
+
+        // Act
+        calling.cancel()
+        let outcome = await calling.value
+
+        // Assert
+        #expect(outcome == .failure(.cancelled))
+        #expect(launchd.statusReads == 0)
+        #expect(launchd.calls.isEmpty)
+    }
+
     /// Nothing removes a healthy agent: an agent of this build that this bundle runs (its pid confirmed) and that is
     /// alive when the first window ends is kept and looked for again, never unregistered and loaded again (launchd
     /// waits up to 20 s for a removed agent, and the agent's work stops meanwhile). Still launching, it is accepted once

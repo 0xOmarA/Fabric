@@ -203,7 +203,7 @@ class Runner(Scratch):
 
 class Clean(Scratch):
     """A row's clean-up (`Row._clean`) on a stand-in row: what it removes, with the runner's process and launchd calls
-    replaced by recorders."""
+    replaced by recorders (a notification row's clean-up is checked in test_kit_signals.py, NotifyIdentity)."""
 
     def row(self, identity: str) -> types.SimpleNamespace:
         instance = kit.Instance(90)
@@ -224,13 +224,6 @@ class Clean(Scratch):
                 mock.patch.object(kit, "stop_processes", lambda *_, **__: []), \
                 mock.patch.object(kit, "run", lambda *_, **__: subprocess.CompletedProcess([], 0, "", "")):
             kit.Row._clean(row, keep=False)
-
-    def test_a_notification_row_without_a_copy_folder_cleans_up(self) -> None:
-        row = self.row(kit.NOTIFYING)
-        self.clean(row)
-        self.assertFalse(row.folder.exists())
-        self.assertFalse(row.app_folder.exists())
-        self.assertEqual((row.cleared, row.checked), ([True], [True]))
 
     def test_a_row_s_copy_folder_is_removed_with_its_folder(self) -> None:
         row = self.row(kit.parallel_identity(kit.Instance(90)))
