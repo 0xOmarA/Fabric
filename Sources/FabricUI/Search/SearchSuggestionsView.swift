@@ -435,6 +435,12 @@ final class SearchSuggestionRowView: NSView {
     override func mouseDown(with event: NSEvent) {
         pressed()
     }
+
+    /// An Accessibility press acts on the row as a click does (VoiceOver, Voice Control, Switch Control).
+    override func accessibilityPerformPress() -> Bool {
+        pressed()
+        return true
+    }
 }
 
 /// The Recent Photos row: up to six 72 pt square thumbnails (radius 8, 6 pt apart) a row, each with the sender's 20 pt
@@ -444,7 +450,7 @@ package final class SuggestionPhotosView: NSView {
     /// The photos shown.
     package let photos: [SearchPhoto]
     /// The thumbnails and their avatars, in the photos' order.
-    private var tiles: [(NSView, AvatarView)] = []
+    private var tiles: [(PressableView, AvatarView)] = []
     /// Called when a photo is clicked.
     var pressed: (SearchPhoto) -> Void = { _ in }
     /// The photo the keyboard is on, which draws the focus ring; nil for none.
@@ -458,7 +464,7 @@ package final class SuggestionPhotosView: NSView {
         let rows = (photos.count + SearchSuggestionRules.photoRow - 1) / SearchSuggestionRules.photoRow
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: CGFloat(rows) * (SearchSuggestionsView.photo + 6) + 4))
         for photo in photos {
-            let tile = NSView()
+            let tile = PressableView()
             tile.wantsLayer = true
             tile.layer?.cornerRadius = 8
             tile.layer?.cornerCurve = .continuous
@@ -468,6 +474,9 @@ package final class SuggestionPhotosView: NSView {
             tile.setAccessibilityElement(true)
             tile.setAccessibilityRole(.image)
             tile.setAccessibilityLabel(L10n.searchPhotoFrom(sender: UserText(photo.sender.name)))
+            tile.onPress = { [weak self] in
+                self?.pressed(photo)
+            }
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
                 avatar.show(.defaultAvatar(userID: user.rawValue))
@@ -526,12 +535,6 @@ package final class SuggestionPhotosView: NSView {
         }
     }
 
-    /// A click on a tile opens its photo.
-    override package func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard let index = tiles.firstIndex(where: { $0.0.frame.contains(point) }) else {
-            return
-        }
-        pressed(photos[index])
-    }
+    /// A click between the tiles does nothing; a click on a tile is the tile's, which opens its photo.
+    override package func mouseDown(with event: NSEvent) {}
 }

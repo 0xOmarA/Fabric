@@ -25,6 +25,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package private(set) var selected = 0
     /// Whether the panel is ordered on screen or recorded.
     private let presentation: SurfacePresentation
+    /// Told the index of a suggestion a click or an Accessibility press chose (VoiceOver, Voice Control, Switch Control),
+    /// which accepts it as Tab or Return accepts the selected one.
+    package var onChoose: (Int) -> Void = { _ in }
 
     /// The titles shown.
     package var titles: [String] {
@@ -138,6 +141,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         let cell = SuggestionCell(suggestion: suggestions[row], typed: typed)
         cell.chosen = row == selected
+        cell.onPress = { [weak self] in
+            self?.onChoose(row)
+        }
         return cell
     }
 }
@@ -197,6 +203,8 @@ package final class SuggestionCell: NSView {
     package var chosen = false {
         didSet { refresh() }
     }
+    /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
+    package var onPress: () -> Void = {}
 
     /// A row showing `suggestion` with `typed` marked.
     package init(suggestion: AutocompleteSuggestion, typed: String) {
@@ -227,9 +235,34 @@ package final class SuggestionCell: NSView {
         emoji.isHidden = emoji.stringValue.isEmpty
         detail.isHidden = suggestion.detail == nil
         setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
+        setAccessibilityRole(.button)
         setAccessibilityLabel([suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", "))
+        for part in [emoji, label, detail] as [NSView] {
+            part.hideFromVoiceOver()
+        }
+        avatar?.setAccessibilityElement(false)
         refresh()
+    }
+
+    /// The popup's panel never becomes key, so the first click is the one that chooses.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    /// A click accepts the suggestion, as Tab or Return does.
+    override package func mouseDown(with event: NSEvent) {
+        onPress()
+    }
+
+    /// The parts draw the row; a click anywhere on it is the row's.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// VoiceOver's press (and Voice Control's and Switch Control's) accepts the suggestion, as a click does.
+    override package func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
     }
 
     /// Views are built in code only.

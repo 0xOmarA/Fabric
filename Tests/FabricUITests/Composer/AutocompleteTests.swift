@@ -69,6 +69,61 @@ struct AutocompleteTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    /// The suggestion at `row` of `fixture`'s popup, as VoiceOver reaches it: the cell of the row.
+    static func suggestion(_ row: Int, of fixture: ComposerControllerFixture) throws -> SuggestionCell {
+        let table = fixture.controller.autocompletePopup.table
+        return try #require(table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SuggestionCell)
+    }
+
+    /// A VoiceOver user (or Voice Control, Switch Control, any Accessibility client) presses the second suggestion: it
+    /// is accepted as a pill as Tab accepts the selected one, and the popup closes. The row reads as a button.
+    @Test func pressingASuggestionThroughAccessibilityAcceptsIt() async throws {
+        // Arrange
+        let alfred = try UserId("@alfred:example.org")
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        fixture.type("hi @al")
+        await fixture.controller.autocompleteSettled()
+        let row = try Self.suggestion(1, of: fixture)
+
+        // Act
+        let pressed = row.accessibilityPerformPress()
+
+        // Assert
+        #expect(pressed)
+        #expect(row.accessibilityRole() == .button && row.accessibilityLabel()?.hasPrefix("Alfred") == true)
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
+        #expect(fixture.controller.popupVisibility == .hidden)
+        #expect(fixture.sender.sent.isEmpty)
+    }
+
+    /// A mouse click on a suggestion accepts it, the first click on the popup that never becomes key.
+    @Test func clickingASuggestionAcceptsIt() async throws {
+        // Arrange
+        let alfred = try UserId("@alfred:example.org")
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+        let row = try Self.suggestion(1, of: fixture)
+        let click = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: 1))
+
+        row.frame = NSRect(x: 0, y: 0, width: 300, height: 32)
+        row.layoutSubtreeIfNeeded()
+
+        // Act
+        let first = row.acceptsFirstMouse(for: click)
+        let hit = row.hitTest(NSPoint(x: SuggestionCell.inset + SuggestionCell.picture + SuggestionCell.pictureGap + 4, y: 16))
+        try #require(hit === row, "a click on the title lands on \(hit.map { String(describing: type(of: $0)) } ?? "nothing"), not the row")
+        row.mouseDown(with: click)
+
+        // Assert
+        #expect(first)
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
+        #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
     /// Down then Tab accepts the second suggestion; Escape closes the popup without changing the text; the popup's
     /// panel can never become key.
     @Test func popupKeysMoveAcceptAndDismiss() async throws {

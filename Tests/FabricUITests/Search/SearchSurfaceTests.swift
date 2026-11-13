@@ -390,6 +390,77 @@ struct SearchSurfaceTests {
         #expect(escaped == 1)
     }
 
+    /// The views under `view` that VoiceOver reads as rows, in tree order.
+    static func rows(under view: NSView) -> [NSView] {
+        view.subviews.flatMap { subview in
+            (subview.isAccessibilityElement() && subview.accessibilityRole() == .row ? [subview] : []) + rows(under: subview)
+        }
+    }
+
+    /// Without the keyboard: an Accessibility press on the panel's "Search for" row submits the query, and a press on a
+    /// conversation's row opens it, as a click does (VoiceOver, Voice Control, Switch Control).
+    @Test func pressingASuggestionRowThroughAccessibilityActsOnIt() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        var submitted: [String] = []
+        var opened: [RoomId] = []
+        controller.onSubmit = { text, _ in submitted.append(text) }
+        controller.onOpenConversation = { opened.append($0) }
+        Self.type("glass", into: controller)
+        await describer.waitForAsked(1)
+        await describer.answer("glass", with: [glass])
+        await controller.settled()
+        let rows = Self.rows(under: controller.suggestions)
+        let labels = rows.map { $0.accessibilityLabel() ?? "" }
+        let query = try #require(rows.first)
+        let conversation = try #require(rows.first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
+
+        // Act
+        let pressedQuery = query.accessibilityPerformPress()
+        try #require(pressedQuery && submitted == ["glass"], "the query row's press submitted nothing: \(submitted)")
+        Self.type("glass", into: controller)
+        await describer.waitForAsked(2)
+        await describer.answer("glass", with: [glass])
+        await controller.settled()
+        let again = try #require(Self.rows(under: controller.suggestions).first { $0.accessibilityLabel()?.contains("glass-experiments") == true })
+        let pressedConversation = again.accessibilityPerformPress()
+        window.close()
+
+        // Assert
+        #expect(labels.count >= 2, "\(labels)")
+        #expect(conversation !== query)
+        #expect(pressedQuery && pressedConversation)
+        #expect(submitted == ["glass"])
+        #expect(opened == [Self.room])
+    }
+
+    /// The field's action, which an Accessibility confirm sends, submits a typed query as Return does; with the field
+    /// empty (the clear button's action) it submits nothing; and the field sends it only for the whole string, never
+    /// while typing pauses.
+    @Test func confirmingTheFieldSubmitsATypedQuery() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        var submitted: [String] = []
+        controller.onSubmit = { text, _ in submitted.append(text) }
+        let field = controller.field
+        let action = try #require(field.action)
+
+        // Act
+        Self.type("budget", into: controller)
+        let sent = field.sendAction(action, to: field.target)
+        Self.type("", into: controller)
+        _ = field.sendAction(action, to: field.target)
+        window.close()
+
+        // Assert
+        #expect(sent)
+        #expect(submitted == ["budget"])
+        #expect(field.sendsWholeSearchString)
+    }
+
     /// The results card holds no filter beyond the scope control and the four tabs: no from:, in: or date chips, no
     /// pop-ups and no sort menu. The scope control is Fabric's own pair of Slack filter chips, no system segmented
     /// control.
