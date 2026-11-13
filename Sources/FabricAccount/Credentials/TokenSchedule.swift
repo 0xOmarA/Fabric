@@ -5,10 +5,9 @@ package import FabricCore
 /// clock, so whichever process owns the account next can act on it.
 ///
 /// A token whose answer stated no lifetime has no schedule and is refreshed only at its first rejection, after the
-/// stable-path hold. One whose issue instant on the homeserver clock is unknown (the answer had no readable `Date`
-/// header and this process had seen none) has no schedule either: the process that received it counts its lifetime
-/// from the answer's arrival on its own continuous clock, never stored, and any other owner refreshes it once at its
-/// first quiet moment (`TokenArrivals`).
+/// stable-path hold. An answer without a readable `Date` is no such case: the account's clock then reads the Mac's as a
+/// stand-in (`ServerClockEstimate`), so the token is scheduled as issued when its answer arrived; only a clock that can
+/// stand in for nothing (a test's) leaves the issue instant unknown.
 ///
 /// ```swift
 /// switch TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt) {
@@ -17,8 +16,7 @@ package import FabricCore
 /// }
 /// ```
 package enum TokenSchedule: Sendable, Equatable {
-    /// No schedule on the homeserver's clock: refreshed when a request is rejected, or, when it has a lifetime, as
-    /// `TokenArrivals` says.
+    /// No proactive refresh: the token is refreshed when a request is rejected.
     case reactiveOnly
     /// Refresh at half the lifetime; the token expires at the end of it.
     case scheduled(RefreshSchedule)

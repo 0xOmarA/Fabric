@@ -97,3 +97,19 @@ enum SessionStanding: Sendable {
     /// The server ended it; every later call answers the same end without a request.
     case ended(SessionEnd)
 }
+
+/// The last generation a refused request led this refresher to commit, until a proactive refresh replaces it.
+enum ReactiveRefresh: Sendable, Equatable {
+    /// None: the stored pair came from a sign-in, a proactive refresh or another owner.
+    case none
+    /// This generation was committed because a request with the one before it was refused.
+    case committed(CredentialGeneration)
+}
+
+/// Whether the server refused the stored pair's refresh token while its access token still worked.
+enum RefusedRefresh: Sendable {
+    /// No refusal is known.
+    case none
+    /// The refresh token of this generation was refused with `failure` (401 or 403); it is never sent again.
+    case refused(CredentialGeneration, NetworkFailure)
+}

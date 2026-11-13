@@ -43,8 +43,6 @@ package actor TokenRefresher {
     let sender: any RequestSender
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
-    /// The pairs this process received without a schedule on the homeserver's clock, and when.
-    let arrivals: TokenArrivals
     /// The continuous clock the yield's wait is measured on.
     let clock: OpenedClock
     /// The process's clocks: the `now` of the refresher's transactions (backbone 3.7).
@@ -63,6 +61,13 @@ package actor TokenRefresher {
     /// session as `softLoggedOut` without a confirmation: the re-authentication's continuity check still retires
     /// a device the server really dropped (EI 1.11).
     var softSignal = SoftSignal.none
+    /// The generation the last refusal led to (`refresh(after:reported:)`): a refusal of that one too, before its
+    /// lifetime ended, ends the session softly instead of refreshing again.
+    var reactive = ReactiveRefresh.none
+    /// The pair whose refresh token the server refused (401 or 403) while its access token still worked: that refresh
+    /// token is never sent again, the access token is used while it works, and its first rejection ends the session
+    /// softly (`run(_:)`).
+    var refused = RefusedRefresh.none
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
 
@@ -71,7 +76,7 @@ package actor TokenRefresher {
     /// a refresh token the server already refused. Fails when the store cannot be read or holds no credentials.
     package static func start(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, arrivals: TokenArrivals, time: TimeSource
+        estimate: ServerClockEstimate, time: TimeSource
     ) async throws(RefresherStartFailure) -> TokenRefresher {
         let lookup: CredentialsLookup
         do {
@@ -86,7 +91,7 @@ package actor TokenRefresher {
             throw .noCredentials
         }
         return TokenRefresher(
-            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate, arrivals: arrivals,
+            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
             clock: .continuous(of: time), time: time, known: KnownCredentials(snapshot),
             standing: await standing(of: account, in: registry))
     }
@@ -104,6 +109,11 @@ package actor TokenRefresher {
     /// it (EI 1.10). `reported` is the rejection's `soft_logout` flag: it decides the outcome for a session
     /// without a refresh token, and a soft rejection of the stored generation is remembered, so a refresh token
     /// refused afterwards ends the session softly (see `softSignal`).
+    ///
+    /// A server that refuses the token a refusal just led to, while that token's lifetime has not ended, refuses every
+    /// fresh token (a proxy that strips the credentials, a server that dropped the device): refreshing again would loop
+    /// through refused requests and refreshes. The coordinator has resent the request once with that token by then, so
+    /// the session ends softly instead (`softLoggedOut`, the same-device sign-in that keeps the device and its keys).
     package func refresh(after rejected: CredentialGeneration, reported: SoftLogout = .hard) async -> RefreshOutcome {
         if known.generation > rejected {
             return .refreshed(known.generation)
@@ -111,7 +121,23 @@ package actor TokenRefresher {
         if case .soft = reported {
             softSignal = .seen(rejected)
         }
-        return await singleFlight(.rejected(rejected, reported))
+        if case .committed(let generation) = reactive, generation == rejected, !Self.ended(phase()) {
+            Log.identity.notice("the token a refused request led to was refused within its lifetime; the session ends softly")
+            return await end(.softLoggedOut(.serverRequested))
+        }
+        let outcome = await singleFlight(.rejected(rejected, reported))
+        if case .refreshed(let generation) = outcome, generation > rejected {
+            reactive = .committed(generation)
+        }
+        return outcome
+    }
+
+    /// Whether `phase` says the token's lifetime is over.
+    private static func ended(_ phase: TokenPhase) -> Bool {
+        if case .expired = phase {
+            return true
+        }
+        return false
     }
 
     /// What the owner does before its first request of a lease or of a wake (EI 1.10): replays a refresh that
@@ -140,20 +166,27 @@ package actor TokenRefresher {
     package func refreshIfDue() async -> ProactiveAttempt {
         switch (known.refresh, phase()) {
         case (.refreshable, .due), (.refreshable, .expired):
-            return .attempted(await singleFlight(.scheduled(known.generation)))
+            let outcome = await singleFlight(.scheduled(known.generation))
+            if case .refreshed = outcome {
+                reactive = .none
+            }
+            return .attempted(outcome)
         case (.notRefreshable, _), (.refreshable, .notYetDue), (.refreshable, .unscheduled):
             return .notDue
         }
     }
 
-    /// Where the stored token stands: on this process's estimate of the homeserver clock when the pair has a schedule
-    /// there, otherwise as its arrival in this process says (`undatedPhase()`). A scheduled pair while this process has
-    /// read no `Date` at all is due, so it is refreshed once at the first quiet moment rather than at its first rejection:
-    /// the first segment's answer of a server that sends a `Date` sets the estimate before the timer may act on that, so
-    /// only a process that can read no server clock gets there (EI 1.10).
+    /// Where the stored token stands on the account's clock (the server's `Date`, or the Mac's standing in while the
+    /// server tells none). A scheduled pair while that clock tells no time yet is due, so it is refreshed once at the
+    /// first quiet moment rather than at its first rejection: the first segment's answer sets the clock before the timer
+    /// may act on that, so only a process whose clock can tell no time at all (one built without a Mac clock) gets there
+    /// (EI 1.10).
     package func phase() -> TokenPhase {
+        if case .refused(let generation, _) = refused, generation == known.generation {
+            return .unscheduled
+        }
         guard case .scheduled(let schedule) = known.schedule else {
-            return undatedPhase()
+            return .unscheduled
         }
         guard case .known(let now) = estimate.now else {
             return dueWhileRefreshable()
@@ -163,19 +196,6 @@ package actor TokenRefresher {
         case .due: return .due
         case .expired: return .expired
         }
-    }
-
-    /// Where a stored pair without a schedule on the homeserver's clock stands (EI 1.10): one this process received is
-    /// due at half the lifetime its answer stated, counted from the answer's arrival on the continuous clock, and expired
-    /// at the whole; one whose answer stated no lifetime is never due. One this process did not receive (the app was
-    /// relaunched, or the agent took the account over) is due at once, so it is refreshed once at the first quiet moment
-    /// rather than at its first rejection; the pair that refresh commits is this process's own. A pair without a refresh
-    /// token, or a session the server ended, is never due.
-    private func undatedPhase() -> TokenPhase {
-        guard case .due = dueWhileRefreshable() else {
-            return .unscheduled
-        }
-        return arrivals.arrival(of: account, generation: known.generation).phase(at: time.continuousNow)
     }
 
     /// Due when the stored pair has a refresh token and the session is open; never due otherwise.
@@ -227,7 +247,6 @@ package actor TokenRefresher {
             try CredentialsRecord.rotate(
                 to: tokens, keeping: .notIssued, generation: next, api: api, schedule: schedule, in: &txn)
         }
-        arrivals.record(tokens, generation: next, for: account)
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
         return next
@@ -256,7 +275,6 @@ package actor TokenRefresher {
             case .delete: try GuestUpgradeRecord.delete(in: &txn)
             }
         }
-        arrivals.record(tokens, generation: next, for: account)
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
         return next
@@ -348,15 +366,13 @@ package actor TokenRefresher {
     /// A refresher over an already read row.
     private init(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, arrivals: TokenArrivals, clock: OpenedClock, time: TimeSource, known: KnownCredentials,
-        standing: SessionStanding
+        estimate: ServerClockEstimate, clock: OpenedClock, time: TimeSource, known: KnownCredentials, standing: SessionStanding
     ) {
         self.writer = writer
         self.account = account
         self.registry = registry
         self.sender = sender
         self.estimate = estimate
-        self.arrivals = arrivals
         self.clock = clock
         self.time = time
         self.known = known

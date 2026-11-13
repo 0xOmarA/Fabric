@@ -114,8 +114,7 @@ extension SignInFlows {
         let response = received.value
         return SignedInSession(
             homeserver: homeserver, userId: response.userId, deviceId: response.deviceId, api: .legacy,
-            tokens: IssuedTokens(login: response, issuedAt: issueInstant(of: received), arrivedAt: received.receivedAt),
-            signIn: request.type == .password ? .password : .withoutPassword)
+            tokens: IssuedTokens(login: response, issuedAt: issueInstant(of: received)), signIn: request.type == .password ? .password : .withoutPassword)
     }
 
     /// The most times a login token exchange the server's limit refused goes again; the token's own short life ends a

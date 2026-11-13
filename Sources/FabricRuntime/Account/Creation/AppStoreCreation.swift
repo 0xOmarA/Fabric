@@ -1,4 +1,3 @@
-internal import FabricAPI
 package import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
@@ -109,7 +108,6 @@ package struct AppStoreCreation: AccountStoreCreating {
                 try DeviceBootstrap.seed(in: &txn)
                 try name?.queue(in: &txn)
             }
-            environment.serverClocks.arrivals.record(credentials.tokens, generation: .initial, for: request.account)
         } catch {
             throw .store(error)
         }

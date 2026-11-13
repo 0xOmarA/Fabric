@@ -43,7 +43,7 @@ extension SignInFlows {
         } catch {
             throw .exchange(error)
         }
-        let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received), arrivedAt: received.receivedAt)
+        let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
         return try await confirmed(
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
     }

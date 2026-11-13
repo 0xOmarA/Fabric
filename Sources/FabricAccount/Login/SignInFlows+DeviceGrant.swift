@@ -35,7 +35,7 @@ extension SignInFlows {
                 request: OAuthTokenRequest(clientId: clientId, grant: .deviceCode(authorization.deviceCode))),
             on: homeserver, interval: .seconds(authorization.interval.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultInterval),
             until: start.advanced(by: .seconds(authorization.expiresIn)))
-        let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received), arrivedAt: received.receivedAt)
+        let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
         return try await confirmed(
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
     }

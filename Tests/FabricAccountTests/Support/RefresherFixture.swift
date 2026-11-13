@@ -35,11 +35,9 @@ struct RefresherFixture {
     let writer: FencedWriter
     /// The refresher under test.
     let refresher: TokenRefresher
-    /// This process's book of the pairs it received without a schedule on the homeserver's clock.
-    let arrivals: TokenArrivals
 
-    /// The fixture with a row holding `state` and the given API, its pair issued as `pair` says.
-    static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy, pair: FixturePair = .dated) async throws -> RefresherFixture {
+    /// The fixture with a row holding `state` and the given API.
+    static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy) async throws -> RefresherFixture {
         let time = ManualTimeSource()
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -47,7 +45,9 @@ struct RefresherFixture {
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let writer = try await Self.writer(of: store, modules: modules)
-        let tokens = pair.tokens(arrivedAt: time.timeSource.continuousNow)
+        let tokens = IssuedTokens(
+            access: AccessToken("access-0"), refresh: .issued(RefreshToken("refresh-0")), lifetime: .limited(.seconds(120)),
+            issuedAt: .known(issuedAt))
         _ = try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: api, tokens: tokens), in: &txn)
             if case .inFlight = state {
@@ -56,16 +56,14 @@ struct RefresherFixture {
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
         try await ActiveAccount.register(account, in: registry)
-        let sender = ScriptedSender(receipts: time.timeSource)
+        let sender = ScriptedSender()
         let estimate = ServerClockEstimate(time: time.timeSource)
-        let arrivals = TokenArrivals()
-        arrivals.record(tokens, generation: .initial, for: account)
         let refresher = try await TokenRefresher.start(
-            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate, arrivals: arrivals,
+            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
             time: time.timeSource)
         return RefresherFixture(
             paths: paths, account: account, store: store, modules: modules, registry: registry, sender: sender, time: time,
-            estimate: estimate, writer: writer, refresher: refresher, arrivals: arrivals)
+            estimate: estimate, writer: writer, refresher: refresher)
     }
 
     /// Acquires `store` as the app and builds a writer that seals with the fixed key.
@@ -111,45 +109,15 @@ struct RefresherFixture {
         try await registryRow().stage
     }
 
-    /// A second owner after this one let go, as another process: the writer is released, a new one acquired, and a new
-    /// refresher started over the same store with a fresh estimate and an empty book of arrivals.
+    /// A second owner after this one let go: the writer is released, a new one acquired, and a new refresher
+    /// started over the same store with a fresh estimate.
     func nextOwner() async throws -> NextOwner {
         await writer.release()
         let next = try await Self.writer(of: store, modules: modules)
         let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
-            writer: next, account: account, registry: registry, sender: sender, estimate: estimate, arrivals: TokenArrivals(),
-            time: time.timeSource)
+            writer: next, account: account, registry: registry, sender: sender, estimate: estimate, time: time.timeSource)
         return NextOwner(writer: next, refresher: refresher, estimate: estimate)
-    }
-}
-
-/// How a fixture's stored pair was issued: 120 s tokens with a refresh token.
-enum FixturePair {
-    /// With a `Date` at server time 1,000,000 ms, so the row holds a schedule.
-    case dated
-    /// Without a `Date`, so the row holds none; this process received the answer when the fixture was made.
-    case undatedReceivedHere
-    /// Without a `Date`, received by another process.
-    case undatedElsewhere
-    /// Without a `Date` and without a lifetime, received when the fixture was made.
-    case undatedWithoutLifetime
-
-    /// The pair, its answer arriving at `arrivedAt` when this process received it.
-    func tokens(arrivedAt: ContinuousClock.Instant) -> IssuedTokens {
-        let access = AccessToken("access-0")
-        let refresh = RefreshTokenGrant.issued(RefreshToken("refresh-0"))
-        let undated = Knowledge<ServerInstant>.unknown(.notReportedByServer)
-        return switch self {
-        case .dated:
-            IssuedTokens(access: access, refresh: refresh, lifetime: .limited(.seconds(120)), issuedAt: .known(RefresherFixture.issuedAt))
-        case .undatedReceivedHere:
-            IssuedTokens(access: access, refresh: refresh, lifetime: .limited(.seconds(120)), issuedAt: undated, arrival: .received(arrivedAt))
-        case .undatedElsewhere:
-            IssuedTokens(access: access, refresh: refresh, lifetime: .limited(.seconds(120)), issuedAt: undated, arrival: .elsewhere)
-        case .undatedWithoutLifetime:
-            IssuedTokens(access: access, refresh: refresh, lifetime: .unstated, issuedAt: undated, arrival: .received(arrivedAt))
-        }
     }
 }
 

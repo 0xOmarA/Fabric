@@ -13,19 +13,9 @@ import Synchronization
 final class ScriptedSender: RequestSender {
     /// The scripts and the log.
     private let state = Mutex(SenderScript())
-    /// What stamps each answer's arrival.
-    private let receipts: ArrivalStamp
 
-    /// An empty script whose answers arrive at `ContinuousClock.now`, for tests in which no arrival is compared with a
-    /// manual clock.
-    init() {
-        receipts = .unclocked
-    }
-
-    /// An empty script whose answers arrive on `receipts`' continuous clock, as the coordinator's `receipts` stamp them.
-    init(receipts: TimeSource) {
-        self.receipts = .on(receipts)
-    }
+    /// An empty script.
+    init() {}
 
     /// Appends `answer` to the script of `operation`; `times` answers that many requests with it.
     func script(_ operation: OperationID, _ answer: ScriptedAnswer, times: Int = 1) {
@@ -61,7 +51,7 @@ final class ScriptedSender: RequestSender {
         guard let answer else {
             throw .localFault(.unclassifiedTransportOutcome)
         }
-        return try await Self.resolve(answer, as: E.Response.self, trace: options.trace, receipts: receipts)
+        return try await Self.resolve(answer, as: E.Response.self, trace: options.trace)
     }
 
     /// The same as `send`.
@@ -73,28 +63,23 @@ final class ScriptedSender: RequestSender {
 
     /// The value or failure an answer stands for, after its gate opened.
     private static func resolve<Response: Sendable>(
-        _ answer: ScriptedAnswer, as type: Response.Type, trace: TraceID, receipts: ArrivalStamp
+        _ answer: ScriptedAnswer, as type: Response.Type, trace: TraceID
     ) async throws(NetworkFailure) -> Received<Response> {
         switch answer {
         case .value(let value, let date):
             guard let typed = value as? Response else {
                 throw .localFault(.unclassifiedTransportOutcome)
             }
-            let arrived: ContinuousClock.Instant =
-                switch receipts {
-                case .unclocked: .now
-                case .on(let time): time.continuousNow
-                }
-            return Received(value: typed, receivedAt: arrived, serverDate: date, trace: RequestTrace(id: trace, attempt: 1))
+            return Received(value: typed, receivedAt: .now, serverDate: date, trace: RequestTrace(id: trace, attempt: 1))
         case .failure(let failure):
             throw failure
         case .held(let gate, let inner):
             switch await gate.wait() {
-            case .opened: return try await resolve(inner, as: type, trace: trace, receipts: receipts)
+            case .opened: return try await resolve(inner, as: type, trace: trace)
             case .cancelled: throw .cancelled
             }
         case .computed(let make):
-            return try await resolve(make(), as: type, trace: trace, receipts: receipts)
+            return try await resolve(make(), as: type, trace: trace)
         }
     }
 
@@ -307,12 +292,4 @@ extension ScriptedSender {
     var sessionEndings: [RequestShape] {
         requests.filter { $0.operation == .logout || $0.operation == .oauthRevoke }.map(RequestShape.init)
     }
-}
-
-/// What stamps a scripted answer's arrival.
-private enum ArrivalStamp: Sendable {
-    /// `ContinuousClock.now`.
-    case unclocked
-    /// This source's continuous clock.
-    case on(TimeSource)
 }

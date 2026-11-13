@@ -79,7 +79,7 @@ extension SignInFlows {
         }
         let tokens = IssuedTokens(
             access: access, refresh: RefreshTokenGrant(response.refreshToken), lifetime: TokenLifetime(milliseconds: response.expiresInMs),
-            issuedAt: issueInstant(of: received), arrival: .received(received.receivedAt))
+            issuedAt: issueInstant(of: received))
         return .answered(SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: answered, api: .legacy, tokens: tokens, signIn: .password))
     }
 

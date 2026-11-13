@@ -5,13 +5,12 @@ package import FabricCore
 /// re-authentication or a refresh (EI 1.9, 1.10).
 ///
 /// The answer's `Date` header travels with the tokens, because the refresh schedule is computed on the
-/// homeserver's clock (backbone 3.7) and never on the Mac's: `issuedAt` is that header, or the process's
-/// estimate of the homeserver clock when the answer carried none. The moment the answer arrived on this process's
-/// continuous clock travels too (`arrival`): when the homeserver's clock is unknown, the process that received the
-/// pair counts its lifetime from there (`TokenArrivals`).
+/// homeserver's clock (backbone 3.7): `issuedAt` is that header, or, when the answer carried none, the account's
+/// estimate of the homeserver clock, which is the Mac's clock standing in while no answer ever carried a readable one
+/// (`ServerClockEstimate`), so the token counts as issued when its answer arrived.
 ///
 /// ```swift
-/// let tokens = IssuedTokens(login: response.value, issuedAt: response.serverDate, arrivedAt: response.receivedAt)
+/// let tokens = IssuedTokens(login: response.value, issuedAt: response.serverDate)
 /// let schedule = TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt)
 /// ```
 package struct IssuedTokens: Sendable, Equatable {
@@ -23,41 +22,34 @@ package struct IssuedTokens: Sendable, Equatable {
     package let lifetime: TokenLifetime
     /// When the server issued the pair, on its own clock.
     package let issuedAt: Knowledge<ServerInstant>
-    /// When the answer reached this process, on its continuous clock.
-    package let arrival: TokenArrival
 
-    /// A pair of the given parts; `arrival` is `elsewhere` for a pair this process did not receive in an answer of its
-    /// own (one a test host provisions, or a guest's token adopted as it is).
-    package init(
-        access: AccessToken, refresh: RefreshTokenGrant, lifetime: TokenLifetime, issuedAt: Knowledge<ServerInstant>,
-        arrival: TokenArrival = .elsewhere
-    ) {
+    /// A pair of the given parts.
+    package init(access: AccessToken, refresh: RefreshTokenGrant, lifetime: TokenLifetime, issuedAt: Knowledge<ServerInstant>) {
         self.access = access
         self.refresh = refresh
         self.lifetime = lifetime
         self.issuedAt = issuedAt
-        self.arrival = arrival
     }
 
-    /// The pair of a legacy `POST /login` answer that arrived at `arrivedAt`.
-    package init(login response: LoginResponse, issuedAt: Knowledge<ServerInstant>, arrivedAt: ContinuousClock.Instant) {
+    /// The pair of a legacy `POST /login` answer.
+    package init(login response: LoginResponse, issuedAt: Knowledge<ServerInstant>) {
         self.init(
             access: response.accessToken, refresh: RefreshTokenGrant(response.refreshToken),
-            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issuedAt, arrival: .received(arrivedAt))
+            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issuedAt)
     }
 
-    /// The pair of a legacy `POST /refresh` answer that arrived at `arrivedAt`.
-    package init(refresh response: RefreshResponse, issuedAt: Knowledge<ServerInstant>, arrivedAt: ContinuousClock.Instant) {
+    /// The pair of a legacy `POST /refresh` answer.
+    package init(refresh response: RefreshResponse, issuedAt: Knowledge<ServerInstant>) {
         self.init(
             access: response.accessToken, refresh: RefreshTokenGrant(response.refreshToken),
-            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issuedAt, arrival: .received(arrivedAt))
+            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issuedAt)
     }
 
-    /// The pair of an OAuth token endpoint answer that arrived at `arrivedAt`.
-    package init(oauth response: OAuthTokenResponse, issuedAt: Knowledge<ServerInstant>, arrivedAt: ContinuousClock.Instant) {
+    /// The pair of an OAuth token endpoint answer.
+    package init(oauth response: OAuthTokenResponse, issuedAt: Knowledge<ServerInstant>) {
         self.init(
             access: response.accessToken, refresh: RefreshTokenGrant(response.refreshToken),
-            lifetime: TokenLifetime(seconds: response.expiresIn), issuedAt: issuedAt, arrival: .received(arrivedAt))
+            lifetime: TokenLifetime(seconds: response.expiresIn), issuedAt: issuedAt)
     }
 
     /// The same pair with `issuedAt` replaced by `estimate` when the answer carried no `Date` header, so the
@@ -67,7 +59,7 @@ package struct IssuedTokens: Sendable, Equatable {
         case .known:
             self
         case .confirmedAbsent, .unknown, .unavailable:
-            IssuedTokens(access: access, refresh: refresh, lifetime: lifetime, issuedAt: estimate, arrival: arrival)
+            IssuedTokens(access: access, refresh: refresh, lifetime: lifetime, issuedAt: estimate)
         }
     }
 }
@@ -84,14 +76,6 @@ package enum RefreshTokenGrant: Sendable, Equatable {
     package init(_ token: RefreshToken?) {
         self = token.map(RefreshTokenGrant.issued) ?? .notIssued
     }
-}
-
-/// When the answer that issued a pair reached this process.
-package enum TokenArrival: Sendable, Equatable {
-    /// At this reading of the process's continuous clock (`TimeSource.continuousNow`).
-    case received(ContinuousClock.Instant)
-    /// Not in an answer this process received.
-    case elsewhere
 }
 
 /// How long an access token lives, as the issuing answer stated it.

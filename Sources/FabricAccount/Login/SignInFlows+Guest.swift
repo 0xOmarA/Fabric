@@ -30,7 +30,7 @@ extension SignInFlows {
         }
         let tokens = IssuedTokens(
             access: access, refresh: RefreshTokenGrant(response.refreshToken), lifetime: TokenLifetime(milliseconds: response.expiresInMs),
-            issuedAt: issueInstant(of: received), arrival: .received(received.receivedAt))
+            issuedAt: issueInstant(of: received))
         return GuestSession(homeserver: homeserver, userId: response.userId, deviceId: device, tokens: tokens)
     }
 }

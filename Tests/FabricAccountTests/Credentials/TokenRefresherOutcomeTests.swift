@@ -187,9 +187,10 @@ struct TokenRefresherOutcomeTests {
         #expect(fixture.sender.requests(.getTokenOwner).isEmpty)
     }
 
-    /// A server that refuses the refresh token but accepts the access token contradicted itself: transient, nothing
-    /// ends and the account stays `active`.
-    @Test func aRefusedRefreshWhoseAccessTokenWhoamiAcceptsIsTransient() async throws {
+    /// A server that refuses the refresh token but accepts the access token: the refresh token is final, nothing ends
+    /// while the access token works and the account stays `active`; the next rejection ends the session softly without
+    /// another refresh request or `whoami`.
+    @Test func aRefusedRefreshWhoseAccessTokenWhoamiAcceptsIsNeverSentAgain() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
@@ -198,11 +199,14 @@ struct TokenRefresherOutcomeTests {
         // Act
         let outcome = await fixture.refresher.refresh(after: .initial)
         let stage = try await fixture.stage()
+        let next = await fixture.refresher.refresh(after: .initial)
         await fixture.writer.release()
 
         // Assert
-        #expect(outcome == .retryLater(.serverUnavailable(status: 200)))
+        #expect(outcome == .retryLater(.rejected(.unknownToken(.hard), status: 401)))
         #expect(stage == .active)
+        #expect(next == .ended(.softLoggedOut(.refreshTokenExpired)))
+        #expect(fixture.sender.requests(.refresh).count == 1)
         #expect(fixture.sender.requests(.getTokenOwner).count == 1)
     }
 
