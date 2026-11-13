@@ -1019,6 +1019,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// View menu item that shows only conversations with one person.
     case menuPeopleFilter
 
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    case mentionsHeader
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    case mentionsEmptyTitle
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    case mentionsEmptyLine
+
+    /// VoiceOver's name for the Mentions view's list.
+    case mentionsListLabel
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    case mentionsContext
+
     /// View menu item that shows the list of mentions.
     case menuMentionsFilter
 
@@ -5471,6 +5486,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuPeopleFilter:
             L10nTemplate(segments: [
                 .literal("People"),
+            ])
+        case .mentionsHeader:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsEmptyTitle:
+            L10nTemplate(segments: [
+                .literal("No Mentions"),
+            ])
+        case .mentionsEmptyLine:
+            L10nTemplate(segments: [
+                .literal("Messages that mention you appear here."),
+            ])
+        case .mentionsListLabel:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsContext:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .menuMentionsFilter:
             L10nTemplate(segments: [
@@ -12986,6 +13023,48 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuPeopleFilter(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuPeopleFilter, arguments: [])
+    }
+
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsHeader, arguments: [])
+    }
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyTitle, arguments: [])
+    }
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyLine, arguments: [])
+    }
+
+    /// VoiceOver's name for the Mentions view's list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsListLabel, arguments: [])
+    }
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsContext(room: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsContext, arguments: [.plain(room), .plain(time)])
     }
 
     /// View menu item that shows the list of mentions.

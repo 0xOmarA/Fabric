@@ -739,6 +739,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.mentionsTile?.tabCount = 0
         shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()

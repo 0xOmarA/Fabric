@@ -30,7 +30,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
         .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
         .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation, .jumpToDate,
-        .showThreads,
+        .showThreads, .showMentions,
     ]
 
     /// The shell's command for `action` sent by `sender` (a View menu space reads its place from the item's tag).
@@ -93,7 +93,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .forgetConversation: return .forgetConversation
         case .jumpToDate: return .jumpToDate
         case .showThreads: return .threads
-        case .pasteAsFormattedMarkdown, .showMentions,
+        case .showMentions: return .mentions
+        case .pasteAsFormattedMarkdown,
             .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:

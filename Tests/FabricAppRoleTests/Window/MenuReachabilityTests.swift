@@ -33,8 +33,6 @@ struct MenuReachabilityTests {
     /// The items no responder answers yet, so they reach nothing and are disabled (3.29.10's stubs), each with the
     /// package that owes its responder.
     static let owedResponders: [String: String] = [
-        "Mentions": "W14.4's Mentions view",
-        "Show Times": "C40's continuation times",
         "Contact Server Support…": "W14.13's responder",
     ]
 
