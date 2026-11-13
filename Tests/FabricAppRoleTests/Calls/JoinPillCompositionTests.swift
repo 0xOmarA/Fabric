@@ -49,7 +49,7 @@ struct JoinPillCompositionTests {
     }
 
     /// A press of Join the rule refuses: the account went offline while a call rang and the header was not redrawn
-    /// for it (the connectivity callback held back, as any input that changes without a redraw would leave it). The press
+    /// for it (every redraw path of the connection held back, as any input that changes without a redraw would leave it). The press
     /// itself redraws the pill as the rule reads now, disabled, before anything else runs, and says why with the offline
     /// line the app shows elsewhere.
     @Test func aRefusedJoinRedrawsThePillAndSaysWhy() async throws {
@@ -63,7 +63,11 @@ struct JoinPillCompositionTests {
             try CallShellCompositionTests.aliceInvite(call: "join-refused"), in: ringing, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
             joinRule: .notPublic)
         await open.scene.settle { window.header.content?.call == .join(JoinItem(purpose: .answer, enablement: .enabled)) }
+        // Every path that redraws the header for the connection held back: the connectivity callback, and the call
+        // surfaces' and calls' changes, which also follow the connection.
         open.session.health.connectivityChanged = {}
+        calls.surfacesChanged = {}
+        calls.changed = {}
         events.goOffline()
         await open.scene.settle { open.session.health.isOffline }
         let stale = window.header.content?.call
