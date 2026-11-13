@@ -25,6 +25,17 @@ package protocol MCPHandler: Sendable {
     /// Changes a listen stream or a legacy session asked for, filtered by the handler at send time; a tracked stream, so
     /// the connection's feed parks at a tracked wait between changes (backbone 3.7).
     func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange>
+    /// `uri` in the handler's canonical form (agent access 9: decoded and re-encoded as RFC 6570 simple expansion
+    /// encodes it), so a subscription spelt with lower-case hex or an unencoded character matches the canonical URI of
+    /// a `resources/updated`; a URI the handler has no form for, as given.
+    func canonicalURI(_ uri: String) -> String
+}
+
+extension MCPHandler {
+    /// No canonical form: URIs match as given.
+    package func canonicalURI(_ uri: String) -> String {
+        uri
+    }
 }
 
 /// Who is on a connection, as the transport measured it (agent access 3.5). The protocol layer carries it without

@@ -565,6 +565,12 @@ package actor AccessServer: MCPHandler {
         }
     }
 
+    /// `uri` in canonical form (9), for the protocol layer's matching of subscriptions: matched against the catalog's
+    /// templates and expanded again; a URI of no template as given.
+    package nonisolated func canonicalURI(_ uri: String) -> String {
+        Self.canonical(uri, resources: catalog.resources)
+    }
+
     /// Whether `interest` names `uri`, compared in canonical form.
     private static func wants(_ interest: ChangeInterest, uri: ResourceURI, resources: [CatalogResource]) -> Bool {
         switch interest.resources {
