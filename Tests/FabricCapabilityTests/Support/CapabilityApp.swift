@@ -104,18 +104,25 @@ final class CapabilityApp {
     /// AppKit do (`applicationWillFinishLaunching`, the role's task, the first `applicationDidBecomeActive`) and joins it
     /// to `server`'s timeline through a listener of its own; its calls use `calls`' media (an engine that refuses every
     /// session unless the test gives one that answers).
+    /// Its system browser sheet is `browser`: by default one that records the sessions it is asked to open and never ends
+    /// them, or a `TestSheet` the test ends as the person in the sheet would.
     static func launch(
-        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
         let listener = try await server.openListener()
-        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display)
+        let app = try CapabilityApp(
+            server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location)
         try await server.join(app.host, through: listener)
         return app
     }
 
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
-    private init(server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions) throws {
+    private init(
+        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
+        browser: any WebAuthSessionStarting, location: any LocationSource
+    ) throws {
         self.server = server
         self.mac = mac
         self.listener = listener
@@ -131,7 +138,7 @@ final class CapabilityApp {
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
-            location: FixedLocationSource(.refused(.restricted)), census: census)
+            location: location, census: census)
         self.system = system
         let frames = HandFrames()
         self.frames = frames
@@ -148,7 +155,7 @@ final class CapabilityApp {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen(surfaces), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
-            locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
+            locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())

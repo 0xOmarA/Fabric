@@ -40,4 +40,8 @@ package enum ProcessSignal: Sendable, Hashable {
     case agentAccessChanged
     /// The agent wrote its log entries for the export the app requested (PN 1.14), so the app merges them at once.
     case logExportWritten
+    /// The headless role passes on a request to quit Fabric that reached it rather than the app (a script's, the
+    /// Dock's or Activity Monitor's `quit`; both roles share the bundle identifier): the app quits as from its Quit menu
+    /// item. The end of the session is never passed on: each role hears that itself.
+    case quitRequested
 }

@@ -8,6 +8,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Foundation
@@ -272,6 +273,34 @@ struct TimelineActionsTests {
         #expect(QueuedContents.member("body", of: edit.content["m.new_content"]) == "see you at nine sharp")
     }
 
+    /// An edit in place opened from the test's own task, as a menu, a click or a key opens one outside any task of the
+    /// window, sends as work of the window's clock: with the scene at rest, Send makes the scene's activity busy at once,
+    /// so a rest waits for the send. Counted in the activity of whichever task built the editor, the send ran outside
+    /// it, and the scene could declare rest while the send was still on its way (the edit tests' rest before the sent
+    /// edit's outcome).
+    @Test func anEditInPlacesSendIsWorkOfTheWindowsClockWhoeverOpenedTheEdit() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        bench.window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let composer = try #require(bench.window.pane.inlineEditor?.composer)
+        composer.textView.insertText(" sharp", replacementRange: NSRange(location: composer.textView.string.utf16.count, length: 0))
+        let rest = await bench.scene.rest()
+        let busyAtRest = bench.scene.time.activity.snapshot?.busy
+
+        // Act
+        composer.send()
+        let busyAtSend = bench.scene.time.activity.snapshot?.busy
+        await bench.scene.settled { await composer.sendsSettled() }
+        await bench.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(busyAtRest == 0)
+        #expect((busyAtSend ?? 0) > 0)
+    }
+
     /// The edit chain through the production composition, owner included: an own message mentions Alice, the user edits
     /// it from the row's Edit to mention Alice and Bob and sends, and the one outgoing item the owner imports carries an
     /// outer `m.mentions` of Bob alone and both users in `m.new_content`, so only the added user is pinged (spec "Edits
@@ -349,33 +378,38 @@ struct TimelineActionsTests {
         #expect(redactions.map(\.reason) == [StatedReason.none])
     }
 
-    /// A link to a room the account has not joined is resolved by the server and asks before joining: a declined
-    /// question joins nothing, and an agreed one queues exactly one join of the room the alias names, through the server
-    /// the answer lists.
-    @Test func linkToARoomNotJoinedAsksAndJoinsTheResolvedRoomOnlyWhenAgreed() async throws {
+    /// A link to a room the account has not joined is resolved by the server and opens the room's preview with no
+    /// question (DESIGN.md 3.15.4); nothing is joined until the preview's Join, which queues exactly one join of the room
+    /// the alias names, through the server the answer lists.
+    @Test func linkToARoomNotJoinedOpensItsPreviewAndJoinsTheResolvedRoomOnlyFromIt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#elsewhere:fabric.test", status: 200, body: #"{"room_id":"!elsewhere:fabric.test","servers":["fabric.test"]}"#)
+        open.scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/room_summary/!elsewhere:fabric.test", status: 200,
+            body: #"{"room_id":"!elsewhere:fabric.test","name":"Elsewhere","num_joined_members":3,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
         let link = Destination.room(open.account.key, .alias(try RoomAlias("#elsewhere:fabric.test")), via: [])
-        open.scene.prompts.confirmation = .cancelled
         open.window.navigate(to: link)
-        let restAfterDecline = await open.scene.rest()
-        let joinsAfterDecline = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+        let restAfterOpening = await open.scene.rest()
+        let joinsBeforeJoin = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
+        let preview = open.window.form?.window.contentViewController as? RoomPreviewPageController
 
         // Act
-        open.scene.prompts.confirmation = .confirmed
-        open.window.navigate(to: link)
-        let restAfterAgreeing = await open.scene.rest()
+        preview?.actionButton.performClick(nil)
+        let restAfterJoin = await open.scene.rest()
         let joins = try await open.payloads(of: MembershipKind.self, count: Int.max, orOnceEnded: {})
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
-        #expect(restAfterDecline == .resting)
-        #expect(joinsAfterDecline.isEmpty)
-        #expect(restAfterAgreeing == .resting)
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(restAfterOpening == .resting)
+        #expect(preview?.shownLines.first == "Elsewhere")
+        #expect(preview?.actionButton.isHidden == false)
+        #expect(joinsBeforeJoin.isEmpty)
+        #expect(restAfterJoin == .resting)
         #expect(joins.map(\.room) == [try RoomId("!elsewhere:fabric.test")])
         #expect(joins.map(\.action) == [.join(via: [try ServerName("fabric.test")])])
     }

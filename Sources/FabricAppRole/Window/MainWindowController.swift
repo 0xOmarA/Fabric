@@ -472,12 +472,18 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
+        pane.saveMedia = { [weak self] item, timeline in
+            self?.saveMedia(item, in: timeline)
+        }
         pane.sendFiles = { [weak self] files, placement, unrecorded in
             guard let self else {
                 files.forEach { unrecorded($0.transaction) }
                 return
             }
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+        }
+        pane.composerSurface.shareLocation = { [weak self] composer in
+            self?.shareLocation(from: composer)
         }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
@@ -517,12 +523,12 @@ package final class MainWindowController: NSWindowController {
     /// may name (`menuBegan(_:)`), and one that ends is forgotten.
     private func followMenus() {
         menuObservations = [
-            NotificationObservation(center: .default, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
+            NotificationObservation(center: parts.menuTracking, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
                 if let menu = menu as? NSMenu {
                     self?.menuBegan(menu)
                 }
             },
-            NotificationObservation(center: .default, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
+            NotificationObservation(center: parts.menuTracking, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
                 if let menu = menu as? NSMenu {
                     self?.menuEnded(menu)
                 }
@@ -1168,6 +1174,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var quitSheets = 0
     /// Media rows asked to open.
     package var mediaOpens = 0
+    /// Media originals saved where the user chose (Save to File…).
+    package var mediaSaved = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.
@@ -1183,6 +1191,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
+    /// Locations whose message was recorded.
+    package var locationsSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// Send as File asked for a message of an account the window does not show, and refused with a notice.

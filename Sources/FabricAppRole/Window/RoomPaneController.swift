@@ -70,6 +70,8 @@ package final class RoomPaneController: NSViewController {
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
+    package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
     /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
@@ -321,6 +323,16 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
             fix(action, on: item, in: timeline)
             return
+        case .saveToFile:
+            if case .media(let media) = item.content {
+                saveMedia(media, timeline)
+            }
+            return
+        case .cancelUpload:
+            if case .outgoing(let echo) = item.content {
+                discardOutgoing(echo.transaction, timeline)
+            }
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report:
             break
         }
@@ -360,7 +372,7 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
             break
         }
     }
@@ -395,7 +407,7 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .saveToFile, .cancelUpload:
             break
         }
     }

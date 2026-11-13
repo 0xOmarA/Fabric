@@ -266,6 +266,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case sendAnyway
     /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
     case deleteUnsent
+    /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
+    case saveToFile
+    /// Stop a picture's, video's, audio's or file's upload before its message is sent, and remove the message (Cancel
+    /// Upload, DESIGN 3.11.8).
+    case cancelUpload
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -290,6 +295,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .reviewDevices: L10n.timelineFixReviewDevices()
         case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
+        case .saveToFile: L10n.actionSaveToFile()
+        case .cancelUpload: L10n.actionCancelUpload()
         }
     }
 
@@ -348,7 +355,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent:
+            .deleteUnsent, .saveToFile, .cancelUpload:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -373,7 +380,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
-            return [.reply, .react, .replyInThread, .copyLink] + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
+            let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
+            return [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
@@ -384,9 +392,21 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             if let fixes = SendingFixes.of(item) {
                 return fixes.actions
             }
-            return echo.body == nil ? [] : [.copy]
+            return (echo.body == nil ? [] : [.copy]) + (uploadCancellable(echo) ? [.cancelUpload] : [])
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+
+    /// Whether `echo` is media whose upload can still be stopped: queued, waiting or uploading, before its message is
+    /// sent (once it is sending, its bytes may have reached the server, and only a deletion takes it back).
+    private static func uploadCancellable(_ echo: OutgoingEchoItem) -> Bool {
+        guard echo.media != nil else {
+            return false
+        }
+        switch echo.phase {
+        case .queued, .waiting, .uploading: return true
+        case .sending, .sent, .blocked, .failed: return false
         }
     }
 
@@ -447,7 +467,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.saveToFile, _), (.cancelUpload, _):
             true
         }
     }
