@@ -169,6 +169,34 @@ struct AppLaunchOptionsTests {
         #expect(production == [.none, .none])
     }
 
+    /// A suite bundle on a data root of its own reads `--self-test notification-permission` and `--self-test
+    /// request-notification-permission`; a suite bundle on the channel's data root (no `FABRIC_DATA_ROOT`, or a relative
+    /// one) and a production bundle with a data root both ignore them, so only a run on its own folder can ask macOS
+    /// for the permission.
+    @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() {
+        // Arrange
+        let names = ["notification-permission", "request-notification-permission"]
+        let folder = ["FABRIC_DATA_ROOT": "/tmp/fabric-permission-run"]
+        let relative = ["FABRIC_DATA_ROOT": "fabric-permission-run"]
+        let choices = { (environment: [String: String], read: ([String], [String: String]) -> AppLaunchOptions) in
+            names.map { read(["Fabric", "--self-test", $0], environment).selfTest }
+        }
+
+        // Act
+        let own = choices(folder) { AppLaunchOptions.suite(arguments: $0, environment: $1, benchmarks: .excluded) }
+        let channel = choices([:]) { AppLaunchOptions.suite(arguments: $0, environment: $1, benchmarks: .excluded) }
+        let relativeRoot = choices(relative) { AppLaunchOptions.suite(arguments: $0, environment: $1, benchmarks: .excluded) }
+        let production = choices(folder) {
+            AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: $0, environment: $1, benchmarks: .excluded)
+        }
+
+        // Assert
+        #expect(own == [.notificationPermission, .requestNotificationPermission])
+        #expect(channel == [.none, .none])
+        #expect(relativeRoot == [.none, .none])
+        #expect(production == [.none, .none])
+    }
+
     /// `FABRIC_SUITE_INPUT=attending` makes a suite bundle read the person as at the Mac (no idle time at any reading);
     /// another value, none, or a production bundle reads the session's input.
     @Test func suiteBundleReadsTheAttendingInputAndProductionIgnoresIt() {
