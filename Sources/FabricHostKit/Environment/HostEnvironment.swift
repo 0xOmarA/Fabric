@@ -109,7 +109,7 @@ struct HostEnvironment: Sendable {
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time.source)
         let platformSignals = platform.signals
         let signals = LoopbackSignals(platform: platformSignals)
-        let profile = RuntimeRole.host(options.role.behaviour).connectionProfile
+        let profile = RuntimeRole.host(options.role.behaviour, syncs: options.storeSyncs).connectionProfile
         let registry: AccountRegistry
         let logouts: PendingServerLogouts
         let agentStore: AgentStatusStore
@@ -129,7 +129,7 @@ struct HostEnvironment: Sendable {
         do throws(StoreFailure) {
             agentStore = try await AgentStatusStore.open(paths, profile: profile)
             switch options.role {
-            case .app: uiState = try await HostUIState.open(paths)
+            case .app: uiState = try await HostUIState.open(paths, syncs: options.storeSyncs)
             case .agent: uiState = nil
             }
         } catch {
@@ -157,7 +157,7 @@ struct HostEnvironment: Sendable {
         let board = HealthBoard()
         let attention = AttentionSource(idle: idle, time: time.source)
         let runtime = RuntimeEnvironment(
-            role: .host(options.role.behaviour), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
+            role: .host(options.role.behaviour, syncs: options.storeSyncs), paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry,
             credentials: credentials, custodian: custodian, host: machine,
             bindings: StoreBindingReader(profile: profile), signals: signals, systemEvents: events, presenter: reported,
             authorization: AuthorizationMonitor(presenter: reported, role: options.role.authorizationRole, presence: idle, time: time.source, sink: board),

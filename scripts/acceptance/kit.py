@@ -470,21 +470,52 @@ def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
 
 
-def build_bundles(skip_build: bool, instance: "Instance") -> Dict[str, Path]:
-    """The gui-suite bundle of this folder (authorised identity) and its copy under the instance's own identity."""
-    output = WORK / "bundle"
-    notifying = output / "Fabric.app"
-    if not skip_build or not notifying.exists():
-        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", "debug",
-               "--scratch-path", str(REPO / ".build" / "b"), "--output", str(output)], "acceptance-bundle")
-    if plist_value(notifying, "FabricTestSuite") != SUITE:
-        raise SetupError(f"{notifying} was not assembled with --suite {SUITE}; refusing it")
-    build_id = plist_value(notifying, "FabricBuildID")
-    identity = parallel_identity(instance)
-    parallel = WORK / f"bundle-{identity}" / "Fabric.app"
-    if not parallel.exists() or plist_value(parallel, "FabricBuildID") != build_id:
-        derive_identity(notifying, parallel, identity)
-    return {NOTIFYING: notifying, identity: parallel}
+CONFIGURATIONS = ("debug", "release")
+# The identifier the shared gui-suite bundle is assembled under: never the authorised one, so the bundle every copy is
+# made from can never register the owner's login item, data folder or notification settings if something starts it.
+SHARED = f"{PARALLEL_PREFIX}shared"
+
+
+def shared_identity_plist() -> Path:
+    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
+    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
+        values = plistlib.load(handle)
+    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "shared-identity.plist"
+    with open(path, "wb") as handle:
+        plistlib.dump(values, handle, fmt=plistlib.FMT_XML)
+    return path
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the authorised identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    if configuration not in CONFIGURATIONS:
+        raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
+    suffix = "" if configuration == "debug" else f"-{configuration}"
+    output = WORK / f"bundle{suffix}"
+    shared = output / "Fabric.app"
+    if not skip_build or not shared.exists():
+        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
+               "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
+               "--output", str(output)], f"acceptance-bundle{suffix}")
+    if plist_value(shared, "FabricTestSuite") != SUITE:
+        raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
+    if plist_value(shared, "CFBundleIdentifier") != SHARED:
+        raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    build_id = plist_value(shared, "FabricBuildID")
+    bundles: Dict[str, Path] = {}
+    for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
+        copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
+        if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
+            derive_identity(shared, copy, identity)
+        bundles[identity] = copy
+    return bundles
 
 
 def plist_value(app: Path, key: str) -> Any:

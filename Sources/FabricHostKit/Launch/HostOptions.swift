@@ -7,6 +7,7 @@ internal import FabricMCP
 internal import FabricMCPRelay
 internal import FabricNotify
 internal import FabricRuntime
+internal import FabricStore
 internal import Foundation
 
 /// The command line of the test host (PN 4.4, backbone 1.4.1 "Other executables"): parsed by the host's own parser,
@@ -18,7 +19,7 @@ internal import Foundation
 ///            --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds> --homeserver <url>
 ///            --signals relay|platform --delivered-list shared|codeIdentityBound --boot-session <32 hex digits>
 ///            --runtime immediate|held --registrations current|next|fixtures --ignore-yields true|false
-///            --machine-slept <milliseconds> --seeded-fault <name> --locale <identifier>
+///            --machine-slept <milliseconds> --seeded-fault <name> --locale <identifier> --store-syncs declared|skipped
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -29,7 +30,9 @@ internal import Foundation
 /// the release after it, so a host of each is a newer and an older build on one root, BB-A30; `fixtures` registers the
 /// fixture kinds of `FabricAgentAccessFixtures` after this build's, agent access 7, CR-W12-113). `--locale` (`tr_TR`,
 /// `ar_EG`, `en_US_POSIX`) runs the host in that locale and language, as a Mac set to them runs the app (`HostLocale`,
-/// BB-A18); without it the host keeps the locale it was started with.
+/// BB-A18); without it the host keeps the locale it was started with. `--store-syncs skipped` opens every store of the
+/// host's runtime with no sync at all (`StoreSyncs.skippedByTheTestHost`), so its commits never queue behind the Mac's
+/// other flushes; without it the host's stores make the syncs their files declare, as the bundled roles' always do.
 ///
 /// `--clock manual` puts every clock of the host on one manual time source that moves only through `advanceClock`
 /// (backbone 3.7; docs/TESTING.md 2); `--clock-epoch` is the machine clock's reading, in nanoseconds since boot, at
@@ -78,6 +81,8 @@ struct HostOptions: Sendable {
     let seededFault: SeededFault?
     /// The locale the host runs in, or `nil` for the one it was started with.
     let locale: HostLocale?
+    /// Whether the host's stores make their files' syncs (`--store-syncs`), the declared ones unless skipped.
+    let storeSyncs: StoreSyncs
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -109,7 +114,8 @@ struct HostOptions: Sendable {
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
             yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
             agentAccess: agentAccess, seededFault: try SeededFault(parsing: values.take("seeded-fault"), role: role, access: agentAccess),
-            locale: try values.take("locale").map(HostLocale.init(parsing:)))
+            locale: try values.take("locale").map(HostLocale.init(parsing:)),
+            storeSyncs: try values.take("store-syncs").map(Self.storeSyncs(parsing:)) ?? .declared)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -117,6 +123,15 @@ struct HostOptions: Sendable {
             throw .unknown(unknown)
         }
         return options
+    }
+
+    /// The syncs of `declared` or `skipped`.
+    static func storeSyncs(parsing text: String) throws(HostOptionError) -> StoreSyncs {
+        switch text {
+        case "declared": .declared
+        case "skipped": .skippedByTheTestHost
+        default: throw .malformed("--store-syncs", text)
+        }
     }
 
     /// A build stamp from hex digits.
