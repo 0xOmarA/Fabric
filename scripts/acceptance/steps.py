@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import kit
 import matrix
@@ -36,9 +36,15 @@ UNREADABLE_WORDS = (
 
 
 # The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),
-# and the controls a person who skips them presses, in the order the pages offer them.
+# and the one control on each that a person who skips it presses (Back first on the recovery key page, to Verify this
+# Mac's Skip for Now; Done on the last page). Each page has its own: every page also carries a Back that is disabled,
+# so a skip looked up from a shared list could find that one when the page's own was not drawn yet, and a press on a
+# disabled button changes nothing.
 FIRST_RUN_TITLES = ("Verify this Mac", "Enter your recovery key", "Keep your messages safe", "Get notified", "You're signed in")
-FIRST_RUN_SKIPS = ("Skip for Now", "Later", "Not Now", "Back")
+FIRST_RUN_SKIP = {"Verify this Mac": "Skip for Now", "Enter your recovery key": "Back", "Keep your messages safe": "Later",
+                  "Get notified": "Not Now", "You're signed in": "Done"}
+# How long a first-run page may take, from the moment its title can be read, to offer its skip enabled.
+FIRST_RUN_PAGE_BOUND = 20
 
 
 def first_run_page(app: kit.App) -> Optional[str]:
@@ -68,25 +74,31 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         if page is None:
             break
         passed.append(page)
-        # Get Notified's two halves share their title, so a page counts as left once the window's words change.
+        skip = FIRST_RUN_SKIP[page]
+        # The title can be read before the page's buttons are drawn, and a button can be drawn before it is enabled:
+        # the page's own skip is waited for, present and enabled, within one bound from the title.
+        def offered() -> bool:
+            node = app.find(role="AXButton", exact=skip, quick=True)
+            return node is not None and node.get("enabled") is True
+        try:
+            t.wait(f"the first-run page “{page}” to offer {skip}, enabled", offered, FIRST_RUN_PAGE_BOUND)
+        except kit.Fail:
+            raise kit.Fail(f"the first-run page “{page}” did not offer {skip}, enabled, within {FIRST_RUN_PAGE_BOUND} s "
+                           f"of its title; its buttons: {buttons(app)}") from None
+        # Get Notified's two halves share their title and their skip, so a page counts as left once the window's words
+        # change; they are read after the skip is offered, so the page's own drawing does not count as leaving it.
         before = app.texts()
-        if page == "You're signed in":
-            app.press("role=AXButton;exact=Done")
-        else:
-            # The page's title can be read before its buttons are drawn (Get notified's second half shares the first's
-            # title), so the skip is waited for, not looked up once.
-            def offered() -> Optional[str]:
-                return next((s for s in FIRST_RUN_SKIPS if app.find(role="AXButton", exact=s, quick=True)), None)
-            try:
-                skip = t.wait(f"a way to skip the first-run page “{page}”", offered, 20)
-            except kit.Fail:
-                skip = None
-            t.check(skip is not None, f"the first-run page “{page}” offers a way to skip it")
-            app.press(f"role=AXButton;exact={skip}")
+        t.note(f"the first-run page “{page}” offers {skip}; pressed")
+        app.press(f"role=AXButton;exact={skip}")
         t.wait(f"first run past “{page}”", lambda: app.texts() != before, 20)
     t.wait("the first-run pages closed", lambda: first_run_page(app) is None, 20)
     t.note(f"first run after signing in: {' → '.join(passed) or 'no pages'}, skipped")
     return passed
+
+
+def buttons(app: kit.App) -> List[Any]:
+    """The window's buttons as (title or description, enabled), for a failure's evidence."""
+    return [(n.get("title") or n.get("description"), n.get("enabled")) for n in app.tree() if n["role"] == "AXButton"]
 
 
 def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "",
