@@ -100,7 +100,6 @@ struct EditOpensCapabilityTests {
             let window = try #require(try app.window.window)
             let editor = try #require(try app.window.pane.inlineEditor)
             if let typed {
-                // As an assistive application sets the text area's value (row A16 sets it so).
                 await app.act { editor.composer.textView.setAccessibilityValue(typed) }
                 try await app.settle("the editor laid out") { true }
             }
@@ -283,13 +282,9 @@ struct EditOpensCapabilityTests {
     /// The view the window's hit test finds at `point`, in the window's coordinates: the frame view's, which is where
     /// `NSWindow` looks for the view a click lands on.
     static func hit(_ point: NSPoint, in window: NSWindow) -> NSView? {
-        guard let content = window.contentView else {
-            return nil
-        }
-        // The frame view has no superview: its coordinates are the window's. `superview` is unowned(unsafe) in AppKit;
-        // the window holds its frame view for as long as this runs.
-        let frameView = unsafe content.superview ?? content
-        return frameView.hitTest(point)
+        // `hitTest(_:)` takes a point in the superview's coordinates: the content view's superview is the frame view, whose
+        // coordinates are the window's.
+        window.contentView?.hitTest(point)
     }
 
     /// The frame Accessibility reports for `part`, in screen coordinates: for a control, its cell's, the element AppKit
