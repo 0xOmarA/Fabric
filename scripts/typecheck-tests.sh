@@ -2,9 +2,10 @@
 # Type-checks every test target's function bodies with no code generation and no linking: the compile errors of the
 # test code (a missing `try`, a switch missing a case) in minutes instead of a whole test build.
 #
-# Usage: scripts/typecheck-tests.sh [--scratch-path DIR] [--only T1,T2] [--slots N] [--no-build]
+# Usage: scripts/typecheck-tests.sh [--scratch-path DIR] [--changed [--base REV]] [--only T1,T2] [--slots N] [--no-build]
 #                                   [--sources TARGET=FOLDER]... [--flags-from-library]
 #   scripts/typecheck-tests.sh --scratch-path .build/b
+#   scripts/typecheck-tests.sh --scratch-path .build/b --changed
 #   scripts/typecheck-tests.sh --scratch-path .build/b --only FabricStoreTests,FabricSyncTests
 #
 # First it brings the build folder's libraries up to date the way scripts/test.sh does (the two agent-access index
@@ -29,6 +30,12 @@
 # It prints one line per target and the compiler's own error lines without colour codes, and exits 1 when any target
 # has an error. It checks what a test build compiles and nothing it links: a missing symbol at link time, or an error
 # only optimisation finds, is not its business.
+#
+# --changed checks only the test targets a change can break: the files that differ from the merge base of --base
+# (default develop) and the untracked ones, as `scripts/lint.sh --changed` takes them. A test target is checked when
+# it holds a changed file or depends, directly or not, on a target that does; a change near the bottom of the package
+# (FabricCore) reaches every test target that way. A change to Package.swift or Package.resolved, or a Swift file in
+# no target, checks every test target; a change no test target depends on checks none and builds nothing.
 #
 # --no-build runs no SwiftPM build and no generator: the folder's modules and newest build description are used as
 # they are. --sources TARGET=FOLDER checks every Swift file under FOLDER as the sources of TARGET (with --no-build and
@@ -55,6 +62,8 @@ JOBS="${FABRIC_BUILD_JOBS:-6}"
 SLOTS=$((JOBS * 2))
 SOURCES=()
 FROM_LIBRARY=()
+CHANGED=0
+BASE=develop
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --scratch-path) [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"; SCRATCH_PATH="$2"; shift 2 ;;
@@ -64,6 +73,8 @@ while [[ $# -gt 0 ]]; do
         --sources) [[ $# -ge 2 && "$2" == *=* ]] || fail "--sources needs TARGET=FOLDER"; SOURCES+=(--sources "$2"); shift 2 ;;
         --no-build) BUILD=0; shift ;;
         --flags-from-library) FROM_LIBRARY=(--flags-from-library); shift ;;
+        --changed) CHANGED=1; shift ;;
+        --base) [[ $# -ge 2 ]] || fail "--base needs a revision"; BASE="$2"; shift 2 ;;
         *) fail "unknown argument $1" ;;
     esac
 done
@@ -87,6 +98,22 @@ if [[ ${#SOURCES[@]} -eq 0 || -n "$ONLY" ]]; then
     swift package --scratch-path "$SCRATCH_PATH" describe --type json >"$RUN_TMP/package.json" 2>"$RUN_TMP/describe.log" \
         || { cat "$RUN_TMP/describe.log" >&2; fail "swift package describe failed"; }
     DESCRIBE=(--describe "$RUN_TMP/package.json")
+fi
+
+if [[ $CHANGED -eq 1 ]]; then
+    [[ ${#DESCRIBE[@]} -gt 0 ]] || fail "--changed needs the package's own targets (it does not go with --sources alone)"
+    merge_base="$(git merge-base "$BASE" HEAD)" || fail "no merge base of $BASE and HEAD"
+    { git diff --name-only "$merge_base" && git ls-files --others --exclude-standard; } >"$RUN_TMP/changed.txt" \
+        || fail "cannot list the files changed since $BASE"
+    SELECT=(--scratch-path "$SCRATCH_PATH" "${DESCRIBE[@]}" --changed "$RUN_TMP/changed.txt" --select-to "$RUN_TMP/selected")
+    [[ -n "$ONLY" ]] && SELECT+=(--only "$ONLY")
+    /usr/bin/python3 -I "$SCRIPT_DIR/lib/typecheck-tests.py" "${SELECT[@]}" || fail "cannot select the changed test targets"
+    selected="$(cat "$RUN_TMP/selected")"
+    if [[ -z "$selected" ]]; then
+        echo "typecheck-tests: no test target holds or depends on a changed file"
+        exit 0
+    fi
+    ONLY="$selected"
 fi
 
 if [[ $BUILD -eq 1 ]]; then
