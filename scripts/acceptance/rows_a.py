@@ -7,9 +7,12 @@ import secrets
 import socket
 import threading
 import time
+from datetime import datetime
+from typing import Optional
 
+import kit
 import steps
-from kit import Fail, Row, row
+from kit import Fail, Row, plist_value, row
 
 
 class SilentServer:
@@ -100,23 +103,76 @@ def a2(t: Row) -> None:
            "local test server")
 
 
+def app_termination(t: Row, pid: int) -> Optional[float]:
+    """Seconds from AppKit's `terminate:` to its "Termination complete" in the unified log of `pid`, or None until both
+    are in the log: the app's own time to quit, apart from how long Accessibility took to press the menu item."""
+    entries = t.log(f'processID == {pid} AND (eventMessage == "terminate:" OR eventMessage BEGINSWITH "Termination complete")')
+    stamps = {}
+    for entry in entries:
+        key = "start" if entry["eventMessage"] == "terminate:" else "end"
+        stamps.setdefault(key, datetime.strptime(entry["timestamp"], "%Y-%m-%d %H:%M:%S.%f%z"))
+    if "start" not in stamps or "end" not in stamps:
+        return None
+    return max((stamps["end"] - stamps["start"]).total_seconds(), 0.001)
+
+
 @row("A8", "Quit from the menu ends the app and the background agent takes over", unlocked=True)
 def a8(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
     app = t.launch()
     steps.sign_in(t, app, server, alice)
-    t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
-    t.note(f"before Quit: the app (pid {app.pid}) holds the account store for writing; the agent job runs "
-           f"(pid {t.agent_pid()})")
+    t.note(f"before Quit: the app (pid {app.pid}) holds the account store for writing; the agent job runs (pid {agent})")
     took = app.quit()
-    t.note(f"the app process ended {took:.1f} s after its Quit menu item")
-    agent = t.wait("the agent launchd runs to hold the account store",
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, app.pid), 15)
+    t.check(termination < 2, f"the app terminated {termination:.2f} s after AppKit's terminate: (its own log: terminate: to "
+                             f"Termination complete); the process was gone {took:.1f} s after the Quit menu item was "
+                             f"pressed from outside, which counts the Accessibility calls of a loaded machine too")
+    t.check(app.asked is None, "Quit asked nothing: this identity may not notify at all, so quitting stops no notification")
+    owner = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 30)
-    t.wait("the agent to talk to the server", lambda: t.connected(agent, server.port), 30)
-    t.note(f"after Quit: only the agent launchd runs (pid {agent}) holds the account store for writing, and it has "
-           f"a connection to the server")
+    t.wait("the agent to talk to the server", lambda: t.connected(owner, server.port), 30)
+    t.check(owner == agent, f"after Quit: the agent that ran before it (pid {agent}) holds the account store for writing and "
+                            f"has a connection to the server; no registration pass removed and loaded it again")
+    removals = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "removed the agent job"')
+    t.check(not removals, "the app's log shows no removal of the agent job, through sign-in, its registration passes and Quit")
+
+
+@row("A13", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that "
+            "reaches the agent quits the app and keeps the agent")
+def a13(t: Row) -> None:
+    server = t.server()
+    alice = server.register("alice")
+    app = t.launch()
+    steps.sign_in(t, app, server, alice)
+    agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
+    t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    t.note(f"both roles of the copy run under one identifier {plist_value(t.bundle, 'CFBundleIdentifier')}: the app "
+           f"(pid {app.pid}) owns the account, the agent (pid {agent}) runs; a quit addressed to the identifier can reach "
+           f"either")
+    sent = time.monotonic()
+    t.quit_event(agent)
+    t.wait("the app to quit after the agent passed the quit on", lambda: not app.alive(), 20)
+    t.check(t.agent_pid() == agent and kit.alive(agent),
+            f"a quit event sent to the agent (pid {agent}), as `tell application id \u2026 to quit` reached it, quit the "
+            f"app {time.monotonic() - sent:.1f} s later and left the agent running")
+    owner = t.wait("the agent to hold the account store",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 30)
+    t.check(owner == agent, f"the same agent (pid {agent}) took the account over")
+    second = t.launch()
+    t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 30)
+    sent = time.monotonic()
+    t.quit_event(second.pid, logout=True)
+    t.quit_event(agent, logout=True)
+    t.wait("the app to end at the log out", lambda: not second.alive(), 10)
+    app_ended = time.monotonic() - sent
+    t.wait("the agent to end at the log out", lambda: not kit.alive(agent), 10)
+    agent_ended = time.monotonic() - sent
+    t.check(app_ended < 6 and agent_ended < 6,
+            f"loginwindow's quit event at a log out ended the app {app_ended:.1f} s and the agent {agent_ended:.1f} s "
+            f"after it was sent, without a question (launchd starts the agent again, since no log out happened)")
 
 
 @row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")

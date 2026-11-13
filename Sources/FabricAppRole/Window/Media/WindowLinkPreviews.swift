@@ -1,5 +1,5 @@
 package import AppKit
-package import FabricAPI
+internal import FabricAPI
 package import FabricCore
 package import FabricMedia
 package import FabricUI

@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
@@ -53,7 +53,7 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 /// The window's own settings that are not UI state of an account: the text size. They live in the app's user defaults
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
-package protocol WindowPreferences: AnyObject {
+package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
     /// The body text size of timelines.
     var textSize: TextSize { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
@@ -307,9 +307,3 @@ nonisolated package final class MemoryQuitSuppression: QuitPromptSuppression {
         codes.withLock { $0.formUnion(added) }
     }
 }
-
-/// The app's user defaults keep the hidden link previews and what each server showed of previews.
-extension DefaultsWindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {}
-
-/// In-process tests keep them in memory.
-extension MemoryWindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {}

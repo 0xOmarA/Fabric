@@ -15,84 +15,81 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkPreviewCardIntegrationTests {
-    /// A page with a title, a description, a site name and an 800 × 420 image gives a card with all four, the image
-    /// decoded from the homeserver's thumbnail and drawn under the text; two rows asking at once make one `preview_url`
-    /// request; the page and its image are fetched by tuwunel alone (FixtureHTTP sees each once, without a token), and
+    /// A page with a title, a description, a site name and an 800 × 420 image gives a card with the title, the description,
+    /// the link's host as its site (tuwunel passes no site name on) and the image,
+    /// decoded from the homeserver's thumbnail and drawn under the text; asking again within the hour makes no second
+    /// `preview_url` request; the page and its image are fetched by tuwunel alone (FixtureHTTP sees each once, without a token), and
     /// every request of the app goes to the authenticated media endpoints.
     @Test func cardComesFromTheHomeserverWithItsImage() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
-            // Arrange
-            let site = try Self.site(in: media)
-            try generatedPNG(width: 800, height: 420).write(to: site.folder.appending(path: "card.png"))
-            let server = try await FixtureHTTP.serve(site.folder)
-            try Self.page(
-                title: "Fixture page", description: "A page served on this Mac.", siteName: "Fixture", image: server.url("card.png")
-            ).write(to: site.folder.appending(path: "page.html"))
-            let source = RepositoryLinkPreviews(previews: media.repository, files: media.repository, scale: 2)
-            let permit = try Self.permit(server.url("page.html"))
-
-            // Act
-            async let first = source.preview(permit)
-            async let second = source.preview(permit)
-            let outcomes = await [first, second]
-            guard case .preview(let preview) = outcomes[0], let image = preview.image else {
-                Issue.record("tuwunel gave no preview with an image: \(outcomes[0])")
-                await server.stop()
-                return
-            }
-            let card = LinkPreviewCard(preview, image: await source.image(of: image))
-            let log = try await media.mediaRequests()
-            let pageRequests = try server.requests()
-            await server.stop()
-
-            // Assert
-            #expect(outcomes[0] == outcomes[1])
-            #expect(card.title == "Fixture page")
-            #expect(card.summary == "A page served on this Mac.")
-            #expect(card.site == "Fixture")
-            #expect(card.image.map { if case .wide = $0.placement { true } else { false } } == true)
-            #expect(log.filter { $0.path == "/_matrix/client/v1/media/preview_url" }.count == 1)
-            #expect(log.contains { $0.path.hasPrefix("/_matrix/client/v1/media/thumbnail/") && $0.status == 200 })
-            #expect(log.allSatisfy { $0.path.hasPrefix("/_matrix/client/v1/media/") })
-            #expect(pageRequests.filter { $0.target.hasPrefix("/page.html") }.count == 1)
-            #expect(pageRequests.allSatisfy { $0.authorization == nil })
+            try await Self.cardFromTheHomeserver(media)
         }
+    }
+
+    /// The body of `cardComesFromTheHomeserverWithItsImage`, on the main actor with the timeline's source.
+    static func cardFromTheHomeserver(_ media: MediaFixture) async throws {
+        // Arrange
+        let site = try Self.site(in: media)
+        try generatedPNG(width: 800, height: 420).write(to: site.folder.appending(path: "card.png"))
+        let server = try await FixtureHTTP.serve(site.folder)
+        try Self.page(
+            title: "Fixture page", description: "A page served on this Mac.", siteName: "Fixture", image: server.url("card.png")
+        ).write(to: site.folder.appending(path: "page.html"))
+        let source = RepositoryLinkPreviews(previews: media.repository, files: media.repository, scale: 2)
+        let permit = try Self.permit(server.url("page.html"))
+
+        // Act
+        let outcomes = [await source.preview(permit), await source.preview(permit)]
+        guard case .preview(let preview) = outcomes[0], let image = preview.image else {
+            Issue.record("tuwunel gave no preview with an image: \(outcomes[0])")
+            await server.stop()
+            return
+        }
+        let card = LinkPreviewCard(preview, image: await source.image(of: image))
+        let log = try await media.mediaRequests()
+        let pageRequests = try server.requests()
+        await server.stop()
+
+        // Assert
+        #expect(outcomes[0] == outcomes[1])
+        #expect(card.title == "Fixture page")
+        #expect(card.summary == "A page served on this Mac.")
+        // tuwunel 1.9.3 does not pass `og:site_name` on, so the card names the site by the link's host.
+        #expect(card.site == "127.0.0.1")
+        #expect(card.image.map { if case .wide = $0.placement { true } else { false } } == true)
+        #expect(log.filter { $0.path == "/_matrix/client/v1/media/preview_url" }.count == 1)
+        #expect(log.contains { $0.path.hasPrefix("/_matrix/client/v1/media/thumbnail/") && $0.status == 200 })
+        #expect(log.allSatisfy { $0.path.hasPrefix("/_matrix/client/v1/media/") })
+        #expect(pageRequests.filter { $0.target.hasPrefix("/page.html") }.count == 1)
+        #expect(pageRequests.allSatisfy { $0.authorization == nil })
     }
 
     /// A homeserver that does not allow previews of the page's address answers with a refusal, and a page with nothing
     /// to preview gives an answer with nothing to show: neither gives a card.
     @Test func refusedOrEmptyPreviewGivesNoCard() async throws {
-        try await MediaFixture.with { media in
-            // Arrange
-            let site = try Self.site(in: media)
-            try Data("<html><body>nothing to see</body></html>".utf8).write(to: site.folder.appending(path: "plain.html"))
-            let server = try await FixtureHTTP.serve(site.folder)
-            let source = RepositoryLinkPreviews(previews: media.repository, files: media.repository, scale: 2)
-
-            // Act
-            let refused = await source.preview(try Self.permit(server.url("plain.html")))
-            await server.stop()
-
-            // Assert
-            guard case .unavailable = refused else {
-                Issue.record("a server without allowed preview domains gave a preview: \(refused)")
-                return
-            }
+        // Arrange, Act
+        let refused = try await MediaFixture.with { media in try await Self.plainPagePreview(media) }
+        let empty = try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
+            try await Self.plainPagePreview(media)
         }
-        try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
-            // Arrange
-            let site = try Self.site(in: media)
-            try Data("<html><body>nothing to see</body></html>".utf8).write(to: site.folder.appending(path: "plain.html"))
-            let server = try await FixtureHTTP.serve(site.folder)
-            let source = RepositoryLinkPreviews(previews: media.repository, files: media.repository, scale: 2)
 
-            // Act
-            let empty = await source.preview(try Self.permit(server.url("plain.html")))
-            await server.stop()
-
-            // Assert
-            #expect(empty == .unavailable(.empty))
+        // Assert
+        guard case .unavailable(.network) = refused else {
+            Issue.record("a server without allowed preview domains gave something other than a refusal: \(refused)")
+            return
         }
+        #expect(empty == .unavailable(.empty))
+    }
+
+    /// The timeline source's preview of a page with no OpenGraph tags and no title.
+    static func plainPagePreview(_ media: MediaFixture) async throws -> LinkPreviewOutcome {
+        let site = try site(in: media)
+        try Data("<html><body>nothing to see</body></html>".utf8).write(to: site.folder.appending(path: "plain.html"))
+        let server = try await FixtureHTTP.serve(site.folder)
+        let source = RepositoryLinkPreviews(previews: media.repository, files: media.repository, scale: 2)
+        let outcome = await source.preview(try permit(server.url("plain.html")))
+        await server.stop()
+        return outcome
     }
 
     /// A folder for the page server.

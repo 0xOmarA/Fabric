@@ -92,7 +92,8 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     steps.open_room(t, app, alice, bob, f"Previews {tag}")
     bob.send_text(t.room, f"look at {base}/page.html {tag}")
     card = app.wait_for(f"the preview card “{first}”", 30, role="AXLink", label=first)
-    t.check("Fixture site" in (card.get("description") or ""), f"the card is a link element named “{card.get('description')}”")
+    # tuwunel passes no `og:site_name` on, so the card names the site by the link's host.
+    t.check("127.0.0.1" in (card.get("description") or ""), f"the card is a link element named “{card.get('description')}”")
     paths = fetched(log)
     t.check("/page.html" in paths and "/secret.html" not in paths,
             f"the page server answered {paths}: the homeserver fetched the unencrypted room's page and never the encrypted room's")

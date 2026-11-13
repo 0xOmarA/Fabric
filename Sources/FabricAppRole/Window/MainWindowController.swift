@@ -2,7 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
-package import FabricMedia
+internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore

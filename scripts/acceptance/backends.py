@@ -39,13 +39,15 @@ def choose(requested: str, locked: bool) -> str:
     return requested
 
 
-def describe(driver: str, locked: bool) -> str:
-    """The line a run prints about its backend."""
+def describe(driver: str, locked: bool, requested: str = AUTO) -> str:
+    """The line a run prints about its backend: which one, and why."""
+    if requested != AUTO:
+        reason = f"--driver {requested}"
+    else:
+        reason = "--driver auto, the screen is locked" if locked else "--driver auto, the screen is lit"
     if driver == OUTSIDE:
-        return "driver: outside (Accessibility by process id, what VoiceOver gets); this run can be the record"
-    reason = "the screen is locked" if locked else "asked for"
-    return (f"driver: in-app ({reason}; the app walks its own accessibility tree); its result is printed and is not "
-            f"the record")
+        return f"driver: outside ({reason}; Accessibility by process id, what VoiceOver gets); this run can be the record"
+    return f"driver: in-app ({reason}; the app walks its own accessibility tree); its result is printed and is not the record"
 
 
 # MARK: Comparing the backends

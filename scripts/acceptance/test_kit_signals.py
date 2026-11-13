@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -243,9 +244,117 @@ class InAppDriver(Guarded):
         self.assertEqual(self.refused, [])
 
 
+class SynapseGuard(Guarded):
+    """Synapse runs on the tools' uv Python, which the nio peers run on too: the clean-up takes that interpreter only as a
+    Synapse homeserver whose configuration lies inside the folder (kit.instance_synapse). A copy of the sleeper stands
+    in for the interpreter, outside every instance folder, as the real one is."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.interpreter = self.base / "uv-python" / "python3.13"
+        self.interpreter.parent.mkdir()
+        shutil.copy2(compiled_sleeper(), self.interpreter)
+        patch = mock.patch.object(kit, "SYNAPSE_PYTHON", self.interpreter)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def synapse(self, folder: Path) -> subprocess.Popen:
+        return self.start([str(self.interpreter), "-I", "-m", kit.SYNAPSE_MODULE, "-c", str(folder / "server0" / "homeserver.json")])
+
+    def test_a_recorded_synapse_of_the_folder_stops(self) -> None:
+        server = self.synapse(self.folder)
+        stopped = kit.stop_processes(self.folder, [server.pid])
+        self.assertEqual(stopped, [server.pid])
+        server.wait(5)
+        self.assertIn((server.pid, signal.SIGTERM), self.sent)
+
+    def test_a_synapse_of_the_folder_left_running_is_a_stray(self) -> None:
+        server = self.synapse(self.folder)
+        self.assertEqual(kit.stop_processes(self.folder), [server.pid])
+        server.wait(5)
+        self.assertNotIn((server.pid, signal.SIGKILL), self.sent)
+
+    def test_the_interpreter_running_a_peer_signals_nothing(self) -> None:
+        peer = self.start([str(self.interpreter), "-I", str(self.folder / "peer.py")])
+        with self.assertRaises(kit.SignalRefused):
+            kit.stop_processes(self.folder, [peer.pid])
+        self.assert_nothing_sent()
+        self.assertIsNone(peer.poll())
+        self.assertEqual(kit.stop_processes(self.folder), [])
+        self.assertIsNone(peer.poll())
+
+    def test_another_instances_synapse_signals_nothing(self) -> None:
+        other = self.root / "8" / "R1"
+        other.mkdir(parents=True)
+        server = self.synapse(other)
+        with self.assertRaises(kit.SignalRefused):
+            kit.stop_processes(self.folder, [server.pid])
+        self.assertEqual(kit.stop_processes(self.folder), [])
+        self.assert_nothing_sent()
+        self.assertIsNone(server.poll())
+
+
 def tearDownModule() -> None:
     for binary in COMPILED:
         shutil.rmtree(binary.parent, ignore_errors=True)
+
+
+class AppSignals(Guarded):
+    """App.signal and what uses it (kill, freeze, resume): only an app the row launched, still running the row's bundle."""
+
+    def row_with(self, *pids: int) -> types.SimpleNamespace:
+        row = types.SimpleNamespace(apps=[], bundle=self.folder)
+
+        def wait(what, predicate, timeout, interval=0.05):
+            deadline = time.monotonic() + timeout
+            while not predicate():
+                if time.monotonic() > deadline:
+                    raise kit.Fail(f"{what} did not happen within {timeout:g} s")
+                time.sleep(interval)
+        row.wait = wait
+        row.apps = [kit.App(row, pid) for pid in pids]
+        return row
+
+    def test_kill_ends_an_app_the_row_launched(self) -> None:
+        sleeper = self.start([str(self.binary)])
+        row = self.row_with(sleeper.pid)
+        row.apps[0].kill(timeout=5)
+        sleeper.wait(5)
+        self.assertEqual(self.sent, [(sleeper.pid, signal.SIGKILL)])
+
+    def test_freeze_and_resume_stop_and_continue_the_app(self) -> None:
+        sleeper = self.start([str(self.binary)])
+        app = self.row_with(sleeper.pid).apps[0]
+        app.freeze()
+        stopped = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(sleeper.pid)], capture_output=True, text=True).stdout
+        app.resume()
+        self.assertTrue(stopped.strip().startswith("T"), stopped)
+        self.assertEqual(self.sent, [(sleeper.pid, signal.SIGSTOP), (sleeper.pid, signal.SIGCONT)])
+
+    def test_an_app_the_row_did_not_launch_is_refused(self) -> None:
+        sleeper = self.start([str(self.binary)])
+        row = self.row_with()
+        stranger = kit.App(row, sleeper.pid)
+        with self.assertRaises(kit.SignalRefused):
+            stranger.kill(timeout=1)
+        self.assert_nothing_sent()
+        self.assertIsNone(sleeper.poll())
+
+    def test_an_app_running_something_outside_the_bundle_is_refused(self) -> None:
+        outsider = self.start(["/bin/sleep", "30"])
+        app = self.row_with(outsider.pid).apps[0]
+        for action in (app.kill, app.freeze, app.resume):
+            with self.assertRaises(kit.SignalRefused):
+                action()
+        self.assert_nothing_sent()
+        self.assertIsNone(outsider.poll())
+
+    def test_an_app_recorded_as_minus_one_is_refused(self) -> None:
+        app = self.row_with(-1).apps[0]
+        with self.assertRaises(kit.SignalRefused):
+            app.kill(timeout=1)
+        self.assert_nothing_sent()
+        self.assertEqual(self.refused, [])
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@ import AppKit
 import FabricAPI
 import FabricCore
 import FabricMedia
+import FabricStrings
 import Foundation
+import ImageIO
 import Testing
 
 @testable import FabricUI
@@ -10,6 +12,7 @@ import Testing
 /// What the app learns of a server's previews from the answers it gets (ES 1.5.8), the Settings rule it feeds, and the
 /// card's geometry under text size and direction.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct LinkPreviewSupportTests {
     /// An account.
     static let account = AccountKey.test("00112233445566778899aabbccddeeff")
@@ -92,8 +95,8 @@ struct LinkPreviewSupportTests {
 
         // Act
         let standard = LinkPreviewCardLayout(card, column: 600, scale: .standard)
-        let larger = LinkPreviewCardLayout(card, column: 600, scale: .size20)
-        let font = LinkPreviewCardLayout.attributes(role: .linkPreviewTitle, scale: .size20, colour: nil)[.font] as? NSFont
+        let larger = LinkPreviewCardLayout(card, column: 600, scale: .size21)
+        let font = LinkPreviewCardLayout.attributes(role: .linkPreviewTitle, scale: .size21, colour: nil)[.font] as? NSFont
 
         // Assert
         #expect(larger.size.height > standard.size.height)
@@ -104,7 +107,7 @@ struct LinkPreviewSupportTests {
     /// right; VoiceOver reads the card's title, then its site, then reaches Hide Preview.
     @Test func cardMirrorsRightToLeftAndReadsTitleSiteThenHide() throws {
         // Arrange
-        let card = LinkPreviewCard(try Self.preview(), image: try Self.image(width: 120, height: 120))
+        let card = LinkPreviewCard(try Self.preview(), image: try Self.image())
         let layout = LinkPreviewCardLayout(card, column: 600)
         let view = LinkPreviewCardView(frame: CGRect(origin: .zero, size: layout.size))
         view.show(card, layout: layout)
@@ -120,7 +123,7 @@ struct LinkPreviewSupportTests {
         #expect(card.image?.placement == .thumbnail)
         #expect(leftToRight.minX > layout.size.width / 2)
         #expect(rightToLeft.maxX < layout.size.width / 2)
-        #expect(view.accessibilityLabel() == "A page, Example")
+        #expect(view.accessibilityLabel() == L10n.linkPreviewLabel(title: "A page", site: "Example"))
         #expect((view.accessibilityChildren() as? [NSButton])?.map { $0.accessibilityLabel() } == ["Hide Preview"])
     }
 
@@ -132,15 +135,11 @@ struct LinkPreviewSupportTests {
         return try #require(LinkPreview(url: try PreviewURL("https://example.com/a"), body: body))
     }
 
-    /// A grey image.
-    static func image(width: Int, height: Int) throws -> CGImage {
-        let context = try #require(
-            CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(gray: 0.5, alpha: 1)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        return try #require(context.makeImage())
+    /// A 1 × 1 image, decoded from a PNG: narrower than 400, so a card draws it as its thumbnail.
+    static func image() throws -> CGImage {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 }
 

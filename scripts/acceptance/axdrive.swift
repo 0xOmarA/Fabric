@@ -27,6 +27,8 @@
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
 //   axdrive focus <pid> <query>             sets its AXFocused
+//   axdrive insert <pid> <query> <text>     sets its AXFocused, then inserts <text> at the selection of the element
+//                                           that then has focus (a field's editor), as assistive tools type
 //   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"; never
@@ -41,7 +43,10 @@
 //                                           raised (AXRaise orders it front without activating the app or taking the
 //                                           keyboard focus). Prints `visible <percent>%` and what lies above it
 //   axdrive area                            prints the built-in display's visible area as x y width height
-//   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches
+//   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches, reading only
+//                                           what the query tests and stopping at the match
+//   axdrive texts <pid> [depth]             every element's non-empty title, description and value in the tree's order,
+//                                           one JSON string a line (what the runner's App.texts() collects)
 //   axdrive --in-app <socket> <command> ... the in-app backend: a test copy of the bundle started with
 //                                           FABRIC_SUITE_DRIVER=<socket> answers tree, find, press, action, set, focus,
 //                                           select, menu, onscreen and windows itself, walking its own accessibility
@@ -49,20 +54,57 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
+//                                           `logout` is given), only after macOS says no consent would be asked for
+//                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
+//                                           `would ask <status>` and exits 5 without sending anything
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
-// description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
-// path (a path the tree printed) and nth (the n-th match, from 1). AppKit answers a press or a selection whose control
-// goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that answer is printed and
-// is not a failure, since every row checks the outcome from an independent side. Exit status: 0 done, 2 no windows,
-// 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad arguments.
+// description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier), path
+// (a path the tree printed), within (search only below that path; paths stay whole), text (contained, ignoring case, in
+// the title, description, value, placeholder or identifier, as the runner's App.find matches a label) and nth (the n-th
+// match, from 1). Each element's attributes come in one call, only those a command uses, and whole-tree commands keep
+// several reads in flight (AXDRIVE_LANES); AXDRIVE_STATS prints the calls a command made. AppKit answers a press or a
+// selection whose control goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that
+// answer is printed and is not a failure, since every row checks the outcome from an independent side. Exit status: 0
+// done, 2 no windows, 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad
+// arguments.
 import AppKit
 import ApplicationServices
 import Foundation
 
+/// With AXDRIVE_STATS set, how many calls of each kind the driver made into the app and how long they took, printed to
+/// standard error when it exits: what a command costs across the process boundary.
+nonisolated(unsafe) var callStats: [String: (count: Int, nanoseconds: UInt64)] = [:]
+let statsWanted = ProcessInfo.processInfo.environment["AXDRIVE_STATS"] != nil
+let statsLock = NSLock()
+
+func counted<T>(_ kind: String, _ call: () -> T) -> T {
+    guard statsWanted else {
+        return call()
+    }
+    let start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    let result = call()
+    let took = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start
+    statsLock.lock()
+    let entry = callStats[kind] ?? (0, 0)
+    callStats[kind] = (entry.count + 1, entry.nanoseconds + took)
+    statsLock.unlock()
+    return result
+}
+
+if statsWanted {
+    atexit {
+        let total = callStats.values.reduce(0) { $0 + $1.count }
+        let time = callStats.values.reduce(UInt64(0)) { $0 + $1.nanoseconds }
+        let parts = callStats.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.count) in \($0.value.nanoseconds / 1_000_000) ms" }
+        FileHandle.standardError.write(Data("axdrive stats: \(total) calls in \(time / 1_000_000) ms: \(parts.joined(separator: ", "))\n".utf8))
+    }
+}
+
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
-    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    return counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) } == .success ? value : nil
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
@@ -84,7 +126,7 @@ func children(_ element: AXUIElement) -> [AXUIElement] {
 
 func actions(_ element: AXUIElement) -> [String] {
     var names: CFArray?
-    return AXUIElementCopyActionNames(element, &names) == .success ? ((names as? [String]) ?? []) : []
+    return counted("actions") { AXUIElementCopyActionNames(element, &names) } == .success ? ((names as? [String]) ?? []) : []
 }
 
 func labels(_ element: AXUIElement) -> [String] {
@@ -107,7 +149,7 @@ func frame(_ element: AXUIElement) -> [Double]? {
 
 func settable(_ element: AXUIElement, _ name: String) -> Bool {
     var flag = DarwinBoolean(false)
-    return AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success && flag.boolValue
+    return counted("settable") { AXUIElementIsAttributeSettable(element, name as CFString, &flag) } == .success && flag.boolValue
 }
 
 /// The elements an audit walks under `element`, each with how the parent offers it: its AXChildren first, then what
@@ -176,10 +218,83 @@ func audit(_ pid: pid_t, depth limit: Int) {
 }
 
 /// One element and its path from the application: `w<window>/<child>/<child>...`.
+/// Attributes of one element read in one call (AXUIElementCopyMultipleAttributeValues) instead of one call each: every
+/// call crosses into the app, and on a loaded Mac one costs up to a millisecond. An attribute the read did not ask for
+/// is read on its own when asked, so the answers stay what single reads give.
+struct Values {
+    let element: AXUIElement
+    private var map: [String: AnyObject] = [:]
+    private let asked: Set<String>
+
+    init(_ element: AXUIElement, _ names: [String]) {
+        self.element = element
+        asked = Set(names)
+        var answer: CFArray?
+        let status = counted("multi") {
+            AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &answer)
+        }
+        guard status == .success, let list = answer as [AnyObject]?, list.count == names.count else {
+            _ = counted("multi failed \(status.rawValue)") { 0 }
+            return
+        }
+        for (name, value) in zip(names, list) {
+            // A failed attribute comes back as an AXValue wrapping its AXError: the same as no value.
+            if CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError {
+                continue
+            }
+            map[name] = value
+        }
+    }
+
+    func value(_ name: String) -> AnyObject? {
+        asked.contains(name) ? map[name] : attribute(element, name)
+    }
+
+    func text(_ name: String) -> String {
+        switch value(name) {
+        case let string as String: return string
+        case let number as NSNumber: return number.stringValue
+        default: return ""
+        }
+    }
+
+    var role: String { text(kAXRoleAttribute) }
+
+    /// The element's children, or a table's rows when it lists no children (as `children(_:)`).
+    var kids: [AXUIElement] {
+        var found = (value(kAXChildrenAttribute) as? [AXUIElement]) ?? []
+        if found.isEmpty, ["AXTable", "AXOutline", "AXList"].contains(role) {
+            found = (attribute(element, kAXRowsAttribute) as? [AXUIElement]) ?? []
+        }
+        return found
+    }
+
+    /// [x, y, width, height] in screen points, or nil (as `frame(_:)`).
+    var frame: [Double]? {
+        guard let position = value(kAXPositionAttribute), let size = value(kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else {
+            return nil
+        }
+        var point = CGPoint.zero, extent = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &point), AXValueGetValue(size as! AXValue, .cgSize, &extent) else {
+            return nil
+        }
+        return [Double(point.x), Double(point.y), Double(extent.width), Double(extent.height)]
+    }
+}
+
+/// What a walk always needs of an element: its role (to leave the menu bar out) and its children.
+let walkAttributes = [kAXRoleAttribute, kAXChildrenAttribute]
+/// What a tree line holds.
+let treeAttributes = walkAttributes + [kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
+                                       kAXPlaceholderValueAttribute, kAXIdentifierAttribute, kAXEnabledAttribute,
+                                       kAXFocusedAttribute, kAXPositionAttribute, kAXSizeAttribute]
+
 struct Node {
     let element: AXUIElement
     let path: String
     let depth: Int
+    let values: Values
 }
 
 /// Whether a walk must leave `element` out: the menu bar, whose Apple menu lists the owner's recent files and
@@ -189,23 +304,95 @@ func leftOut(_ element: AXUIElement) -> Bool {
     ["AXMenuBar", "AXApplication"].contains(text(element, kAXRoleAttribute))
 }
 
-func walk(_ windows: [AXUIElement], depth limit: Int, _ visit: (Node) -> Bool) {
-    var stack: [Node] = windows.enumerated().reversed().map { Node(element: $0.element, path: "w\($0.offset)", depth: 0) }
-    while let node = stack.popLast() {
-        if leftOut(node.element) {
+/// Walks `roots` (each with its path) depth first, reading `attributes` of each element in one call, and calls `visit`
+/// until it returns false. The menu bar and application elements are left out (`leftOut`).
+func walk(roots: [(AXUIElement, String)], depth limit: Int, attributes: [String] = walkAttributes, _ visit: (Node) -> Bool) {
+    let wanted = attributes.contains(kAXChildrenAttribute) ? attributes : attributes + [kAXChildrenAttribute]
+    var stack: [(AXUIElement, String, Int)] = roots.reversed().map { ($0.0, $0.1, 0) }
+    while let (element, path, depth) = stack.popLast() {
+        let node = Node(element: element, path: path, depth: depth, values: Values(element, wanted))
+        if ["AXMenuBar", "AXApplication"].contains(node.values.role) {
             continue
         }
         guard visit(node) else {
             return
         }
-        guard node.depth < limit else {
+        guard depth < limit else {
             continue
         }
-        let kids = children(node.element)
-        for (index, kid) in kids.enumerated().reversed() {
-            stack.append(Node(element: kid, path: node.path + "/\(index)", depth: node.depth + 1))
+        for (index, kid) in node.values.kids.enumerated().reversed() {
+            stack.append((kid, path + "/\(index)", depth + 1))
         }
     }
+}
+
+/// How many reads a whole-tree command keeps in flight (AXDRIVE_LANES, default 8; 1 walks one element at a time). Each
+/// read waits on the app, and on a loaded Mac the wait, not the app's work, is most of a read's time.
+let lanes = max(1, Int(ProcessInfo.processInfo.environment["AXDRIVE_LANES"] ?? "") ?? 8)
+
+/// The whole tree under `roots`, read level by level with up to `lanes` reads in flight at once (each read waits on the
+/// app; the waits overlap), as the nodes a depth-first walk would visit, in that order.
+func readTree(roots: [(AXUIElement, String)], depth limit: Int, attributes: [String], lanes: Int) -> [Node] {
+    let wanted = attributes.contains(kAXChildrenAttribute) ? attributes : attributes + [kAXChildrenAttribute]
+    final class Box: @unchecked Sendable { var nodes: [Node?] = [] }
+    var level: [(AXUIElement, String, Int)] = roots.map { ($0.0, $0.1, 0) }
+    var kept: [String: Node] = [:]
+    var order: [String: [String]] = [:]
+    while !level.isEmpty {
+        let box = Box()
+        box.nodes = Array(repeating: nil, count: level.count)
+        let items = level
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: min(lanes, items.count)) { lane in
+            var index = lane
+            while index < items.count {
+                let (element, path, depth) = items[index]
+                let node = Node(element: element, path: path, depth: depth, values: Values(element, wanted))
+                _ = node.values.kids
+                lock.lock(); box.nodes[index] = node; lock.unlock()
+                index += lanes
+            }
+        }
+        var next: [(AXUIElement, String, Int)] = []
+        for case let node? in box.nodes where !["AXMenuBar", "AXApplication"].contains(node.values.role) {
+            kept[node.path] = node
+            guard node.depth < limit else { continue }
+            let kids = node.values.kids.enumerated().map { ($0.element, node.path + "/\($0.offset)", node.depth + 1) }
+            order[node.path] = kids.map { $0.1 }
+            next += kids
+        }
+        level = next
+    }
+    var result: [Node] = []
+    var stack = roots.map { $0.1 }.reversed().map { $0 }
+    while let path = stack.popLast() {
+        guard let node = kept[path] else { continue }
+        result.append(node)
+        stack += (order[path] ?? []).reversed()
+    }
+    return result
+}
+
+func walk(_ windows: [AXUIElement], depth limit: Int, attributes: [String] = walkAttributes, _ visit: (Node) -> Bool) {
+    walk(roots: windows.enumerated().map { ($0.element, "w\($0.offset)") }, depth: limit, attributes: attributes, visit)
+}
+
+/// The element at `path` (a path the tree printed), following its indexes from the window, or nil.
+func element(at path: String, in windows: [AXUIElement]) -> AXUIElement? {
+    var steps = path.split(separator: "/").map(String.init)
+    guard let first = steps.first, first.hasPrefix("w"), let window = Int(first.dropFirst()), windows.indices.contains(window) else {
+        return nil
+    }
+    steps.removeFirst()
+    var current = windows[window]
+    for step in steps {
+        let kids = children(current)
+        guard let index = Int(step), kids.indices.contains(index) else {
+            return nil
+        }
+        current = kids[index]
+    }
+    return current
 }
 
 struct Query {
@@ -215,6 +402,8 @@ struct Query {
     var exact: String?
     var identifier: String?
     var path: String?
+    var within: String?
+    var contains: String?
     var nth = 1
 
     init(_ source: String) {
@@ -230,6 +419,8 @@ struct Query {
             case "exact": exact = parts[1]
             case "id": identifier = parts[1]
             case "path": path = parts[1]
+            case "within": within = parts[1]
+            case "text": contains = parts[1]
             case "nth": nth = Int(parts[1]) ?? 1
             default: break
             }
@@ -237,14 +428,68 @@ struct Query {
     }
 
     func matches(_ node: Node) -> Bool {
-        let element = node.element
+        let values = node.values
         if let path, node.path != path { return false }
-        if let role, text(element, kAXRoleAttribute) != role { return false }
-        if let subrole, text(element, kAXSubroleAttribute) != subrole { return false }
-        if let identifier, text(element, kAXIdentifierAttribute) != identifier { return false }
-        if let exact, text(element, kAXTitleAttribute) != exact, text(element, kAXDescriptionAttribute) != exact { return false }
-        if let label, !labels(element).contains(where: { $0.localizedCaseInsensitiveContains(label) }) { return false }
+        if let role, values.role != role { return false }
+        if let subrole, values.text(kAXSubroleAttribute) != subrole { return false }
+        if let identifier, values.text(kAXIdentifierAttribute) != identifier { return false }
+        if let exact, values.text(kAXTitleAttribute) != exact, values.text(kAXDescriptionAttribute) != exact { return false }
+        if let label, !Query.labelAttributes.map(values.text).contains(where: { !$0.isEmpty && $0.localizedCaseInsensitiveContains(label) }) {
+            return false
+        }
+        if let contains {
+            let wanted = contains.lowercased()
+            if !Query.textAttributes.map(values.text).contains(where: { !$0.isEmpty && $0.lowercased().contains(wanted) }) { return false }
+        }
         return true
+    }
+
+    /// What `label` reads: title, description, value, placeholder, help and identifier.
+    static let labelAttributes = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute,
+                                  kAXHelpAttribute, kAXIdentifierAttribute]
+    /// What `text` reads, as the runner's own search does: title, description, value, placeholder and identifier.
+    static let textAttributes = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute,
+                                 kAXIdentifierAttribute]
+
+    /// The attributes a walk must read to test this query: no more.
+    var attributes: [String] {
+        var names = walkAttributes
+        if subrole != nil { names.append(kAXSubroleAttribute) }
+        if identifier != nil { names.append(kAXIdentifierAttribute) }
+        if exact != nil { names += [kAXTitleAttribute, kAXDescriptionAttribute] }
+        if label != nil { names += Query.labelAttributes }
+        if contains != nil { names += Query.textAttributes }
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
+    }
+
+    /// The roots a walk for this query starts from: the windows, or the element `within` names, under its own path.
+    func roots(_ windows: [AXUIElement]) -> [(AXUIElement, String)]? {
+        guard let within else {
+            return windows.enumerated().map { ($0.element, "w\($0.offset)") }
+        }
+        return element(at: within, in: windows).map { [($0, within)] }
+    }
+
+    /// The `nth` element of `windows` this query matches, stopping the walk there.
+    func first(in windows: [AXUIElement]) -> Node? {
+        guard let roots = roots(windows) else {
+            return nil
+        }
+        var seen = 0
+        var hit: Node?
+        walk(roots: roots, depth: 60, attributes: attributes) { node in
+            guard matches(node) else {
+                return true
+            }
+            seen += 1
+            if seen == nth {
+                hit = node
+                return false
+            }
+            return true
+        }
+        return hit
     }
 }
 
@@ -258,18 +503,24 @@ func json(_ value: Any) -> String {
 /// The tree's JSON line of `node`, with its frame where it has one.
 func entry(of node: Node) -> [String: Any] {
     let element = node.element
+    let values = node.values
     var entry: [String: Any] = [
-        "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
-        "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
-        "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
-        "identifier": text(element, kAXIdentifierAttribute), "enabled": text(element, kAXEnabledAttribute) != "0",
-        "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
-        "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
+        "path": node.path, "role": values.role, "subrole": values.text(kAXSubroleAttribute),
+        "title": values.text(kAXTitleAttribute), "description": values.text(kAXDescriptionAttribute),
+        "value": values.text(kAXValueAttribute), "placeholder": values.text(kAXPlaceholderValueAttribute),
+        "identifier": values.text(kAXIdentifierAttribute), "enabled": values.text(kAXEnabledAttribute) != "0",
+        "focused": values.text(kAXFocusedAttribute) == "1", "actions": actions(element),
+        "valueSettable": settable(element, kAXValueAttribute), "children": values.kids.count,
     ]
-    if let frame = frame(element) {
+    if let frame = values.frame {
         entry["frame"] = frame
     }
     return entry
+}
+
+/// The tree line of `node` with every tree attribute read in one call.
+func fullEntry(of node: Node) -> [String: Any] {
+    entry(of: Node(element: node.element, path: node.path, depth: node.depth, values: Values(node.element, treeAttributes)))
 }
 
 func fail(_ status: Int32, _ message: String) -> Never {
@@ -277,20 +528,31 @@ func fail(_ status: Int32, _ message: String) -> Never {
     exit(status)
 }
 
+/// How long one call into the app may take before it fails (AXDRIVE_TIMEOUT, seconds, default 5). A look at a process
+/// that may be ending (the runner's check for a question at Quit) sets 1 and asks once: an ending process answers no
+/// call, and every call to it would otherwise wait the whole timeout, three times over.
+let messagingTimeout = max(0.1, Float(ProcessInfo.processInfo.environment["AXDRIVE_TIMEOUT"] ?? "") ?? 5)
+let patient = messagingTimeout >= 5
+
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(application, 5)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    if !patient {
+        // Every element made from now on takes the short timeout, not only the application's.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
+    }
     // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
     // name the error rather than "no windows" when it never answers.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
-    for attempt in 0..<3 {
+    let attempts = patient ? 3 : 1
+    for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < 2 else { break }
+        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
-        fail(5, "the app did not answer Accessibility within the timeout three times (AXError \(answer.rawValue)); not a missing window")
+        fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
@@ -309,7 +571,7 @@ func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     let query = Query(source)
     // A query of a path alone follows the path's indexes (the walk's order) instead of walking the whole window.
     if let path = query.path, query.role == nil, query.subrole == nil, query.label == nil, query.exact == nil,
-        query.identifier == nil, query.nth == 1 {
+        query.identifier == nil, query.contains == nil, query.within == nil, query.nth == 1 {
         var steps = path.split(separator: "/").map(String.init)
         let all = windows(of: pid).1
         guard let first = steps.first, first.hasPrefix("w"), let window = Int(first.dropFirst()), all.indices.contains(window) else {
@@ -326,23 +588,10 @@ func find(_ pid: pid_t, _ source: String) -> AXUIElement {
         }
         return element
     }
-    var seen = 0
-    var hit: AXUIElement?
-    walk(windows(of: pid).1, depth: 60) { node in
-        guard query.matches(node) else {
-            return true
-        }
-        seen += 1
-        if seen == query.nth {
-            hit = node.element
-            return false
-        }
-        return true
-    }
-    guard let hit else {
+    guard let hit = query.first(in: windows(of: pid).1) else {
         fail(3, "no element matches \(source)")
     }
-    return hit
+    return hit.element
 }
 
 func report(_ result: AXError, _ what: String) -> Never {
@@ -476,16 +725,34 @@ case "tree":
         fail(64, "usage: axdrive tree <pid> [depth]")
     }
     let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
-    walk(windows(of: pid).1, depth: limit) { node in
-        print(json(entry(of: node)))
-        return true
+    if lanes > 1 {
+        let nodes = readTree(roots: windows(of: pid).1.enumerated().map { ($0.element, "w\($0.offset)") }, depth: limit,
+                             attributes: treeAttributes, lanes: lanes)
+        final class Lines: @unchecked Sendable { var lines: [String] = [] }
+        let out = Lines()
+        out.lines = Array(repeating: "", count: nodes.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: min(lanes, nodes.count)) { lane in
+            var index = lane
+            while index < nodes.count {
+                let line = json(entry(of: nodes[index]))
+                lock.lock(); out.lines[index] = line; lock.unlock()
+                index += lanes
+            }
+        }
+        print(out.lines.joined(separator: "\n"))
+    } else {
+        walk(windows(of: pid).1, depth: limit, attributes: treeAttributes) { node in
+            print(json(entry(of: node)))
+            return true
+        }
     }
 case "audit":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive audit <pid> [depth]")
     }
     audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
-case "press", "action", "set", "focus", "select":
+case "press", "action", "set", "focus", "insert", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
     }
@@ -501,6 +768,12 @@ case "press", "action", "set", "focus", "select":
         report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, arguments[3] as CFString), "set")
     case "focus":
         report(AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue), "focus")
+    case "insert":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive insert <pid> <query> <text>") }
+        _ = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let focused = attribute(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+        report(AXUIElementSetAttributeValue(focused ?? element, kAXSelectedTextAttribute as CFString, arguments[3] as CFString),
+               "insert into \(focused.map { text($0, kAXRoleAttribute) + "/" + text($0, kAXSubroleAttribute) } ?? "the match")")
     default:
         var row: AXUIElement? = element
         while let current = row, text(current, kAXRoleAttribute) != "AXRow" {
@@ -517,19 +790,27 @@ case "find":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive find <pid> <query>")
     }
-    let query = Query(arguments[2])
-    var seen = 0
-    var hit: Node?
-    walk(windows(of: pid).1, depth: 60) { node in
-        guard query.matches(node) else { return true }
-        seen += 1
-        if seen == query.nth { hit = node; return false }
-        return true
-    }
-    guard let hit else {
+    guard let hit = Query(arguments[2]).first(in: windows(of: pid).1) else {
         fail(3, "no element matches \(arguments[2])")
     }
-    print(json(entry(of: hit)))
+    print(json(fullEntry(of: hit)))
+case "texts":
+    // What the runner's App.texts() collects from a tree, read in one call per element: each element's non-empty
+    // title, description and value, in the tree's order, one JSON string a line.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive texts <pid> [depth]")
+    }
+    let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
+    let shownAttributes = walkAttributes + [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute]
+    for node in readTree(roots: windows(of: pid).1.enumerated().map { ($0.element, "w\($0.offset)") }, depth: limit,
+                         attributes: shownAttributes, lanes: lanes) {
+        for name in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute] {
+            let shown = node.values.text(name)
+            if !shown.isEmpty, let line = try? JSONSerialization.data(withJSONObject: shown, options: [.fragmentsAllowed]) {
+                print(String(decoding: line, as: UTF8.self))
+            }
+        }
+    }
 case "windows":
     let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
     var titles: [pid_t: [String]] = [:]
@@ -614,6 +895,33 @@ case "area":
         fail(4, "no built-in display")
     }
     print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
+case "quit-event":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
+    }
+    let target = NSAppleEventDescriptor(processIdentifier: pid)
+    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+        fail(3, "no application with pid \(pid)")
+    }
+    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
+    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
+    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    guard permission == noErr else {
+        print("would ask \(permission)")
+        exit(5)
+    }
+    let event = NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: target,
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    if arguments.count >= 3, arguments[2] == "logout" {
+        event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+    }
+    do {
+        _ = try event.sendEvent(options: [.noReply], timeout: 5)
+        print("sent")
+    } catch {
+        fail(4, "the quit event was not sent: \(error)")
+    }
 default:
     fail(64, "unknown command \(command)")
 }

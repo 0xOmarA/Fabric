@@ -7,6 +7,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricStrings
 import FabricTextLayout
 import Foundation
 import Testing
@@ -16,7 +17,7 @@ import Testing
 /// Link previews in the timeline (ES 1.5.8, DESIGN C42) over a real account store and a scripted preview source: what
 /// asks, what shows, what a card does to the reading position, and what the person can do with a card.
 @MainActor
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
 struct LinkPreviewTimelineTests {
     /// The room.
     static let room = try! RoomId("!previews:example.org")
@@ -40,17 +41,19 @@ struct LinkPreviewTimelineTests {
         let restingHeight = timeline.table.rect(ofRow: row).height
         scene.source.holding = true
         scene.scroll(toY: timeline.table.rect(ofRow: row).maxY + 120)
-        await scene.window.run { scene.source.asked.count == 1 }
+        await scene.source.untilAsked(1)
         let whileLoading = timeline.table.rect(ofRow: row).height
         let before = scene.reading()
 
         // Act
         scene.source.release()
-        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        await scene.previews.untilSettled()
+        scene.window.layout()
         let after = scene.reading()
 
         // Assert
         #expect(scene.source.asked == ["https://example.com/9"])
+        #expect(timeline.statistics.previewUpdates == 1)
         #expect(whileLoading == restingHeight)
         #expect(timeline.table.rect(ofRow: row).height > restingHeight + 40)
         #expect(before.row != nil && after.row == before.row)
@@ -69,7 +72,8 @@ struct LinkPreviewTimelineTests {
         let restingHeight = timeline.table.rect(ofRow: row).height
 
         // Act
-        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        await scene.previews.untilSettled()
+        scene.window.layout()
         let pinned = timeline.isPinnedToLiveEdge
         let card = try #require(scene.window.rowViews()[row]?.previewCards.first { !$0.isHidden })
         let label = card.accessibilityLabel()
@@ -77,12 +81,13 @@ struct LinkPreviewTimelineTests {
         let children = card.accessibilityChildren()?.compactMap { $0 as? NSButton } ?? []
         _ = card.accessibilityPerformPress()
         children.first?.performClick(nil)
-        await scene.window.run { timeline.statistics.previewUpdates == 2 }
+        scene.window.layout()
 
         // Assert
         #expect(pinned)
         #expect(role == .link)
-        #expect(label == "Page 29, Example")
+        #expect(label == L10n.linkPreviewLabel(title: "Page 29", site: "Example"))
+        #expect(timeline.statistics.previewUpdates == 2)
         #expect(children.map { $0.accessibilityLabel() } == ["Hide Preview"])
         #expect(scene.window.actions.opened.map(Self.url) == ["https://example.com/29"])
         #expect(timeline.table.rect(ofRow: row).height == restingHeight)
@@ -97,15 +102,17 @@ struct LinkPreviewTimelineTests {
         // Arrange
         let store = MemoryHiddenLinkPreviewStore()
         let first = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store)
-        await first.window.run { first.window.timeline.statistics.previewUpdates == 1 }
+        await first.previews.untilSettled()
         first.window.timeline.hidePreview(try PreviewURL("https://example.com/9"), on: try #require(first.window.timeline.displayed.last))
         first.close()
 
         // Act
         let second = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store, release: first.store)
-        await second.window.run { second.window.timeline.previewsAsked == 1 && second.window.timeline.environment.previews?.runningTasks == 0 }
+        await second.previews.untilSettled()
 
         // Assert
+        #expect(first.window.timeline.statistics.previewUpdates == 2)
+        #expect(second.window.timeline.previewsAsked == 1)
         #expect(store.hiddenLinkPreviewKeys.count == 1)
         #expect(!store.hiddenLinkPreviewKeys[0].contains("example"))
         #expect(second.source.asked.isEmpty)
@@ -126,9 +133,10 @@ struct LinkPreviewTimelineTests {
         let heights = (0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height }
 
         // Act
-        await scene.window.run { scene.source.asked.count == 3 && timeline.environment.previews?.runningTasks == 0 }
+        await scene.previews.untilSettled()
 
         // Assert
+        #expect(scene.source.asked.count == 3)
         #expect(timeline.statistics.previewUpdates == 0)
         #expect((0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height } == heights)
         #expect(scene.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
@@ -151,15 +159,18 @@ struct LinkPreviewTimelineTests {
         // Act
         scene.settings.settings = LinkPreviewSettings(shown: .on, inEncryptedRooms: .on)
         timeline.linkPreviewSettingsChanged()
-        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        await scene.previews.untilSettled()
         let askedWhenOn = scene.source.asked
+        let updatesWhenOn = timeline.statistics.previewUpdates
         scene.settings.settings = LinkPreviewSettings(shown: .off, inEncryptedRooms: .on)
         timeline.linkPreviewSettingsChanged()
-        await scene.window.run { timeline.statistics.previewUpdates == 2 }
+        scene.window.layout()
 
         // Assert
         #expect(askedByDefault.isEmpty)
         #expect(askedWhenOn == ["https://example.com/9"])
+        #expect(updatesWhenOn == 1)
+        #expect(timeline.statistics.previewUpdates == 2)
         #expect(scene.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
         scene.close()
     }
@@ -169,15 +180,19 @@ struct LinkPreviewTimelineTests {
     @Test func messagesFarFromTheViewportNeverAsk() async throws {
         // Arrange
         let scene = try await PreviewScene.make(Self.messages(120, links: Set(0..<120)), answers: [:])
+
         let timeline = scene.window.timeline
+        let viewport = timeline.scrollView.contentView.documentVisibleRect
+        let near = timeline.table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens))
 
         // Act
-        await scene.window.run { !scene.source.asked.isEmpty && timeline.environment.previews?.runningTasks == 0 }
+        await scene.previews.untilSettled()
 
         // Assert
         #expect(!scene.source.asked.contains("https://example.com/0"))
         #expect(scene.source.asked.contains("https://example.com/119"))
-        #expect(scene.source.asked.count < 40)
+        #expect(scene.source.asked.count <= near.length)
+        #expect(scene.source.asked.count < 120 / 2)
         scene.close()
     }
 
@@ -201,6 +216,8 @@ struct PreviewScene {
     let source: ScriptedLinkPreviews
     /// The settings the timeline reads.
     let settings: LinkPreviewSettingsSource
+    /// The timeline's previews.
+    let previews: TimelineLinkPreviews
 
     /// A window showing `messages` (after `state`) in `LinkPreviewTimelineTests.room`, whose links are answered from
     /// `answers` (a page titled "Page <n>" of the site "Example" for each link not in it, unless `answers` is given),
@@ -224,7 +241,7 @@ struct PreviewScene {
         let previews = TimelineLinkPreviews(source: source, settings: settings, hidden: HiddenLinkPreviews(store: hidden))
         let window = TimelineWindow(store: store, previews: previews)
         _ = await window.show(LinkPreviewTimelineTests.room)
-        return PreviewScene(store: store, window: window, source: source, settings: settings)
+        return PreviewScene(store: store, window: window, source: source, settings: settings, previews: previews)
     }
 
     /// Scrolls the timeline so `y` is the viewport's top.
@@ -263,6 +280,8 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
     var holding = false
     /// The asks waiting.
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The test waiting for a number of asks, with that number.
+    private var askWaiter: (count: Int, continuation: CheckedContinuation<Void, Never>)?
 
     /// A source answering from `answers`.
     init(answers: [String: LinkPreviewOutcome]?) {
@@ -272,6 +291,10 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
     /// Answers `permit`'s link, after `release()` while holding.
     func preview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
         asked.append(permit.url.text)
+        if let askWaiter, asked.count >= askWaiter.count {
+            self.askWaiter = nil
+            askWaiter.continuation.resume()
+        }
         if holding {
             await withCheckedContinuation { waiting.append($0) }
         }
@@ -281,6 +304,14 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
         let name = permit.url.text.split(separator: "/").last.map(String.init) ?? ""
         let body = Data(#"{"og:title":"Page \#(name)","og:site_name":"Example","og:description":"A page about \#(name)."}"#.utf8)
         return LinkPreview(url: permit.url, body: body).map(LinkPreviewOutcome.preview) ?? .unavailable(.empty)
+    }
+
+    /// Returns once at least `count` links were asked for (the suite's time limit ends a wait that never does).
+    func untilAsked(_ count: Int) async {
+        guard asked.count < count else {
+            return
+        }
+        await withCheckedContinuation { askWaiter = (count, $0) }
     }
 
     /// No images.

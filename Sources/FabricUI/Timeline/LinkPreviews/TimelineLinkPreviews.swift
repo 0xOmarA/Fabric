@@ -60,6 +60,11 @@ package final class TimelineLinkPreviews {
         tasks.count
     }
 
+    /// Returns once no fetch runs, every row's cards handed over (tests), or when the calling task is cancelled.
+    package func untilSettled() async {
+        _ = await tasks.untilRunning(atMost: 0)
+    }
+
     /// Asks for the previews of the message rows within one screen of `viewport` in a room of `room` encryption, for an
     /// account whose token has `access`. A row asks again when its links changed (an edit), never for links it asked
     /// for already.

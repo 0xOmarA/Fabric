@@ -130,6 +130,19 @@ def register(base: str, localpart: str, password: str, token: str, device: str =
     raise MatrixError("POST", "/_matrix/client/v3/register", 0, "user-interactive auth did not finish")
 
 
+def register_shared_secret(base: str, localpart: str, password: str, secret: str, admin: bool = False) -> User:
+    """Registers `localpart` through Synapse's shared secret (`/_synapse/admin/v1/register`): a nonce, then the user with
+    the hex HMAC-SHA1 of `nonce NUL localpart NUL password NUL admin|notadmin` under the secret. No UIA, no rate limit."""
+    import hashlib
+    import hmac
+    nonce = request(base, "GET", "/_synapse/admin/v1/register")["nonce"]
+    role = "admin" if admin else "notadmin"
+    mac = hmac.new(secret.encode(), "\x00".join([nonce, localpart, password, role]).encode(), hashlib.sha1).hexdigest()
+    answer = request(base, "POST", "/_synapse/admin/v1/register",
+                     body={"nonce": nonce, "username": localpart, "password": password, "admin": admin, "mac": mac})
+    return User(base, answer["user_id"], password, answer["access_token"], answer["device_id"])
+
+
 def login(base: str, user: str, password: str, device: str) -> User:
     answer = request(base, "POST", "/_matrix/client/v3/login",
                      body={"type": "m.login.password", "identifier": {"type": "m.id.user", "user": user},
