@@ -1281,8 +1281,12 @@ def check_accessibility() -> None:
 
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
-    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
-    process this object started, through its own Popen, so two servers never share one database."""
+    on the same database (a row's retry part), its log continued; `restart(changes)` does the same with changed
+    configuration; a `start()` while it still runs first ends the process this object started, through its own Popen,
+    so two servers never share one database. `log_text()` is the server's own log."""
+
+    # The file the server writes its log to, in its folder.
+    LOG = "tuwunel.log"
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1300,8 +1304,8 @@ class Server:
         restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
-        config.write_text("\n".join([
-            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+        settings = [
+            'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
             'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
             f'registration_token = "{REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
             "allow_guest_registration = true", "grant_admin_to_first_user = false", "create_admin_room = false",
@@ -1309,7 +1313,8 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ] + self.extra_config) + "\n")
+        ]
+        config.write_text("\n".join(["[global]"] + merged_settings(settings, self.extra_config, self.SEPARATOR)) + "\n")
         # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
         with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
             self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
@@ -1336,6 +1341,24 @@ class Server:
             raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: another process holds the "
                              f"port; see {self.folder}")
 
+    def restart(self, changes: Sequence[str]) -> "Server":
+        """Restarts the server on its own state (database, media, secrets, log continued) with `changes` to its
+        configuration, each a line in the server's own words that replaces the line of the same key or adds one:
+        tuwunel's `key = value` of `[global]` (`access_token_ttl = 40`), Synapse's top-level `key: value` in YAML
+        (`refresh_token_lifetime: 2s`; a nested value in flow style, `presence: {"enabled": false}`). The changes stay
+        for later restarts. The app keeps running and reconnects."""
+        self.extra_config = merged_settings(self.extra_config, changes, self.SEPARATOR)
+        self.stop()
+        return self.start()
+
+    def log_text(self) -> str:
+        """The server's own log as text, all of it since its first start ("" before it wrote one)."""
+        path = self.folder / self.LOG
+        return path.read_text(errors="replace") if path.exists() else ""
+
+    # What separates a configuration line's key from its value.
+    SEPARATOR = "="
+
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
         self.users[localpart] = user
@@ -1349,6 +1372,15 @@ class Server:
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(5)
+
+
+def merged_settings(lines: Sequence[str], changes: Sequence[str], separator: str) -> List[str]:
+    """`lines` with each line of `changes` replacing the line of the same key (the text before `separator`) or added at
+    the end, so a server's configuration never names a key twice (tuwunel refuses a duplicate TOML key)."""
+    def key(line: str) -> str:
+        return line.split(separator, 1)[0].strip()
+    changed = {key(line) for line in changes}
+    return [line for line in lines if key(line) not in changed] + list(changes)
 
 
 def listens(pid: int, port: int) -> Optional[bool]:
@@ -1373,6 +1405,9 @@ class SynapseServer(Server):
     and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
     clones the template, and a first start on a folder that already holds a database starts from an empty one."""
 
+    LOG = "synapse.log"
+    SEPARATOR = ":"
+
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
             raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
@@ -1387,14 +1422,16 @@ class SynapseServer(Server):
             template = synapse_template(self.folder / "template-build")
             shutil.copytree(template / "db", self.folder / "db")
             self.secret = secrets.token_hex(16)
-            config = write_synapse_config(self.folder, self.port, self.secret)
-            self.configs = ["-c", str(config)]
-            if self.extra_config:
-                extra = self.folder / "extra.yaml"
-                extra.write_text("\n".join(self.extra_config) + "\n")
-                self.configs += ["-c", str(extra)]
+            self.main_config = write_synapse_config(self.folder, self.port, self.secret)
+        # The row's own settings go in a second file, whose top-level keys replace the runner's; written at every start,
+        # so a restart with changes (`restart`) takes them.
+        configs = ["-c", str(self.main_config)]
+        extra = self.folder / "extra.yaml"
+        if self.extra_config:
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
         with open(self.folder / "synapse.log", "a" if restart else "w") as log:
-            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
                                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)

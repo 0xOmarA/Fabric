@@ -6,7 +6,9 @@ import Testing
 /// `scripts/acceptance/test_kit_servers.py`): a row's `stop()` then `start()` restarts the server on the same database,
 /// media store, configuration and secrets with its log continued and without registering its admin or token again; a
 /// fresh server on a folder holding an old database starts from an empty one; a start while the server runs first ends
-/// the process it started; a port its process does not listen on refuses the start and ends only its own, while a port
+/// the process it started; `restart(changes)` brings it back on its state with changed configuration in each server's
+/// own words, each key once, and `log_text()` reads its own log; a port its process does not listen on refuses the
+/// start and ends only its own, while a port
 /// check that cannot answer in time leaves the start to the process being alive; and the template's
 /// Synapse is built inside the row's folder, where the runner's guard ends it. On 2026-11-13 row C1 run on Synapse
 /// stopped in its retry part with FileExistsError on the row's `db`. No real server runs. The module runs in the
@@ -23,6 +25,9 @@ struct AcceptanceServerRestartCheckTests {
         "test_a_restart_keeps_the_database_media_configuration_and_log",
         "test_a_restart_registers_no_admin_and_no_registration_token_again",
         "test_a_start_while_running_ends_the_servers_own_process_first",
+        "test_a_synapse_restart_with_changes_writes_them_to_its_second_configuration_and_keeps_its_state",
+        "test_a_tuwunel_restart_with_changes_replaces_each_key_once_and_keeps_its_state",
+        "test_log_text_reads_each_servers_own_log",
         "test_the_build_runs_in_the_work_folder_and_lands_in_the_cache",
         "test_the_template_is_built_inside_the_rows_folder",
     ]
