@@ -94,9 +94,11 @@ package final class AccountSettings {
         let (user, key, readers) = (surface.account.userId, surface.key, surface.readers)
         ownProfile = OwnProfileReads(
             feed: surface.feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
-            storedName: {
+            storedProfile: {
                 do {
-                    return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                    return try await readers.read { snapshot throws(StoreFailure) in
+                        try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
+                    }.value
                 } catch {
                     Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
                     return nil

@@ -28,6 +28,14 @@ extension CapabilityServer {
             .requiring(status: 200..<300, path: path)
     }
 
+    /// Sets the profile field `field` of `account` to the string `value` straight at tuwunel
+    /// (`PUT /profile/{userId}/{keyName}`), as another client of the same person does: `m.tz`, `avatar_url`.
+    package func setProfileField(_ field: String, to value: String, of account: TestAccount) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/profile/\(Self.escaped(account.userID.rawValue))/\(Self.escaped(field))"
+        _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: [JSONKey(field): .string(value)]), as: account)
+            .requiring(status: 200..<300, path: path)
+    }
+
     /// `user`'s `m.room.member` state in `room` as tuwunel serves it to `reader`, a member.
     package func member(_ user: UserId, in room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> CapabilityMember {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.member/\(Self.escaped(user.rawValue))"

@@ -28,7 +28,9 @@ internal import os
 ///   it is on is what the server's profile holds, so every Mac of the user shows the same answer.
 ///
 /// Each change refuses with a typed outcome and sends nothing when the policy withholds it, and the profile is read
-/// again after each change and when a commit changes the user's own member events (another device renamed the user).
+/// again after each change, when a commit changes the name or photo of the user's own member events (another device
+/// renamed the user or set a photo), and when Settings opens on the account again (`refresh()`), which is how a field
+/// that makes no member event, such as a time zone shared from another device, shows here.
 /// The reads are the account's shared `OwnProfileReads`, which the account's own name follows too, so a rename sends
 /// one request for both, and Settings shows the profile the account already read rather than asking again.
 ///
@@ -60,7 +62,7 @@ package final class ProfileSettings {
     package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
         self.parts = parts
         tasks = ModelTasks(census: parts.feed.census)
-        self.reads = reads ?? OwnProfileReads(feed: parts.feed, read: { await parts.readProfile() }, storedName: { await parts.storedMemberName() })
+        self.reads = reads ?? OwnProfileReads(feed: parts.feed, read: { await parts.readProfile() }, storedProfile: { await parts.storedMemberProfile() })
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the
@@ -364,11 +366,11 @@ nonisolated package struct ProfileParts: Sendable {
         await OwnProfileReads.profile(of: user, account: account, sender: sender)
     }
 
-    /// The display name the user's own stored member events state; none when they cannot be read.
-    func storedMemberName() async -> StoredMemberName? {
+    /// The display name and photo the user's own stored member events state; none when they cannot be read.
+    func storedMemberProfile() async -> StoredMemberProfile? {
         let user = self.user
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot) }.value
         } catch {
             Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
             return nil

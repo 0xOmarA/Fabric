@@ -113,10 +113,15 @@ package final class SettingsAccountModels {
         storedLine.value
     }
 
-    /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
-    /// presence on or off since shows it.
+    /// Settings opened again on the account: its profile is read again, so a field changed on another device that makes
+    /// no member event (a shared time zone) shows, and whether its server keeps presence is asked again, so a server that
+    /// switched presence on or off since shows it.
     func reopened() {
-        session.settings.presence.recheck()
+        let settings = session.settings
+        settings.presence.recheck()
+        tasks.spawn {
+            await settings.profile.refresh()
+        }
     }
 
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane

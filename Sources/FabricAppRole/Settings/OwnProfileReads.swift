@@ -9,17 +9,19 @@ internal import os
 /// The user's own profile as the server holds it (`GET /profile/{userId}`), read for the whole account and shared by
 /// everything that shows it (R094, 3.19): the account's own name in the rail, the account menu and the profile menu,
 /// and Settings › Accounts' profile. One follower of the account's own member events reads it when following starts
-/// (unless a reader already has) and again whenever a commit changes the name they state (a rename on another
-/// device), and each finished read is
+/// (unless a reader already has) and again whenever a commit changes the name or the photo they state (a rename or a
+/// new photo set on another device, which the server copies into the user's member events), and each finished read is
 /// told to every listener, so an occasion sends one request however many surfaces show the profile. A read asked while
 /// one is under way joins it, except a rename's, which waits for it and then reads, so a read asked before the rename
-/// never stands for one after it. A rename whose name the last read already states sends nothing: Fabric's own rename
-/// reads the profile back after its write (`ProfileSettings`), and the member event the server then syncs for that
-/// rename names what the read-back already showed; a read-back still under way is waited for and then compared.
+/// never stands for one after it. A change whose name and photo the last read already states sends nothing: Fabric's
+/// own change reads the profile back after its write (`ProfileSettings`), and the member event the server then syncs
+/// for it states what the read-back already showed; a read-back still under way is waited for and then compared. A
+/// profile field that makes no member event (`m.tz`) is read again when Settings opens on the account
+/// (`ProfileSettings.refresh()`).
 ///
 /// ```swift
 /// let reads = OwnProfileReads(feed: feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
-///     storedName: { ... })
+///     storedProfile: { ... })
 /// let registration = reads.observe { state, occasion in show(state) }
 /// reads.startFollowing()
 /// ```
@@ -33,8 +35,8 @@ package final class OwnProfileReads {
     package private(set) var renames = OwnProfileRenames()
     /// Reads the profile from the server.
     private let reader: @Sendable () async -> OwnProfileState
-    /// The name the user's own stored member events state now.
-    private let storedName: @Sendable () async -> StoredMemberName?
+    /// The name and photo the user's own stored member events state now.
+    private let storedProfile: @Sendable () async -> StoredMemberProfile?
     /// The account's feed, whose membership commits the follower hears.
     private let feed: ChangeFeed
     /// The follower, counted in the feed's census.
@@ -48,13 +50,13 @@ package final class OwnProfileReads {
     /// Whether the follower runs.
     private var following = false
 
-    /// Reads made by `read` that follow `feed`'s membership commits through `storedName`.
+    /// Reads made by `read` that follow `feed`'s membership commits through `storedProfile`.
     package init(
-        feed: ChangeFeed, read: @escaping @Sendable () async -> OwnProfileState, storedName: @escaping @Sendable () async -> StoredMemberName?
+        feed: ChangeFeed, read: @escaping @Sendable () async -> OwnProfileState, storedProfile: @escaping @Sendable () async -> StoredMemberProfile?
     ) {
         self.feed = feed
         reader = read
-        self.storedName = storedName
+        self.storedProfile = storedProfile
         tasks = ModelTasks(census: feed.census)
     }
 
@@ -82,21 +84,21 @@ package final class OwnProfileReads {
         }
     }
 
-    /// Starts the follower, once: it subscribes, then notes the stored name, then reads, so a rename committed in
-    /// between is in the read and a later one wakes it with a name that differs.
+    /// Starts the follower, once: it subscribes, then notes the stored name and photo, then reads, so a change committed
+    /// in between is in the read and a later one wakes it with a name or photo that differs.
     package func startFollowing() {
         guard !following else {
             return
         }
         following = true
         let subscription = feed.subscribe([.membership])
-        let storedName = storedName
+        let storedProfile = storedProfile
         tasks.spawn { [weak self] in
-            var stored = await storedName()
+            var stored = await storedProfile()
             _ = await self?.current(.started)
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
-                let now = await storedName()
+                let now = await storedProfile()
                 guard now != stored else {
                     continue
                 }
@@ -106,18 +108,18 @@ package final class OwnProfileReads {
         }
     }
 
-    /// A commit changed the name the user's own member events state to `name` (none when the store could not say): the
-    /// profile is read again for the rename, unless the last read, or the read under way once it ends, already states
-    /// that name. That read is then the server's profile after the rename (Fabric's own read-back after its write), so
-    /// a second read would only fetch the same name again.
-    private func renamed(to name: StoredMemberName?) async {
+    /// A commit changed the name or photo the user's own member events state to `stored` (none when the store could not
+    /// say): the profile is read again, unless the last read, or the read under way once it ends, already states that
+    /// name and photo. That read is then the server's profile after the change (Fabric's own read-back after its write),
+    /// so a second read would only fetch the same profile again.
+    private func renamed(to stored: StoredMemberProfile?) async {
         renames.heard += 1
         if joined != nil {
             _ = await TrackedContinuation.wait { (resumer: TrackedResumer<OwnProfileState, Never>) in
                 joined?.append(resumer)
             }
         }
-        if let name, case .loaded(let profile) = latest, Self.name(of: profile) == name {
+        if let stored, case .loaded(let profile) = latest, Self.name(of: profile) == stored.name, profile.avatar == stored.photo.uri {
             renames.alreadyRead += 1
             return
         }
@@ -169,7 +171,7 @@ package final class OwnProfileReads {
     }
 }
 
-/// What the own profile's follower did with the renames of the user's own member events it heard.
+/// What the own profile's follower did with the changes of the name or photo of the user's own member events it heard.
 nonisolated package struct OwnProfileRenames: Sendable, Equatable {
     /// The renames heard: commits that changed the name the own member events state.
     package var heard = 0
@@ -190,7 +192,7 @@ nonisolated package struct OwnProfileRenames: Sendable, Equatable {
 nonisolated package enum OwnProfileOccasion: Sendable, Equatable {
     /// The follower started.
     case started
-    /// A commit changed the name the user's own member events state.
+    /// A commit changed the name or photo the user's own member events state.
     case renamed
     /// A reader asked: Settings' first showing, or the read-back after its own change.
     case asked
