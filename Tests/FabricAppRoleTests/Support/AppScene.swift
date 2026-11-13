@@ -222,7 +222,9 @@ final class AppScene {
     /// The owner's first outbound steps are answered as a server with nothing stored for this device answers them: the
     /// identity gate's rollback marker is account data the server keeps, absent until the gate writes it and then what
     /// the last write stored, so the gate's read-back shows its write and it confirms the store, and outbound work may
-    /// go out (EI 1.7); the device's key upload is taken. Everything else in the background is answered `503`, a server
+    /// go out (EI 1.7); the device list the gate reads beside it names both devices the scene's accounts sign in with
+    /// (`APPROLEDEV`, `APPROLEDEV2`), as a server lists the user's devices, so no write drops the other account's key;
+    /// the device's key upload is taken. Everything else in the background is answered `503`, a server
     /// temporarily unavailable for it: the server facts refresh (`/versions`, `/capabilities`, `/media/config`,
     /// `/auth_metadata`), the key backup's version, the own-key query, the joined rooms a skeleton is checked against,
     /// profiles, the presence a one-to-one conversation reads when shown, TURN credentials, the login flows and contact
@@ -232,7 +234,7 @@ final class AppScene {
     /// one; every other request is held until the test answers it.
     nonisolated static let backgroundAnswers: [SceneAnswer] = [
         .accountData(.read, prefix: rollbackMarkerPrefix), .accountData(.write, prefix: rollbackMarkerPrefix),
-        SceneAnswer(.get, path: "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[]}"#),
+        SceneAnswer(.get, path: "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[{"device_id":"APPROLEDEV"},{"device_id":"APPROLEDEV2"}]}"#),
         SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
         .unavailable(.get, path: "/_matrix/client/versions"), .unavailable(.get, path: "/_matrix/client/v3/capabilities"),
         .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
