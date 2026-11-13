@@ -39,8 +39,9 @@ struct ServerTimeSendCompositionTests {
     /// Where a plaintext event would be sent.
     nonisolated static let plaintextSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.message/"
     /// Where the identity gate's rollback markers are read and written, as the request path carries it: the account's one
-    /// document of every device's marker (`app.fabric.rollback_markers`).
-    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_markers"
+    /// document of every device's marker (`app.fabric.rollback_markers`), and the per-device document
+    /// (`app.fabric.rollback_marker.<device>`) a build before it used; the route keeps each path's document apart.
+    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_marker"
     /// The account's devices as the server lists them, which the gate's marker edit reads to drop departed devices.
     nonisolated static let devicesPath = "/_matrix/client/v3/devices"
     /// The owner's key upload, the first answer of a launch.
