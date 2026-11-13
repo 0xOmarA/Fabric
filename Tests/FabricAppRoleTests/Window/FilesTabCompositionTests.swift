@@ -1,0 +1,149 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricStrings
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The conversation header's Files tab in the production window (DESIGN.md 3.13.8, 3.26.1, 3.26.4): pressed through
+/// Accessibility as VoiceOver and the acceptance driver press it, it replaces the message list with the room's photos
+/// and videos, newest first, then its documents; the filter and the count follow; opening an item shows Quick Look over
+/// the tab's items in their shown order. The tab is the one the window builds over the account's store.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct FilesTabCompositionTests {
+    /// The room holds two photos, a video and a PDF. Files shows the photos and the video newest first with "3 Items",
+    /// in the card in place of the transcript and the composer; Photos narrows it to the two photos ("2 Photos");
+    /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos hands Quick Look the two photos
+    /// from the second.
+    @Test func filesTabListsPhotosVideosAndDocumentsAndOpensQuickLookOverThem() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = filesTab.accessibilityPerformPress()
+        await open.scene.settle { window.filesTab?.shownEntries.count == 3 }
+        let tab = try #require(window.filesTab)
+        let all = tab.shownEntries.map(\.id.rawValue)
+        let allCount = tab.countLabel.stringValue
+        let inCard = tab.view.isDescendant(of: window.conversationCard.view) && !tab.view.isHiddenOrHasHiddenAncestor
+        let transcriptHidden = window.timeline.view.isHiddenOrHasHiddenAncestor && window.pane.composerSurface.isHiddenOrHasHiddenAncestor
+        tab.choose(FilesTabVisualFilter.photos)
+        await open.scene.settle { window.filesTab?.shownEntries.count == 2 }
+        let photos = tab.shownEntries.map(\.id.rawValue)
+        let photoCount = tab.countLabel.stringValue
+        tab.openItem(at: 1)
+        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
+        let series = window.statistics.quickLookSeries.first
+        tab.choose(FilesTabSegment.documents)
+        await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
+        let documents = tab.shownEntries.map(\.id.rawValue)
+        let documentCount = tab.countLabel.stringValue
+        await open.close()
+
+        // Assert
+        #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
+        #expect(allCount == "3 Items")
+        #expect(inCard)
+        #expect(transcriptHidden)
+        #expect(photos == ["$dune:fabric.test", "$beach:fabric.test"])
+        #expect(photoCount == "2 Photos")
+        #expect(series?.entries.map(\.id.rawValue) == photos)
+        #expect(series?.index == 1)
+        #expect(documents == ["$report:fabric.test"])
+        #expect(documentCount == "1 Document")
+    }
+
+    /// A room with no media shows the Photos & Videos empty state ("No Photos") once its history is read, and the
+    /// Documents empty state in that segment; the count reads zero.
+    @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = filesTab.accessibilityPerformPress()
+        await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
+        let tab = try #require(window.filesTab)
+        let photosTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
+        tab.choose(FilesTabSegment.documents)
+        await open.scene.settle { (window.filesTab?.stateView as? TextStateView)?.titleLabel?.stringValue == L10n.filesTabNoDocuments() }
+        let documentsTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
+        let count = tab.countLabel.stringValue
+        await open.close()
+
+        // Assert
+        #expect(photosTitle == L10n.filesTabNoPhotos())
+        #expect(documentsTitle == L10n.filesTabNoDocuments())
+        #expect(count == "0 Documents")
+    }
+
+    /// Opening the Files tab of a room of 40 photos asks the media repository only for the tiles the grid has on screen,
+    /// never for all 40, and sends no read receipt: the tab reads, it does not tell anyone.
+    @Test func filesTabAsksOnlyForTheTilesOnScreenAndSendsNoReceipt() async throws {
+        // Arrange
+        let photos = (0..<40).map { index in
+            Self.message(
+                "$pic\(index):fabric.test",
+                #"{"msgtype":"m.image","body":"pic\#(index).png","url":"mxc://fabric.test/pic\#(index)","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#,
+                at: Int64(100 + index))
+        }
+        let open = try await OpenWindow.launch(rooms: 1, extra: photos)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.commandsSettled()
+        let receiptsBefore = Self.receipts(in: open)
+        let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = filesTab.accessibilityPerformPress()
+        await open.scene.settle { window.filesTab?.shownEntries.count == 40 }
+        let tab = try #require(window.filesTab)
+        tab.view.layoutSubtreeIfNeeded()
+        await open.scene.settle { tab.subscribingItems == tab.grid.visibleItems().count }
+        await open.commandsSettled()
+        let onScreen = tab.grid.visibleItems().count
+        let subscribing = tab.subscribingItems
+        let asked = Set(open.scene.transport.paths.compactMap { path in
+            path.range(of: #"fabric\.test/pic[0-9]+"#, options: .regularExpression).map { String(path[$0]) }
+        })
+        let receiptsAfter = Self.receipts(in: open)
+        await open.close()
+
+        // Assert
+        #expect(onScreen > 0)
+        #expect(onScreen < 40)
+        #expect(subscribing == onScreen)
+        #expect(asked.count <= onScreen)
+        #expect(receiptsAfter == receiptsBefore)
+    }
+
+    /// The receipts and read markers the scene's server received so far.
+    static func receipts(in open: OpenWindow) -> Int {
+        open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") }.count
+    }
+
+    /// The room's media: photos at 100 and 200, a PDF at 300, a video at 400 (seconds after the scene's base).
+    static let media: [SceneMessage] = [
+        message("$beach:fabric.test", #"{"msgtype":"m.image","body":"beach.png","url":"mxc://fabric.test/beach","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#, at: 100),
+        message("$dune:fabric.test", #"{"msgtype":"m.image","body":"dune.png","url":"mxc://fabric.test/dune","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#, at: 200),
+        message("$report:fabric.test", #"{"msgtype":"m.file","body":"report.pdf","url":"mxc://fabric.test/report","info":{"mimetype":"application/pdf","size":4321}}"#, at: 300),
+        message("$clip:fabric.test", #"{"msgtype":"m.video","body":"clip.mp4","url":"mxc://fabric.test/clip","info":{"mimetype":"video/mp4","w":640,"h":480,"size":9999}}"#, at: 400),
+    ]
+
+    /// A message of the first room with `content`, sent `seconds` after the scene's base time.
+    static func message(_ id: String, _ content: String, at seconds: Int64) -> SceneMessage {
+        SceneMessage(
+            room: try! RoomId("!room0:fabric.test"), id: id, type: "m.room.message", content: content, timestamp: 1_700_000_000_000 + seconds * 1_000)
+    }
+}
