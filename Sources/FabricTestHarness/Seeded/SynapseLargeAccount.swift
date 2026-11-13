@@ -50,6 +50,12 @@ package struct SynapseLargeAccount: Sendable {
         /// rooms, and 430 small rooms of three members.
         package static let firstSyncMeasurement = Shape(users: 150, rooms: 500, encryptedRooms: 50, directRooms: 20)
 
+        /// The first-sync measurement's account with `rooms` rooms instead of 500: the same 50 encrypted rooms of 150
+        /// members and 20 direct rooms, the rest small rooms (the sliding-sync probe's 2,000-room account).
+        package static func firstSyncMeasurement(rooms: Int) -> Shape {
+            Shape(users: 150, rooms: rooms, encryptedRooms: 50, directRooms: 20)
+        }
+
         /// The script's arguments for the shape.
         var arguments: [String] {
             [
@@ -68,13 +74,13 @@ package struct SynapseLargeAccount: Sendable {
     }
 
     /// The large account of acceptance rows I1 to I3 (`Tests/Peers/seed/seed_rows_i_account.py`, which calls the rows'
-    /// own `fill`): 385 joined rooms, 60 of them encrypted with 20 members, one of 10,000 messages, and 4 spaces; the
-    /// same account `LargeAccount.prepareAcceptanceRows(suite:)` seeds into tuwunel.
+    /// own `fill` in `scripts/acceptance/large_account.py`): 385 joined rooms, 60 of them encrypted with 20 members, one
+    /// of 10,000 messages, and 4 spaces; the same account `LargeAccount.prepareAcceptanceRows(suite:)` seeds into tuwunel.
     package static func prepareAcceptanceRows() async throws(HarnessFailure) -> SynapseLargeAccount {
         let environment = HarnessEnvironment.current
         return try await prepare(
             name: "rows-i-account", script: environment.peersDirectory.appending(path: "seed/seed_rows_i_account.py", directoryHint: .notDirectory),
-            namedAlsoBy: [LargeAccount.acceptanceRowsFill(environment)], arguments: [])
+            namedAlsoBy: LargeAccount.acceptanceRowsFill(environment), arguments: [])
     }
 
     /// The account `script` seeds with `arguments`, cached under `name` and the digests of the script, of the files

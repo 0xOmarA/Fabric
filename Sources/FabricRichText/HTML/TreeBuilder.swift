@@ -11,7 +11,10 @@
 /// that break out of foreign content (`p`, `div`, `b`, `table` and the others the standard lists) close the foreign
 /// elements first, so text after them shows as it does in a browser. Text and elements met directly in a table, a
 /// row group or a row are foster-parented before the table, as the standard does, so they read in the order a
-/// browser shows them. Elements nested deeper than `maximumDepth`
+/// browser shows them. Formatting elements (`a`, `b`, `i`, `font` and the others the standard lists) are kept in the
+/// standard's list of active formatting elements: a misnested end tag runs the adoption agency algorithm and a
+/// formatting element a block closed is reopened before the next text, so a link covers the text a browser links.
+/// Elements nested deeper than `maximumDepth`
 /// are unwrapped into their text (the spec's nesting limit), which also bounds every recursion over the tree.
 /// Web-platform-tests' tree construction cases check it (`ParserConformanceTests`).
 enum TreeBuilder {
@@ -69,6 +72,12 @@ private struct Builder {
         /// For an element foster-parented out of a table, the stack index of the element it goes into when it closes
         /// (-1 for the fragment), which is the table's parent, so it lands before the table.
         var fosterParent: Int?
+        /// The element's number within this tree construction, which the list of active formatting elements refers to.
+        let id: Int
+        /// Whether the standard has taken the element off the stack while it still holds open elements (an `a`
+        /// that a later `a` ended inside a table): searches pass over it, and it closes as soon as it is the current
+        /// node.
+        var detached = false
         /// The children collected so far.
         var children: [HTMLNode] = []
         /// Whether searches in the default scope stop here, worked out once when the element opens.
@@ -81,7 +90,11 @@ private struct Builder {
         let isTableContext: Bool
 
         /// An open element of `namespace`, foster-parented into `fosterParent` when that is not nil.
-        init(name: String, kind: HTMLElementKind, attributes: [HTMLAttribute], namespace: Namespace = .html, fosterParent: Int? = nil) {
+        init(
+            id: Int, name: String, kind: HTMLElementKind, attributes: [HTMLAttribute], namespace: Namespace = .html,
+            fosterParent: Int? = nil
+        ) {
+            self.id = id
             self.name = name
             self.kind = kind
             self.attributes = attributes
@@ -90,7 +103,7 @@ private struct Builder {
             switch namespace {
             case .html:
                 limitsTableScope = name == "template"
-                limitsGeneralScope = limitsTableScope || name == "object" || name == "marquee" || name == "applet"
+                limitsGeneralScope = limitsTableScope || name == "object" || name == "marquee" || name == "applet" || name == "select"
                 isForeign = false
                 isTableContext = Builder.isTableContext(kind)
             case .svg, .math:
@@ -137,7 +150,7 @@ private struct Builder {
 
     /// Which of the standard's scopes a search for an open element uses.
     enum Scope {
-        /// The default scope, which `template`, `object`, `marquee`, `applet` and integration points limit.
+        /// The default scope, which `template`, `object`, `marquee`, `applet`, `select` and integration points limit.
         case general
         /// Table scope, for table parts, which only `template` limits.
         case table
@@ -187,6 +200,49 @@ private struct Builder {
     /// Names of start tags past the depth limit that were unwrapped, innermost last, so their end tags do
     /// not close a kept element of the same name.
     private var unwrapped: [String] = []
+    /// The standard's list of active formatting elements, most recent last.
+    private var formatting: [FormattingEntry] = []
+    /// The number the next open element gets.
+    private var nextID = 0
+
+    /// One entry of the list of active formatting elements.
+    enum FormattingEntry {
+        /// A scope marker, put down by a cell, a caption, `object`, `marquee`, `applet` or `template`.
+        case marker
+        /// A formatting element, by the number of its open element and what a reopened copy needs.
+        case element(id: Int, name: String, kind: HTMLElementKind, attributes: [HTMLAttribute])
+
+        /// The open element's number, nil for a marker.
+        var id: Int? {
+            switch self {
+            case .marker: nil
+            case .element(let id, _, _, _): id
+            }
+        }
+    }
+
+    /// The formatting elements of the standard.
+    private static let formattingNames: Set<String> = [
+        "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
+    ]
+
+    /// The elements that put a marker on the list of active formatting elements.
+    private static let markerNames: Set<String> = ["applet", "object", "marquee", "template", "td", "th", "caption"]
+
+    /// The elements of the standard's special category that can be open (void ones never are).
+    private static let specialNames: Set<String> = [
+        "address", "applet", "article", "aside", "blockquote", "body", "button", "caption", "center", "colgroup", "dd",
+        "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frameset",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "html", "iframe", "li", "listing", "main",
+        "marquee", "menu", "nav", "noembed", "noframes", "noscript", "object", "ol", "p", "plaintext", "pre", "script",
+        "search", "section", "select", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
+        "th", "thead", "title", "tr", "ul", "xmp",
+    ]
+
+    /// The most entries the list of active formatting elements keeps; the oldest goes first. The standard has no
+    /// limit, but reopening a list that grows with the input would make construction quadratic, so this bounds it
+    /// for inputs no message writes.
+    private static let maximumFormattingEntries = 64
 
     /// Applies one token.
     mutating func apply(_ token: HTMLToken) {
@@ -221,6 +277,16 @@ private struct Builder {
             clearBackToTableContext()
         }
         closeImplicitly(before: kind)
+        if tag.name == "a" {
+            endActiveAnchor()
+        }
+        if Self.reconstructs(before: kind, name: tag.name), !(fosterTarget != nil && Self.staysInTable(kind, name: tag.name)) {
+            reconstructFormatting()
+        }
+        if tag.name == "nobr", openIndex(of: "nobr", stoppingAt: { $0.isTableBoundary || Self.isCell($0) || $0 == .caption }) != nil {
+            _ = adoptionAgency("nobr")
+            reconstructFormatting()
+        }
         let fosterParent = fosterTarget.flatMap { Self.staysInTable(kind, name: tag.name) ? nil : $0 }
         if tag.name == "svg" || tag.name == "math" {
             startForeign(tag, kind: kind, namespace: tag.name == "svg" ? .svg : .math, fosterParent: fosterParent)
@@ -234,7 +300,229 @@ private struct Builder {
             unwrapped.append(tag.name)
             return
         }
-        stack.append(OpenElement(name: tag.name, kind: kind, attributes: tag.attributes, fosterParent: fosterParent))
+        push(name: tag.name, kind: kind, attributes: tag.attributes, fosterParent: fosterParent)
+    }
+
+    /// Opens an HTML element, with its entry or marker on the list of active formatting elements.
+    private mutating func push(name: String, kind: HTMLElementKind, attributes: [HTMLAttribute], fosterParent: Int?) {
+        let element = makeElement(name: name, kind: kind, attributes: attributes, fosterParent: fosterParent)
+        stack.append(element)
+        if Self.markerNames.contains(name) {
+            formatting.append(.marker)
+        } else if Self.formattingNames.contains(name) {
+            addFormatting(element)
+        }
+    }
+
+    /// A new open element with the next number.
+    private mutating func makeElement(
+        name: String, kind: HTMLElementKind, attributes: [HTMLAttribute], namespace: Namespace = .html, fosterParent: Int? = nil
+    ) -> OpenElement {
+        nextID += 1
+        return OpenElement(id: nextID, name: name, kind: kind, attributes: attributes, namespace: namespace, fosterParent: fosterParent)
+    }
+
+    /// Puts `element` on the list of active formatting elements, after removing the earliest of three equal ones
+    /// since the last marker (the standard's Noah's Ark clause) and the oldest entry beyond the list's bound.
+    private mutating func addFormatting(_ element: OpenElement) {
+        let sinceMarker = (formatting.lastIndex { $0.id == nil }.map { $0 + 1 }) ?? 0
+        let equal = formatting.indices.dropFirst(sinceMarker).filter { index in
+            guard case .element(_, let name, _, let attributes) = formatting[index] else { return false }
+            return name == element.name && Set(attributes) == Set(element.attributes)
+        }
+        if equal.count >= 3, let earliest = equal.first {
+            formatting.remove(at: earliest)
+        }
+        if formatting.count >= Self.maximumFormattingEntries, let oldest = formatting.firstIndex(where: { $0.id != nil }) {
+            formatting.remove(at: oldest)
+        }
+        formatting.append(.element(id: element.id, name: element.name, kind: element.kind, attributes: element.attributes))
+    }
+
+    /// Removes the entries after the last marker, and the marker, from the list of active formatting elements.
+    private mutating func clearFormattingToLastMarker() {
+        let marker = formatting.lastIndex { $0.id == nil } ?? 0
+        formatting.removeSubrange(marker...)
+    }
+
+    /// The stack index of the open element numbered `id`, nil when it is not on the stack.
+    private func stackIndex(of id: Int) -> Int? {
+        stack.lastIndex { $0.id == id && !$0.detached }
+    }
+
+    /// The standard's "reconstruct the active formatting elements": reopens, in order, the formatting elements a
+    /// block or a cell closed before their end tag, so the next text or inline element sits inside them again.
+    private mutating func reconstructFormatting() {
+        guard let last = formatting.last, let lastID = last.id, stackIndex(of: lastID) == nil else { return }
+        var first = formatting.count - 1
+        while first > 0, let id = formatting[first - 1].id, stackIndex(of: id) == nil {
+            first -= 1
+        }
+        for index in first..<formatting.count {
+            guard stack.count < TreeBuilder.maximumDepth,
+                case .element(_, let name, let kind, let attributes) = formatting[index]
+            else { return }
+            let element = makeElement(name: name, kind: kind, attributes: attributes, fosterParent: fosterTarget)
+            stack.append(element)
+            formatting[index] = .element(id: element.id, name: name, kind: kind, attributes: attributes)
+        }
+    }
+
+    /// Whether a start tag of `kind` reopens the active formatting elements first: inline and unknown elements do,
+    /// blocks, lists, tables and the elements of the head do not.
+    private static func reconstructs(before kind: HTMLElementKind, name: String) -> Bool {
+        switch kind {
+        case .anchor, .styled, .lineBreak, .span, .font, .image, .replyFallback: true
+        case .otherVoid(let void): ["area", "input", "keygen", "wbr"].contains(void)
+        case .dropped(let dropped): ["svg", "math", "object", "embed", "xmp"].contains(dropped)
+        case .other(let other): !kind.closesParagraph && !["form", "plaintext", "textarea", "dd", "dt", "frameset"].contains(other)
+        case .paragraph, .heading, .blockquote, .unorderedList, .orderedList, .listItem, .rule, .division, .preformatted,
+            .table, .tableSection, .tableRow, .tableCell, .caption, .details, .summary, .document:
+            false
+        }
+    }
+
+    /// The standard's adoption agency algorithm for the end tag `subject` of a formatting element; false when no
+    /// formatting element of that name is active, and the end tag is handled like any other.
+    private mutating func adoptionAgency(_ subject: String) -> Bool {
+        if let current = stack.last, current.namespace == .html, current.name == subject,
+            !formatting.contains(where: { $0.id == current.id })
+        {
+            close(downTo: stack.count - 1)
+            return true
+        }
+        for _ in 0..<8 {
+            let sinceMarker = (formatting.lastIndex { $0.id == nil }.map { $0 + 1 }) ?? 0
+            guard
+                let entry = formatting.indices.dropFirst(sinceMarker).last(where: { index in
+                    guard case .element(_, let name, _, _) = formatting[index] else { return false }
+                    return name == subject
+                }), let id = formatting[entry].id
+            else { return false }
+            guard let element = stackIndex(of: id) else {
+                formatting.remove(at: entry)
+                return true
+            }
+            guard isInScope(element) else {
+                return true
+            }
+            guard let block = ((element + 1)..<stack.count).first(where: { Self.isSpecial(stack[$0]) && !stack[$0].detached }),
+                stack.count < TreeBuilder.maximumDepth
+            else {
+                close(downTo: element)
+                formatting.removeAll { $0.id == id }
+                return true
+            }
+            adopt(formattingElement: element, furthestBlock: block)
+        }
+        return true
+    }
+
+    /// Whether the open element at `index` is in the standard's default scope: no table, cell, caption or other
+    /// scope boundary between it and the current node.
+    private func isInScope(_ index: Int) -> Bool {
+        !stack[(index + 1)...].contains { element in
+            !element.detached
+                && (element.limits(.general) || element.kind.isTableBoundary || Self.isCell(element.kind) || element.kind == .caption)
+        }
+    }
+
+    /// Whether an open element is in the standard's special category.
+    private static func isSpecial(_ element: OpenElement) -> Bool {
+        element.namespace == .html ? specialNames.contains(element.name) : element.isIntegrationPoint
+    }
+
+    /// One pass of the adoption agency's outer loop for the formatting element at stack index `formattingIndex` and
+    /// the furthest block above it at `blockIndex`. The elements between them close where they are, except that the
+    /// formatting ones nearest the block (at most three) are copied around the block; the block moves to the common
+    /// ancestor (or the innermost copy), its content moves into a new copy of the formatting element inside it, and
+    /// that copy takes the formatting element's place on the list and on the stack, just above the block.
+    private mutating func adopt(formattingElement formattingIndex: Int, furthestBlock blockIndex: Int) {
+        let formattingElement = stack[formattingIndex]
+        var bookmarkAfter: Int?
+        var copies: [OpenElement] = []
+        var counter = 0
+        for index in stride(from: blockIndex - 1, to: formattingIndex, by: -1) {
+            counter += 1
+            let node = stack[index]
+            guard let listIndex = formatting.firstIndex(where: { $0.id == node.id }) else { continue }
+            guard counter <= 3 else {
+                formatting.remove(at: listIndex)
+                continue
+            }
+            let copy = makeElement(name: node.name, kind: node.kind, attributes: node.attributes)
+            formatting[listIndex] = .element(id: copy.id, name: copy.name, kind: copy.kind, attributes: copy.attributes)
+            if copies.isEmpty {
+                bookmarkAfter = copy.id
+            }
+            copies.append(copy)
+        }
+        for index in stride(from: blockIndex - 1, through: formattingIndex, by: -1) {
+            let node = stack[index]
+            append(.element(HTMLElement(kind: node.kind, attributes: node.attributes, children: node.children)), into: node.fosterParent ?? index - 1)
+        }
+        var block = stack[blockIndex]
+        let blockChildren = block.children
+        block.children = []
+        var replacement = makeElement(name: formattingElement.name, kind: formattingElement.kind, attributes: formattingElement.attributes)
+        replacement.children = blockChildren
+        var segment = Array(copies.reversed())
+        if segment.isEmpty {
+            block.fosterParent = formattingElement.fosterParent
+        } else {
+            segment[0].fosterParent = formattingElement.fosterParent
+            block.fosterParent = nil
+        }
+        segment.append(block)
+        segment.append(replacement)
+        let blockParent = formattingIndex + copies.count - 1
+        let replacementIndex = formattingIndex + copies.count + 1
+        let shift = segment.count - (blockIndex - formattingIndex + 1)
+        let above = stack[(blockIndex + 1)...].map { element -> OpenElement in
+            var element = element
+            element.fosterParent = element.fosterParent.map { parent in
+                switch parent {
+                case ..<formattingIndex: parent
+                case formattingIndex..<blockIndex: blockParent
+                case blockIndex: replacementIndex
+                default: parent + shift
+                }
+            }
+            return element
+        }
+        stack = Array(stack[..<formattingIndex]) + segment + above
+        let replacementEntry = FormattingEntry.element(
+            id: replacement.id, name: replacement.name, kind: replacement.kind, attributes: replacement.attributes)
+        let formattingEntry = formatting.firstIndex { $0.id == formattingElement.id }
+        if let formattingEntry {
+            formatting.remove(at: formattingEntry)
+        }
+        if let bookmarkAfter, let after = formatting.firstIndex(where: { $0.id == bookmarkAfter }) {
+            formatting.insert(replacementEntry, at: after + 1)
+        } else {
+            formatting.insert(replacementEntry, at: Swift.min(formattingEntry ?? formatting.count, formatting.count))
+        }
+    }
+
+    /// An `a` start tag while an `a` is active ends that one first, through the adoption agency, and takes it off
+    /// the list and the stack if the algorithm left it there.
+    private mutating func endActiveAnchor() {
+        let sinceMarker = (formatting.lastIndex { $0.id == nil }.map { $0 + 1 }) ?? 0
+        guard
+            let entry = formatting.indices.dropFirst(sinceMarker).last(where: { index in
+                guard case .element(_, "a", _, _) = formatting[index] else { return false }
+                return true
+            }), let id = formatting[entry].id
+        else { return }
+        _ = adoptionAgency("a")
+        formatting.removeAll { $0.id == id }
+        if let index = stackIndex(of: id) {
+            if index == stack.count - 1 {
+                close(downTo: index)
+            } else {
+                stack[index].detached = true
+            }
+        }
     }
 
     /// Whether a start tag met directly in a table stays there rather than being foster-parented: table parts and
@@ -285,8 +573,7 @@ private struct Builder {
             unwrapped.append(tag.name)
             return
         }
-        stack.append(
-            OpenElement(name: tag.name, kind: kind, attributes: tag.attributes, namespace: namespace, fosterParent: fosterParent))
+        stack.append(makeElement(name: tag.name, kind: kind, attributes: tag.attributes, namespace: namespace, fosterParent: fosterParent))
     }
 
     /// Whether `tag` ends foreign content.
@@ -333,13 +620,9 @@ private struct Builder {
             {
                 close(downTo: section)
             }
-        case .anchor:
-            if let anchor = openIndex(of: "a", stoppingAt: { $0.isBlockBoundary }) {
-                close(downTo: anchor)
-            }
         case .styled, .paragraph, .blockquote, .unorderedList, .orderedList, .rule, .lineBreak, .division, .span,
             .font, .image, .preformatted, .table, .caption, .details, .summary, .replyFallback, .document, .dropped,
-            .otherVoid, .other:
+            .otherVoid, .other, .anchor:
             break
         }
     }
@@ -385,6 +668,9 @@ private struct Builder {
             unwrapped.removeLast()
             return
         }
+        if Self.formattingNames.contains(name), adoptionAgency(name) {
+            return
+        }
         if let index = openIndex(of: name, stoppingAt: Self.endTagBoundary(for: kind), scope: Self.scope(ofEndTag: kind)) {
             close(downTo: index)
         }
@@ -401,8 +687,11 @@ private struct Builder {
     /// Appends text to the innermost open element, merging it with a preceding text node; text other than
     /// whitespace met directly in a table goes before the table.
     private mutating func append(text: String) {
-        let fostered = text.contains { !HTMLBytes.isWhitespace($0) } ? fosterTarget : nil
-        append(.text(text), into: fostered)
+        let visible = text.contains { !HTMLBytes.isWhitespace($0) }
+        if !inForeignNamespace, visible || fosterTarget == nil {
+            reconstructFormatting()
+        }
+        append(.text(text), into: visible ? fosterTarget : nil)
     }
 
     /// Appends a node to the innermost open element or the fragment.
@@ -432,8 +721,11 @@ private struct Builder {
 
     /// Pops open elements until the one at `index` is closed, attaching each to its parent.
     private mutating func close(downTo index: Int) {
-        while stack.count > index, let open = stack.popLast() {
+        while stack.count > index || stack.last?.detached == true, let open = stack.popLast() {
             append(.element(HTMLElement(kind: open.kind, attributes: open.attributes, children: open.children)), into: open.fosterParent)
+            if open.namespace == .html, Self.markerNames.contains(open.name) {
+                clearFormattingToLastMarker()
+            }
         }
     }
 
@@ -449,7 +741,7 @@ private struct Builder {
     private func openIndex(
         where predicate: (OpenElement) -> Bool, stoppingAt boundary: (HTMLElementKind) -> Bool, scope: Scope = .general
     ) -> Int? {
-        for index in stack.indices.reversed() {
+        for index in stack.indices.reversed() where !stack[index].detached {
             if predicate(stack[index]) {
                 return index
             }

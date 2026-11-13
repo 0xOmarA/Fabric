@@ -49,6 +49,12 @@ extension MediaRepository {
         case .deferred(let instant):
             record.phase = .deferred(instant)
             armTimer(key, at: instant, &record)
+        case .network(.rateLimited(let wait)):
+            /* The server asked to wait: the fetch is queued, not failed, until the time it named (the coordinator holds
+               the request until then anyway), or the backoff's when it named none. */
+            let instant = wait.map { awake.now.advanced(by: max($0, Self.shortestRateLimitWait)) } ?? record.budget.retryInstant(after: awake.now)
+            record.phase = .deferred(instant)
+            armTimer(key, at: instant, &record)
         case .network(.rejected(.unrecognized, _)) where generation == .unknown:
             generation = .legacy
             record.phase = .idle
@@ -173,6 +179,9 @@ extension MediaRepository {
             }
         }
     }
+
+    /// The shortest wait after a 429, so a `Retry-After: 0` never turns into a hot loop (the coordinator's own minimum).
+    static let shortestRateLimitWait = Duration.seconds(1)
 
     /// Arms the retry timer of `key` for `instant`.
     func armTimer(_ key: MediaResourceKey, at instant: ClockReading, _ record: inout FetchRecord) {

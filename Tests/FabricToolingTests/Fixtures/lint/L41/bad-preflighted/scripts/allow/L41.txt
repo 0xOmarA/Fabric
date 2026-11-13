@@ -1,0 +1,2 @@
+# Allowlist of lint L41.
+scripts/acceptance/rows_x.py:shot  # preflighted: claims a preflight the file never reads

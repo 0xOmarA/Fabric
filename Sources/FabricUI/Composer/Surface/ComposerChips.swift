@@ -126,7 +126,9 @@ nonisolated package enum ComposerFileKind: Sendable, Equatable {
 /// glyph, its name in 15 pt bold `body` cut in the middle and its type in 13 pt `metaText`; an image or a video shows its
 /// thumbnail aspect-filled, and until a thumbnail is read (or when none can be) the photo or video glyph on `tileFill`,
 /// so a chip is never blank; a video's frame carries its length bottom leading, a play glyph and "1:32" in white on
-/// `mediaDim`, as Slack's clip chip does (`composer/059`). The remove button shows on hover.
+/// `mediaDim`, as Slack's clip chip does (`composer/059`). The remove button shows while the chip is hovered or the button
+/// has the keyboard (DESIGN.md C56); otherwise it is invisible but stays in the key-view loop, so Tab reaches it and the
+/// keyboard can take an attachment out again, and while invisible it takes no click.
 package final class ComposerChipView: ComposerFillView {
     /// The file tile's side, Slack's.
     package static let tileSide: CGFloat = 36
@@ -202,7 +204,11 @@ package final class ComposerChipView: ComposerFillView {
             addSubview(name)
             addSubview(detail)
         }
-        remove.isHidden = true
+        remove.alphaValue = 0
+        remove.focusChanged = { [weak self] focused in
+            self?.removeFocused = focused
+            self?.refreshRemove()
+        }
         addSubview(remove)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -258,15 +264,7 @@ package final class ComposerChipView: ComposerFillView {
 
     /// "1:32", or "1:02:05" past an hour.
     nonisolated package static func lengthText(_ seconds: Double) -> String {
-        let whole = Int(max(seconds, 0).rounded())
-        let hours = whole / 3600
-        let minutes = (whole % 3600) / 60
-        let rest = whole % 60
-        let seconds = rest < 10 ? "0\(rest)" : "\(rest)"
-        guard hours > 0 else {
-            return "\(minutes):\(seconds)"
-        }
-        return "\(hours):\(minutes < 10 ? "0\(minutes)" : "\(minutes)"):\(seconds)"
+        ClockText.text(wholeSeconds: Int64(max(seconds, 0).rounded()))
     }
 
     /// The tile 13 pt in with the name and type after it, or the thumbnail (or its glyph) filling the chip with a
@@ -304,13 +302,25 @@ package final class ComposerChipView: ComposerFillView {
         tracking = area
     }
 
+    /// Whether the pointer is over the chip.
+    private var pointerInside = false
+    /// Whether the remove button has the keyboard.
+    private var removeFocused = false
+
     /// The remove button shows on hover.
     override package func mouseEntered(with event: NSEvent) {
-        remove.isHidden = false
+        pointerInside = true
+        refreshRemove()
     }
 
-    /// And hides when the pointer leaves.
+    /// And goes when the pointer leaves, unless it has the keyboard.
     override package func mouseExited(with event: NSEvent) {
-        remove.isHidden = true
+        pointerInside = false
+        refreshRemove()
+    }
+
+    /// The remove button shows while the chip is hovered or the button has the keyboard.
+    package func refreshRemove() {
+        remove.alphaValue = pointerInside || removeFocused ? 1 : 0
     }
 }

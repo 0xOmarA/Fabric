@@ -27,14 +27,15 @@ package final class AccessChangeFeeds: Sendable {
         activity = time.activity
     }
 
-    /// A new feed of `principal` on `connection` for `interest`, held until its stream ends.
-    package func open(on connection: Int, principal: PeerMeasurement, interest: ChangeInterest) -> OpenedFeed {
+    /// A new feed of `principal` on `connection` for `interest`, held until its stream ends; `channel` when the connection
+    /// is a Claude Code channel connection (`--claude-channel`), whose feed takes channel pushes (8.7).
+    package func open(on connection: Int, principal: PeerMeasurement, interest: ChangeInterest, channel: Bool = false) -> OpenedFeed {
         let pair = TrackedStream<ServerChange>.makeStream()
         let number = table.withLock { table -> UInt64 in
             table.last &+= 1
             table.feeds[table.last] = FeedEntry(
                 connection: connection, principal: principal, interest: interest, continuation: pair.continuation, listing: nil, sent: [:], pending: [],
-                shown: [])
+                shown: [], channel: channel, throttle: ChannelThrottle())
             return table.last
         }
         pair.continuation.onTermination = { [weak self] _ in self?.close(number) }
@@ -44,7 +45,11 @@ package final class AccessChangeFeeds: Sendable {
     /// The feeds open now.
     package var open: [FeedView] {
         table.withLock { table in
-            table.feeds.map { FeedView(id: FeedID(number: $0.key), connection: $0.value.connection, principal: $0.value.principal, interest: $0.value.interest) }
+            table.feeds.map {
+                FeedView(
+                    id: FeedID(number: $0.key), connection: $0.value.connection, principal: $0.value.principal, interest: $0.value.interest,
+                    channel: $0.value.channel)
+            }
                 .sorted { $0.id.number < $1.id.number }
         }
     }
@@ -113,6 +118,21 @@ package final class AccessChangeFeeds: Sendable {
                 }
                 self?.flush(uri, on: id)
             }
+        }
+    }
+
+    /// Whether feed `id` may carry a channel push of the event at `position` in `conversation` now (8.7): within its
+    /// throttle the push goes, carrying how many pushes were folded since the last one and where the first of them was;
+    /// over a bound it is folded into the next push. `nil` when the feed ended.
+    package func admitPush(on id: FeedID, account: AccountKey, conversation: RoomId?, position: EventPosition) -> ChannelAdmission? {
+        let now = clock.now
+        return table.withLock { table -> ChannelAdmission? in
+            guard var entry = table.feeds[id.number] else {
+                return nil
+            }
+            let admission = entry.throttle.admit(account: account, conversation: conversation, position: position, now: now)
+            table.feeds[id.number] = entry
+            return admission
         }
     }
 
@@ -196,6 +216,56 @@ package struct FeedView: Sendable {
     package let principal: PeerMeasurement
     /// What it asked for.
     package let interest: ChangeInterest
+    /// Whether it is a Claude Code channel connection's feed (8.7).
+    package let channel: Bool
+}
+
+/// What the channel throttle decided for one push (agent access 8.7).
+package enum ChannelAdmission: Sendable, Hashable {
+    /// The push goes, with how many earlier pushes were folded into it and where the first of them was (the push's own
+    /// position when none was).
+    case send(folded: Int, from: EventPosition)
+    /// Over a bound: folded into the next push.
+    case folded
+}
+
+/// One channel connection's throttle (agent access 8.7): one push per conversation per 30 seconds, 20 per minute and
+/// 200 per hour, on the injected clock; a push over any bound is folded into the next push's count.
+struct ChannelThrottle: Sendable {
+    /// The shortest time between two pushes of one conversation.
+    static let perConversation = Duration.seconds(30)
+    /// The most pushes in any minute.
+    static let perMinute = 20
+    /// The most pushes in any hour.
+    static let perHour = 200
+
+    /// When each conversation was last pushed.
+    private var last: [String: ClockReading] = [:]
+    /// When the pushes of the last hour went, oldest first.
+    private var sent: [ClockReading] = []
+    /// How many pushes were folded since the last one went.
+    private var folded = 0
+    /// Where the first folded push's event was, per account (a cursor is bound to one account).
+    private var foldedFrom: [AccountKey: EventPosition] = [:]
+
+    /// Decides the push of `account`'s event at `position` in `conversation` at `now`.
+    mutating func admit(account: AccountKey, conversation: RoomId?, position: EventPosition, now: ClockReading) -> ChannelAdmission {
+        sent.removeAll { !(now < $0.advanced(by: .seconds(3600))) }
+        let key = account.rawValue + "|" + (conversation?.rawValue ?? "")
+        let lastMinute = sent.count { now < $0.advanced(by: .seconds(60)) }
+        let recent = last[key].map { now < $0.advanced(by: Self.perConversation) } ?? false
+        guard !recent, lastMinute < Self.perMinute, sent.count < Self.perHour else {
+            folded += 1
+            foldedFrom[account] = foldedFrom[account] ?? position
+            return .folded
+        }
+        last[key] = now
+        sent.append(now)
+        let admission = ChannelAdmission.send(folded: folded, from: foldedFrom[account] ?? position)
+        folded = 0
+        foldedFrom = [:]
+        return admission
+    }
 }
 
 /// What a feed's client was last listed (agent access 4.4 step 6, 8.6): its standing and the accounts and scopes of its
@@ -239,6 +309,10 @@ private struct FeedEntry: Sendable {
     var pending: Set<String>
     /// The subscribed URIs its client's grant showed at the last change of access, so only a narrowing ends one.
     var shown: Set<String>
+    /// Whether it is a Claude Code channel connection's feed.
+    let channel: Bool
+    /// Its channel pushes' throttle.
+    var throttle: ChannelThrottle
 }
 
 /// What one update does.

@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Callable, Dict, List, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "acceptance"))
@@ -53,8 +53,10 @@ DRIVER_GATE = re.compile(r"static func start\([^)]*\)\s*throws\(Refusal\)\s*->\s
 # Debug-only code a release executable must not hold: the crash points' environment reader and process-wide arming,
 # which `#if DEBUG` keeps out of release builds (branch crash-points-debug-only; the symbols as `swift-demangle` prints
 # them, from .build/acceptance-scout/suite-settings-for-preview.txt). CrashPoint, CrashPointArming,
-# CrashPoints.withRules/withScope and LogoutCrashPoint stay in release builds and read no environment.
-DEBUG_ONLY_STRINGS = ["FABRIC_CRASH_POINTS"]
+# CrashPoints.withRules/withScope and LogoutCrashPoint stay in release builds and read no environment. The test copy's
+# crash file (Sources/FabricCrashFile, backbone 1.6.1) is debug-only too: its signal handlers, their installer and the
+# account they write; a crash of the owner's app stays the system's, with its normal report.
+DEBUG_ONLY_STRINGS = ["FABRIC_CRASH_POINTS", "fabric test crash: "]
 DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("CrashPoints.environmentVariable", re.compile(r"\bFabricCore\.CrashPoints\.environmentVariable\b")),
     ("CrashPoints.arm(", re.compile(r"\bFabricCore\.CrashPoints\.arm\(")),
@@ -63,7 +65,18 @@ DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("CrashPoints.(environmentArming in _)", re.compile(r"\bCrashPoints\.\(environmentArming in _")),
     ("CrashPoints.(arming in _)", re.compile(r"\bCrashPoints\.\(arming in _")),
     ("CrashPoint.(debugReach in _)", re.compile(r"\bCrashPoint\.\(debugReach in _")),
+    ("CrashPoints.trap(at:)", re.compile(r"\bCrashPoints\.trap\(at:")),
+    ("fabric_crash_file_install", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_install\b")),
+    ("fabric_crash_file_trap", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_trap\b")),
+    ("handleCrash (the crash file's signal handler)", re.compile(r"(?<![A-Za-z0-9])_?handleCrash\b")),
 ]
+
+# The channel the executable was compiled as: `BuildIdentity.channel`'s getter returns the case's index in the
+# `Channel` enum as a constant (`mov w0, #<index>; ret`), in release and debug builds alike. The checked-in channel is the
+# tests one, which bundle.sh rewrites to the --channel of a real bundle for its build.
+CHANNEL_GETTER = "_$s10FabricCore13BuildIdentityO7channelAA7ChannelOvgZ"
+# The Info.plist key bundle.sh writes into a test copy only, naming the channel it was compiled as.
+BUILD_CHANNEL_KEY = "FabricBuildChannel"
 
 failures: List[str] = []
 
@@ -133,9 +146,60 @@ def check_debug_only(app: Path) -> None:
         report(False, "no debug-only code in the executable", f"the executable could not be read, so nothing is shown: {error}")
         return
     report(not found, "no debug-only code in the executable",
-           f"the string {DEBUG_ONLY_STRINGS[0]} and the crash points' environment reader and arming "
-           f"({', '.join(label for label, _ in DEBUG_ONLY_SYMBOLS)}) are absent from strings -a and the demangled "
+           f"the strings {', '.join(repr(text) for text in DEBUG_ONLY_STRINGS)}, the crash points' environment reader "
+           f"and arming and the test copy's crash file ({', '.join(label for label, _ in DEBUG_ONLY_SYMBOLS)}) are "
+           "absent from strings -a and the demangled "
            "symbols" if not found else "the release executable holds debug-only code: " + "; ".join(found))
+
+
+def channel_cases(source: Path) -> List[str]:
+    """The cases of the `Channel` enum in declaration order (their indices are the getter's constants)."""
+    text = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
+    body = re.search(r"enum Channel\b[^{]*\{(.*?)\n\}", text, re.S)
+    return re.findall(r"^\s*case\s+([a-z]\w*)\s*$", body.group(1), re.M) if body else []
+
+
+def compiled_index(disassembly: str) -> Optional[int]:
+    """The constant the channel getter returns, from `otool -tV -p <getter>`: its first two instructions are
+    `mov w0, #<n>` and `ret`; None for any other shape."""
+    lines = [line.split("\t", 1)[-1].strip() for line in disassembly.splitlines()
+             if re.match(r"^[0-9a-f]{8,16}\t", line)]
+    if len(lines) < 2 or lines[1] != "ret":
+        return None
+    found = re.fullmatch(r"mov\s+w0, #(0x[0-9a-f]+|\d+)", lines[0])
+    return int(found.group(1), 0) if found else None
+
+
+def channel_problems(info: dict, index: Optional[int], cases: List[str], expected: str, tests_names: Tuple[str, str]) -> List[str]:
+    """What shows the bundle is not a `expected` build: a compiled channel other than it (or one that cannot be read),
+    the test copies' channel key in Info.plist, or the tests channel's identifier or display name."""
+    problems = []
+    if index is None or not 0 <= index < len(cases):
+        problems.append(f"the executable's compiled channel cannot be read (getter constant {index}, cases {cases})")
+    elif cases[index] != expected:
+        problems.append(f"the executable was compiled as the {cases[index]} channel")
+    if BUILD_CHANNEL_KEY in info:
+        problems.append(f"Info.plist carries {BUILD_CHANNEL_KEY} = {info[BUILD_CHANNEL_KEY]!r}, which only a test copy has")
+    identifier, display = tests_names
+    if info.get("CFBundleIdentifier") == identifier or info.get("CFBundleDisplayName") == display:
+        problems.append(f"Info.plist names the tests channel ({info.get('CFBundleIdentifier')}, "
+                        f"{info.get('CFBundleDisplayName')!r})")
+    return problems
+
+
+def check_channel(app: Path, source: Path) -> None:
+    executable = app / "Contents" / "MacOS" / "Fabric"
+    info = plist(app / "Contents" / "Info.plist")
+    disassembly = run(["/usr/bin/otool", "-tV", "-p", CHANNEL_GETTER, str(executable)])
+    index = compiled_index(disassembly.stdout) if disassembly.returncode == 0 else None
+    cases = channel_cases(source)
+    identity = plist(source / "Packaging" / "Identity.plist").get("Bundles", {}).get("tests", {})
+    problems = channel_problems(info, index, cases, CHANNEL, (identity.get("BundleIdentifier", "app.fabric.mac.tests"),
+                                                             identity.get("DisplayName", "Fabric Tests")))
+    report(not problems, "compiled as the expected channel, not the tests one",
+           f"BuildIdentity.channel returns {index} ({cases[index] if index is not None and index < len(cases) else '?'} "
+           f"of {cases}), Info.plist carries no {BUILD_CHANNEL_KEY} and names neither the tests channel's identifier "
+           f"nor its display name" if not problems else "; ".join(problems))
 
 
 def plist(path: Path) -> dict:
@@ -330,6 +394,7 @@ def main(argv: List[str]) -> int:
         return 64
     steps: List[Callable[[], object]] = [
         lambda: check_signature(app, source), lambda: check_entitlements(app, source), lambda: check_info(app),
+        lambda: check_channel(app, source),
         lambda: check_agent(app), lambda: check_settings(app, source), lambda: check_debug_only(app),
         lambda: check_k1(app, source),
         lambda: check_subsystem(source),

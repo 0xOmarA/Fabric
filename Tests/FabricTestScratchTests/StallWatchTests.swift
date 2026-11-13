@@ -38,8 +38,8 @@ struct StallWatchTests {
     }
 
     /// The watch follows the stream the process's `--event-stream-output-path` names, in either spelling, with the
-    /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise; a process
-    /// without a stream is not watched.
+    /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise, and writes its
+    /// verdict where `FABRIC_STALL_VERDICT` names, nowhere when it is empty; a process without a stream is not watched.
     @Test func theWatchReadsItsStreamAndBoundFromTheProcess() {
         // Arrange
         let helper = ["swiftpm-testing-helper", "--test-bundle-path", "B.xctest", "--event-stream-output-path", "/run/events.jsonl", "B"]
@@ -49,9 +49,13 @@ struct StallWatchTests {
         let joined = StallWatch.configured(arguments: ["helper", "--event-stream-output-path=/run/e.jsonl"], environment: [:])
         let unreadable = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_STACK_SECONDS": "0"])
         let withoutStream = StallWatch.configured(arguments: ["helper", "--test-bundle-path", "B.xctest"], environment: [:])
+        let verdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": "/run/stall-unit.txt"])
+        let emptyVerdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": ""])
 
         // Assert
         #expect(named == StallWatch(stream: URL(filePath: "/run/events.jsonl"), bound: .seconds(120)))
+        #expect(verdict?.verdictFile == URL(filePath: "/run/stall-unit.txt"))
+        #expect(emptyVerdict != nil && emptyVerdict?.verdictFile == nil)
         #expect(joined == StallWatch(stream: URL(filePath: "/run/e.jsonl"), bound: .seconds(240)))
         #expect(unreadable?.bound == .seconds(240))
         #expect(withoutStream == nil)
@@ -93,7 +97,7 @@ struct StallWatchTests {
         let stall = Stall(quiet: .seconds(240), running: ["S/first()", "S/second()"])
 
         // Act
-        StallWatch.report(stall, thread: parked.place, to: output.fileDescriptor)
+        StallWatch.report(stall, thread: parked.place, usage: Self.quiet, to: output.fileDescriptor)
         parked.release()
         try output.close()
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
@@ -102,9 +106,39 @@ struct StallWatchTests {
         #expect(parked.place > 0)
         #expect(lines.first == "test process stall: no test ended for 240 s; the stack of thread \(parked.place):")
         #expect(lines.last == "test process stall: 2 tests started and not ended: S/first(), S/second()")
+        #expect(lines.contains { $0.hasPrefix("test process stall: ") && $0.contains("the process used 1.2 s of processor in 240 s (1% of one processor); the machine's load was 3.5 on 16 processors") }, "\(lines)")
         #expect(lines.contains { $0.contains("_sigtramp") }, "\(lines)")
         #expect(lines.contains { $0.contains("_dispatch_semaphore_wait_slow") }, "\(lines)")
         #expect(lines.contains { $0.contains("parkedForTheStallDump") }, "\(lines)")
+    }
+
+    /// After the stalled thread's own stack the report lists every thread of the process, each read by the watch with
+    /// its name, run state and stack: a thread that never registered and blocks the stall signal (it was started from a
+    /// worker of the cooperative pool, whose mask it inherits) is shown waiting in the function it is parked in, and
+    /// the main thread is marked.
+    @Test func aReportListsEveryThreadWithItsStackEvenOneThatBlocksTheSignal() throws {
+        // Arrange
+        let parked = ParkedThread(named: "stall test unregistered", registering: false)
+        parked.start()
+        let file = try TestScratch.newFolder(named: "stall").appending(path: "threads.txt")
+        try Data().write(to: file)
+        let output = try FileHandle(forWritingTo: file)
+        let stall = Stall(quiet: .seconds(240), running: ["S/first()"])
+
+        // Act
+        StallWatch.report(stall, thread: 0, usage: Self.quiet, to: output.fileDescriptor)
+        parked.release()
+        try output.close()
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
+
+        // Assert
+        let header = try #require(lines.firstIndex { $0.contains("\"stall test unregistered\"") }, "\(lines)")
+        let stack = lines[(header + 1)...].prefix { !$0.hasPrefix("thread ") && !$0.hasPrefix("test process stall:") }
+        #expect(parked.place == -1)
+        #expect(lines.contains { $0.hasPrefix("test process stall: ") && $0.contains("threads besides the stall watch") })
+        #expect(lines[header].contains(": waiting, "), "\(lines[header])")
+        #expect(stack.contains { $0.contains("parkedForTheStallDump") }, "\(stack)")
+        #expect(lines.contains { $0.hasPrefix("thread ") && $0.contains(" (main) ") }, "\(lines)")
     }
 
     /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:
@@ -123,6 +157,56 @@ struct StallWatchTests {
         #expect(gated)
     }
 
+    /// A stall's verdict comes from the process's processor time over the stall and its threads' states: busy at half a
+    /// processor or more; else parked when no thread could run, starved when one could on a machine loaded to its
+    /// processors, slow when one could on a machine with processors to spare.
+    @Test func aStallIsBusyParkedStarvedOrSlowByItsProcessorTimeTheLoadAndItsThreads() {
+        // Arrange
+        let working = StallUsage(processorSeconds: 236, seconds: 240, load: 312.4, processors: 16)
+        let idle = StallUsage(processorSeconds: 0.2, seconds: 240, load: 312.4, processors: 16)
+        let spare = StallUsage(processorSeconds: 0.2, seconds: 240, load: 3.5, processors: 16)
+
+        // Act
+        let busy = working.verdict(runningThreads: 3)
+        let parked = idle.verdict(runningThreads: 0)
+        let starved = idle.verdict(runningThreads: 5)
+        let slow = spare.verdict(runningThreads: 2)
+
+        // Assert
+        #expect(busy == .busy(working))
+        #expect(parked == .parked(idle))
+        #expect(starved == .starved(idle, runningThreads: 5))
+        #expect(slow == .slow(spare, runningThreads: 2))
+        #expect(busy.description == "busy: the process used 236.0 s of processor in 240 s (98% of one processor); the machine's load was 312.4 on 16 processors")
+        #expect(starved.description.hasPrefix("starved: 5 threads could run; the process used 0.2 s of processor in 240 s (0% of one processor)"))
+    }
+
+    /// The verdict file holds, a line each, the verdict's word, the report's verdict line, its line of tests started
+    /// and not ended, and those tests' IDs separated by tabs, for the runner to read without parsing the console.
+    @Test func theVerdictFileHoldsTheWordTheLinesAndTheTestsNotEnded() {
+        // Arrange
+        let stall = Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5", "M.BTests/b(value:)/B.swift:9:5"])
+        let starved = StallVerdict.starved(StallUsage(processorSeconds: 32.7, seconds: 240, load: 225.1, processors: 16), runningThreads: 2)
+
+        // Act
+        let record = StallWatch.verdictRecord(stall, verdict: starved)
+        let parked = StallWatch.verdictRecord(Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5"]), verdict: .parked(Self.quiet))
+
+        // Assert
+        #expect(record.split(separator: "\n", omittingEmptySubsequences: false) == [
+            "starved",
+            "test process stall: starved: 2 threads could run; the process used 32.7 s of processor in 240 s (14% of one processor); "
+                + "the machine's load was 225.1 on 16 processors",
+            "test process stall: 2 tests started and not ended: M.ATests/a()/A.swift:3:5, M.BTests/b(value:)/B.swift:9:5",
+            "M.ATests/a()/A.swift:3:5\tM.BTests/b(value:)/B.swift:9:5",
+            "",
+        ])
+        #expect(parked.hasPrefix("parked\ntest process stall: parked: every thread waits; "))
+    }
+
+    /// A stall's usage with little processor time on a machine with processors to spare.
+    static let quiet = StallUsage(processorSeconds: 1.2, seconds: 240, load: 3.5, processors: 16)
+
     /// One line of an event stream as Swift Testing writes it.
     static func event(_ kind: String, _ test: String) -> String {
         #"{"kind":"event","payload":{"instant":{"absolute":1,"since1970":1},"kind":"\#(kind)","messages":[],"testID":"\#(test)"},"version":"6.4.0"}"#
@@ -138,8 +222,16 @@ private final class ParkedThread: Sendable {
     /// What ends its wait.
     private let gate = DispatchSemaphore(value: 0)
 
-    /// A thread not started yet.
-    init() {}
+    /// Whether the thread registers with the stall dump, which unblocks the stall signal on it.
+    private let registering: Bool
+    /// The thread's name.
+    private let name: String
+
+    /// A thread not started yet, named `name`, registering with the stall dump unless `registering` is false.
+    init(named name: String = "stall test parked", registering: Bool = true) {
+        self.name = name
+        self.registering = registering
+    }
 
     /// Its number with the stall dump.
     var place: Int32 {
@@ -148,13 +240,17 @@ private final class ParkedThread: Sendable {
 
     /// Starts the thread and returns once it registered.
     func start() {
-        Thread { [self] in parkedForTheStallDump(self) }.start()
+        let thread = Thread { [self] in parkedForTheStallDump(self) }
+        thread.name = name
+        thread.start()
         registered.wait()
     }
 
     /// Registers the calling thread and waits for `release()`.
     func park() {
-        number.withLock { $0 = StallWatch.registerCurrentThread() }
+        if registering {
+            number.withLock { $0 = StallWatch.registerCurrentThread() }
+        }
         registered.signal()
         gate.wait()
     }

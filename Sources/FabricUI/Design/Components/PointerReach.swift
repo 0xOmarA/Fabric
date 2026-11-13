@@ -17,9 +17,11 @@ extension NSView {
         guard let window = FormKit.window(of: self), let content = window.contentView else {
             return .outsideWindow
         }
-        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
-        let local = content.convert(point, from: nil)
-        guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
+        HoverWork.hitTests += 1
+        /* `hitTest` takes the point in the content view's superview, the window's frame view, which lies at the window's
+           origin, unflipped and unscaled: a point in window coordinates is already in its coordinates. The content view
+           itself may be flipped (the main window's `FieldView` is), so a point converted into it is not. */
+        guard let hit = content.hitTest(point) else {
             return .nothing
         }
         return .view(hit)
@@ -36,6 +38,25 @@ extension NSView {
         case .nothing: false
         case .view(let hit): hit.isDescendant(of: self)
         }
+    }
+}
+
+/// What the hover costs, counted as it runs, for the tests that pin it: a hover may cost a few hit tests per pointer
+/// move or scroll frame and redraw only what changed, whatever the number of rows loaded.
+@MainActor
+package enum HoverWork {
+    /// Window hit tests the hover asked for.
+    package static var hitTests = 0
+    /// Hover looks that changed (a row's hover, a replies bar's, a bar cell's fill), each a redraw.
+    package static var lookChanges = 0
+    /// Row views the timeline's hover code walked.
+    package static var rowVisits = 0
+
+    /// Starts counting from zero.
+    package static func reset() {
+        hitTests = 0
+        lookChanges = 0
+        rowVisits = 0
     }
 }
 
@@ -118,5 +139,53 @@ package final class PointerHover: NSResponder {
         }
         isHovered = hovered
         view?.pointerHoverChanged(hovered)
+    }
+}
+
+/// A pointer shape the interface shows by its own decision.
+package enum PointerShape: Sendable, Equatable {
+    /// The arrow, over anything that is not a link.
+    case arrow
+    /// The pointing hand, over a link, a pill or a card a click opens, as Slack shows it.
+    case pointingHand
+
+    /// The system cursor of the shape.
+    package var cursor: NSCursor {
+        switch self {
+        case .arrow: .arrow
+        case .pointingHand: .pointingHand
+        }
+    }
+}
+
+/// The pointer shape a view shows by the rule of `receivesClick(at:)`: the view decides the shape for each point (the
+/// pointing hand only over a link where a click would reach it, so never under a scrim, a card's layer or a hover bar
+/// lying over it, which a cursor rect cannot tell), and this sets it when it changes, from the view's cursor update,
+/// moves and exit. `show` sets the system cursor; a test replaces it to read the shapes, so no test sets the real one.
+@MainActor
+package final class PointerCursor {
+    /// Shows a shape: the system cursor's `set()`, or a test's recorder.
+    package var show: (PointerShape) -> Void = { $0.cursor.set() }
+    /// The shape this view set last, nil while the pointer is not over the view.
+    package private(set) var shown: PointerShape?
+
+    /// A cursor that has shown nothing.
+    package init() {}
+
+    /// The pointer is over the view where the view decides `shape`: it shows, if it is not showing already.
+    package func follow(_ shape: PointerShape) {
+        guard shape != shown else {
+            return
+        }
+        shown = shape
+        show(shape)
+    }
+
+    /// The pointer left the view: a hand the view set goes back to the arrow.
+    package func leave() {
+        if shown == .pointingHand {
+            show(.arrow)
+        }
+        shown = nil
     }
 }

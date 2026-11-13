@@ -17,7 +17,7 @@ internal import FabricSync
 /// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
 /// square selection and hover fills. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
-package final class RoomListRowView: NSTableRowView, PointerHoverable {
+package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
@@ -64,14 +64,20 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     }
     /// Whether the pointer is over the row.
     package private(set) var hovered = false
+    /// Whether the row holds the list's keyboard cursor: the list has keyboard focus and the row is the selected one
+    /// (C34: the `listFocusRing` ring).
+    package var keyboardFocused = false {
+        didSet { if keyboardFocused != oldValue { needsDisplay = true } }
+    }
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
     private var avatarImage = RowAvatarSubscription.none
-    /// The hover: only where the pointer is over the view and a click there would reach it.
-    private let pointerHover = PointerHover()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
+    /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
+    package func showHover(_ hovered: Bool) {
+        guard hovered != self.hovered else {
+            return
+        }
         self.hovered = hovered
         needsDisplay = true
     }
@@ -215,6 +221,36 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     /// The frame of the `bell.slash` after a muted row's name, nil on a row with alerts on (tests read it back).
     package var muteMarkFrame: NSRect? {
         muteMark.isHidden ? nil : muteMark.frame
+    }
+
+    /// Every part the row shows, by name, with its frame as laid out in the row's coordinates: the avatar or count tile,
+    /// the glyph, the name, its suffix and mute mark, the time, the count pill or dot, the trailing glyphs and the preview
+    /// lines; a hidden part or an empty label is left out (tests check that no two overlap and each lies in the row).
+    package var shownParts: [(part: String, frame: NSRect)] {
+        var parts: [(String, NSView)] = [("avatar", avatar), ("glyph", glyph), ("mute", muteMark)]
+        if let countTile {
+            parts.append(("countTile", countTile))
+        }
+        if let pill {
+            parts.append(("pill", pill))
+        }
+        if let dot {
+            parts.append(("dot", dot))
+        }
+        parts += [("name", name), ("suffix", suffix), ("time", time), ("preview", preview), ("previewTail", previewTail)]
+        parts += trailingViews.enumerated().map { ("trailing\($0.offset)", $0.element) }
+        return parts.compactMap { part, view in
+            if view.isHidden || view.frame.isEmpty {
+                return nil
+            }
+            if let label = view as? NSTextField, label.stringValue.isEmpty {
+                return nil
+            }
+            if let image = view as? NSImageView, image.image == nil {
+                return nil
+            }
+            return (part, view.frame)
+        }
     }
 
     /// The frames of the parts as laid out, in the row's coordinates (tests read them back).
@@ -532,7 +568,7 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     /// The pill the selection and hover draw in: on a compact row inset 8 pt from both sides of the pane over the row's
     /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
     /// with previews.
-    var selectionRect: NSRect {
+    package var selectionRect: NSRect {
         guard density == .compact else {
             return bounds
         }
@@ -546,14 +582,29 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         density == .standard ? NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1) : nil
     }
 
-    /// Draws the row, then a standard row's hairline over its fills.
+    /// Draws the row, then a standard row's hairline over its fills, then the keyboard focus ring.
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let separatorRect else {
-            return
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        if let separatorRect {
+            FabricColor.resolved(.listTile, in: appearance).color.setFill()
+            separatorRect.fill()
         }
-        FabricColor.resolved(.listTile, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
-        separatorRect.fill()
+        if let focusRingRect {
+            FabricColor.resolved(isSelected ? .listSelectedText : .listFocusRing, in: appearance).color.setStroke()
+            let ring = NSBezierPath(roundedRect: focusRingRect, xRadius: Self.focusRingRadius - 1, yRadius: Self.focusRingRadius - 1)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+    }
+
+    /// The keyboard focus ring's outer radius (C34, 3.32.5).
+    static let focusRingRadius: CGFloat = 6
+
+    /// The line the keyboard focus ring is stroked along while the row holds the keyboard cursor: 2 pt wide, its outer
+    /// edge 2 pt inside the pill, radius 6 (C34, 3.32.5); nil otherwise (tests read it back).
+    package var focusRingRect: NSRect? {
+        keyboardFocused ? selectionRect.insetBy(dx: 3, dy: 3) : nil
     }
 
     /// The selected pill in `listSelected`, or `listSelectedInactive` while the window is not key.
@@ -589,12 +640,6 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restyle()
-    }
-
-    /// Tracks the pointer for the hover pill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        pointerHover.install(on: self)
     }
 
     /// The parts the current layout pass framed, left to right until the pass ends.
@@ -705,10 +750,14 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre)
         let timeEnd = slotStart < edge ? slotStart - 2 : edge + Self.labelPadding
-        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
-        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         let muteWidth = muteMark.isHidden ? 0 : (muteMark.image?.size.width ?? 0) + Self.muteGap
+        // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
+        // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
+        let nameWithTime = timeEnd - time.frame.width - 6 - labelX - suffixWidth - muteWidth
+        time.isHidden = time.stringValue.isEmpty || nameWithTime < min(name.frame.width, Self.standardNameFloor)
+        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
+        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5), size: suffix.frame.size))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
@@ -724,6 +773,10 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
 
     /// The padding a label's cell keeps on each side of its text.
     private static let labelPadding: CGFloat = 2
+
+    /// The least a standard row's name keeps beside the time: about six letters and the ellipsis at 15 pt. Below it the
+    /// time is left out, so it never lies over the name in a narrow DMs view.
+    static let standardNameFloor: CGFloat = 64
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
     /// it in slot order, 4 pt apart; not delivered and degraded never drop); returns the slot's leading edge.
@@ -761,7 +814,7 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         releaseAvatar()
         item = nil
         hovered = false
-        pointerHover.reset()
+        keyboardFocused = false
         accessibilityFocus = .unfocused
         onPress = { false }
     }

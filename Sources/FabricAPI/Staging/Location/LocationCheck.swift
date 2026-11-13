@@ -98,8 +98,10 @@ package enum UnreadableMetadata: String, Sendable, Hashable {
     case tiffUnreferenced
     /// A video or audio file in a container the check does not read, or whose structure does not parse.
     case mediaContainer
-    /// A timed metadata track in a format other than Apple's.
+    /// A timed metadata track in a format other than Apple's, or a track of another kind the check does not read.
     case movieTrack
+    /// A track of words the person sees: text, chapters, subtitles or captions.
+    case textTrack
     /// ID3 tags in a movie file.
     case id3
 }

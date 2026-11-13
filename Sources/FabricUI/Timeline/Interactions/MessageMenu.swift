@@ -59,6 +59,9 @@ nonisolated package enum MessageMenu {
             Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
         case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, key: "", modifiers: [], destructive: true)
         case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
+        case .open:
+            // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
+            Entry(action: action, title: L10n.actionOpen(), symbol: .eye, key: "", modifiers: [], destructive: false)
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: action == .deleteUnsent)

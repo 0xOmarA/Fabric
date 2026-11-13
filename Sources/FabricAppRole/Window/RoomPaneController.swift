@@ -197,6 +197,14 @@ package final class RoomPaneController: NSViewController {
             let listBottom = accessory + ComposerLayout.listGap
             timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
             status.frame = .zero
+        case .newConversation:
+            timeline.view.frame = .zero
+            composerSurface.frame.size.width = bounds.width
+            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            // The draft's line sits where the messages would be: the middle of the space above the composer.
+            let above = max(top - accessory, 0)
+            status.frame = NSRect(x: 24, y: accessory + above / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
@@ -239,6 +247,34 @@ package final class RoomPaneController: NSViewController {
         if isViewLoaded {
             view.needsLayout = true
         }
+    }
+
+    /// Shows New Message's conversation before it exists (a draft): no history, `line` where the messages would be (what
+    /// sending will do), `composer` at the foot, its attachments and first send going to `host` and its questions shown
+    /// as sheets on the window.
+    package func showNewConversation(composer: ComposerController, host: any ComposerHost, line: String) {
+        showTabContent(nil)
+        timeline.hide()
+        composer.host = host
+        composer.prompts = self
+        composer.window = hostWindow
+        apply(.newConversation(composer, line: line))
+    }
+
+    /// The line the draft of a conversation that does not exist yet shows where its messages would be, while it shows.
+    package var draftLine: String? {
+        guard case .newConversation(_, let line) = content else {
+            return nil
+        }
+        return line
+    }
+
+    /// The composer of New Message's conversation before it exists, while it shows.
+    package var newConversationComposer: ComposerController? {
+        guard case .newConversation(let composer, _) = content else {
+            return nil
+        }
+        return composer
     }
 
     /// Shows `text` instead of a room.
@@ -302,6 +338,17 @@ package final class RoomPaneController: NSViewController {
             timeline.view.isHidden = tabContent != nil
             composerSurface.isHidden = tabContent != nil
             status.isHidden = true
+        case .newConversation(let composer, let line):
+            standingBar?.removeFromSuperview()
+            standingBar = nil
+            standing = .composer
+            composerSurface.showReplacement(nil)
+            composerSurface.bind(composer)
+            timeline.view.isHidden = true
+            composerSurface.isHidden = false
+            status.stringValue = line
+            status.setVoiceOverLabel(line)
+            status.isHidden = false
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil
@@ -369,6 +416,9 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .open:
+            openRow(item, in: timeline)
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
                 Log.ui.notice("Cancel Upload chosen")
@@ -395,6 +445,7 @@ extension RoomPaneController: TimelineActionHandling {
             }
         case .edit:
             guard case .message(let message) = item.content, message.header.authorship == .own else {
+                Log.ui.notice("Edit opened nothing: the row is not an own message")
                 return
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
@@ -415,7 +466,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice:
+            .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
     }
@@ -452,7 +503,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             break
         }
     }
@@ -500,15 +551,26 @@ extension RoomPaneController: TimelineActionHandling {
     /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
+        guard let composer else {
+            Log.ui.notice("Edit opened nothing: the pane has no composer")
+            return
+        }
+        guard let key = timeline.model?.key else {
+            Log.ui.notice("Edit opened nothing: the timeline shows no conversation")
+            return
+        }
+        guard key.room == composer.model.room else {
+            Log.ui.notice("Edit opened nothing: the composer belongs to another conversation than the timeline")
             return
         }
         endInlineEdit()
         let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
+            Log.ui.notice("Edit opened nothing: the timeline does not show the message's row")
             editor.close()
             return
         }
+        Log.ui.notice("Edit opened the message's editor in its row")
         hostWindow?.makeFirstResponder(editor.composer.textView)
     }
 
@@ -603,7 +665,10 @@ extension RoomPaneController: ComposerHost {
 
     /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.
     package func composer(_ composer: ComposerController, perform action: SlashAction) {
-        slashCommand(action, composer.model.room)
+        guard let room = composer.model.room else {
+            return
+        }
+        slashCommand(action, room)
     }
 
     /// Escape with nothing to cancel gives focus back to the timeline.
@@ -705,6 +770,8 @@ package enum PaneContent {
     case room(ComposerController)
     /// A status line instead of a room.
     case status(String)
+    /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
+    case newConversation(ComposerController, line: String)
 }
 
 /// Which way a row's pin action changes the room's pinned list.

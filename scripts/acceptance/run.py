@@ -2,7 +2,7 @@
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked]
-                             [--configuration debug|release] [--record] [--list]
+                             [--configuration debug|release] [--record] [--pictures] [--list]
                              [--server tuwunel|synapse]
        scripts/acceptance.sh --prepare-notification-identity [--no-build] [--configuration debug|release]
        scripts/acceptance.sh --request-notification-permission | --check-notification-permission
@@ -34,10 +34,21 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --when-unlocked wait (reading only the session's lock state, every 30 s) until the screen is unlocked, then run
   --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
                   backend is written, since the in-app backend can see what VoiceOver does not
+  --pictures      let a row take a picture of a window (`screencapture -l`, row K7's colours and alignment). Without it
+                  no row ever calls screencapture, whatever this Mac allows: macOS can still ask the person at the
+                  Mac to confirm Screen Recording. Refused together with --record
   --list          list the automated rows and exit
   --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
                   template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
+
+  --plant-crash POINT
+                  every launch of the run's app gets FABRIC_CRASH_POINTS=POINT=trap, so a debug copy dies of
+                  the trap instruction, as of a Swift runtime trap, when it first reaches the crash point POINT: the proof
+                  that a crashed copy shows no Problem Reporter window and that its row fails with "the app crashed"
+                  and the crash's top frames. shared.uiState.afterCommit is reached by the app alone, as it opens its
+                  window state at launch; a sync point such as sync.afterParse is reached by whichever process owns the
+                  account. A run with it is never recorded
 
   --prepare-notification-identity
                   build the app (unless --no-build) and install it as the notification test identity's one bundle
@@ -84,6 +95,8 @@ TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
 COMPARE = kit.WORK / "compare"
 # The backend each row of this run used, so only outside runs become the record.
 BACKEND_OF: Dict[str, str] = {}
+# Each row whose app or agent crashed, with the crash as the runner reports it (`kit.Crash.summary`).
+CRASHED: Dict[str, str] = {}
 
 
 def stale_files(files: List[Path]) -> List[Path]:
@@ -143,10 +156,25 @@ def in_app_calls(spec: kit.RowSpec) -> int:
     return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
 
 
+NOT_APPLICABLE = "not applicable: "
+
+
+def not_applicable(spec: kit.RowSpec, configuration: str) -> str:
+    """Why `spec` does not apply to a copy built in `configuration`, or "" when it does: a row that needs a debug-only
+    facility (`row(debug_only=...)`) has nothing to run against in a release-configuration copy."""
+    if configuration == "release" and spec.debug_only:
+        return f"it needs {spec.debug_only}, and this copy is a release build"
+    return ""
+
+
 def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
-            driver: str = backends.AUTO, compare: bool = False) -> str:
-    identity = kit.NOTIFYING if spec.notifications else kit.parallel_identity(instance)
+            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug", pictures: bool = False) -> str:
     print(f"{spec.id}  {spec.title}", flush=True)
+    reason = not_applicable(spec, configuration)
+    if reason:
+        print(f"N/A {spec.id}: {reason}; neither passed nor failed", flush=True)
+        return NOT_APPLICABLE + reason
+    identity = kit.NOTIFYING if spec.notifications else kit.parallel_identity(instance)
     locked = kit.screen_locked()
     backend = backends.OUTSIDE if compare else backends.choose(driver, locked)
     if locked and spec.pixels:
@@ -178,6 +206,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     channel_before = kit.channel_state()
     watched_items = [f"{identity}.agent" for identity in (kit.NOTIFYING,) + kit.OWNER_IDENTITIES]
     items_before = {label: kit.job(label) for label in watched_items}
+    reporter_before = kit.problem_reporter_windows()
     t = None
     started = time.monotonic()
     passed = False
@@ -186,7 +215,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     skipped = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames, driver=backend,
-                    comparison=comparison, measures=spec.measures)
+                    comparison=comparison, measures=spec.measures, pictures=pictures)
         if spec.notifications:
             t.require_notification_permission()
         spec.body(t)
@@ -213,6 +242,20 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         # or during it) is skipped: nothing it saw is about the app.
         if t and not passed and backend == backends.OUTSIDE and (t.blind or (t.apps and kit.windows_unreachable())):
             blind = True
+        # A crash of the row's app or agent is the row's failure, whatever the row saw after it (no windows, a
+        # timeout): read before the clean-up removes the data root that holds the crash file.
+        crashes = t.crashes(passed) if t else []
+        if crashes:
+            passed = blind = False
+            skipped = refused = ""
+            t.evidence[:0] = [f"FAILED: {crash.summary()}" for crash in crashes]
+            CRASHED[spec.id] = crashes[0].summary()
+            appeared = kit.new_problem_reporter_windows(reporter_before, kit.PROBLEM_REPORTER_WAIT)
+            t.evidence[len(crashes):len(crashes)] = [
+                f"!! {len(appeared)} {kit.PROBLEM_REPORTER} window(s) appeared after the crash: "
+                + "; ".join(f"pid {w.get('pid')} {w.get('titles')}" for w in appeared) if appeared
+                else f"no {kit.PROBLEM_REPORTER} window appeared within {kit.PROBLEM_REPORTER_WAIT:g} s of the crash "
+                     f"({len(reporter_before)} were on screen before the row, none new)"]
         if t and t.driver_check:
             t.note(t.driver_check.summary())
             for line in t.driver_check.differences:
@@ -249,6 +292,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if steps:
         conditions += f", {len(steps)} step{'s' if len(steps) != 1 else ''} done in-app: " + "; ".join(steps)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions}, {backend} driver)"
+          + (f": {CRASHED[spec.id]}" if spec.id in CRASHED else "")
           + (f", kept in {instance.folder / spec.id}" if keep else "")
           + ("; not the record: run on the in-app driver" if backend == backends.IN_APP else ""), flush=True)
     if comparison is not None:
@@ -422,10 +466,23 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--when-unlocked", action="store_true")
     parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
+    parser.add_argument("--plant-crash", default=None)
     parser.add_argument("--request-notification-permission", action="store_true")
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
+    parser.add_argument("--pictures", action="store_true")
     args = parser.parse_args(argv)
+    if args.pictures and args.record:
+        print("--pictures is refused with --record: a recorded run takes no picture of a window", file=sys.stderr)
+        return 2
+    # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
+    kit.install_stop_signals()
+    if args.plant_crash is not None:
+        if not re.fullmatch(r"[A-Za-z0-9_.]+(\([0-9*]+\))?", args.plant_crash):
+            print(f"--plant-crash takes a crash point's name, such as shared.uiState.afterCommit, not {args.plant_crash!r}",
+                  file=sys.stderr)
+            return 64
+        kit.PLANTED_CRASH = args.plant_crash
 
     try:
         load_rows()
@@ -437,7 +494,8 @@ def main(argv: List[str]) -> int:
             spec = kit.ROWS[row_id]
             flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
                      + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else "")
-                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else ""))
+                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else "")
+                     + ("[debug builds only] " if spec.debug_only else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     if args.prepare_notification_identity:
@@ -488,10 +546,10 @@ def main(argv: List[str]) -> int:
                 if spec.notifications:
                     with kit.NotificationLock():
                         results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare)
+                                                  args.compare, args.configuration, args.pictures)
                 else:
                     results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare)
+                                                  args.compare, args.configuration, args.pictures)
                 if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
                     break
                 wait_for_load()
@@ -500,7 +558,9 @@ def main(argv: List[str]) -> int:
         print("interrupted; cleaning up", file=sys.stderr)
     finally:
         instance.release(args.keep)
-    if args.record and results and args.server != "tuwunel":
+    if args.record and results and args.plant_crash:
+        print("not recorded, run with a planted crash", flush=True)
+    elif args.record and results and args.server != "tuwunel":
         print(f"not recorded, run on {args.server}: records are reserved for the tuwunel outside driver", flush=True)
     elif args.record and results:
         inside = [r for r in results if BACKEND_OF.get(r) == backends.IN_APP]
@@ -509,12 +569,22 @@ def main(argv: List[str]) -> int:
         outside = {r: v for r, v in results.items() if r not in inside}
         if outside:
             record(outside)
+    print(summary(results))
+    failed = [r for r, v in results.items() if v == "fail"]
+    return 1 if failed or len(results) < len(selected) else 0
+
+
+def summary(results: Dict[str, str]) -> str:
+    """The run's last line: passed, failed, skipped and not applicable, each counted apart."""
     failed = [r for r, v in results.items() if v == "fail"]
     skipped = [r for r, v in results.items() if v.startswith("skipped")]
-    passed = len(results) - len(failed) - len(skipped)
-    print(f"{passed} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
-          + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else ""))
-    return 1 if failed or len(results) < len(selected) else 0
+    inapplicable = [r for r, v in results.items() if v.startswith(NOT_APPLICABLE)]
+    passed = [r for r, v in results.items() if v == "pass"]
+    crashed = [r for r in results if r in CRASHED]
+    return (f"{len(passed)} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
+            + (f", {len(crashed)} crashed: {' '.join(crashed)}" if crashed else "")
+            + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else "")
+            + (f", {len(inapplicable)} not applicable to this build: {' '.join(inapplicable)}" if inapplicable else ""))
 
 
 if __name__ == "__main__":

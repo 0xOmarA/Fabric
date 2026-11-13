@@ -13,8 +13,11 @@ internal import Synchronization
 /// ```
 ///
 /// Lines are written whole under one lock, so events from concurrent tasks never interleave. Every answer carries
-/// `exchangesInFlight`, the coordinator's exchanges on the wire when it was written, which a timeline sums across the
-/// hosts of a test (PN 4.4). Every event carries `at`, the real milliseconds since the host started (a `Stopwatch`
+/// `exchangesInFlight`, which a timeline sums across the hosts of a test (PN 4.4): the count the command read itself
+/// when its result states one (`settle` reads it while the host stayed settled), else the coordinator's exchanges on
+/// the wire when the answer was written. A count read at the write would undo `settle`'s: a response that arrived in
+/// between shows its exchange gone while its caller is still applying it, and the timeline would read that busy host
+/// as settled (2026-11-13). Every event carries `at`, the real milliseconds since the host started (a `Stopwatch`
 /// reading): it orders the events of one host in a transcript and is never an input to a decision or an assertion,
 /// which read the host's clocks through `clock` and `advanceClock` instead (owner decision 18). Each
 /// line is also written to standard error, which the harness keeps in the host's log file, so a failed test's
@@ -37,10 +40,11 @@ final class HostOutput: Sendable {
         self.sink = sink
     }
 
-    /// Writes a successful answer to command `id`, stating `exchangesInFlight` in an object result.
+    /// Writes a successful answer to command `id`, stating `exchangesInFlight` in an object result that does not state
+    /// its own.
     func answer(_ id: Int64, _ result: JSONValue, exchangesInFlight: Int) {
         var stated = result
-        if case .object(var members) = result {
+        if case .object(var members) = result, members["exchangesInFlight"] == nil {
             members["exchangesInFlight"] = .number(JSONNumber(Int64(exchangesInFlight)))
             stated = .object(members)
         }

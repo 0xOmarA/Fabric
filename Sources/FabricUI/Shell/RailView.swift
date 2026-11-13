@@ -107,6 +107,15 @@ package final class RailTileButton: KeyStopButton {
             applyMark()
         }
     }
+    /// A tab tile's count (3.5.3): the Mentions tab's rooms with a highlight; none while 0.
+    package var tabCount = 0 {
+        didSet {
+            guard tabCount != oldValue else {
+                return
+            }
+            applyMark()
+        }
+    }
     /// The space's name, which the tile's label leads with.
     private var spaceName = ""
     /// The display options' contrast the tile's colours resolve at: under Increase Contrast every rail role takes its
@@ -120,10 +129,9 @@ package final class RailTileButton: KeyStopButton {
             avatar?.contrast = contrast
             markPill?.removeFromSuperview()
             markPill = nil
-            if case .space = kind {
-                applyMark()
-            } else {
-                refresh()
+            switch kind {
+            case .space, .tab: applyMark()
+            case .account, .create, .profile: refresh()
             }
         }
     }
@@ -227,6 +235,11 @@ package final class RailTileButton: KeyStopButton {
         }
     }
 
+    /// What the own avatar tile's avatar shows; nil on every other tile (tests read it).
+    package var avatarContent: AvatarContent? {
+        avatar?.content
+    }
+
     /// Shows the user's avatar.
     package func show(avatar content: AvatarContent, label: String) {
         avatar?.show(content)
@@ -317,8 +330,12 @@ package final class RailTileButton: KeyStopButton {
         return markPill.count
     }
 
-    /// Shows the space's mark and names it in the tile's label.
+    /// Shows the space's mark, or a tab's count, and names it in the tile's label.
     private func applyMark() {
+        if case .tab(let tab) = kind {
+            applyTabCount(of: tab)
+            return
+        }
         guard case .space = kind else {
             return
         }
@@ -337,8 +354,30 @@ package final class RailTileButton: KeyStopButton {
             }
             markPill?.show(.count(count))
             markPill?.isHidden = false
-            setVoiceOverLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
+            setVoiceOverLabel([spaceName, L10n.a11yMentionCount(count: count)].joined(separator: ", "))
         }
+        needsLayout = true
+        refresh()
+    }
+
+    /// Shows `tab`'s count as the space tiles show theirs (C29's count pill at the top trailing corner) and reads it after
+    /// the tab's name; none while it is 0.
+    private func applyTabCount(of tab: RailTab) {
+        guard tabCount > 0 else {
+            markPill?.isHidden = true
+            setVoiceOverLabel(tab.label)
+            needsLayout = true
+            refresh()
+            return
+        }
+        if markPill == nil {
+            let pill = CountPillView(style: .rail, count: tabCount, contrast: contrast)
+            addSubview(pill)
+            markPill = pill
+        }
+        markPill?.show(.count(tabCount))
+        markPill?.isHidden = false
+        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: tabCount)].joined(separator: ", "))
         needsLayout = true
         refresh()
     }
@@ -487,6 +526,10 @@ package final class RailView: NSView {
     package let accountTile = RailTileButton(kind: .account)
     /// The tab tiles, in order.
     package let tabTiles: [RailTileButton] = RailTab.allCases.map { RailTileButton(kind: .tab($0)) }
+    /// The Mentions tab's tile, which shows the account's rooms with a highlight (3.5.3).
+    package var mentionsTile: RailTileButton? {
+        tabTiles.first { $0.kind == .tab(.mentions) }
+    }
     /// The tab labels, in the tiles' order.
     private let tabLabels: [NSTextField] = RailTab.allCases.map { NSTextField(labelWithString: $0.label) }
     /// The space column left of the rail: Slack's workspace switcher, holding the space region.
@@ -622,10 +665,16 @@ package final class RailView: NSView {
         true
     }
 
-    /// Shows the window's account on the account tile and the own avatar.
-    package func show(account: RailAccount) {
+    /// Shows the window's account on the account tile and the own avatar: its photo once decoded (`photo`), its
+    /// monogram while it has none or the photo has not arrived.
+    package func show(account: RailAccount, photo: CGImage? = nil) {
         accountTile.show(account: account)
-        profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+        profileTile.show(avatar: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+    }
+
+    /// What the own avatar shows (tests read it): the photo's image or the monogram.
+    package var ownAvatarContent: AvatarContent? {
+        profileTile.avatarContent
     }
 
     /// Names no account (the account the window showed left, and no other is shown yet): the account tile and the own

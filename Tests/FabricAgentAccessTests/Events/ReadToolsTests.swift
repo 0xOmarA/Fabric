@@ -42,7 +42,7 @@ struct ReadToolsTests {
 
         // Assert
         let expected = [
-            "Design", "#design:example.org", "Ann", "Ann, Ben and Cat", "Ann, Ben and 3 others", "Ann and 1 other", "Empty room", "Empty room (was Ann and Ben)",
+            "Design", "#design:example.org", "Ann", "Ann, Ben, and Cat", "Ann, Ben, and 3 others", "Ann and 1 other", "Empty room", "Empty room (was Ann and Ben)",
             "Invitation from Ann", AccessWorld.room.rawValue,
         ]
         #expect(read == expected.map { UntrustedText(UserText($0)) })

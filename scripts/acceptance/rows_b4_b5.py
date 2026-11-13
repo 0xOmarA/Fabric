@@ -81,10 +81,17 @@ def press_send(t: Row, app: App) -> None:
     app.press("role=AXButton;exact=Send")
 
 
+MESSAGE_ACTIONS = ("Reply", "Edit", "React", "Delete")
+
+
 def timeline_rows(app: App, text: str) -> List[Dict[str, Any]]:
-    """The window's elements whose label contains `text` and that offer the timeline row's custom actions."""
-    return [n for n in app.tree() if text in (n.get("description", "") + n.get("title", "")) and
-            any(a.startswith("Name:") or a in ("Reply", "Edit", "React", "Delete") for a in n.get("actions", []))]
+    """The window's elements whose label contains `text` and that offer a message's own actions (Reply, Edit, React,
+    Delete). A sidebar row offers custom actions too (its right-click menu) and its label quotes the newest message,
+    so any custom action would match the room's row before the message."""
+    def offers_message_actions(node: Dict[str, Any]) -> bool:
+        names = [a.split("\n")[0].removeprefix("Name:") for a in node.get("actions", [])]
+        return any(name in MESSAGE_ACTIONS for name in names)
+    return [n for n in app.tree() if text in (n.get("description", "") + n.get("title", "")) and offers_message_actions(n)]
 
 
 def action_name(node: Dict[str, Any], title: str) -> Optional[str]:
@@ -104,10 +111,16 @@ def perform(t: Row, app: App, text: str, title: str) -> None:
     app.ax("action", f"path={node['path']}", action_name(node, title) or title)
 
 
+def bare(key: str) -> str:
+    """A reaction key without variation selectors: m.reaction's schema asks for U+FE0F after a code point that allows it
+    ("👍" goes out as "👍\ufe0f"), and clients group keys that differ only in it as one reaction."""
+    return key.replace("\ufe0f", "").replace("\ufe0e", "")
+
+
 def own_reaction(reader: matrix.User, room: str, sender: str, target: str, key: str) -> List[Dict[str, Any]]:
     return sent_by(reader, room, sender, "m.reaction",
                    lambda e: e.get("content", {}).get("m.relates_to", {}).get("event_id") == target
-                   and e.get("content", {}).get("m.relates_to", {}).get("key") == key)
+                   and bare(e.get("content", {}).get("m.relates_to", {}).get("key", "")) == bare(key))
 
 
 def redacted(reader: matrix.User, room: str, event_id: str) -> bool:
@@ -183,18 +196,26 @@ def b4(t: Row) -> None:
     parts.run("numbered list", block("Numbered List", ["ol", "li"]))
 
     def link() -> str:
+        # Slack's Add link with nothing selected: the words go in its Text field, the address in its Link field, each
+        # found by the label VoiceOver reads; the link goes in at the caret of the empty message box.
         words = f"link words {tag()}"
         url = f"https://example.org/{tag()}"
-        compose(t, app, words)
         format_button(app, "Add Link…")
         sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
             (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and n.get("title") == "Add Link")), None), 15)
-        field = next((n for n in app.tree() if n["path"].startswith(sheet["path"].rsplit("/", 1)[0]) and n["role"] == "AXTextField"
-                      and n.get("valueSettable")), None)
-        if field is None:
-            raise Fail(f"the Add a link form ({sheet['path']}) has no field for the address")
-        app.set(f"path={field['path']}", url)
+        inside = sheet["path"].rsplit("/", 1)[0]
+
+        def field(label: str) -> Dict[str, Any]:
+            found = next((n for n in app.tree() if n["path"].startswith(inside) and n["role"] == "AXTextField" and n.get("valueSettable")
+                          and label in (n.get("description", ""), n.get("title", ""))), None)
+            if found is None:
+                raise Fail(f"the Add a link form ({sheet['path']}) has no field labelled “{label}”")
+            return found
+
+        app.set(f"path={field('Text')['path']}", words)
+        app.set(f"path={field('Link')['path']}", url)
         app.press("role=AXButton;exact=Add Link")
+        t.wait("the Add a link form closed", lambda: not app.find(role="AXButton", exact="Add Link"), 10)
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"“{words}”",
                           lambda e: "link words" in e.get("content", {}).get("body", ""))
@@ -203,6 +224,8 @@ def b4(t: Row) -> None:
             raise Fail(f"the server holds formatted_body “{html}” and body “{found['content'].get('body')}”, no link to {url}")
         return f"Add Link with {url}: the server holds formatted_body “{html}”"
 
+    t.note("the link part is a known defect with its own owner (Add Link sends no link: an empty formatted_body); "
+           "the rest of the row stands on its own")
     parts.run("link", link)
 
     def emote() -> str:
@@ -276,6 +299,15 @@ def b4(t: Row) -> None:
 
     parts.run("mention of a person", mention(
         "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []), f"user_ids [{bob.user_id}]"))
+    # Fabric offers @room only to someone whose mention would notify the room (`notifications.room`, 50 unless the room
+    # says otherwise), and Alice joined Bob's room at 0: Bob, its creator, gives her that power first.
+    levels_path = f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/state/m.room.power_levels/"
+    levels = bob.call("GET", levels_path)
+    needed = int((levels.get("notifications") or {}).get("room", 50))
+    users = levels.setdefault("users", {})
+    users[alice.user_id] = max(needed, int(users.get(alice.user_id, 0)))
+    bob.call("PUT", levels_path, levels)
+    t.note(f"Bob gave Alice power {users[alice.user_id]} in the room, which notifications.room ({needed}) asks for @room")
     parts.run("mention of the room", mention(
         "room", lambda c: (c.get("m.mentions") or {}).get("room") is True, "room: true"))
 
@@ -373,7 +405,10 @@ def b5(t: Row) -> None:
     parts.run("react from the picker", react)
 
     def pill(key: str) -> Optional[Dict[str, Any]]:
-        return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").startswith(key)
+        # A pill reads "<emoji> <count>" with the emoji in Unicode isolation marks (U+2068, U+2069), which VoiceOver
+        # does not speak, and with or without U+FE0F as its key was sent.
+        return next((n for n in app.tree() if n["role"] == "AXButton"
+                     and bare(n.get("description", "").replace("\u2068", "").replace("\u2069", "")).startswith(bare(key))
                      and "AXPress" in n.get("actions", [])), None)
 
     def react_by_pill() -> str:

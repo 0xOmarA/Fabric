@@ -2,33 +2,38 @@ internal import CoreText
 internal import FabricRichText
 internal import Foundation
 
-/// The Core Text objects layouts share: fonts, run attribute dictionaries and paragraph styles, created once per
-/// thread and reused by every later layout on that thread.
+/// The Core Text objects layouts share: fonts, made once per process in `Typeface`'s table (`FontTable`) and shared by
+/// every thread and the views, and run attribute dictionaries and paragraph styles, created once per thread and reused
+/// by every later layout on that thread.
 ///
 /// Reuse is what makes the ES-B8 budget reachable. A new `CTFont` starts with empty glyph caches, and filling them
 /// (`TFont::InitASCIIDataCache`) cost a quarter of a typical measurement: with fresh fonts per layout the median
 /// was 129 µs against the 60 µs budget (a typeset alone took 39 µs with a fresh font and 15 µs with a reused one,
 /// measured on this machine). Bridging a Swift attribute dictionary for every run cost another eighth.
 ///
-/// Apple documents fonts as safe to use from several threads at once, but `CTFont`, `NSDictionary` and
-/// `CTParagraphStyle` are not `Sendable`, so instead of one shared table each thread keeps its own in its thread
-/// dictionary: a lookup never touches another thread's table and needs no lock. Every lookup reads the current
+/// One font table serves every thread, so a pool thread that lays out for the first time finds the fonts the others
+/// made, and no font is made twice or by name. Each thread also remembers the fonts it was given, beside its attribute
+/// dictionaries and paragraph styles (`CTFont`, `NSDictionary` and `CTParagraphStyle` are not `Sendable`), in its
+/// thread dictionary: a lookup it answers never touches another thread or takes a lock. Every lookup reads the current
 /// thread's table, so a caller that suspends between two lookups and resumes on another thread stays correct.
 enum LayoutResources {
-    /// The font for `key`.
+    /// The font for `key`: the one this thread was given before, else `Typeface`'s table's, a font the table made for
+    /// this call counting as a font creation of the layout's metering.
     ///
     /// The first call in the process waits for `FontRegistryWarmUp`, so the process's first font request is never
     /// made by many threads at once.
     static func font(for key: FontKey) -> CTFont {
         FontRegistryWarmUp.ready
         let table = ThreadResourceTable.current
-        if let cached = table.fonts[key] {
-            return cached
+        if let given = table.fonts[key] {
+            return given
         }
-        let created = makeFont(key)
-        table.fonts[key] = created
-        LayoutMetering.record(.fontCreation)
-        return created
+        let found = makeFont(key)
+        table.fonts[key] = found.font
+        if found.made {
+            LayoutMetering.record(.fontCreation)
+        }
+        return found.font
     }
 
     /// The Core Text attribute dictionary of a run with `attributes` in `metrics`' appearance.
@@ -55,17 +60,18 @@ enum LayoutResources {
         return created
     }
 
-    /// Creates the font of `key` (`Typeface`): Lato in the key's weight and slant, Monaco or Apple Color Emoji, at the
-    /// key's size. Monaco has one weight and no italic, so code keeps its face whatever the formatting around it.
-    private static func makeFont(_ key: FontKey) -> CTFont {
+    /// The font of `key` from `Typeface`'s table, and whether the table made it for this call: Lato in the key's weight
+    /// and slant, Monaco or Apple Color Emoji, at the key's size. Monaco has one weight and no italic, so code keeps its
+    /// face whatever the formatting around it.
+    private static func makeFont(_ key: FontKey) -> (font: CTFont, made: Bool) {
         let size = CGFloat(key.size)
         switch key.family {
         case .text:
-            return Typeface.font(weight: key.weight == .bold ? .bold : .regular, slant: key.slant == .italic ? .italic : .upright, size: size)
+            return Typeface.latoFont(weight: key.weight == .bold ? .bold : .regular, slant: key.slant == .italic ? .italic : .upright, size: size)
         case .monospace:
-            return Typeface.monospaced(size: size)
+            return Typeface.monospacedFont(size: size)
         case .emoji:
-            return Typeface.emoji(size: size)
+            return Typeface.emojiFont(size: size)
         }
     }
 
@@ -138,7 +144,7 @@ private final class ThreadResourceTable {
     /// The most entries an attribute or paragraph-style table holds before it is emptied.
     private static let limit = 512
 
-    /// Fonts created on this thread.
+    /// Fonts this thread was given by `Typeface`'s table.
     var fonts: [FontKey: CTFont] = [:]
     /// Attribute dictionaries created on this thread.
     private(set) var attributes: [AttributeKey: NSDictionary] = [:]

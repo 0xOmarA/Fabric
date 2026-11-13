@@ -91,6 +91,9 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// The account's server does not allow the request (its capabilities, its advertised versions, or OAuth 2.0
     /// account management), so it ended before anything was sent; the account-management policy names the fact.
     case notPermittedByServer
+    /// The server accepted the request, but reading its effect back does not show it (a deleted device the server
+    /// still lists): the request is not sent again, since the server already took it, and the user is told.
+    case notConfirmed
 
     /// The JSON array form stored in `terminal_reason`.
     package func jsonValue() -> JSONValue {
@@ -102,6 +105,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case .concurrentEditing: ["concurrentEditing"]
         case .preconditionFailed: ["preconditionFailed"]
         case .notPermittedByServer: ["notPermittedByServer"]
+        case .notConfirmed: ["notConfirmed"]
         }
     }
 
@@ -120,6 +124,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case ("concurrentEditing", 0): self = .concurrentEditing
         case ("preconditionFailed", 0): self = .preconditionFailed
         case ("notPermittedByServer", 0): self = .notPermittedByServer
+        case ("notConfirmed", 0): self = .notConfirmed
         default: throw StoredReasonText.violation("work.terminalReason.unknown")
         }
     }

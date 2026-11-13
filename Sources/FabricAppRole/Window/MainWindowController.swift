@@ -107,6 +107,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// Each open account's own photo as its profile names it: the subscription to its picture and the picture once
+    /// decoded, which the rail's own avatar and the account and profile menus show (3.3.4, 3.19).
+    package internal(set) var ownPhotos: [AccountKey: OwnPhotoShown] = [:]
     /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
@@ -189,6 +192,11 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The window or sheet the verification sheet is on, while one shows.
+    var verificationParent: NSWindow?
+    /// What the verification sheet's own close does (its Cancel and close ×), while one shows: it ends the sheet and
+    /// cancels its flow at the other device while the flow is open. A quit closes the sheet through it.
+    var verificationClose: (@MainActor () -> Void)?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
@@ -316,6 +324,10 @@ package final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
+        // On the display the run asks for from the start, shown or not: a window kept off screen, or one a composition
+        // never presents, still has fields that take text, and what the system attaches to the window for them (the
+        // text input bubble beside the insertion point) opens where AppKit believes the window is (2026-11-13).
+        parts.screen.place(window)
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
@@ -411,6 +423,9 @@ package final class MainWindowController: NSWindowController {
             self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
+        menuBar.fillTags = { [weak self] menu in
+            self?.fillShownTags(menu)
+        }
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
@@ -423,6 +438,10 @@ package final class MainWindowController: NSWindowController {
         split.layoutChanged = { [weak self] in
             placeCards()
             self?.search?.presenter.followLayout()
+        }
+        let typingFocus = focus
+        window.typing = { event in
+            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -568,7 +587,11 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Puts the window on screen (unless the composition keeps windows off screen), placed first on the display the run
-    /// asks for (`InterfaceParts.screen`), and starts tracking its attention.
+    /// asks for (`InterfaceParts.screen`), and starts tracking its attention. A window kept off screen is placed too (it
+    /// was placed when it was made, and may have been moved since): its first responder still takes text, and what the
+    /// system attaches to the window for it (the text input bubble beside the insertion point, a child window, a
+    /// popover) opens where AppKit believes the window is; unplaced, that is the main display, which the person running
+    /// the tests works on (2026-11-13).
     package func present() {
         guard let window else {
             return
@@ -577,9 +600,9 @@ package final class MainWindowController: NSWindowController {
             self?.publisher.windowChanged(state)
         }
         input.start()
+        parts.screen.place(window)
         switch parts.presentation {
         case .onScreen:
-            parts.screen.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
@@ -648,6 +671,9 @@ package final class MainWindowController: NSWindowController {
         }
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
+        }
+        session.list.rowMenu = { [weak self] row in
+            self?.sidebarMenu(for: row)
         }
         showRail(of: session)
         configureSearch(for: session)
@@ -739,6 +765,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.mentionsTile?.tabCount = 0
         shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()
@@ -863,7 +890,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        window.beginSheet(NSWindow(contentViewController: sheet))
+        SheetWindow(contentViewController: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.
@@ -875,7 +902,8 @@ package final class MainWindowController: NSWindowController {
         window.endSheet(attached)
     }
 
-    /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
+    /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
     func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
@@ -884,7 +912,7 @@ package final class MainWindowController: NSWindowController {
             guard let target = URL(string: url.rawValue) else {
                 return
             }
-            NSWorkspace.shared.open(target)
+            openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
@@ -983,6 +1011,7 @@ extension MainWindowController: DestinationNavigating {
         mediaInterest.leave(session.mediaInterest)
         inlineImages.leave(session.inlineImages)
         peoplePhotos.leave(session.avatars)
+        linkPreviewSource.leave(account)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
@@ -990,6 +1019,30 @@ extension MainWindowController: DestinationNavigating {
         // After the status took the room and the thread away, which keeps an edit with typed changes.
         pane.parkedEdits.drop(account: account)
         threadCard.parkedEdits.drop(account: account)
+    }
+
+    /// The window's parts that still hold something of a session other than the shown one (tests and diagnostics): each
+    /// shared source of the window's timelines points at the shown session's own source or at nothing, and the first run
+    /// belongs to the shown account. A part named here keeps a departed account's media repository, and with it its
+    /// cache, its index and its store's readers, alive; a failing check names it.
+    package var partsHoldingAnotherSession: [String] {
+        var held: [String] = []
+        if let current = mediaInterest.current, current as AnyObject !== session?.mediaInterest {
+            held.append("mediaInterest")
+        }
+        if let current = inlineImages.current, current as AnyObject !== session?.inlineImages {
+            held.append("inlineImages")
+        }
+        if let current = peoplePhotos.current, current as AnyObject !== session?.avatars {
+            held.append("peoplePhotos")
+        }
+        if let current = linkPreviewSource.current, current.source as AnyObject !== session?.linkPreviews {
+            held.append("linkPreviews")
+        }
+        if let firstRun, firstRun.account != session?.surface.key {
+            held.append("firstRun")
+        }
+        return held
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
@@ -1187,6 +1240,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
+    /// Own photos decoded and drawn on the rail (each arrival of one, tests read it).
+    package var ownPhotosShown = 0
     /// Export Logs sheets presented.
     package var exportSheetsPresented = 0
     /// Times Settings was opened.

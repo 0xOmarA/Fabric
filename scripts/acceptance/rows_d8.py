@@ -1087,6 +1087,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         typed.append(words)
         again = t.launch(agent=True, extra_env=t.choose_files())
         parts.app = again
+        # The cases after this one drive the relaunched app even when this case fails, never the one it quit.
+        launched["app"] = again
         open_room(t, again, name)
         since = time.monotonic()
         send(again, words)

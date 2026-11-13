@@ -128,6 +128,19 @@ final class CapabilityApp {
         return app
     }
 
+    /// Launches the app again on the Mac of `quit`, whose agent ran alone meanwhile (`CapabilityAgent.alone(after:)`): the
+    /// agent's own host leaves the timeline and the new app joins it through `quit`'s listener, the homeserver the account
+    /// was signed in to, which the new app's and the agent's requests go through, so the new app's host carries the
+    /// agent's exchanges again, as the first app's did.
+    static func relaunch(after quit: CapabilityApp, leaving alone: AgentAlone, calls: any CallMediaMaking) async throws -> CapabilityApp {
+        alone.host.end()
+        let app = try CapabilityApp(
+            server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
+            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport })
+        try await quit.server.join(app.host, through: quit.listener)
+        return app
+    }
+
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
     private init(
@@ -167,7 +180,7 @@ final class CapabilityApp {
             frames: frames, presentation: .offscreen(surfaces), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
-            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
+            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: mac.zone.center, current: { [zone = mac.zone] in zone.current }),
             appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts

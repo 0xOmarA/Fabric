@@ -33,6 +33,8 @@ struct HealthCompositionTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
         let window = try #require(open.composition.window)
@@ -64,6 +66,8 @@ struct HealthCompositionTests {
         // custody checks with clears of their own sources (in the real case ownership is refused and reports this
         // problem itself, and no start follows to clear it).
         await board.report(.problem(.storageUnavailable(.readOnly(.third))), from: .session, account: open.account.key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.card == .storage(.unavailable(.readOnly(.third))) }
         await open.scene.settle { window.pane.standingBar?.shown.line == AppCopy.newerStoreLine }
         let whileNewer = window.pane.standing
@@ -71,6 +75,8 @@ struct HealthCompositionTests {
         let boardHeld = await board.problems(of: open.account.key)
         let tiersShown = health.tiers
         await board.report(.clear, from: .session, account: open.account.key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle + .seconds(5))
         await open.scene.settle { health.tiers.card == nil }
         await open.scene.settle { window.pane.standing == .composer }
         let afterwards = window.pane.standing
@@ -80,6 +86,166 @@ struct HealthCompositionTests {
         #expect(bannerSaw, "the board holds \(boardHeld); the banner's tiers \(tiersShown)")
         #expect(whileNewer == .bar(StandingBarContent(line: AppCopy.newerStoreLine, buttons: [])))
         #expect(afterwards == .composer)
+    }
+
+    /// The owner's flip-flop through the composed window (his release build, 2026-11-13): 40 times the board's catch-up
+    /// turns to a slow link and back a millisecond later, at intervals from 0.13 s to 30 s as his answers came. The board
+    /// flips every time; the window draws no catch-up line at any point and VoiceOver is told nothing.
+    @Test func aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let health = open.session.health
+        let window = try #require(open.composition.window)
+        let line = HealthLine.catchingUp(.slowLink).text
+        let intervals: [Duration] = [.milliseconds(130), .milliseconds(1_294), .seconds(30), .milliseconds(290)]
+        _ = await open.scene.rest()
+        let announcedBefore = open.scene.announcements.requests.count
+        var flipped = 0
+        var drawn: [String] = []
+        var heldCatchUps = 0
+
+        // Act
+        for index in 0..<40 {
+            await board.reportCatchUp(.catchingUp(.slowLink), account: key)
+            flipped += await board.catchUp(of: key) == .slowLink ? 1 : 0
+            _ = await open.scene.rest()
+            drawn += window.windowHealth.footer.lines.map(\.text)
+            heldCatchUps += health.tiers.catchingUp == .slowLink ? 1 : 0
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.reportCatchUp(.notCatchingUp, account: key)
+            _ = await open.scene.rest()
+            await open.scene.time.advance(by: intervals[index % intervals.count])
+            _ = await open.scene.rest()
+            drawn += window.windowHealth.footer.lines.map(\.text)
+            heldCatchUps += health.tiers.catchingUp == .slowLink ? 1 : 0
+        }
+        let announced = Array(open.scene.announcements.requests.dropFirst(announcedBefore)).map(\.text)
+        await open.close()
+
+        // Assert
+        #expect(flipped == 40)
+        #expect(!drawn.contains(line))
+        #expect(heldCatchUps == 0)
+        #expect(announced.isEmpty)
+    }
+
+    /// A delivery problem that comes and goes within a millisecond, 20 times, shows no card and tells VoiceOver nothing:
+    /// a card announces itself when it shows (DESIGN.md 3.20.7), so a card that flashed would be said each time.
+    @Test func aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let window = try #require(open.composition.window)
+        open.scene.screenReader.state = .running
+        _ = await open.scene.rest()
+        let announcedBefore = open.scene.announcements.requests.count
+        var cards: [HealthCard] = []
+
+        // Act
+        for _ in 0..<20 {
+            await board.report(.problem(.sessionEnded), from: .session, account: key)
+            _ = await open.scene.rest()
+            cards += [window.windowHealth.card.card].compactMap { $0 }
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.report(.clear, from: .session, account: key)
+            _ = await open.scene.rest()
+            await open.scene.time.advance(by: .seconds(3))
+            _ = await open.scene.rest()
+            cards += [window.windowHealth.card.card].compactMap { $0 }
+        }
+        let announced = Array(open.scene.announcements.requests.dropFirst(announcedBefore)).map(\.text)
+        await open.close()
+
+        // Assert
+        #expect(cards.isEmpty)
+        #expect(announced.isEmpty)
+    }
+
+    /// Settings › Notifications says the delivery health the window holds, not the board's latest reading (DESIGN.md
+    /// 3.20.1): the session's problem coming and going within a millisecond, 20 times, never changes the pane's
+    /// sentence and makes it read its facts not once while it comes and goes (reads between the flips are the account's
+    /// own work as the clock moves); the same problem held changes the sentence once it has held 2 s.
+    @Test func theNotificationsPaneSaysOnlyAHealthThatHolds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let settings = open.session.settings
+        await open.scene.settled { settings.startNotifications() }
+        await open.scene.settle { if case .ready = settings.notifications { true } else { false } }
+        guard case .ready(let pane) = settings.notifications else {
+            Issue.record("the notifications pane did not load: \(settings.notifications)")
+            await open.close()
+            return
+        }
+        _ = await open.scene.rest()
+        let sentenceBefore = pane.state.snapshot.effective
+        var said: [EffectiveNotificationState] = []
+        var readsInFlips = 0
+
+        // Act
+        for _ in 0..<20 {
+            let readsBefore = settings.statistics.notificationReads
+            await board.report(.problem(.sessionEnded), from: .session, account: key)
+            _ = await open.scene.rest()
+            said.append(pane.state.snapshot.effective)
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.report(.clear, from: .session, account: key)
+            _ = await open.scene.rest()
+            readsInFlips += settings.statistics.notificationReads - readsBefore
+            await open.scene.time.advance(by: .seconds(3))
+            _ = await open.scene.rest()
+            said.append(pane.state.snapshot.effective)
+        }
+        await board.report(.problem(.sessionEnded), from: .session, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { pane.state.snapshot.effective == .degraded(.sessionEnded) }
+        let held = pane.state.snapshot.effective
+        await open.close()
+
+        // Assert
+        #expect(sentenceBefore != .degraded(.sessionEnded))
+        #expect(said.count == 40 && said.allSatisfy { $0 == sentenceBefore })
+        #expect(readsInFlips == 0)
+        #expect(held == .degraded(.sessionEnded))
+    }
+
+    /// A catch-up that holds shows its line once it has held 2 s, and stays 5 s from then though it clears half a second
+    /// later: not at 0.5 s, shown at 2 s, still shown at 5 s, gone at 7 s.
+    @Test func aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let window = try #require(open.composition.window)
+        let line = HealthLine.catchingUp(.slowLink).text
+        let shows = { window.windowHealth.footer.lines.map(\.text).contains(line) }
+        _ = await open.scene.rest()
+
+        // Act
+        await board.reportCatchUp(.catchingUp(.slowLink), account: key)
+        await open.scene.time.advance(by: .milliseconds(500))
+        _ = await open.scene.rest()
+        let atHalf = shows()
+        await open.scene.time.advance(by: .milliseconds(1_500))
+        _ = await open.scene.rest()
+        let atTwo = shows()
+        await open.scene.time.advance(by: .milliseconds(500))
+        await board.reportCatchUp(.notCatchingUp, account: key)
+        await open.scene.time.advance(by: .milliseconds(2_500))
+        _ = await open.scene.rest()
+        let atFive = shows()
+        await open.scene.time.advance(by: .seconds(2))
+        _ = await open.scene.rest()
+        let atSeven = shows()
+        await open.close()
+
+        // Assert
+        #expect([atHalf, atTwo, atFive, atSeven] == [false, true, true, false])
     }
 
     /// A full disk reported while the login item waits for approval (the board's shown problem, which outranks it in
@@ -92,10 +258,14 @@ struct HealthCompositionTests {
         let key = open.account.key
         let health = open.session.health
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
 
         // Act
         await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown)
         await open.scene.settle { health.tiers.card == .storage(.unavailable(.full)) }
         let tiers = health.tiers
         let window = try #require(open.composition.window)
@@ -130,8 +300,9 @@ struct HealthCompositionTests {
     /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
     /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
     /// banner; space comes back, the sync engine fetches again after its first `mustSucceed` backoff (2 s with fixed
-    /// jitter, on the scene's clock), the segment commits and the banner goes. Each wait ends at an event or fails at
-    /// rest.
+    /// jitter, on the scene's clock), the segment commits and the banner goes. The banner shows once the full disk has
+    /// held for the delivery notices' 2 s, which the backoff's 2 s cover, and goes 5 s after it showed
+    /// (`DeliveryNoticeHold`). Each wait ends at an event or fails at rest.
     @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -148,17 +319,25 @@ struct HealthCompositionTests {
         let full = BannerSelection.banner(.storage(.unavailable(.full)))
 
         // Act
+        let board = try #require(composition.process?.environment.board)
         world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
-        await scene.settle { health.selection == full }
-        let whileFull = health.selection
+        await scene.settle(untilAsync: { await board.accountProblem(of: account.key) == .storageUnavailable(.full) })
         let fetchesWhileFull = scene.syncRequests(from: "s1")
         world.releaseFull()
         await scene.time.advance(by: .seconds(2))
         await scene.settle { scene.syncParked(from: "s1") }
-        let stillShown = health.selection
+        await scene.time.advance(by: DeliveryNoticeHold.settle)
+        await scene.settle { health.selection == full }
+        let whileFull = health.selection
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
-        await scene.settle { health.selection != full && scene.syncParked(from: "s2") }
+        await scene.settle(untilAsync: {
+            let problem = await board.accountProblem(of: account.key)
+            return problem == nil && scene.syncParked(from: "s2")
+        })
+        let stillShown = health.selection
+        await scene.time.advance(by: DeliveryNoticeHold.minimumShown)
+        await scene.settle { health.selection != full }
         let afterCommit = health.selection
         let resumedFrom = scene.syncParked(from: "s2")
         let end = await scene.quit(composition, run: run)
@@ -288,6 +467,112 @@ struct HealthCompositionTests {
 
         // Assert
         #expect(requests == 1)
+    }
+
+    /// Quit with the conversation's Details sheet and a person's profile card open gets the same result as Quit with
+    /// nothing open (row B19's 60 s of nothing): both are taken down before the question, the question shows, and its
+    /// answer decides. AppKit queues a sheet begun while another shows, so a question begun behind Details waited
+    /// unseen; the account's scope keeps windows of its own and stays live.
+    @Test func quitWithTheDetailsSheetOpenAsksInFrontOfIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        try await open.showRoomWithRows(try RoomId("!room0:fabric.test"))
+        let session = try #require(window.session)
+        window.openConversationDetails()
+        await open.scene.settle { window.details.form == .sheet }
+        window.showProfileCard(of: AppScene.alice, in: session, at: CGPoint(x: 10, y: 10))
+        await open.scene.settle { window.details.card != nil }
+        try #require(open.composition.agentStatus).record(.needsApproval)
+        let before = Set(session.ui.presented)
+
+        // Act
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { window.quitSheet != nil }
+        let during = (window.details.form, window.details.card == nil, session.ui.presented, session.ui.isLive)
+        window.quitSheet?.quitAnyway()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(before.isSuperset(of: [.detailsSheet, .profileCard]))
+        #expect(during.0 == DetailsForm.none)
+        #expect(during.1)
+        #expect(
+            Set(during.2)
+                == before.subtracting([.detailsSheet, .form, .question, .message, .menu, .profileCard, .composerSuggestions]).union([.quitQuestion]))
+        #expect(during.3)
+        #expect(decision == .quit)
+    }
+
+    /// Before AppKit terminates (`FabricApplication.terminate(_:)`, which refuses while a sheet is attached), the
+    /// composition takes down the conversation's Details sheet and a profile card, which lose nothing; the account's scope
+    /// stays live. While the notification quit question shows, the composition says so, so a second Quit brings the
+    /// question forward instead of taking anything down.
+    @Test func aQuitTakesDownWhatLosesNothingAndLeavesTheQuitQuestionInFront() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        try await open.showRoomWithRows(try RoomId("!room0:fabric.test"))
+        let session = try #require(window.session)
+        window.openConversationDetails()
+        await open.scene.settle { window.details.form == .sheet }
+        window.showProfileCard(of: AppScene.alice, in: session, at: CGPoint(x: 10, y: 10))
+        await open.scene.settle { window.details.card != nil }
+        try #require(open.composition.agentStatus).record(.needsApproval)
+
+        // Act
+        let questionBefore = open.composition.bringQuitQuestionForward()
+        open.composition.takeDownForQuit(everything: false)
+        let afterTakingDown = (window.details.form, window.details.card == nil, session.ui.isLive)
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { window.quitSheet != nil }
+        let questionDuring = open.composition.bringQuitQuestionForward()
+        window.quitSheet?.cancel()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(!questionBefore)
+        #expect(afterTakingDown.0 == DetailsForm.none)
+        #expect(afterTakingDown.1)
+        #expect(afterTakingDown.2)
+        #expect(questionDuring)
+        #expect(decision == .stay)
+    }
+
+    /// Quit over a sheet that holds work asks once, in the app's confirm dialog over that sheet: "Quit Fabric?", what is
+    /// lost in the form's own words for New Room, the general sentence naming a sheet the window does not know, and Quit
+    /// destructive, so only a click quits. Quit answers quit and Cancel answers stay.
+    @Test func quitOverASheetAsksInTheSheetsOwnWords() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        await open.scene.settled { window.perform(.newRoom) }
+        let form = try #require(window.form?.window)
+        let unknown = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        unknown.title = "Add Contact"
+        var answers: [Bool] = []
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        open.composition.askToQuit(over: form) { answers.append($0) }
+        open.scene.prompts.confirmation = .cancelled
+        open.composition.askToQuit(over: unknown) { answers.append($0) }
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(
+            asked == [
+                FabricAppRole.Confirmation(
+                    message: "Quit Fabric?", detail: "The room you were setting up has not been created. If you quit, it is lost.",
+                    confirmTitle: "Quit", destructive: true),
+                FabricAppRole.Confirmation(
+                    message: "Quit Fabric?", detail: "\u{201C}Add Contact\u{201D} is still open. If you quit, what you entered there is lost.",
+                    confirmTitle: "Quit", destructive: true),
+            ])
+        #expect(answers == [true, false])
     }
 
     /// With every account's notifications on, quitting asks nothing.

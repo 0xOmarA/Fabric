@@ -27,11 +27,12 @@ package final class ConversationCardController: NSViewController {
             viewIfLoaded?.needsLayout = true
         }
     }
-    /// Whether the overlay covers the whole card, the header and the conversation hidden under it (New Message, whose
-    /// title row takes the header's place, 3.17.1), rather than lying under the header.
-    package var overlayCoversCard = false {
+    /// Where the overlay lies: under the header (the photo grid), or over the whole card in the header's place, the
+    /// conversation laid out under the height it covers (New Message, whose title and To rows take the header's place
+    /// above the conversation with the chosen people, 3.17.1).
+    package var overlayReach = OverlayReach.belowHeader {
         didSet {
-            guard overlayCoversCard != oldValue else {
+            guard overlayReach != oldValue else {
                 return
             }
             viewIfLoaded?.needsLayout = true
@@ -61,12 +62,15 @@ package final class ConversationCardController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         let bounds = view.bounds
-        let covered = overlayCoversCard && slots.controller(in: .overlay) != nil
-        pane.view.isHidden = covered
-        var top: CGFloat = 0
+        let replacedHeader: CGFloat? =
+            switch overlayReach {
+            case .inPlaceOfHeader(let height) where slots.controller(in: .overlay) != nil: height
+            case .inPlaceOfHeader, .belowHeader: nil
+            }
+        var top: CGFloat = replacedHeader ?? 0
         if let header = slots.controller(in: .header) {
-            header.view.isHidden = !showsHeader || covered
-            if showsHeader {
+            header.view.isHidden = !showsHeader || replacedHeader != nil
+            if replacedHeader == nil, showsHeader {
                 header.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: ConversationHeaderView.height)
                 top = ConversationHeaderView.height
             }
@@ -84,7 +88,7 @@ package final class ConversationCardController: NSViewController {
             composer.view.frame = CGRect(x: 0, y: bottom, width: bounds.width, height: height)
         }
         pane.view.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bottom - top, 0))
-        let overlayFrom = covered ? 0 : overlayTop
+        let overlayFrom = replacedHeader == nil ? overlayTop : 0
         slots.controller(in: .overlay)?.view.frame = CGRect(x: 0, y: overlayFrom, width: bounds.width, height: max(bounds.height - overlayFrom, 0))
     }
 
@@ -140,6 +144,15 @@ package final class ContentPaneSlots {
         }
         card.uninstall(controller)
     }
+}
+
+/// Where the conversation card's overlay lies.
+nonisolated package enum OverlayReach: Sendable, Equatable {
+    /// Under the header, over the conversation.
+    case belowHeader
+    /// Over the whole card, in place of the header: the conversation is laid out under the height the overlay's own
+    /// header covers.
+    case inPlaceOfHeader(CGFloat)
 }
 
 /// A slot of the conversation card.

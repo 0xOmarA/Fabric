@@ -679,6 +679,53 @@ struct SidebarListControllerTests {
         #expect(header?.pressTarget.isAccessibilityFocused() == true)
     }
 
+    /// The row holding the list's keyboard cursor draws the focus ring, 2 pt inside its pill (C34, 3.32.5); no other row
+    /// does, the ring moves to a header the arrows reach, and it goes when the list loses keyboard focus.
+    @Test func keyboardRowDrawsTheFocusRingWhileTheListHasKeyboardFocus() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let alpha = Self.id("alpha"), beta = Self.id("beta"), fav = Self.id("fav")
+        try await store.joinAll([alpha, beta, fav].map { ListsRoom(room: $0, name: Self.name(of: $0)) })
+        try await store.syncRoomAccountData(fav, type: "m.tag", content: #"{"tags":{"m.favourite":{}}}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && list.rows.first?.id == .header(.favourites) && window.scheduler.state == .paused }
+        let row = try #require(Self.index(of: alpha, in: .rooms, list))
+        func ringed() -> [RoomId] {
+            (0..<list.table.numberOfRows).compactMap { index in
+                guard let view = list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView, view.keyboardFocused else {
+                    return nil
+                }
+                return list.room(atRow: index)
+            }
+        }
+
+        // Act
+        list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        let unfocused = ringed()
+        _ = window.window.makeFirstResponder(list.table)
+        let focused = ringed()
+        let view = try #require(list.table.rowView(atRow: row, makeIfNecessary: false) as? RoomListRowView)
+        let ring = view.focusRingRect, pill = view.selectionRect
+        list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
+        let onHeader = ringed()
+        list.table.keyDown(with: Self.arrow(NSDownArrowFunctionKey, 125))
+        let back = ringed()
+        _ = window.window.makeFirstResponder(nil)
+        let left = ringed()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(unfocused.isEmpty)
+        #expect(focused == [alpha])
+        #expect(ring == pill.insetBy(dx: 3, dy: 3))
+        #expect(list.focusedHeader == nil)
+        #expect(onHeader.isEmpty)
+        #expect(back == [alpha] || back == [beta])
+        #expect(left.isEmpty)
+    }
+
     /// Down from a row that the Unread filter lists only while it is selected scrolls the newly selected row into view,
     /// though selecting it drops the row above it: the scroll goes to the row's index after that change.
     @Test func downScrollsTheRowItReachedIntoViewWhenTheRowAboveLeaves() async throws {

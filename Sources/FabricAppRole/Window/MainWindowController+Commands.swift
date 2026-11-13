@@ -50,7 +50,7 @@ extension MainWindowController: MenuCommandHandling {
             messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search, .home, .directMessages:
+        case .searchAllRooms, .search, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -126,6 +126,7 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation: findInConversation()
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
+        case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -248,9 +249,11 @@ extension MainWindowController: MenuCommandHandling {
     /// annotation, qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
     func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
+            Log.ui.notice("React on a message of an account the window does not show; nothing asked")
             return
         }
         let actions = session.actions
+        let ui = session.ui
         let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
         session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
@@ -258,10 +261,10 @@ extension MainWindowController: MenuCommandHandling {
             }
             let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
-                do {
+                await ChosenReaction.record {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
-                } catch {
-                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
+                } otherwiseTell: { message in
+                    ui.inform(message, on: self?.window)
                 }
             }
         }
@@ -322,50 +325,33 @@ extension MainWindowController: MenuCommandHandling {
         showNewMessage(in: session)
     }
 
-    /// Opens the direct chat with `user`, the one path of every place that starts one (File › New Message, a profile's
-    /// Message, the person page of a member or a mention, a conversation's details, a `chat` link): the existing chat
-    /// with them (`RoomLinks.directChat`) is shown and nothing is created; with none, `sync.openDM` is recorded and the
-    /// chat shows once the server made it, unless the user moved to another room meanwhile. A store that cannot be read
-    /// creates nothing and says so. The wait is work of the account's scope: an answer that comes after the account
-    /// left, or after the window moved to another account, shows nothing.
+    /// Opens the direct chat with `user`, the one path of every place that reaches a person (a search result, a
+    /// profile's Message, the person page of a member or a mention, a conversation's details, a `chat` link): the
+    /// existing chat with them (`RoomLinks.directChat`) is shown. With none, nothing is created and nobody is invited:
+    /// New Message opens with them in "To:" as a draft (`showNewMessage(to:in:)`), and only its first message creates
+    /// the chat and invites them (DESIGN 3.17.1: nothing another person can see happens because someone looked at,
+    /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
+    /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
         }
         let shownBefore = session.shownRoom
         let links = session.surface.links
-        let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
-        let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
-            switch await links.directChat(with: user) {
+            let lookup = await links.directChat(with: user)
+            guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
+                return
+            }
+            switch lookup {
             case .existing(let room):
-                guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
-                    return
-                }
                 session.show(room, anchor: .liveEnd, thread: .main)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
-                return
             case .unreadable:
-                guard let self, let session else {
-                    return
-                }
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
-                return
             case .none:
-                break
+                self.showNewMessage(to: [user], in: session)
             }
-            let intent: IntentID
-            do {
-                intent = try await actions.openDirectMessage(with: user)
-            } catch {
-                Log.ui.error("a direct chat could not be recorded: \(cases: error)")
-                return
-            }
-            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {
-                return
-            }
-            session.show(room, anchor: .liveEnd, thread: .main)
-            self?.parts.recording.record(.navigated(.room(session.surface.key, room)))
         }
     }
 
@@ -575,11 +561,11 @@ extension MainWindowController: MenuCommandHandling {
     /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
     /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
     /// controller's, so the form is titled in one place.
-    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+    static func formSheet(for controller: NSViewController, titled title: String?) -> SheetWindow {
         if let title {
             controller.title = title
         }
-        let sheet = NSWindow(contentViewController: controller)
+        let sheet = SheetWindow(contentViewController: controller)
         let size = sheet.contentRect(forFrameRect: sheet.frame).size
         sheet.styleMask = [.titled, .fullSizeContentView]
         sheet.titleVisibility = .hidden
@@ -717,6 +703,19 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
+    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// asking.
+    var lossAtQuit: String? {
+        switch self {
+        case .createRoom: AppCopy.quitLosesNewRoom
+        case .invite: AppCopy.quitLosesInvitations
+        case .report: AppCopy.quitLosesReport
+        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .directory, .spaceExplorer, .roomPreview: nil
+        }
+    }
 
     /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
     /// page asks for (`FormHosting.dialogWindow`).

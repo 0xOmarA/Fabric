@@ -6,6 +6,8 @@ internal import SwiftUI
 nonisolated package enum LogExportCopy {
     /// The export button.
     package static let button = "Export Logs…"
+    /// The Export Logs sheet's name, which VoiceOver announces when it opens.
+    package static let title = "Export Logs"
     /// Explanation of what is exported.
     package static let explanation = "Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first."
     /// Progress text.
