@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricNotify
 package import FabricRuntime
 package import Foundation
+internal import Synchronization
 internal import os
 
 /// The lifecycle's events, gathered from every source into one ordered stream (`AgentLifecycle.run`): the process
@@ -66,6 +67,8 @@ package final class QuitRelayFeed: Sendable {
     package let requests: TrackedStream<QuitRelayRequest>
     /// Feeds `requests`.
     private let continuation: TrackedStream<QuitRelayRequest>.Continuation
+    /// How many requests were added.
+    private let sent = Mutex(0)
 
     /// An empty feed.
     package init() {
@@ -74,8 +77,14 @@ package final class QuitRelayFeed: Sendable {
         continuation = pair.continuation
     }
 
+    /// How many requests to quit Fabric were passed on so far (diagnostics and tests).
+    package var passedOn: Int {
+        sent.withLock { $0 }
+    }
+
     /// Adds a request to quit Fabric.
     package func send() {
+        sent.withLock { $0 += 1 }
         continuation.yield(.quitFabric)
     }
 }

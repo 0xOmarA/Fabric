@@ -19,16 +19,14 @@ struct AgentTerminationTests {
 
         // Act
         let reply = AgentDelegate.reply(to: .sessionEnds, events: events, quits: quits)
-        var stops = events.stopRequests.makeAsyncIterator()
-        let stop = await stops.next()
         events.send(.diskChanged)
         var heard = events.events.makeAsyncIterator()
         let first = await heard.next()
 
         // Assert
         #expect(reply == .terminateLater)
-        #expect(stop == .applicationTermination)
         #expect(first == .terminate)
+        #expect(quits.passedOn == 0)
     }
 
     /// A request to quit Fabric that reached the agent (a script's `tell application id … to quit`, the Dock, Activity
@@ -41,15 +39,13 @@ struct AgentTerminationTests {
 
         // Act
         let reply = AgentDelegate.reply(to: .quitFabric, events: events, quits: quits)
-        var relayed = quits.requests.makeAsyncIterator()
-        let passedOn = await relayed.next()
         events.send(.diskChanged)
         var heard = events.events.makeAsyncIterator()
         let first = await heard.next()
 
         // Assert
         #expect(reply == .terminateCancel)
-        #expect(passedOn == .quitFabric)
+        #expect(quits.passedOn == 1)
         #expect(first == .diskChanged)
     }
 }
