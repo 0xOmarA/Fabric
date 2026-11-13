@@ -84,6 +84,12 @@ def fc1(t: Row) -> None:
         t.note(f"one real click on the link opened it {time.monotonic() - clicked:.1f} s later: the copy recorded "
                f"{opened[0].strip()[:160]}")
     except Fail:
+        # What the window showed: where the link's element is next to its message, and whether a sheet came up.
+        node = app.find(role="AXLink", label=url)
+        cells = [n for n in app.tree() if n.get("role") == "AXCell" and url in (n.get("label") or "")]
+        sheets = [n.get("title") or n.get("label") for n in app.tree() if n.get("role") == "AXSheet"]
+        t.note(f"after the click: the link element {node and node.get('frame')}, its message's cell "
+               f"{cells[0].get('frame') if cells else 'not found'}, sheets {sheets or 'none'}")
         failures.append(f"a person coming from another app who clicks a link in a message once sees nothing happen: "
                         f"{url} was not opened after one real click (the copy recorded {opened_links(t)[known:] or 'nothing'})")
     if failures:
