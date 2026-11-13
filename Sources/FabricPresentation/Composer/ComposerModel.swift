@@ -162,12 +162,16 @@ package final class ComposerModel: Observable {
     /// a command that shapes the message (`/spoiler`, `/me`, `/shrug`, `/plain`) shapes the replacement, and a room
     /// command's text replaces the message's exactly as typed, so editing a message into "/leave" says "/leave" and
     /// leaves nothing.
-    package func send(_ draft: RichDocument) async -> ComposerOutcome {
+    ///
+    /// `mode` is the mode the draft was written in, when it differs from the composer's now: a send the person pressed
+    /// while an earlier one was still being recorded waited behind it, and goes in the mode it was pressed in.
+    package func send(_ draft: RichDocument, in mode: ComposerMode? = nil) async -> ComposerOutcome {
+        let sending = mode ?? storedMode
         let editing: Bool
-        if case .edit = storedMode { editing = true } else { editing = false }
+        if case .edit = sending { editing = true } else { editing = false }
         return switch SlashCommandParser.intent(of: draft) {
-        case .message(let msgtype, let document): await submit(document, as: msgtype, restoring: draft)
-        case .action where editing: await submit(draft, as: .text, restoring: draft)
+        case .message(let msgtype, let document): await submit(document, as: msgtype, restoring: draft, in: sending)
+        case .action where editing: await submit(draft, as: .text, restoring: draft, in: sending)
         case .action(let action): gated(action)
         case .unknownCommand(let name): .confirmSendAsText(name)
         }
@@ -208,17 +212,20 @@ package final class ComposerModel: Observable {
     /// The command of `document` in the current mode, submitted; the composer restores `draft` on failure. A send the
     /// account is not offered in this room (a guest's on a server before v1.2 in an encrypted room, N03) is kept; while
     /// the room's encryption is unknown the send goes ahead and the server decides (DESIGN 3.8.5). A thread message's
-    /// fallback target is read while the phase is `preparing`, so a second Return in the meantime sends nothing.
-    private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument) async -> ComposerOutcome {
+    /// fallback target is read while the phase is `preparing`; a press made meanwhile is held by the composer's view and
+    /// sent once this one is recorded (`ComposerController.send()`). `sending` is the mode the draft was written in.
+    private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument, in sending: ComposerMode? = nil)
+        async -> ComposerOutcome
+    {
         guard case .editing = storedPhase else {
             return .busy
         }
-        let action = Self.action(for: storedMode)
+        let action = Self.action(for: sending ?? storedMode)
         let account = capabilities.current
         guard account.availability(of: action, in: rules.current.encryption) != .needsFullAccount else {
             return .needsFullAccount(account.refusedAction(for: action))
         }
-        let mode = storedMode
+        let mode = sending ?? storedMode
         setPhase(.preparing)
         let target: ThreadFallbackTarget =
             switch mode.placement?.fallbackThread {

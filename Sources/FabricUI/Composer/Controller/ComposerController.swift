@@ -92,6 +92,12 @@ package final class ComposerController: NSObject {
     private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
+    /// Sends the person pressed while an earlier send of this composer was still being prepared or recorded, oldest
+    /// first: each holds what the box held at its press and goes once the one before it is recorded.
+    var queuedSends: [QueuedComposerSend] = []
+    /// The mode of the send last started or queued, which a press made before it is recorded does not repeat: a reply
+    /// or a thread started for one send is over once that send is pressed.
+    var lastSentMode: ComposerMode?
     /// Waiters for every send to settle.
     var settleWaiters: [TrackedResumer<Void, Never>] = []
 

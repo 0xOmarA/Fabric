@@ -199,9 +199,9 @@ package final class ComposerTextView: NSTextView {
             reply: actions?.replyState ?? .none)
     }
 
-    /// Return while text is marked: the marked text becomes permanent, the input method forgets its composition,
-    /// and nothing is sent.
-    private func commitComposition() {
+    /// Return or Send while text is marked: the marked text becomes permanent and the input method forgets its
+    /// composition; Return then sends nothing, and Send sends the committed text.
+    package func commitComposition() {
         unmarkText()
         inputContext?.discardMarkedText()
     }
