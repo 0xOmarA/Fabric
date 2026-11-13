@@ -34,12 +34,6 @@ struct SendRateLimitCapabilityTests {
     /// Two waits prove what ten would: waiting as told, order kept, each once. (tuwunel's `/messages` read as Bob is what
     /// Bob is served.)
     @Test func burstOverTheLimitWaitsAsToldAndArrivesInOrderOnce() async throws {
-        try await Self.burst(of: 5)
-    }
-
-    /// Types `count` messages into a room whose sends the listener limits as Synapse does, and checks what reached
-    /// tuwunel and the listener.
-    private static func burst(of count: Int) async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.registerUser(prefix: "bob")
@@ -51,7 +45,7 @@ struct SendRateLimitCapabilityTests {
             _ = try await app.listener.addRule(
                 ProxyMatch(method: .put, path: Self.sendPath), .rateLimit(interval: Self.messageInterval, burst: Self.messageBurst))
             let mark = try await app.listener.logMark()
-            let typed = (1...count).map { "m\($0)" }
+            let typed = (1...5).map { "m\($0)" }
 
             // Act
             for text in typed {
@@ -60,7 +54,7 @@ struct SendRateLimitCapabilityTests {
                    texts (the second is put back in front of what was typed since), which is not what is under test. */
                 await (try app.window.pane.composer)?.sendsSettled()
             }
-            let failures = try await app.advanceDeadlineByDeadline("the \(count) sent and placed", limit: .seconds(120)) {
+            let failures = try await app.advanceDeadlineByDeadline("the five sent and placed", limit: .seconds(120)) {
                 (try? app.shownMessages().filter { $0.sender == alice.userID }.count) == typed.count
             }
 
