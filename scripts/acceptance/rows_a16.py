@@ -58,14 +58,34 @@ def describe_keyboard(app: kit.App) -> str:
     return f"the keyboard is on {focused.get('role')} “{focused.get('description') or focused.get('title') or focused.get('value', '')[:40]}”"
 
 
+def messages_table(app: kit.App) -> Optional[str]:
+    """The path of the open conversation's transcript (the AXTable "Messages"). Only there is a message's element: the
+    sidebar's rows hold a conversation's name and its last message too, and come first in the tree."""
+    return next((n["path"] for n in app.tree() if n["role"] == "AXTable" and "Messages" in (n.get("title"), n.get("description"))),
+                None)
+
+
+def message_query(app: kit.App, text: str) -> Optional[str]:
+    """The query of the message showing `text` in the transcript, never a sidebar row; None when the transcript shows
+    none."""
+    table = messages_table(app)
+    if table is None or app.find(role="AXCell", label=text, within=table) is None:
+        return None
+    return f"role=AXCell;text={text};within={table}"
+
+
+def message_cell(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
+    table = messages_table(app)
+    return app.find(role="AXCell", label=text, within=table) if table else None
+
+
 def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) -> str:
     """Text into the box (Accessibility), Send pressed with a real click; the message in the timeline and at the
     server."""
     app.set(BOX, text)
     app.press("role=AXButton;exact=Send", real_click=True)
     try:
-        t.wait(f"“{text}” in {where}'s timeline", lambda: [n for n in app.tree() if n["role"] == "AXCell" and text in
-                                                         (n.get("description", "") + n.get("title", "") + n.get("value", ""))], 30)
+        t.wait(f"“{text}” in {where}'s transcript", lambda: message_cell(app, text), 30)
     except Fail:
         raise Fail(f"A person who clicked Send in {where} would not see the message “{text}” appear in the conversation") from None
     try:
@@ -84,7 +104,7 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
     (a real click); Edit in what a real right-click on it opens (the app's card at the pointer, or a menu); the menu
     bar's Conversation › Edit Last Message; an Edit action of the cell. Returns the route taken, None when there is
     none."""
-    cell = app.find(role="AXCell", label=text)
+    cell = message_cell(app, text)
     if cell is None:
         return None
     buttons = [n for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
@@ -93,7 +113,7 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
         app.click(f"path={buttons[0]['path']}")
         return f"a real click on the message's {buttons[0].get('title') or buttons[0].get('description')} button"
     before = {n["path"] for n in app.tree()}
-    app.right_click(f"role=AXCell;label={text}")
+    app.right_click(f"path={cell['path']}")
     try:
         offered = t.wait("Edit in what the right-click opened", lambda: [
             n for n in app.tree() if n["role"] in ("AXButton", "AXMenuItem") and n["path"] not in before
@@ -101,7 +121,9 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
         app.ax("press", f"path={offered[0]['path']}")
         return f"{offered[0].get('title') or offered[0].get('description')} in what a real right-click on the message opened"
     except Fail:
-        app.ax("action", "role=AXMenu", "AXCancel", check=False)
+        if open_menus(app) and not close_menu(t, app):
+            raise Fail("The menu a right-click on the message opened stayed open: neither AXCancel nor a click on the "
+                       "window's title bar closed it") from None
     if app.ax("menu", "Conversation/Edit Last Message", check=False).returncode == 0:
         return "the menu bar's Conversation › Edit Last Message"
     actions = [a for a in cell.get("actions", []) if "edit" in a.lower()]
@@ -162,7 +184,7 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
     except Fail:
         raise Fail(f"The edit of “{original}” never reached the server: the other person would still read the old text") from None
     try:
-        t.wait(f"“{text}” in the timeline", lambda: app.find(role="AXCell", label=text), 20)
+        t.wait(f"“{text}” in the transcript", lambda: message_cell(app, text), 20)
     except Fail:
         raise Fail(f"A person who saved the edit would still see “{original}” in the conversation") from None
     t.note(f"“{original}” edited into “{text}” through {route} and a real click on Save: at the server (m.replace) and in "
@@ -230,6 +252,122 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
             f"A person who right-clicked {what} would see a menu without {missing} (it showed {shown}; the app claims {claimed})")
 
 
+REACTION = "👍"
+REACTION_NAME = "thumbs up"
+PICKER = "Emoji picker"
+ADD_REACTION = "add reaction"
+
+
+def plain(text: str) -> str:
+    """`text` without the Unicode isolation marks the app wraps an emoji in, and without emoji variation selectors."""
+    return "".join(c for c in text if c not in "⁨⁩️")
+
+
+def label_of(node: Dict[str, Any]) -> str:
+    return plain(node.get("description") or node.get("title") or "")
+
+
+def picker_showing(app: kit.App) -> List[Dict[str, Any]]:
+    return [n for n in app.tree() if n["role"] == "AXGroup" and label_of(n) == PICKER]
+
+
+def reaction_pill(app: kit.App, text: str) -> Optional[str]:
+    """The label of the reaction pill under the message showing `text`, when it shows REACTION with a count."""
+    cell = message_cell(app, text)
+    if cell is None:
+        return None
+    return next((label_of(n) for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
+                 and label_of(n).startswith(REACTION) and any(ch.isdigit() for ch in label_of(n))), None)
+
+
+def reacted(author: Any, room: str, event: str) -> Optional[str]:
+    """The author's reaction to `event` at the server: the event type and key, or None. In an encrypted room the
+    relation stays outside the encrypted payload; the key is then not readable."""
+    for e in author.messages(room):
+        relation = e.get("content", {}).get("m.relates_to", {})
+        if relation.get("rel_type") == "m.annotation" and relation.get("event_id") == event and e.get("sender") == author.user_id:
+            if e.get("type") == "m.room.encrypted":
+                return "an encrypted m.reaction"
+            if e.get("type") == "m.reaction" and plain(relation.get("key", "")) == REACTION:
+                return f"m.reaction {relation.get('key')}"
+    return None
+
+
+def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -> List[str]:
+    """Reacts to the message showing `text` (event `event`) as a person does with a mouse: a real right-click on it,
+    Add reaction… in the menu as it opened, a real click on REACTION in the picker. Requires the reaction at the server
+    and its pill under the message. Returns what a person would have seen go wrong, in sentences; raises Fail when the
+    path stops before the picker."""
+    problems: List[str] = []
+    if open_menus(app) and not close_menu(t, app):
+        raise Fail("a menu of the app stayed open before the right-click on the message")
+    cell = message_cell(app, text)
+    if cell is None:
+        raise Fail(f"the row could not find the message “{text}” in the transcript to right-click it")
+    app.right_click(f"path={cell['path']}")
+    try:
+        t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
+    except Fail:
+        raise Fail(f"A person who right-clicked the message “{text}” to react would see no menu") from None
+    items = [n for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+    choice = next((n for n in items if n["title"].lower().startswith(ADD_REACTION)), None)
+    if choice is None:
+        close_menu(t, app)
+        raise Fail(f"A person who right-clicked the message “{text}” would see a menu without Add reaction… "
+                   f"({[n['title'] for n in items]})")
+    app.ax("press", f"path={choice['path']}")
+    try:
+        t.wait("the menu to close after Add reaction…", lambda: not open_menus(app), 5)
+    except Fail:
+        problems.append(f"A person who chose {choice['title']} would still see the menu open")
+        close_menu(t, app)
+    try:
+        t.wait("the emoji picker", lambda: picker_showing(app), 10)
+    except Fail:
+        raise Fail(f"A person who chose {choice['title']} on “{text}” would see no emoji picker") from None
+    cells = [n for n in app.tree() if n["role"] == "AXButton" and label_of(n).lower() == REACTION_NAME]
+    if not cells:
+        app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
+        raise Fail(f"A person would find no {REACTION} ({REACTION_NAME}) in the emoji picker")
+    app.click(f"path={cells[0]['path']}")
+    try:
+        t.wait(f"the picker to close after a real click on {REACTION}", lambda: not picker_showing(app), 3)
+        route = f"a real click on {REACTION} in the picker"
+    except Fail:
+        problems.append(f"A person coming from another app who clicked {REACTION} in the picker would see nothing happen: "
+                        "the click only brings the app forward (the picker's grid does not take the first click), so it "
+                        "takes a second click")
+        app.ax("press", f"path={cells[0]['path']}", check=False)
+        route = f"{REACTION} pressed through Accessibility after the real click chose nothing"
+        try:
+            t.wait(f"the picker to close after {REACTION} was pressed", lambda: not picker_showing(app), 5)
+        except Fail:
+            app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
+            problems.append(f"A person who chose {REACTION} would see the picker stay open")
+            return problems
+    try:
+        at_server = t.wait(f"the reaction to “{text}” at the server", lambda: reacted(author, room, event), 30)
+    except Fail:
+        at_server = None
+    try:
+        pill = t.wait(f"the {REACTION} pill under “{text}”", lambda: reaction_pill(app, text), 15)
+    except Fail:
+        pill = None
+    if pill and at_server:
+        t.note(f"step 5c: reacted to “{text}” with {REACTION} through a real right-click, {choice['title']} and {route}: "
+               f"{at_server} at the server and the pill “{pill}” under the message")
+    elif pill:
+        problems.append(f"A person who chose {REACTION} would see the pill “{pill}” under the message, but the reaction "
+                        "never reached the server within 30 s: nobody else would see it")
+    elif at_server:
+        problems.append(f"The reaction reached the server ({at_server}), but a person would see no {REACTION} under the "
+                        "message")
+    else:
+        problems.append(f"A person who chose {REACTION} in the picker would see the picker close and no reaction appear, "
+                        "and none reached the server")
+    return problems
+
+
 @row("A16", "The basic path: click the box, send, switch conversations, right-click, quit", unlocked=True)
 def a16(t: Row) -> None:
     t.seen_events = set()
@@ -264,11 +402,20 @@ def a16(t: Row) -> None:
     original = f"basic path one {int(time.time())}"
     event = send(t, app, first, alice, original, f"“{FIRST}”")
 
+    edited = f"basic path one edited {int(time.time())}"
     # 3b. Edit that message as a person would; the edit at the server and in the timeline.
     try:
-        edit(t, app, first, alice, original, event, f"basic path one edited {int(time.time())}")
+        edit(t, app, first, alice, original, event, edited)
     except Fail as failure:
         failures.append(f"step 3b: {failure}")
+
+    # 5c. React to that message with a mouse: a real right-click, Add reaction… in the menu, a real click on an emoji;
+    # the reaction at the server and its pill under the message. Reported, not must-pass.
+    shown_text = next((n for n in (edited, original) if message_cell(app, n)), original)
+    try:
+        failures.extend(f"step 5c: {problem}" for problem in react(t, app, first, alice, shown_text, event))
+    except Fail as failure:
+        failures.append(f"step 5c: {failure}")
 
     # 4. A real click on another conversation: it opens, and the box takes the keyboard without another click, as in
     # Slack, where switching channels leaves the cursor in the message box.
@@ -293,12 +440,15 @@ def a16(t: Row) -> None:
         except Fail:
             failures.append(f"step 4: A person who switched to “{SECOND}” would have to click the message box before "
                             f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}")
-    send(t, app, second, alice, f"basic path two {int(time.time())}", f"“{SECOND}”")
+    last = f"basic path two {int(time.time())}"
+    send(t, app, second, alice, last, f"“{SECOND}”")
 
     # 5. Right-clicks: a conversation's row and a message each open their menu with what the app claims.
     for target, what in ((f"role=AXCell;label={FIRST}", f"the sidebar row “{FIRST}”"),
-                         ("role=AXCell;label=basic path two", "the message just sent")):
+                         (message_query(app, last), f"the message “{last}”")):
         try:
+            if target is None:
+                raise Fail(f"the row could not find the message “{last}” in the transcript to right-click it")
             menu_after_right_click(t, app, target, what)
         except Fail as failure:
             failures.append(f"step 5: {failure}")
