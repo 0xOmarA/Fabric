@@ -57,7 +57,8 @@ struct SynapseLauncher: Sendable {
         let postgres: SynapsePostgres?
         switch options.storage {
         case .sqlite: postgres = nil
-        case .postgres: postgres = try await SynapsePostgres.start(from: template.database, in: directory, environment: environment)
+        case .postgres:
+            postgres = try await SynapsePostgres.start(from: template.database, serverName: options.serverName, in: directory, environment: environment)
         }
         var running: Running
         do throws(HarnessFailure) {

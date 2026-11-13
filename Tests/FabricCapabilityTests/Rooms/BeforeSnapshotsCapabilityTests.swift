@@ -53,10 +53,11 @@ struct BeforeSnapshotsCapabilityTests {
 
             // Assert
             let initialSyncs = entries.filter { $0.path == "/_matrix/client/v3/sync" && $0.query["since"] == nil }
-            let history = entries.filter { $0.path.hasSuffix("/rooms/\(plain.rawValue)/messages") }
-            let members = entries.firstIndex { $0.path.hasSuffix("/rooms/\(secret.rawValue)/members") }
-            let send = entries.firstIndex { $0.method == "PUT" && $0.path.contains("/rooms/\(secret.rawValue)/send/m.room.encrypted/") }
-            let atNio = try await bob.roomEvents(in: secret).filter { $0.sender == alice.userID }
+            let paths = entries.map { $0.path.removingPercentEncoding ?? $0.path }
+            let history = paths.filter { $0.hasSuffix("/rooms/\(plain.rawValue)/messages") }
+            let members = paths.firstIndex { $0.hasSuffix("/rooms/\(secret.rawValue)/members") }
+            let send = zip(entries, paths).firstIndex { $0.method == "PUT" && $1.contains("/rooms/\(secret.rawValue)/send/m.room.encrypted/") }
+            let atNio = try await bob.roomEvents(in: secret).filter { $0.sender == alice.userID && $0.type == "m.room.message" }
             #expect(skeletons == 1)
             #expect(heldWhileListed == [Self.initial])
             #expect(heldAfterwards == [Self.initial])

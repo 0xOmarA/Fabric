@@ -10,8 +10,9 @@ internal import Foundation
 /// whatever happens, and its socket folder is removed by `stop()`.
 ///
 /// The data come from the SQLite database the instance would have used (the template's or a seeded account's), ported
-/// once with Synapse's own `synapse_port_db` into `postgres-data/` beside it in the machine's cache, under a lock, and
-/// cloned into the instance's folder at every start.
+/// once into `postgres-data/` beside it in the machine's cache, under a lock, and cloned into the instance's folder at
+/// every start: a copy of the SQLite database first finishes its pending background updates with Synapse's own
+/// `update_synapse_database` (`synapse_port_db` refuses a database with any pending), then `synapse_port_db` copies it.
 ///
 /// ```swift
 /// let postgres = try await SynapsePostgres.start(from: template.database, in: directory, environment: environment)
@@ -31,10 +32,12 @@ struct SynapsePostgres: Sendable {
     private static let readyMarker = "database system is ready to accept connections"
 
     /// Starts a server in `directory/postgres` over a clone of the Postgres copy of the SQLite database in `sqlite`
-    /// (a folder holding `homeserver.db`), porting it first when this machine has none.
-    static func start(from sqlite: URL, in directory: URL, environment: HarnessEnvironment) async throws(HarnessFailure) -> SynapsePostgres {
+    /// (a folder holding `homeserver.db` and the signing key of `serverName`), porting it first when this machine has none.
+    static func start(
+        from sqlite: URL, serverName: String, in directory: URL, environment: HarnessEnvironment
+    ) async throws(HarnessFailure) -> SynapsePostgres {
         let binaries = try Self.binaries(environment)
-        let cache = try await Self.ported(sqlite, binaries: binaries, environment: environment)
+        let cache = try await Self.ported(sqlite, serverName: serverName, binaries: binaries, environment: environment)
         let data = directory.appending(path: "postgres", directoryHint: .isDirectory)
         try TemplateBuilder.clone(cache, to: data)
         return try await launch(data: data, binaries: binaries, logFile: directory.appending(path: "postgres.log", directoryHint: .notDirectory))
@@ -49,7 +52,9 @@ struct SynapsePostgres: Sendable {
     }
 
     /// The Postgres copy of `sqlite`, built now when the cache has none.
-    private static func ported(_ sqlite: URL, binaries: URL, environment: HarnessEnvironment) async throws(HarnessFailure) -> URL {
+    private static func ported(
+        _ sqlite: URL, serverName: String, binaries: URL, environment: HarnessEnvironment
+    ) async throws(HarnessFailure) -> URL {
         let parent = sqlite.deletingLastPathComponent()
         let cache = parent.appending(path: "postgres-data", directoryHint: .isDirectory)
         let lock = try await RunFolderLock.acquire(parent.appending(path: "postgres-data.lock"))
@@ -59,7 +64,18 @@ struct SynapsePostgres: Sendable {
             return cache
         }
         let partial = parent.appending(path: ".postgres-data-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
+        let copy = parent.appending(path: ".postgres-source-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
+        defer { try? manager.removeItem(at: copy) }
         do throws(HarnessFailure) {
+            try TemplateBuilder.clone(sqlite, to: copy)
+            let key = sqlite.appending(path: "signing.key")
+            let tools = environment.synapsePython.deletingLastPathComponent()
+            let updates = copy.appending(path: "update.yaml")
+            try write(settings(serverName: serverName, key: key, database: sqliteDatabase(copy)), to: updates)
+            try await command(
+                environment.synapsePython,
+                [path(tools.appending(path: "update_synapse_database")), "--database-config", path(updates), "--run-background-updates"],
+                what: "update_synapse_database")
             try await command(
                 binaries.appending(path: "initdb"),
                 ["-D", path(partial), "-U", user, "--auth=trust", "--encoding=UTF8", "--locale=C"], what: "initdb")
@@ -70,19 +86,13 @@ struct SynapsePostgres: Sendable {
                     binaries.appending(path: "createdb"),
                     ["-h", path(server.socket), "-U", user, "--encoding=UTF8", "--lc-collate=C", "--lc-ctype=C", "--template=template0", database],
                     what: "createdb")
-                let configuration = parent.appending(path: ".postgres-port-\(UUID().uuidString.lowercased()).yaml")
-                defer { try? manager.removeItem(at: configuration) }
-                do {
-                    try settings(socket: server.socket).write(to: configuration, atomically: true, encoding: .utf8)
-                } catch {
-                    /* String.write throws Cocoa errors; their text is the reason. */
-                    throw .fileSystem(operation: "write the port configuration", path: configuration.path(), reason: "\(error)")
-                }
-                let script = environment.synapsePython.deletingLastPathComponent().appending(path: "synapse_port_db")
+                let configuration = copy.appending(path: "port.yaml")
+                try write(settings(serverName: serverName, key: key, database: postgresDatabase(socket: server.socket)), to: configuration)
                 try await command(
                     environment.synapsePython,
                     [
-                        path(script), "--sqlite-database", path(sqlite.appending(path: "homeserver.db")), "--postgres-config", path(configuration),
+                        path(tools.appending(path: "synapse_port_db")), "--sqlite-database", path(copy.appending(path: "homeserver.db")),
+                        "--postgres-config", path(configuration),
                     ], what: "synapse_port_db")
                 outcome = .success(())
             } catch {
@@ -142,12 +152,33 @@ struct SynapsePostgres: Sendable {
         }
     }
 
-    /// The `database` section of a Synapse configuration (or of `synapse_port_db`'s) for a server on `socket`.
-    static func settings(socket: URL) -> String {
+    /// A configuration the database tools read (`update_synapse_database`, `synapse_port_db`): the server's name and
+    /// signing key, which they check, and `database`.
+    private static func settings(serverName: String, key: URL, database: String) -> String {
         """
-        {"database": {"name": "psycopg2", "args": {"user": "\(user)", "dbname": "\(database)", "host": "\(path(socket))", "cp_min": 5, "cp_max": 10}}}
+        {"server_name": "\(serverName)", "signing_key_path": "\(path(key))", "report_stats": false, "database": \(database)}
 
         """
+    }
+
+    /// The `database` section of the SQLite database in `folder`.
+    private static func sqliteDatabase(_ folder: URL) -> String {
+        #"{"name": "sqlite3", "args": {"database": "\#(path(folder.appending(path: "homeserver.db")))"}}"#
+    }
+
+    /// The `database` section of a server on `socket`.
+    private static func postgresDatabase(socket: URL) -> String {
+        #"{"name": "psycopg2", "args": {"user": "\#(user)", "dbname": "\#(database)", "host": "\#(path(socket))", "cp_min": 5, "cp_max": 10}}"#
+    }
+
+    /// Writes `text` to `file`.
+    private static func write(_ text: String, to file: URL) throws(HarnessFailure) {
+        do {
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        } catch {
+            /* String.write throws Cocoa errors; their text is the reason. */
+            throw .fileSystem(operation: "write a database tool configuration", path: file.path(), reason: "\(error)")
+        }
     }
 
     /// The folder of the PostgreSQL binaries in Synapse's tool environment.
