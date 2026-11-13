@@ -8325,9 +8325,10 @@ Sections in this order, each shown only when it holds a row:
   Unread switch takes keyboard focus from Tab with a ring on its capsule, and
   Space flips it (`unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt`). A collapsed section still lists its
   selected row and its unread rows (Bold), as Slack's do (`sidebar/046`).
-  The collapsed state is kept per account and scope in `ui.sqlite`. Section
-  headers have no menu: Slack's section menus hold Slack features (create,
-  sort, show unreads only), and Fabric's tags are edited from the rows.
+  The collapsed state is kept per account and scope in `ui.sqlite`. A section
+  header's menu holds only Mark All as Read (3.4.5): Slack's other section
+  items are Slack features (create, sort, show unreads only), and Fabric's
+  tags are edited from the rows.
 - Icon-only list: each section header becomes a 13 pt gap holding a
   centred 16 pt `hairline`.
 
@@ -8480,11 +8481,24 @@ preview variant in light and dark.
 
 #### 3.4.5 Context menu and swipes
 
-- Context menu, Slack's channel-menu order mapped to Fabric's items: Add to
+- Context menu (a secondary click, a Control-click or a two-finger click on
+  the row; the same items are the row's VoiceOver actions, Tags' as "Tags:
+  …"), Slack's channel-menu order mapped to Fabric's items: Add to
   Favourites or Remove from Favourites, Mark as Unread or Mark as Read, Hide
   Alerts or Show Alerts; separator; Move to Low Priority (Remove from Low
   Priority on a row in that section), Tags ›; separator; Copy Link to
-  Conversation; separator; Leave Conversation…. On a held row (below: left
+  Conversation, View Details (the conversation shown with its details open,
+  Slack's View channel details); separator; Leave Conversation…. A direct
+  message's row has the same menu; Slack's Close Conversation is not offered,
+  since Fabric has no way to hide a direct message, and Invite People is not
+  in the row's menu, since whether the user may invite is read with the
+  room's rules, which the menu does not wait for. Mark as Read puts the
+  unthreaded receipt, which covers every thread, and the read marker
+  (`m.fully_read`) on the newest event another member sent. Tags › lists the
+  account's user tags (the `u.` tags of the listed rooms) by name, each
+  checked where the room has it and toggling it, then New Tag…, which asks for
+  a name and tags the room with it; the row's Tags ›, Conversation › Tags ›
+  and the header's ⋯ copy are filled from the same list. On a held row (below: left
   from this Mac, removed or banned) the menu is Copy Link to Conversation;
   separator; Forget Conversation…. On a knocked row it is Cancel Request;
   separator; Copy Link to Conversation, and it has no swipe. Where Forget is not offered (the server
@@ -8495,6 +8509,10 @@ preview variant in light and dark.
   Apple's apps leave out what does not apply). Destructive items are last,
   in 3.29's destructive style. Revision 2's Pin and Unpin are renamed Add to
   Favourites and Remove from Favourites; they call the same actions.
+- A section header's context menu holds Mark All as Read while one of its
+  conversations is unread, and nothing otherwise (no menu opens). Slack's
+  header items for sorting and creating are not offered: Fabric has nothing
+  they could do.
 - Swipe actions (`outlineView(_:rowActionsForRow:edge:)`): leading edge Mark
   as Unread on a read row and Mark as Read on an unread or marked row, as the
   menu item flips, the glyph changing with the title
