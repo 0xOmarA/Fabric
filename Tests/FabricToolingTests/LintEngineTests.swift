@@ -175,7 +175,8 @@ struct LintEngineTests {
     }
 
     /// `--changed` hands per-file rules only the files that differ from the base's merge base, untracked ones
-    /// included; an unchanged file with the same violation is not read.
+    /// included; an unchanged file with the same violation is not read. Three tools run: `git merge-base --all`
+    /// (one merge base, so `git diff --merge-base` as ever), the diff and the untracked files.
     @Test func changedScanReadsOnlyTheFilesThatDifferFromTheBase() async throws {
         // Arrange
         let root = try LintRoot.make()
@@ -197,7 +198,7 @@ struct LintEngineTests {
             result.standardOutput
                 == "L4 Sources/FabricCore/B.swift:2: \(message)\nL4 Sources/FabricCore/C.swift:1: \(message)\n")
         #expect(result.status == 1)
-        #expect(result.standardError.contains("lint: read 2 files once, started 2 tools"))
+        #expect(result.standardError.contains("lint: read 2 files once, started 3 tools"))
     }
 
     /// A branch with two merge bases with the base (it took in another branch and the base, and the base took in that
