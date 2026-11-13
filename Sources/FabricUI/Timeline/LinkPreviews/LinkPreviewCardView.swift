@@ -64,16 +64,18 @@ package final class LinkPreviewCardView: NSView {
         picture.layer?.contentsGravity = .resizeAspectFill
         picture.setAccessibilityElement(false)
         addSubview(picture)
+        let cell = HidePreviewCell()
+        hideButton.cell = cell
         hideButton.isBordered = false
         hideButton.title = ""
-        hideButton.image = FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15))
+        hideButton.image = nil
         hideButton.imagePosition = .imageOnly
         hideButton.contentTintColor = FabricColor.color(.metaText)
         hideButton.target = self
         hideButton.action = #selector(hide(_:))
+        cell.press = { [weak self] in self?.hide(nil) }
         hideButton.toolTip = L10n.linkPreviewHide()
         hideButton.setVoiceOverLabel(L10n.linkPreviewHide())
-        hideButton.alphaValue = 0
         addSubview(hideButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
@@ -179,10 +181,11 @@ package final class LinkPreviewCardView: NSView {
         setHovering(false)
     }
 
-    /// Shows or hides the hide button with the pointer.
+    /// Shows the hide button's symbol while the pointer is over the card; the button itself stays in place, so an
+    /// assistive application can press it at any time (a control drawn at zero opacity reads as absent to it).
     package func setHovering(_ hovering: Bool) {
         self.hovering = hovering
-        hideButton.alphaValue = hovering ? 1 : 0
+        hideButton.image = hovering ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
     }
 
     /// The pointing hand over the card, as over a link.
@@ -233,5 +236,18 @@ package final class LinkPreviewCardView: NSView {
     @objc private func hide(_ sender: Any?) {
         let hide = onHide
         TimelineMessageElement.afterAnswering { hide() }
+    }
+}
+
+/// The hide button's cell, the element an assistive application reads for the button (`VoiceOverGroup.element(of:)`):
+/// its press does what a click does and says it went.
+private final class HidePreviewCell: NSButtonCell {
+    /// What a press does: the card's Hide Preview.
+    var press: () -> Void = {}
+
+    /// Hides the preview.
+    override func accessibilityPerformPress() -> Bool {
+        press()
+        return true
     }
 }
