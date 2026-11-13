@@ -28,9 +28,14 @@ def setup(t: Row, launch_env=None):
     return server, alice, bob, app, log
 
 
-def joined_room(t: Row, alice, bob, name: str, direct: bool = False) -> str:
+def joined_room(t: Row, alice, bob, name: str, direct: bool = False, app=None) -> str:
+    """Bob's room `name` with alice joined over the API. With `app`, waits until the window lists it: the app has then
+    synced past the join, so a message sent next arrives live, not as history of the app's first sync (which, rightly,
+    notifies nothing; under load the first sync can end after the row sent its first message)."""
     room = bob.create_room(name, invite=[alice.user_id], direct=direct)
     alice.join(room)
+    if app is not None:
+        steps.wait_shows(t, app, name, timeout=45)
     return room
 
 
@@ -152,7 +157,7 @@ def e3(t: Row) -> None:
 @row("E7", "Read elsewhere clears it here", notifications=True, unlocked=True)
 def e7(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
-    room = joined_room(t, alice, bob, f"Read elsewhere {secrets.token_hex(2)}")
+    room = joined_room(t, alice, bob, f"Read elsewhere {secrets.token_hex(2)}", app=app)
     for phase in ("app open", "app closed"):
         if phase == "app closed":
             quit_to_agent(t, app)
@@ -173,8 +178,8 @@ def e7(t: Row) -> None:
 def e11(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
     tag = secrets.token_hex(2)
-    group = joined_room(t, alice, bob, f"Group {tag}")
-    direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True)
+    group = joined_room(t, alice, bob, f"Group {tag}", app=app)
+    direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True, app=app)
     alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct",
                {bob.user_id: [direct]})
     badge = lambda: notify.dock_badge(t)  # noqa: E731
@@ -231,7 +236,7 @@ def e8(t: Row) -> None:
     tag = secrets.token_hex(2)
     phases = ["app runs", "across quit", "agent alone", "across launch", "kill -9 of the app", "kill -9 of the agent",
               "network loss", "freeze and resume"]
-    rooms = {phase: joined_room(t, alice, bob, f"{phase} {tag}") for phase in phases}
+    rooms = {phase: joined_room(t, alice, bob, f"{phase} {tag}", app=app) for phase in phases}
     sent = []
 
     def say(phase: str) -> str:
@@ -353,22 +358,25 @@ def e10(t: Row) -> None:
     log.account = notify.account_key(t)
     state = t.wait(f"launchd to run {label}", lambda: (lambda j: j if j and j.get("state") == "running" else None)(kit_job(label)), 60)
     printed = t_run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"])
-    program = next((l.split("=", 1)[1].strip() for l in printed.splitlines() if l.strip().startswith("program =")), "")
-    managed = [l.strip() for l in printed.splitlines() if any(k in l for k in ("managed_by", "parent bundle identifier", "BTM", "spawn type"))]
-    t.check(program == str(t.bundle / "Contents" / "MacOS" / "Fabric") and "--fabric-role=agent" in printed,
-            f"launchd runs {label} (pid {state.get('pid')}): program {program}, argument --fabric-role=agent; "
-            f"{'; '.join(managed[:4])}")
+    texts = t_run(["/usr/sbin/lsof", "-a", "-p", str(state.get("pid")), "-d", "txt", "-F", "n"]).splitlines()
+    program = next((line[1:] for line in texts if line.startswith("n") and line.endswith("/Contents/MacOS/Fabric")), "")
+    managed = [l.strip() for l in printed.splitlines() if any(k in l for k in ("managed_by", "parent bundle identifier", "BTM uuid"))]
+    t.check(program == str(t.bundle / "Contents" / "MacOS" / "Fabric") and "--fabric-role=agent" in printed
+            and "managed_by = com.apple.xpc.ServiceManagement" in printed,
+            f"launchd runs {label} (pid {state.get('pid')}), registered through Service Management, not a hand-made job: "
+            f"{'; '.join(managed[:3])}; the process runs {program} --fabric-role=agent, the row's bundle")
     status = t.login_item_status()
     t.check(status == "enabled", f"Service Management reports the bundle's login item {status}")
-    room = joined_room(t, alice, bob, f"Login item {secrets.token_hex(2)}")
+    room = joined_room(t, alice, bob, f"Login item {secrets.token_hex(2)}", app=app)
     agent = int(state["pid"])
     took = app.quit(timeout=120)
     t.wait("the login item's agent to hold the account store",
-           lambda: set(t.store_writers()) == {int(kit_job(label).get("pid", 0))}, 60)
+           lambda: set(t.store_writers()) == {int((kit_job(label) or {}).get("pid", "0") or 0)}, 60)
     text = f"through the login item {secrets.token_hex(3)}"
     post, sent = notified(t, log, lambda: bob.send_text(room, text), "a notification from the login item's agent")
     t.note(f"the app quit {took:.1f} s after Quit; {log.describe(post, sent)}")
-    os.kill(int(kit_job(label)["pid"]), signal.SIGKILL)
+    agent = int(kit_job(label)["pid"])
+    os.kill(agent, signal.SIGKILL)
     killed = time.monotonic()
     again = t.wait("launchd to start the login item's agent again",
                    lambda: (lambda j: int(j["pid"]) if j and j.get("pid", "").isdigit() and int(j["pid"]) != agent else None)(kit_job(label)), 40)
@@ -392,7 +400,7 @@ def t_run(command):
      notifications=True, unlocked=True)
 def e12(t: Row) -> None:
     server, alice, bob, app, log = setup(t)
-    room = joined_room(t, alice, bob, f"Focus {secrets.token_hex(2)}")
+    room = joined_room(t, alice, bob, f"Focus {secrets.token_hex(2)}", app=app)
     results = []
     for phase in ("app open", "app closed"):
         if phase == "app closed":
@@ -430,12 +438,14 @@ def e6(t: Row) -> None:
     tag = secrets.token_hex(2)
     group = bob.create_room(f"Group {tag}", invite=[alice.user_id, carol.user_id])
     alice.join(group), carol.join(group)
-    direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True)
+    direct = joined_room(t, alice, bob, f"Direct {tag}", direct=True, app=app)
     alice.call("PUT", f"/_matrix/client/v3/user/{notify.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [direct]})
     muted = bob.create_room(f"Muted {tag}", invite=[alice.user_id, carol.user_id])
     alice.join(muted), carol.join(muted)
     alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{notify.quote(muted)}",
                {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": muted}], "actions": []})
+    steps.wait_shows(t, app, f"Group {tag}", timeout=45)
+    steps.wait_shows(t, app, f"Muted {tag}", timeout=45)
     seen = []
 
     def posts(what, send, category="message"):
@@ -525,7 +535,7 @@ def e4(t: Row) -> None:
     t.cleanups.append(lambda: notify.give_back(before))
     for phase in ("app open", "agent only"):
         name = f"Click {phase} {secrets.token_hex(2)}"
-        room = joined_room(t, alice, bob, name)
+        room = joined_room(t, alice, bob, name, app=app)
         if phase == "agent only":
             quit_to_agent(t, app)
         text = f"click me {phase} {secrets.token_hex(3)}"
@@ -551,7 +561,7 @@ def e5(t: Row) -> None:
     before = notify.int_frontmost()
     t.cleanups.append(lambda: notify.give_back(before))
     for phase in ("app open", "agent only"):
-        room = joined_room(t, alice, bob, f"Reply {phase} {secrets.token_hex(2)}")
+        room = joined_room(t, alice, bob, f"Reply {phase} {secrets.token_hex(2)}", app=app)
         if phase == "agent only":
             quit_to_agent(t, app)
         text = f"answer me {phase} {secrets.token_hex(3)}"
