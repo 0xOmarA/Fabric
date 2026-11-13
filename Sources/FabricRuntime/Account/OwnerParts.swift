@@ -116,7 +116,7 @@ struct OwnerParts: Sendable {
                     salvage: RuntimeSalvageSources(retired: retired, environment: environment),
                     held: RuntimeHeldSources(retired: retired, environment: environment),
                     commitContext: { [attention = environment.attention, time = environment.time] in attention.context(receivedAt: time.continuousNow) },
-                    languages: Self.preferredLanguages(), census: environment.resources))
+                    languages: Self.preferredLanguages(), census: environment.resources, onlineTime: { [conditions] in conditions.onlineTime }))
         } catch {
             throw .composition(error)
         }

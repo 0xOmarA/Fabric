@@ -62,6 +62,75 @@ struct SendWaitsCompositionTests {
         #expect(sent == .sent(try EventId(ServerTimeSendCompositionTests.eventId(of: ServerTimeSendCompositionTests.encryptedSend + transaction.rawValue))))
     }
 
+    /// A relaunch while the Mac is offline, for longer than the bound: the encrypted message waits as a plain one waits
+    /// for the network, never fails, and both go out once, by themselves, when the network returns (time offline does
+    /// not count toward the bound, as it does not for a plain send).
+    @Test func sendsWhileOfflineLongerThanTheBoundGoOnceWhenTheNetworkReturns() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let first = try await ServerTimeSendCompositionTests.launch(.dayBehind, systemEvents: events)
+        _ = try await ServerTimeSendCompositionTests.send("before", in: first, expecting: 1)
+        await first.close()
+        events.goOffline()
+        let open = await ServerTimeSendCompositionTests.relaunch(first)
+        let encrypted = try await ServerTimeSendCompositionTests.submit("offline", in: open)
+        let plain = try await ServerTimeSendCompositionTests.submit("offline plain", in: open, room: ServerTimeSendCompositionTests.plainRoom)
+
+        // Act
+        await open.scene.time.advance(by: ShareBounds.answerBound * 2)
+        let encryptedOffline = await Self.phase(encrypted, in: open)
+        let plainOffline = await ServerTimeSendCompositionTests.phase(of: plain, in: open, room: ServerTimeSendCompositionTests.plainRoom)
+        let putsOffline = ServerTimeSendCompositionTests.puts(of: encrypted, in: open)
+        events.goOnline()
+        let went = await ServerTimeSendCompositionTests.advanceUntil(open) { ServerTimeSendCompositionTests.puts(of: encrypted, in: open) >= 1 }
+        await open.scene.time.advance(by: .seconds(60))
+        let encryptedPuts = ServerTimeSendCompositionTests.puts(of: encrypted, in: open)
+        let plainPuts = open.scene.server.exchanges(matching: RequestPattern(.put, ServerTimeSendCompositionTests.plainRoomSend + plain.rawValue)).count
+        await open.close()
+
+        // Assert
+        #expect(encryptedOffline == plainOffline)
+        #expect(encryptedOffline == .queued)
+        #expect(putsOffline == 0)
+        #expect(went)
+        #expect(encryptedPuts == 1)
+        #expect(plainPuts == 1)
+    }
+
+    /// A message waiting for a silent server when the Mac goes offline: the minute it waited online counts, the ten minutes
+    /// offline do not (the step does not run without a path, so its row keeps its wait), so when the network returns
+    /// with the server answering it goes out once instead of failing.
+    @Test func timeOfflineDuringAWaitForTheServerDoesNotCountTowardTheBound() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let first = try await ServerTimeSendCompositionTests.launch(.dayBehind, systemEvents: events)
+        _ = try await ServerTimeSendCompositionTests.send("before", in: first, expecting: 1)
+        await first.close()
+        let server = first.scene.server
+        let silent = ServerTimeSendCompositionTests.patterns
+        silent.forEach { server.hold($0) }
+        let open = await ServerTimeSendCompositionTests.relaunch(first)
+        let transaction = try await ServerTimeSendCompositionTests.submit("interrupted", in: open)
+        await open.scene.time.advance(by: .seconds(60))
+        let waitingOnline = await Self.phase(transaction, in: open)
+
+        // Act
+        events.goOffline()
+        await open.scene.time.advance(by: .seconds(600))
+        let offline = await Self.phase(transaction, in: open)
+        silent.forEach { _ = server.release($0) }
+        events.goOnline()
+        let went = await ServerTimeSendCompositionTests.advanceUntil(open) { ServerTimeSendCompositionTests.puts(of: transaction, in: open) >= 1 }
+        let after = await Self.phase(transaction, in: open)
+        await open.close()
+
+        // Assert
+        #expect(waitingOnline == .waiting(.serverAnswer))
+        #expect(offline == .waiting(.serverAnswer))
+        #expect(went, "the message is \(String(describing: after))")
+        #expect(ServerTimeSendCompositionTests.puts(of: transaction, in: open) == 1)
+    }
+
     /// The identity gate's marker read gets no answer: the message waits "Checking this Mac's identity"; after three
     /// minutes it is not sent because Fabric could not confirm this Mac's identity; when the marker is answered and the
     /// gate confirms, nothing is sent, and Try Again sends it once.

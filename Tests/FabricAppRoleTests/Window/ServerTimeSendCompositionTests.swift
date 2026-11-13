@@ -30,6 +30,10 @@ import Testing
 struct ServerTimeSendCompositionTests {
     /// The encrypted room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
+    /// An unencrypted room beside it, where a plain send shows how a send waits for the network.
+    nonisolated static let plainRoom = try! RoomId("!room1:fabric.test")
+    /// Where a plain event is sent in it.
+    nonisolated static let plainRoomSend = "/_matrix/client/v3/rooms/%21room1%3Afabric.test/send/m.room.message/"
     /// Where an encrypted event is sent.
     nonisolated static let encryptedSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.encrypted/"
     /// Where a plaintext event would be sent.
@@ -156,14 +160,17 @@ struct ServerTimeSendCompositionTests {
     /// `Date` shaped as `header` says, launched and owned, the key upload answered. The room rotates its session after
     /// `rotationMilliseconds` when given, after the spec's week otherwise. With `markers` off nothing answers the identity
     /// gate's marker, so the gate never confirms and the upload is not waited for.
-    static func launch(_ header: Header, rotationMilliseconds: Int? = nil, markers: Bool = true) async throws -> OpenWindow {
+    static func launch(
+        _ header: Header, rotationMilliseconds: Int? = nil, markers: Bool = true, systemEvents: any SystemEvents = NoSystemEvents()
+    ) async throws -> OpenWindow {
         let alice = try await AliceDevice.make()
-        let scene = try AppScene(wire: .homeserver)
+        let scene = try AppScene(wire: .homeserver, systemEvents: systemEvents)
         let account = try await scene.signIn()
         let encryption = rotationMilliseconds.map {
             SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2","rotation_period_ms":\#($0)}"#)
         } ?? ServerSearchListingCompositionTests.encryption
-        try await scene.join([SceneRoom(room: room, name: "Room 0", state: [encryption])], in: account.key)
+        try await scene.join(
+            [SceneRoom(room: room, name: "Room 0", state: [encryption]), SceneRoom(room: plainRoom, name: "Room 1", state: [])], in: account.key)
         try await alice.know(in: scene, account: account.key)
         let server = scene.server
         if markers {
@@ -194,6 +201,10 @@ struct ServerTimeSendCompositionTests {
     /// Makes `server` answer the key requests, the sends and the background reads of the scene from now on, as a
     /// spec-following server with Alice's device listed and no one-time key to claim answers them.
     static func serve(_ server: MemoryHomeserver, alice: AliceDevice) {
+        server.addRoute(
+            MemoryRoute("test.plainSend", serving: RequestPattern(.put, pathPrefix: plainRoomSend)) { request, _ in
+                .answer(.response(.ok(["event_id": .string(Self.eventId(of: request.path))])))
+            })
         server.addRoute(
             MemoryRoute("test.send", serving: RequestPattern(.put, pathPrefix: encryptedSend)) { request, _ in
                 .answer(.response(.ok(["event_id": .string(Self.eventId(of: request.path))])))
@@ -242,10 +253,10 @@ struct ServerTimeSendCompositionTests {
         return again
     }
 
-    /// Submits a text message as the composer does and returns its transaction.
-    static func submit(_ body: String, in open: OpenWindow) async throws -> TransactionId {
+    /// Submits a text message into `target` as the composer does and returns its transaction.
+    static func submit(_ body: String, in open: OpenWindow, room target: RoomId = room) async throws -> TransactionId {
         let send = SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            room: target, transaction: .generate(), eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
         return send.transaction
@@ -299,10 +310,10 @@ struct ServerTimeSendCompositionTests {
     }
 
     /// The phase of the outgoing item `transaction`, once its echo is read after the clock stopped.
-    static func phase(of transaction: TransactionId, in open: OpenWindow) async -> OutgoingPhase? {
+    static func phase(of transaction: TransactionId, in open: OpenWindow, room target: RoomId = room) async -> OutgoingPhase? {
         let echoes = open.session.surface.echoes
         _ = await open.scene.settleEnding { false }
-        return try? await echoes.echoes(in: room).first { $0.transaction == transaction }?.phase
+        return try? await echoes.echoes(in: target).first { $0.transaction == transaction }?.phase
     }
 }
 
