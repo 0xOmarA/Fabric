@@ -181,8 +181,6 @@ final class RecordedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
-    /// The answer to the person prompt (New Message's "To:").
-    var person = PersonAnswer.cancelled
     /// The address the user types into the composer's Add Link, keeping the words the prompt starts with; nil cancels.
     var linkAddress: String?
     /// The selections Add Link was asked with, in order.
@@ -309,12 +307,6 @@ final class ScriptedPrompts: WindowPrompting {
         dateLimits.append(latest)
         dateCalendars.append(calendar)
         answer(date)
-        return .gone
-    }
-
-    /// Answers the person prompt with `person`.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        answer(person)
         return .gone
     }
 

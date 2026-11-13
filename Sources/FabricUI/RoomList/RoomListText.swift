@@ -71,11 +71,20 @@ nonisolated package enum RoomListText {
         }
     }
 
+    /// What VoiceOver reads for a mention count: "1 mention" and "3 mentions" for an exact count, "3+ mentions" for a
+    /// lower bound.
+    package static func mentionCount(_ count: BadgeCount) -> String {
+        switch count {
+        case .exact(let value): L10n.a11yMentionCount(count: value)
+        case .atLeast(let value): L10n.a11yMentionCountAtLeast(count: value)
+        }
+    }
+
     /// What VoiceOver reads for a row: name, counts, state, preview.
     package static func accessibilityLabel(of item: RoomListItem, locale: Locale) -> String {
         var parts = [title(item.title, locale: locale)]
         switch item.badge {
-        case .highlight(let count): parts.append(L10n.a11yMentionCount(count: CountFormatter.text(of: count, locale: locale)))
+        case .highlight(let count): parts.append(mentionCount(count))
         case .notify(let count): parts.append(L10n.a11yUnreadCount(count: CountFormatter.text(of: count, locale: locale)))
         case .quiet: parts.append(L10n.a11yUnreadQuiet())
         case .markedUnread: parts.append(L10n.a11yMarkedUnread())

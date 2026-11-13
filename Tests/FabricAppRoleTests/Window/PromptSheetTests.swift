@@ -73,33 +73,6 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty && !message.isShown)
     }
 
-    /// New Message keeps its sheet open on text that is not a Matrix ID and says so in its detail, then answers the
-    /// person once a Matrix ID is typed.
-    @Test func newMessageAsksAgainInPlace() throws {
-        // Arrange
-        let window = AccountSheetEndingTests.window()
-        let sheets = QueuedSheets()
-        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
-        var people: [PersonAnswer] = []
-        _ = prompts.askForPerson(on: window) { people.append($0) }
-        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
-        let field = try #require(sheet.field)
-
-        // Act
-        field.field.stringValue = "alex"
-        sheet.confirmButton?.performClick(nil)
-        let afterInvalid = (held: sheets.sheets.count, detail: sheet.detailLabel?.stringValue, people: people)
-        field.field.stringValue = " @alex:example.org "
-        sheet.confirmButton?.performClick(nil)
-
-        // Assert
-        #expect(afterInvalid.held == 1)
-        #expect(afterInvalid.detail == AppCopy.newMessageInvalid)
-        #expect(afterInvalid.people.isEmpty)
-        #expect(people == [.person(try UserId("@alex:example.org"))])
-        #expect(sheets.sheets.isEmpty)
-    }
-
     /// Add Link is Slack's Add link sheet: Text holding the selection and Link, labelled for VoiceOver, the focus in
     /// Link since the text is there; an address Fabric can't link to keeps the sheet open and says why under the
     /// fields; a usable one answers the words and the address once and ends the sheet.

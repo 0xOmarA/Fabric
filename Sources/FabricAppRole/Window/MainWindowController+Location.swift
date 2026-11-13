@@ -13,10 +13,10 @@ internal import os
 extension MainWindowController {
     /// Reads one position for `composer` and shows it before anything is sent.
     func shareLocation(from composer: ComposerController) {
-        guard let session else {
+        // New Message's composer before its conversation exists has nowhere to send a location.
+        guard let session, let room = composer.model.room else {
             return
         }
-        let room = composer.model.room
         let placement = composer.model.placement
         let sends = session.locationSends
         let settings = parts.systemSettings
