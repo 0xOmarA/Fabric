@@ -20,9 +20,6 @@ package final class TimelineTableView: NSTableView {
     package private(set) var keyboardFocus = RowFocus.unfocused
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
-    /// The editor of a message edited in place, which floats over its row outside the table's own views, and the row it
-    /// edits while that row is shown: VoiceOver finds the editor among the rows, right after its row.
-    package var inlineEditor: (row: () -> Int?, element: NSView)?
 
     /// A configured, empty table.
     package init() {
@@ -77,22 +74,10 @@ package final class TimelineTableView: NSTableView {
         super.keyDown(with: event)
     }
 
-    /// The loaded row views, for code in this process that walks the views (the accessibility audit, tests): a message
-    /// edited in place has its editor right after its row. An assistive application is not answered from here: AppKit
-    /// gives it its own element for each row and cell, and finds the message in the row's cell (`TimelineRowCell`).
-    package override func accessibilityChildren() -> [Any]? {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            views[row] = view
-        }
-        let rows = views.keys.sorted()
-        var children: [Any] = rows.compactMap { views[$0] }
-        if let inlineEditor, !inlineEditor.element.isHiddenOrHasHiddenAncestor, let edited = inlineEditor.row() {
-            let after = rows.firstIndex { $0 > edited } ?? rows.count
-            children.insert(inlineEditor.element, at: after)
-        }
-        return children
-    }
+    // No `accessibilityChildren` override: AppKit serves the table's rows to an assistive application as rows of its
+    // own, each holding the row's cell (`TimelineRowCell`, where the message's element is). A table that answered its
+    // row views itself listed no children at all out of process. A message edited in place lists its editor among its
+    // own parts (`TimelineRowView.inlineEditor`).
 
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
