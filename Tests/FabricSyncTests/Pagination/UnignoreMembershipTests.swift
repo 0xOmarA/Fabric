@@ -1,0 +1,104 @@
+import FabricAPI
+import FabricCore
+import FabricStore
+import FabricSync
+import FabricWork
+import Testing
+
+/// `sync.unignoreMembership`'s reads (DC 9.9): one `/mutual_rooms` list from a server that advertises v1.19, and room by
+/// room otherwise, `UnignoreMembershipKind.batch` rooms a step and never more than `concurrentChecks` reads at once.
+/// Weaker oracle: the server is scripted per endpoint (`AdminServer`); the capability test runs the same against tuwunel
+/// and Synapse.
+struct UnignoreMembershipTests {
+    /// The person no longer ignored.
+    static let bob = try! UserId("@bob:example.org")
+    /// Twelve candidate rooms.
+    static let candidates = (0..<12).map { RefetchCandidate(room: try! RoomId("!r\($0):example.org"), stop: try! EventId("$stop\($0)")) }
+
+    /// A server that advertises v1.19 is asked once for the shared rooms, and nothing room by room.
+    @Test func aServerOfV119IsAskedForTheSharedRoomsOnce() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetVersions.self, always: .json(#"{"versions":["v1.19"]}"#))
+        server.script(GetMutualRooms.self, always: .json(#"{"joined":["!r3:example.org","!elsewhere:example.org"],"count":2}"#))
+        let kind = Self.kind(server)
+
+        // Act
+        let answer = try await kind.runRemote(.list, Self.payload, trace: .random())
+
+        // Assert
+        #expect(answer == .shared([try RoomId("!r3:example.org"), try RoomId("!elsewhere:example.org")]))
+        #expect(server.count(of: GetMutualRooms.self) == 1)
+        #expect(server.count(of: GetRoomStateWithKey.self) == 0)
+    }
+
+    /// A server that advertises less is sent no `/mutual_rooms`, and one that refuses it (`M_UNRECOGNIZED`) reads the
+    /// same: both are asked room by room.
+    @Test func aServerWithoutTheListIsAskedRoomByRoom() async throws {
+        // Arrange
+        let older = AdminServer()
+        older.script(GetVersions.self, always: .json(#"{"versions":["v1.15"]}"#))
+        let refusing = AdminServer()
+        refusing.script(GetVersions.self, always: .json(#"{"versions":["v1.19"]}"#))
+        refusing.script(GetMutualRooms.self, always: .failure(.rejected(.unrecognized, status: 400)))
+
+        // Act
+        let fromOlder = try await Self.kind(older).runRemote(.list, Self.payload, trace: .random())
+        let fromRefusing = try await Self.kind(refusing).runRemote(.list, Self.payload, trace: .random())
+
+        // Assert
+        #expect(fromOlder == .notServed)
+        #expect(older.count(of: GetMutualRooms.self) == 0)
+        #expect(fromRefusing == .notServed)
+    }
+
+    /// One `check` reads the first `batch` candidates and no others: the rooms whose member read answers are the
+    /// members, a 404 is not.
+    @Test func aCheckReadsOneBatchAndKeepsTheRoomsThatAnswer() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetRoomStateWithKey.self) { read in
+            ["!r1:example.org", "!r6:example.org", "!r9:example.org"].contains(read.roomId.rawValue) ? .json(#"{"membership":"leave"}"#) : .failure(.rejected(.notFound, status: 404))
+        }
+
+        // Act
+        let answer = try await Self.kind(server).runRemote(.check, Self.payload, trace: .random())
+
+        // Assert
+        #expect(UnignoreMembershipKind.batch == 8)
+        #expect(answer == .checked(members: [try RoomId("!r1:example.org"), try RoomId("!r6:example.org")], count: 8))
+        #expect(server.count(of: GetRoomStateWithKey.self) == 8)
+    }
+
+    /// With every member read held, a `check` has exactly `concurrentChecks` of them in flight and starts no more.
+    @Test func aCheckNeverHasMoreThanFourReadsInFlight() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetRoomStateWithKey.self, always: .hang)
+        let kind = Self.kind(server)
+
+        // Act
+        let step = Task { try await kind.runRemote(.check, Self.payload, trace: .random()) }
+        for _ in 0..<10_000 where server.count(of: GetRoomStateWithKey.self) < UnignoreMembershipKind.concurrentChecks {
+            await Task.yield()
+        }
+        for _ in 0..<1_000 {
+            await Task.yield()
+        }
+        let inFlight = server.count(of: GetRoomStateWithKey.self)
+        step.cancel()
+        _ = await step.result
+
+        // Assert
+        #expect(UnignoreMembershipKind.concurrentChecks == 4)
+        #expect(inFlight == 4)
+    }
+
+    /// A membership question about every candidate.
+    static let payload = UnignoreMembershipPayload(intent: IntentID.random(), user: bob, candidates: candidates)
+
+    /// The kind over `server`.
+    static func kind(_ server: AdminServer) -> UnignoreMembershipKind {
+        UnignoreMembershipKind(sender: server, account: try! AccountKey("00112233445566778899aabbccddeeff"), kinds: IntentKindRegistry())
+    }
+}

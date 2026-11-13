@@ -130,6 +130,7 @@ package struct OwnerAssembly: Sendable {
                 sender: sender, account: context.key, writer: lease.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
             try kinds.register(UnignoreRefetchKind(sender: sender, account: context.key, writer: lease.writer, settlement: settlement, time: lease.time))
+            try kinds.register(UnignoreMembershipKind(sender: sender, account: context.key, kinds: registry))
             try HistoryFills(controller: historyController(context: context, lease: lease, exchange: exchange, settlement: settlement), readers: lease.readers)
                 .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
