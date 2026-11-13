@@ -3378,8 +3378,12 @@
 "roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
-/* @args count:text */
-"a11yMentionCount" = "%1$@ mentions";
+/* @args count:int */
+"a11yMentionCount" = "%1$d mentions";
+
+/* Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound. */
+/* @args count:int */
+"a11yMentionCountAtLeast" = "%1$d+ mentions";
 
 /* Part of a room's VoiceOver label: how many messages are unread. */
 /* @args count:text */
