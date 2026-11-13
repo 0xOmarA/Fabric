@@ -1547,7 +1547,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
-| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window closes the right card, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
+| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window shows an open right card in the conversation card's place, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
@@ -7953,12 +7953,19 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   (render with the full-screen style mask).
 - Minimum window: 536 x 480, the space column (64), the rail (72) and the conversation card at its 400 pt, so Fabric
   can share a 14-inch MacBook's screen side by side with another app (756 pt). No pane is squeezed below its minimum
-  at any width: as the window narrows, the right card closes first (when the list pane, the conversation card and the
-  right card no longer fit at 200, 400 and 320 pt), then the list pane collapses (when it and the conversation card no
-  longer fit); widening brings the list pane back first, then the right card, and only what the window took away comes
-  back. Checks: `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the
-  minimum and back in 10 pt steps, in the Home list and the DMs view, with and without the right card). Revised
-  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt).
+  at any width: as the window narrows, an open right card first takes the conversation card's place (when the list
+  pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt): the thread or the person page
+  fills the conversation card's area, as Slack's narrow window shows a thread, and its close button or Escape brings
+  the conversation back; then the list pane collapses (when it and 400 pt no longer fit). Widening brings the list pane
+  back first, then the conversation card with the right card beside it again, and only what the window took away comes
+  back. Reply in Thread, a thread in the Threads tab and View Profile therefore show what was asked for at every width,
+  and a click on a person's name opens the profile card at every width. Checks:
+  `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the minimum and back in
+  10 pt steps, in the Home list and the DMs view, with and without the right card),
+  `replyInThreadShowsTheThreadAtEveryWidth`, `threadsTabThreadShowsAtEveryWidth`, `viewProfileShowsThePersonAtEveryWidth`,
+  `aPersonsNameOpensTheProfileCardAtEveryWidth` (each width from 1440 pt to the minimum, 10 pt apart). Revised
+  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt; then, until the right card stacked, a
+  window below about 800 pt squeezed the conversation card under 400 pt to show a thread or a profile).
 
 #### 3.3.2 Toolbar
 

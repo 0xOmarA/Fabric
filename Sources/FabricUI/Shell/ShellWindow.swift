@@ -66,7 +66,7 @@ package final class ShellWindow: NSWindow {
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     /// The smallest content size: the space column, the rail and the conversation card at its minimum; a narrower window
-    /// first closes the right card, then collapses the list pane (3.3.3).
+    /// first shows an open right card in the conversation card's place, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
     /// A window of content size `size`, with 3.3.1's chrome.
