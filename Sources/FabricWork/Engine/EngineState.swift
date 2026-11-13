@@ -17,6 +17,10 @@ struct IntentTracking: Sendable {
     /// one to act on; the observation's deadline timer keeps its own token in `activity`. One per intent: the engine
     /// cancels it whenever it replaces or drops it (`IntentEngine.dropCheckRetry(of:)`).
     var checkRetry: EngineTimer?
+    /// The signal that stops the plan in flight, while one runs (`IntentEngine.start`): notified once a snapshot no
+    /// longer holds the intent's row, so a step whose intent was cancelled, deleted or withdrawn ends its request at once
+    /// instead of running it to the server's answer for a result it can no longer record.
+    var stepStop: WakeSignal?
 }
 
 /// A timer of the engine that can be cancelled (`IntentEngine.startCancellableTimer`): its token, which the event it

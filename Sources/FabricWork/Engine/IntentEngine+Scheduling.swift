@@ -82,6 +82,7 @@ extension IntentEngine {
                 return id
             })
         statistics.visited(trackingEntries: tracking.count)
+        stopStepsWithoutRows(live: live)
         for id in tracking.keys.filter({ !live.contains($0) && !busy.contains($0) }) {
             dropCheckRetry(of: id)
             tracking[id] = nil
@@ -102,6 +103,23 @@ extension IntentEngine {
             case .noRow(.none) where seen.contains(id): settle(id, .removed)
             default: continue
             }
+        }
+    }
+
+    /// Stops every plan in flight whose intent's row the snapshot no longer holds live (`IntentTracking.stepStop`). The
+    /// row went in a committed transaction: a user's cancel or delete, a withdrawal, a dismissal, or the step's own
+    /// settling commit. Whatever the step would still do can no longer be recorded (its guarded write finds the row
+    /// gone), so a request it has on the wire is closed instead of run to its answer: a cancelled upload sends no more
+    /// bytes. A step whose own commit removed the row has nothing left to stop; its completion stands
+    /// (`StepRunner.perform(_:unless:in:)`).
+    func stopStepsWithoutRows(live: Set<IntentID>) {
+        for (id, entry) in tracking where !live.contains(id) {
+            guard case .running = entry.activity, let stop = entry.stepStop else {
+                continue
+            }
+            tracking[id]?.stepStop = nil
+            Log.intents.info("intent \(id.description, privacy: .public) left the store while its step ran: the step is stopped")
+            stop.notify()
         }
     }
 
@@ -284,13 +302,16 @@ extension IntentEngine {
         _ header: IntentHeader, _ registered: RegisteredKind, _ action: PlannedAction, slot: SlotClaim,
         mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
+        let stop = WakeSignal()
         tracking[header.id]?.activity = .running(slot)
+        tracking[header.id]?.stepStop = stop
         statistics.started()
         let plan = StepPlan(
             header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
+        let activity = time.activity
         group.addTask("work.intent.step") {
-            mailbox.post(.stepFinished(plan.header.id, await runner.perform(plan)))
+            mailbox.post(.stepFinished(plan.header.id, await runner.perform(plan, unless: stop, in: activity)))
         }
     }
 
