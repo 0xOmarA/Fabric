@@ -194,17 +194,19 @@ struct AppLaunchOptionsTests {
     /// never does: it reads the fixed position, refusal or failure the variable names, and without it location is
     /// restricted, so no suite copy ever raises the system's location prompt. Only a fixed choice is asked for a fix
     /// here, so this test process never asks Core Location even when the reading is wrong.
-    @Test func onlyASuiteBundleReadsAFixedPositionAndNeverCoreLocation() async {
+    @Test func onlyASuiteBundleReadsAFixedPositionAndNeverCoreLocation() async throws {
         // Arrange
         let position = [SuiteLocationChoice.variable: "51.5007,-0.1246,20"]
-        let read: (String?) -> SuiteLocationChoice = { value in
-            AppLaunchOptions.suite(arguments: ["Fabric"], environment: value.map { [SuiteLocationChoice.variable: $0] } ?? [:], benchmarks: .excluded).location
+        let read: (String?) throws -> SuiteLocationChoice = { value in
+            let root = ["FABRIC_DATA_ROOT": "/Users/someone/root"]
+            let environment = value.map { root.merging([SuiteLocationChoice.variable: $0]) { $1 } } ?? root
+            return try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded).location
         }
 
         // Act
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: position, benchmarks: .included)
-        let fixed = read("51.5007,-0.1246,20")
-        let defaultAccuracy = read("51.5007,-0.1246")
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: position, benchmarks: .included)
+        let fixed = try read("51.5007,-0.1246,20")
+        let defaultAccuracy = try read("51.5007,-0.1246")
         guard case .fixed = fixed else {
             Issue.record("a suite bundle with FABRIC_SUITE_LOCATION reads \(fixed), not a fixed position")
             return
@@ -217,11 +219,11 @@ struct AppLaunchOptionsTests {
         #expect(fixed == .fixed(.fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 20))))
         #expect(defaultAccuracy == .fixed(.fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35))))
         #expect(fix == .fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 20)))
-        #expect(read("denied") == .fixed(.refused(.denied)))
-        #expect(read("unavailable") == .fixed(.failed(.unavailable)))
-        #expect(read(nil) == .fixed(.refused(.restricted)))
+        #expect(try read("denied") == .fixed(.refused(.denied)))
+        #expect(try read("unavailable") == .fixed(.failed(.unavailable)))
+        #expect(try read(nil) == .fixed(.refused(.restricted)))
         for malformed in ["91,0", "0,181", "51.5", "51.5,-0.12,0", "here"] {
-            #expect(read(malformed) == .fixed(.refused(.restricted)), "\(malformed)")
+            #expect(try read(malformed) == .fixed(.refused(.restricted)), "\(malformed)")
         }
     }
 
