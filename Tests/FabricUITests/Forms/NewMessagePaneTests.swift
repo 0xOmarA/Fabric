@@ -3,6 +3,7 @@ import FabricCore
 import FabricSearch
 import FabricStrings
 import FabricTestTime
+import Synchronization
 import Testing
 
 @testable import FabricUI
@@ -67,8 +68,11 @@ struct NewMessagePaneTests {
 
     /// Every suggestion shows the name and the user ID, and VoiceOver reads both, the known person first.
     @Test func everySuggestionShowsAndReadsTheNameAndTheID() async throws {
+        // Arrange
+        let typed = "av"
+
         // Act
-        let scene = try await Self.typed("av")
+        let scene = try await Self.typed(typed)
         let panel = scene.pane.picker.panel
 
         // Assert
@@ -101,8 +105,11 @@ struct NewMessagePaneTests {
 
     /// Text that finds no one says so and names the way out: the full Matrix ID on the account's server.
     @Test func searchThatFindsNoOneSaysSo() async throws {
+        // Arrange
+        let typed = "zz top"
+
         // Act
-        let scene = try await Self.typed("zz top")
+        let scene = try await Self.typed(typed)
         let panel = scene.pane.picker.panel
 
         // Assert
@@ -113,8 +120,11 @@ struct NewMessagePaneTests {
 
     /// A directory the server would not search (disabled, refused, unreachable) says so under the people found here.
     @Test func directoryThatCannotBeSearchedSaysSo() async throws {
+        // Arrange
+        let typed = "av"
+
         // Act
-        let scene = try await Self.typed("av", failure: .failed(.serverTransient))
+        let scene = try await Self.typed(typed, failure: .failed(.serverTransient))
         let panel = scene.pane.picker.panel
 
         // Assert
@@ -208,8 +218,11 @@ struct NewMessagePaneTests {
 
     /// The pane's controls are named for Accessibility: the pane, the To field and Start Chat.
     @Test func paneControlsAreNamed() async throws {
+        // Arrange
+        let typed = ""
+
         // Act
-        let scene = try await Self.typed("")
+        let scene = try await Self.typed(typed)
 
         // Assert
         #expect(scene.pane.view.accessibilityLabel() == L10n.newMessagePaneTitle())
@@ -247,20 +260,18 @@ struct NewMessagePaneTests {
 }
 
 /// The specs the scripted creator was asked for.
-private final class CreatedSpecs: @unchecked Sendable {
-    /// The lock.
-    private let lock = NSLock()
+private final class CreatedSpecs: Sendable {
     /// The specs.
-    private var specs: [CreateRoomSpec] = []
+    private let specs = Mutex<[CreateRoomSpec]>([])
 
     /// Records `spec`.
     func add(_ spec: CreateRoomSpec) {
-        lock.withLock { specs.append(spec) }
+        specs.withLock { $0.append(spec) }
     }
 
     /// The specs so far.
     var all: [CreateRoomSpec] {
-        lock.withLock { specs }
+        specs.withLock { $0 }
     }
 }
 

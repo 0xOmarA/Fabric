@@ -74,7 +74,7 @@ package final class NewMessagePaneController: NSViewController {
         pane.onCancel = { [weak self] in self?.escape() ?? false }
         let title = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
         let to = FormKit.label(L10n.newMessageTo(), font: FormKit.metaFont, ink: .metaText)
-        to.setAccessibilityElement(false)
+        to.hideFromVoiceOver()
         let edge = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
         for view in [title, to, field, edge, notice, startButton, picker.panel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
