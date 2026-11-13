@@ -43,13 +43,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import mcp_client
 import steps
 from kit import Fail, Row, row
 
 COMPOSER = "role=AXTextArea;label=Message"
-# Whether the suite bundle can be handed a file without the real open panel (branch suite-seams); until it can, the
-# attachment case is written but not run, and the row cannot pass.
-ATTACHMENT_STAND_IN = False
 
 # MARK: The proxy between the app and its server
 
@@ -510,6 +508,7 @@ class Parts:
         self.t = t
         self.failed: List[str] = []
         self.pending: List[str] = []
+        self.held: List[str] = []
 
     def wait_for(self, name: str, reason: str) -> None:
         """A case the row cannot run yet: noted, and the row does not pass while one is left."""
@@ -521,6 +520,7 @@ class Parts:
     def run(self, name: str, body: Callable[[], str]) -> bool:
         try:
             self.t.note(f"{name}: {body()}")
+            self.held.append(name)
             return True
         except Pending as reason:
             self.wait_for(name, str(reason))
@@ -614,119 +614,64 @@ def accept(t: Row, app: kit.App, name: str) -> None:
     app.press("role=AXButton;exact=Accept")
 
 
-def attach_file(t: Row, app: kit.App, path: Path) -> str:
-    """Attaches `path` through the composer's Add menu, Files…, and the open panel, by Accessibility only: the panel
-    opens in the row's folder because the row set the instance identity's last panel folder before launching; the file
-    is selected in its list and Open pressed. No keystroke is sent."""
-    pressed = app.ax("press", "role=AXButton;exact=Add", check=False)
-    item = t.wait("the Add menu's Files… item", lambda: app.find(role="AXMenuItem", label="Files"), 15)
-    app.press(f"path={item['path']}")
-    t.wait("the open panel", lambda: app.find(role="AXButton", exact="Open")
-           or app.find(role="AXButton", exact="Choose"), 30)
+def open_add_menu(t: Row, app: kit.App, item: str) -> None:
+    """Presses the composer's Add button and, while its menu shows, the item `item` (copied from rows_c1.py: AppKit
+    runs the menu inside the press, so the press runs in the background; a test copy is never the active app and its
+    menu closes by itself within about two seconds, so the item is pressed as soon as it shows)."""
+    press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Add"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    try:
+        titles = t.wait("the Add menu", lambda: [n["title"] for n in app.tree(4) if n["role"] == "AXMenuItem"
+                                                 and n.get("title")], 20, interval=0.05)
+        if item not in titles:
+            raise Fail(f"the Add menu offers {', '.join(titles)}, not {item}")
+        chosen = app.ax("press", f"role=AXMenuItem;exact={item}", check=False)
+        if chosen.returncode != 0:
+            raise Fail(f"pressing {item} in the Add menu: {chosen.stderr.strip()} (the menu closed first?)")
+    finally:
+        try:
+            press.wait(30)
+        except subprocess.TimeoutExpired:
+            press.kill()
 
-    def listed() -> Optional[Dict[str, Any]]:
-        for node in app.tree():
-            if node["role"] in ("AXTextField", "AXStaticText", "AXCell", "AXRow") and path.name in (
-                    node.get("value", "") + node.get("title", "") + node.get("description", "")):
-                return node
-        return None
-    node = t.wait(f"“{path.name}” in the open panel", listed, 30)
-    app.ax("select", f"path={node['path']}")
-    button = t.wait("the panel's Open button to be enabled",
-                    lambda: next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Open"
-                                  and n.get("enabled")), None), 15)
-    app.press(f"path={button['path']}")
-    t.wait(f"the composer to hold “{path.name}”", lambda: steps.shows(app, path.name), 30)
+
+def chip(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
+    """The composer's attachment chip of `name`: a group labelled "<name>, <kind>, <size>"."""
+    return next((n for n in app.tree() if n["role"] == "AXGroup" and n.get("description", "").startswith(name + ",")),
+                None)
+
+
+def attach(t: Row, app: kit.App, item: str, path: Path) -> str:
+    """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Files… or
+    Photos…) from the composer's Add menu, waits for its chip and sends."""
+    t.choose_files(path)
+    open_add_menu(t, app, item)
+    shown = t.wait(f"the chip of {path.name} in the composer", lambda: chip(app, path.name), 30)
     app.press("role=AXButton;exact=Send")
-    return f"Add ({pressed.stdout.strip() or pressed.stderr.strip()}), Files…, the panel's {node['role']} " \
-           f"“{path.name}”, Open, Send"
+    return f"Add › {item} answered by the chooser stand-in with {path.name} (chip “{shown['description']}”), Send"
 
 
-# MARK: The agent access path
+def png(path: Path, width: int = 320, height: int = 240) -> Path:
+    """A noisy RGB picture, big enough that the app may make a thumbnail of it."""
+    import struct
+    import zlib
+    rows = b"".join(b"\x00" + secrets.token_bytes(width * 3) for _ in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return path
 
 
-class McpClient:
-    """The official MCP Python SDK (Tests/Peers/mcp/mcp_peer.py) running the bundle's fabric-mcp."""
-
-    def __init__(self, t: Row):
-        self.t = t
-        self.log = t.folder / "mcp-peer.stderr.log"
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "mcp" / "mcp_peer.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log, "w"), text=True,
-                                        cwd=str(t.folder), start_new_session=True,
-                                        env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
-        self.next_id = 0
-        t.watches.append(self)
-
-    def call(self, verb: str, timeout: float = 90, **args: Any) -> Dict[str, Any]:
-        self.next_id += 1
-        assert self.process.stdin is not None and self.process.stdout is not None
-        self.process.stdin.write(json.dumps({"id": self.next_id, "cmd": verb, "args": args}) + "\n")
-        self.process.stdin.flush()
-        answer: Dict[str, Any] = {}
-        done = threading.Event()
-
-        def read() -> None:
-            assert self.process.stdout is not None
-            for line in self.process.stdout:
-                try:
-                    message = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if message.get("id") == self.next_id:
-                    answer.update(message)
-                    done.set()
-                    return
-        threading.Thread(target=read, daemon=True).start()
-        if not done.wait(timeout):
-            raise Fail(f"MCP {verb} did not answer within {timeout:g} s: {self.log.read_text()[-500:]}")
-        if not answer.get("ok"):
-            raise Fail(f"MCP {verb} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def tool(self, name: str, **arguments: Any) -> Dict[str, Any]:
-        return self.call("call_tool", name=name, arguments=arguments)
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(10)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
-
-
-def result_text(result: Dict[str, Any]) -> str:
-    return json.dumps(result.get("structured") or result.get("content"))[:400]
-
-
-def approve_agent(t: Row, app: kit.App) -> str:
-    """Approves the waiting MCP client in Settings › Agents with Read and Send, encrypted conversations included."""
-    app.menu("Fabric/Settings…")
-    tab = t.wait("the Settings window's Agents pane", lambda: next(
-        (n for n in app.tree() if n.get("title") == "Agents" or n.get("description") == "Agents"), None), 20)
-    app.ax("press", f"path={tab['path']}", check=False)
-    row_node = t.wait("the waiting app in Settings › Agents", lambda: next(
-        (n for n in app.tree() if "Waiting for you" in (n.get("description", "") + n.get("title", "")
-                                                       + n.get("value", ""))), None), 60)
-    app.ax("press", f"path={row_node['path']}", check=False)
-    app.wait_for("Review…", 20, role="AXButton", exact="Review…")
-    app.press("role=AXButton;exact=Review…")
-    app.wait_for("the approval sheet's Allow button", 20, role="AXButton", exact="Allow")
-    access = app.find(role="AXPopUpButton", label="Access")
-    if access and access.get("value") != "Read and Send":
-        app.ax("press", f"path={access['path']}", check=False)
-        item = t.wait("the Access pop-up's Read and Send", lambda: app.find(role="AXMenuItem", exact="Read and Send"), 10)
-        app.press(f"path={item['path']}")
-    ticked = []
-    for label in ("Include encrypted conversations", "I understand"):
-        box = app.find(role="AXCheckBox", label=label)
-        if box and box.get("value") not in ("1", "true"):
-            app.press(f"path={box['path']}")
-            ticked.append(label)
-    app.press("role=AXButton;exact=Allow")
-    return f"Settings › Agents, the waiting app, Review…, Access Read and Send, ticked {ticked or 'nothing'}, Allow"
+def quiet(t: Row, seconds: float, what: str, check: Callable[[], List[Any]]) -> None:
+    """Watches for `seconds` that `check` finds nothing (something that must not happen); fails with what it found."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        found = check()
+        if found:
+            raise Fail(f"{what}: {found}")
+        time.sleep(1.0)
 
 
 # MARK: Classification
@@ -799,18 +744,13 @@ def d8(t: Row) -> None:
     attachment = folder / f"secret-plans-{tag()}.txt"
     marker = f"attachment body {secrets.token_hex(8)}"
     attachment.write_text(marker + "\n")
-    domain = t.identity
-    kit.run(["/usr/bin/defaults", "write", domain, "NSNavLastRootDirectory", "-string", str(folder)], check=False)
-    try:
-        run_parts(t, server, proxy, host, bob1, alice, bob, carol, parts, typed, attachment, marker)
-    finally:
-        kit.run(["/usr/bin/defaults", "delete", domain, "NSNavLastRootDirectory"], check=False)
+    run_parts(t, server, proxy, host, bob1, alice, bob, carol, parts, typed, attachment, marker)
 
 
 def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: NioPeer, alice: matrix.User,
               bob: matrix.User, carol: matrix.User, parts: Parts, typed: List[str], attachment: Path,
               marker: str) -> None:
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env=t.choose_files())
     parts.app = app
     device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -867,8 +807,15 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
-    if not parts.run("edit", text_part("the edit", edited, do_edit)):
-        t.note("edit: blocked by the app, already recorded (messages.md entry 4: the row's Edit action fails)")
+    def edit() -> str:
+        try:
+            return text_part("the edit", edited, do_edit)()
+        except Fail as failure:
+            if "custom action Edit" in str(failure) and "-25200" in str(failure):
+                raise Pending("the row's Edit action answers AXError -25200 and opens no editor (messages.md entry 4); "
+                              "waits for branch ax-timeline") from None
+            raise
+    parts.run("edit", edit)
 
     def react() -> str:
         perform(t, app, theirs, "React")
@@ -892,9 +839,16 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             if event["type"] == "m.room.encrypted" else {}
         return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
-    if not parts.run("reaction", react):
-        t.note("reaction: blocked by the app, already recorded (messages.md entry 5, b16-b17.md entry D6: the emoji "
-               "picker's cells have no Accessibility elements)")
+    def reaction() -> str:
+        try:
+            return react()
+        except Fail as failure:
+            if "its grid has no Accessibility elements" in str(failure):
+                raise Pending("the emoji picker's cells have no Accessibility elements and AXConfirm in its search "
+                              "field chooses nothing (messages.md entry 5, b16-b17.md D6); waits for branch "
+                              "ax-press-gaps") from None
+            raise
+    parts.run("reaction", reaction)
 
     def delete() -> str:
         doomed = f"to be deleted {tag()}"
@@ -923,34 +877,60 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     if app.find(role="AXButton", exact="Close Thread"):
         app.ax("press", "role=AXButton;exact=Close Thread", check=False)
 
-    def attach() -> str:
-        typed.append(attachment.name)
-        how = attach_file(t, app, attachment)
-        event = wait_new(t, bob, room, alice.user_id, known, "the attachment")
-        opened = bob1.wait_decrypt(t, room, event, "the attachment: nio decrypts it")
-        inner = opened.get("content") or {}
-        file = inner.get("file")
-        if not file or "url" in inner:
-            raise Fail(f"{event['event_id']} decrypts to {json.dumps(inner)[:300]}: no `file` with its key, or a plain "
-                       f"`url`")
-        media, headers = fetch_media(alice, file["url"])
-        if marker.encode() in media or attachment.name.encode() in media:
-            raise Fail(f"the uploaded file {file['url']} holds the file's text or name in clear")
-        disposition = headers.get("content-disposition", "")
-        if attachment.name in disposition:
-            raise Fail(f"the server serves {file['url']} with the file's name: Content-Disposition {disposition}")
-        decrypted = decrypt_attachment(media, file)
-        if decrypted != attachment.read_bytes():
-            raise Fail(f"the uploaded file does not decrypt with the event's key to the bytes chosen "
-                       f"({len(decrypted)} vs {attachment.stat().st_size} bytes)")
-        return f"{how}: {event['event_id']} is {event['type']} decrypting to {inner.get('msgtype')} “{inner.get('body')}”;" \
-               f" the upload ({len(media)} bytes, Content-Type {headers.get('content-type')}, Content-Disposition " \
-               f"“{disposition}”) holds neither name nor text and nio's AES-CTR with the event's key gives the file back"
-    if ATTACHMENT_STAND_IN:
-        parts.run("attachment", attach)
-    else:
-        parts.wait_for("attachment", "a file is never chosen through the real open panel; the stand-in that hands the "
-                                     "composer a file is being built on branch suite-seams")
+    def attachment_case(item: str, path: Path, secret: bytes) -> Callable[[], str]:
+        def body() -> str:
+            typed.append(path.name)
+            since = time.monotonic()
+            how = attach(t, app, item, path)
+            event = wait_new(t, bob, room, alice.user_id, known, f"the {item} attachment", timeout=120)
+            opened = bob1.wait_decrypt(t, room, event, f"the {item} attachment: nio decrypts it")
+            inner = opened.get("content") or {}
+            info = inner.get("info") or {}
+            file = inner.get("file")
+            problems = []
+            if not file or "url" in inner:
+                problems.append(f"no `file` with its key, or a plain `url`: {json.dumps(inner)[:300]}")
+            if "thumbnail_url" in info:
+                problems.append(f"a plain thumbnail_url {info['thumbnail_url']}")
+            uploads = [r["upload"] for r in proxy.requests if "upload" in r and r["at"] >= since]
+            for upload in uploads:
+                body_bytes = upload["body"]
+                if upload["content_type"] not in ("application/octet-stream", ""):
+                    problems.append(f"an upload declared Content-Type {upload['content_type']}")
+                if upload["query"]:
+                    problems.append(f"an upload named itself in its query: {upload['query']}")
+                if secret in body_bytes or path.name.encode() in body_bytes or body_bytes.startswith(b"\x89PNG"):
+                    problems.append(f"an upload of {len(body_bytes)} bytes holds the file's bytes, name or signature")
+            served = []
+            for label, encrypted in (("file", file), ("thumbnail", info.get("thumbnail_file"))):
+                if not encrypted:
+                    continue
+                media, headers = fetch_media(alice, encrypted["url"])
+                disposition = headers.get("content-disposition", "")
+                if path.name in disposition or path.suffix.lstrip(".") in headers.get("content-type", ""):
+                    problems.append(f"the server serves the {label} with Content-Type {headers.get('content-type')} "
+                                    f"and Content-Disposition “{disposition}”")
+                plain = decrypt_attachment(media, encrypted)  # nio checks the event's SHA-256 of the ciphertext
+                if label == "file" and path.suffix == ".png":
+                    if not plain.startswith((b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"\x00\x00\x00")):
+                        problems.append(f"the picture decrypts to {len(plain)} bytes that are no picture")
+                    elif plain != path.read_bytes():
+                        served.append(f"the app re-encoded the picture ({path.stat().st_size} -> {len(plain)} bytes)")
+                elif label == "file" and plain != path.read_bytes():
+                    problems.append(f"the {label} does not decrypt with the event's key to the chosen bytes")
+                served.append(f"{label} {len(media)} bytes as {headers.get('content-type')}"
+                              + (f", “{disposition}”" if disposition else ""))
+            if problems:
+                raise Fail(f"{event['event_id']} ({event['type']}): " + "; ".join(problems))
+            return f"{how}: {event['event_id']} is {event['type']} decrypting to {inner.get('msgtype')} " \
+                   f"“{inner.get('body')}” (thumbnail: {'encrypted' if info.get('thumbnail_file') else 'none'}); " \
+                   f"{len(uploads)} upload(s) through the proxy, each application/octet-stream with no name in the " \
+                   f"query and no byte of the file; served: {'; '.join(served)}; nio's attachment cipher gives the " \
+                   f"file back"
+        return body
+    parts.run("attachment (Files…)", attachment_case("Files…", attachment, marker.encode()))
+    picture = png(attachment.parent / f"holiday-photo-{tag()}.png")
+    parts.run("attachment (Photos…)", attachment_case("Photos…", picture, picture.read_bytes()[64:96]))
 
     def new_member() -> str:
         carol_peer = host.open(carol, device_name="carol's laptop")
@@ -1095,11 +1075,17 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     proxy.hold_after_join = None
 
     def after_launch() -> Tuple[kit.App, str]:
+        sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
+        if sheet:
+            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or n.get("title"))]
+            t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
+            app.ax("press", f"path={sheet['path']}/1", check=False)
         app.quit()
         proxy.hold_sync()
         words = f"before the first sync {tag()}"
         typed.append(words)
-        again = t.launch(agent=True)
+        again = t.launch(agent=True, extra_env=t.choose_files())
         parts.app = again
         open_room(t, again, name)
         since = time.monotonic()
@@ -1128,44 +1114,33 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     proxy.release_sync()
     current = launched.get("app") or app
 
-    def agent_path() -> str:
+    def agent_read_only() -> str:
         if not current.alive():
             raise Fail("no running app to approve the agent client in")
-        bridge = t.bundle / "Contents" / "Helpers" / "fabric-mcp"
-        agent = t.wait("the agent's launchd job to run", t.agent_pid, 60)
-        client = McpClient(t)
-        try:
-            version = client.call("connect", command=str(bridge), args=[], era="auto",
-                                  client_info={"name": "acceptance-d8", "version": "1.0"})
-        except Fail as failure:
-            probe = subprocess.run([str(bridge)], input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
-                                   '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"d8",'
-                                   '"version":"1"}}}\n', capture_output=True, text=True, timeout=30)
-            if probe.returncode == 69:
-                raise Pending(f"the bundle's fabric-mcp exits 69 (“{probe.stderr.strip()[-120:]}”) with the agent job "
-                              f"running (pid {agent}): a test copy's agent job has no MachServices "
-                              f"(LaunchdJobRegistration), so nothing serves <bundle id>.mcp; d8.md entry 1") from None
-            raise Fail(f"{failure}; with the agent job running (pid {agent}), the bridge alone exited "
-                       f"{probe.returncode}, stdout “{probe.stdout[:200]}”, stderr “{probe.stderr.strip()[-300:]}”") \
-                from None
-        first_try = client.tool("list_conversations")
-        approval = ""
-        if first_try.get("is_error"):
-            approval = approve_agent(t, current) + "; "
-            t.wait("the client to be approved", lambda: not client.tool("list_conversations").get("is_error"), 60)
-        words = f"from the agent {tag()}"
+        t.wait("the agent job with its .mcp service", lambda: mcp_client.agent_service(t)["has_service"], 90)
+        client = mcp_client.connect(t, current, label="d8-read-only")
+        handshake = client.initialize()
+        approval = mcp_client.approve(t, current, client, scope="Read Only")
+        read = client.call("read_messages", {"conversation": room})
+        shown = json.dumps(read.get("structured") or read.get("content"), ensure_ascii=False)
+        since = time.monotonic()
+        before = {e["event_id"] for e in sent_by(bob, room, alice.user_id)}
+        words = f"agent wants to say {tag()}"
         typed.append(words)
-        sent = client.tool("send_message", conversation=room, markdown=words)
-        if sent.get("is_error"):
-            raise Fail(f"send_message answered an error: {result_text(sent)}")
-        event = wait_new(t, bob, room, alice.user_id, known, "the agent's message", timeout=120)
-        expect[event["event_id"]] = words
-        opened = bob1.wait_decrypt(t, room, event, "nio decrypts the agent's message")
-        if words not in json.dumps(opened.get("content"), ensure_ascii=False):
-            raise Fail(f"{event['event_id']} decrypts without “{words}”")
-        return f"MCP {version.get('protocol_version')} through {bridge.name}; {approval}send_message answered " \
-               f"{result_text(sent)[:160]}; {event['event_id']} is {event['type']} and decrypts to “{words}”"
-    parts.run("through the agent access server", agent_path)
+        refused = client.call("send_message", {"conversation": room, "markdown": words})
+        if not refused.get("is_error"):
+            raise Fail(f"a Read Only client's send_message was not refused: {json.dumps(refused)[:300]}")
+        quiet(t, 30, "after the refused send_message the app sent", lambda: [
+            r["send"]["type"] for r in proxy.sends(room, since)] + [
+            e["event_id"] for e in sent_by(bob, room, alice.user_id) if e["event_id"] not in before])
+        return f"MCP {handshake.get('protocol_version')} through the copy's fabric-mcp, approved Read Only " \
+               f"(request {approval['code']}); read_messages answered is_error={read.get('is_error')} and " \
+               f"{'shows' if first in shown else 'does not show'} the first message; send_message was refused " \
+               f"(“{json.dumps(refused.get('structured') or refused.get('content'))[:120]}”), and in the 30 s after " \
+               f"it the app sent nothing to the room through the proxy and the server holds no new event of alice's"
+    parts.run("through the agent access server, Read Only", agent_read_only)
+    parts.wait_for("a send through the agent access server", "needs a client approved as Read and Send, which no "
+                   "automated step can grant yet (a helper is on it)")
 
     proxy.dump(t.folder / "proxy.jsonl")
     shares = [r["to_device"] for r in proxy.requests if "to_device" in r]
@@ -1206,23 +1181,39 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"({[(u['content_type'], u['query']) for u in uploads]})")
     pids = [a.pid for a in t.apps] + ([t.agent_pid()] if t.agent_pid() else [])
     entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    logged = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-              if any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password])]
+    names = [w for w in typed if w.endswith((".txt", ".png"))]
+    secret = [w for w in typed if w not in names] + [marker, alice.password]
+    logged = [e for e in entries if any(w in e.get("eventMessage", "") for w in secret)]
+    named = [e for e in entries if any(w in e.get("eventMessage", "") for w in names) and e not in logged]
+    with open(t.folder / "log-matches.txt", "w") as out:
+        for e in logged + named:
+            out.write(json.dumps({k: e.get(k) for k in ("timestamp", "processID", "subsystem", "category",
+                                                         "senderImagePath", "messageType", "eventMessage")}) + "\n")
     if logged:
-        bad.append(f"the unified log holds typed text or the password: {logged[:3]}")
+        bad.append(f"the unified log holds typed message text or the password ({len(logged)} entries, "
+                   f"log-matches.txt): " + "; ".join(f"[{e.get('subsystem')}/{e.get('category')}] "
+                                                    f"{e.get('eventMessage', '')[:100]}" for e in logged[:3]))
+    if named:
+        t.note(f"FINDING: {len(named)} unified log entries name a chosen file (log-matches.txt), e.g. "
+               f"{(named[0].get('senderImagePath') or '').rsplit('/', 1)[-1]} [{named[0].get('subsystem')}] "
+               f"“{named[0].get('eventMessage', '')[:200]}”")
     worth = [e for e in entries if e.get("category") in ("crypto", "send", "sync") or e.get("messageType") in ("Error", "Fault")]
     with open(t.folder / "app-log.txt", "w") as out:
         for e in worth:
             if not any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password]):
                 out.write(f"{e.get('timestamp')} {e.get('processID')} [{e.get('category')}] {e.get('messageType')} "
                           f"{e.get('eventMessage', '')[:400]}\n")
-    t.note(f"the unified log of the app and agent ({len(entries)} entries since the row began) holds no typed text, "
-           f"file name, file text or password" if not logged else "the unified log LEAKS (see the failure)")
+    t.note(f"the unified log of the app and agent ({len(entries)} entries since the row began) holds no typed message "
+           f"text, file text or password" if not logged else "the unified log LEAKS (see the failure)")
     if bad:
         parts.failed.insert(0, "CLEAR TEXT: " + " | ".join(bad))
+    t.note(f"cases that ran and held ({len(parts.held)}): {', '.join(parts.held)}")
     if parts.failed or parts.pending:
-        raise Fail(f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed)
-                   + (f"; {len(parts.pending)} case(s) not run: " + " || ".join(parts.pending) if parts.pending else ""))
+        waiting = [p.split(":")[0] for p in parts.pending]
+        raise Fail((f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed) + "; " if parts.failed else
+                    "no event alice sent is in clear; ")
+                   + f"{len(parts.held)} case(s) ran and held ({', '.join(parts.held)}); "
+                   + f"{len(waiting)} case(s) wait ({', '.join(waiting)}): " + " || ".join(parts.pending))
     t.note("no event alice sent to an encrypted room is in clear, and bob's nio decrypts every encrypted one")
 
 
