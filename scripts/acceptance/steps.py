@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 import kit
 import matrix
@@ -45,12 +45,41 @@ FIRST_RUN_SKIP = {"Verify this Mac": "Skip for Now", "Enter your recovery key": 
                   "Get notified": "Not Now", "You're signed in": "Done"}
 # How long a first-run page may take, from the moment its title can be read, to offer its skip enabled.
 FIRST_RUN_PAGE_BOUND = 20
+# How many reads in a row, a quarter of a second apart, must find the window with no sheet before the first-run pages
+# count as closed. The pages are one sheet whose page changes in place (`FirstRunCoordinator`), and between two pages it
+# shows no title for a moment, or the app lists no window at all; one read without a title is not the end (row L3's
+# runs of 2026-11-13: first run counted as skipped after one page, and the Quit that followed met the sheet).
+FIRST_RUN_CLOSED_READS = 4
 
 
 def first_run_page(app: kit.App) -> Optional[str]:
     """The title of the first-run page the window shows, or None while it shows none."""
     shown = set(app.texts())
     return next((title for title in FIRST_RUN_TITLES if title in shown), None)
+
+
+def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
+    """Whether a window of the app shows a sheet, as the first-run pages are one; None while the app lists no window,
+    as it does for a moment while its window changes what it hosts."""
+    nodes = app.tree(depth=2)
+    if not nodes:
+        return None
+    return any(node["role"] == "AXSheet" for node in nodes)
+
+
+def next_first_run_page(t: kit.Row, app: kit.App, timeout: float = 20) -> Optional[str]:
+    """The title of the first-run page the window shows next, or None once the pages are closed: no page title and no
+    sheet on `FIRST_RUN_CLOSED_READS` reads in a row."""
+    closed_reads = [0]
+
+    def settled() -> Optional[Tuple[Optional[str]]]:
+        page = first_run_page(app)
+        if page is not None:
+            return (page,)
+        closed_reads[0] = closed_reads[0] + 1 if window_shows_a_sheet(app) is False else 0
+        return (None,) if closed_reads[0] >= FIRST_RUN_CLOSED_READS else None
+
+    return t.wait("the next first-run page, or the first-run sheet closed", settled, timeout)[0]
 
 
 def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool = True) -> List[str]:
@@ -62,7 +91,8 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
     through Accessibility, so it is left alone. `required=False` for a sign-in that may show no pages (a guest's): it
     waits at most 20 s for them."""
     try:
-        t.wait("the first-run pages after signing in", lambda: first_run_page(app), timeout if required else min(timeout, 20))
+        page: Optional[str] = t.wait("the first-run pages after signing in", lambda: first_run_page(app),
+                                     timeout if required else min(timeout, 20))
     except kit.Fail as missing:
         if required:
             # What the window showed instead, so a failure says whether the app sat on another screen or showed nothing.
@@ -74,10 +104,9 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         t.note("no first-run pages after this sign-in")
         return []
     passed: List[str] = []
-    for _ in range(12):
-        page = first_run_page(app)
-        if page is None:
-            break
+    while page is not None:
+        if len(passed) == 12:
+            raise kit.Fail(f"first run did not end after 12 pages: {' → '.join(passed)}")
         passed.append(page)
         skip = FIRST_RUN_SKIP[page]
         # The title can be read before the page's buttons are drawn, and a button can be drawn before it is enabled:
@@ -96,7 +125,7 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         t.note(f"the first-run page “{page}” offers {skip}; pressed")
         app.press(f"role=AXButton;exact={skip}")
         t.wait(f"first run past “{page}”", lambda: app.texts() != before, 20)
-    t.wait("the first-run pages closed", lambda: first_run_page(app) is None, 20)
+        page = next_first_run_page(t, app)
     t.note(f"first run after signing in: {' → '.join(passed) or 'no pages'}, skipped")
     return passed
 
