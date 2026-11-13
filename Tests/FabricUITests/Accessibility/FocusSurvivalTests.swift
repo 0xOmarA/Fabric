@@ -61,7 +61,8 @@ struct FocusSurvivalTests {
         }
         let current = table.rowView(atRow: index, makeIfNecessary: false)
         let reposts = window.poster.posts[postsBefore...].filter {
-            $0.notification == .focusedUIElementChanged && ($0.element as? NSTableRowView) === current
+            // VoiceOver is told about the message's element, the one AppKit shows it for the row (`TimelineRowCell`).
+            $0.notification == .focusedUIElementChanged && ($0.element as? NSView) === (current as? TimelineRowView)?.messageElement
         }.count
         let state = FocusState(
             focused: current?.isAccessibilityFocused() ?? false, offset: (table.rect(ofRow: index).minY - clip.documentVisibleRect.minY).rounded(),

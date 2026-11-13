@@ -1,0 +1,116 @@
+package import AppKit
+
+/// The one cell view of a timeline row, which exists only for Accessibility: it draws nothing, takes no clicks and is
+/// no element itself; its one subview is the message's element (`TimelineMessageElement`).
+///
+/// An assistive application never sees a table's row views. AppKit answers it with an element of its own for each row
+/// and, inside it, one for each column's cell. Where a column has no cell view, that cell element copies the row view's
+/// label and lists its custom actions twice, and has no children, so a message's links, pills and replies bar cannot be
+/// reached, whatever the row view's `accessibilityChildren()` returns. Where the cell has a view, AppKit shows that
+/// view inside its cell element instead, and copies the view's label and actions (twice) if the view is an element;
+/// this view is not one, so AppKit's cell stays empty and the message's element under it carries the label, the
+/// actions once and the parts.
+package final class TimelineRowCell: NSView {
+    /// The reuse identifier of the timeline's cell views.
+    package static let reuseIdentifier = NSUserInterfaceItemIdentifier("fabric.timeline.cell")
+
+    /// The message's element.
+    package let element = TimelineMessageElement()
+
+    /// An empty cell; the table places it in its row view.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = Self.reuseIdentifier
+        element.frame = bounds
+        element.autoresizingMask = [.width, .height]
+        addSubview(element)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Framed from the top, as the row view is.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks, hover and drags reach the row view's parts under the cell.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
+
+/// A timeline message as Accessibility sees it: role cell (inside AppKit's empty cell, so VoiceOver reads it by its
+/// label as it reads a table cell, and acceptance rows find it as before), the row view's label, actions, parts and
+/// focus, all answered by the row view it lies in (`TimelineRowView`), which builds them when asked.
+package final class TimelineMessageElement: NSView {
+    /// The row view this element lies in, set by the row view when the table places the cell in it.
+    package internal(set) weak var row: TimelineRowView?
+
+    /// An element; the cell gives it its frame.
+    package override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.cell)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Framed from the top, as the row view is, so its parts' frames read the same in both.
+    package override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks reach the row view's parts.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The row's label.
+    package override func accessibilityLabel() -> String? {
+        row?.accessibilityLabel()
+    }
+
+    /// The row's actions, each once, each answering the assistive application before it acts
+    /// (`TimelineMessageElement.afterAnswering`).
+    package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        row?.accessibilityCustomActions()?.map { action in
+            let handler = action.handler
+            return NSAccessibilityCustomAction(name: action.name) {
+                Self.afterAnswering { _ = handler?() }
+                return true
+            }
+        }
+    }
+
+    /// Runs `work` on the main actor's next turn, after the call of an assistive application that asked for it has
+    /// answered. Opening a thread or an editor changes the window while that call waits for its answer, and the
+    /// Accessibility server then reports the action as failed (AXError -25200) although it acted, which every assistive
+    /// application reads as broken.
+    package static func afterAnswering(_ work: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            work()
+        }
+    }
+
+    /// The row's parts, each with this element as its parent.
+    package override func accessibilityChildren() -> [Any]? {
+        row?.accessibilityChildren()
+    }
+
+    /// Whether accessibility focus sits on the row.
+    package override func isAccessibilityFocused() -> Bool {
+        row?.isAccessibilityFocused() ?? false
+    }
+
+    /// Accessibility focus set by an assistive application goes to the row, which tells the controller.
+    package override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
+        row?.setAccessibilityFocused(accessibilityFocused)
+    }
+}

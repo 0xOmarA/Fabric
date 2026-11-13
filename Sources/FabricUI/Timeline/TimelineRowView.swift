@@ -34,6 +34,8 @@ package final class TimelineRowView: NSTableRowView {
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5).
     private let failureLine = NSAccessibilityElement()
+    /// The failure line's frame in the row's coordinates.
+    private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
     private let deleteButton = KeyStopButton()
     /// The failure glyph in the avatar column, which opens the fix menu: VoiceOver's Options button.
@@ -600,7 +602,9 @@ package final class TimelineRowView: NSTableRowView {
         glyphButton.isHidden = false
         failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
-        failureLine.setAccessibilityFrameInParentSpace(LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) }))
+        failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
+        failureLine.setAccessibilityParent(accessibilityHost)
+        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -760,22 +764,57 @@ package final class TimelineRowView: NSTableRowView {
         return actions
     }
 
-    /// The row's links and pills, the gap button and the failure line.
+    /// The row's links and pills, the gap button and the failure line, each the child of `accessibilityHost`.
     package override func accessibilityChildren() -> [Any]? {
-        var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
+        let host = accessibilityHost
+        var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
+        var views: [NSView] = []
         for button in [gapButton, profileButton] where !button.isHidden {
-            children.append(button)
+            views.append(button)
         }
         if !glyphButton.isHidden {
+            failureLine.setAccessibilityParent(host)
+            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {
-            children.append(contentsOf: pills.buttons)
+            views.append(contentsOf: pills.buttons)
         }
         if !repliesBar.isHidden {
-            children.append(repliesBar)
+            views.append(repliesBar)
         }
-        return children
+        // A control's element is its cell, which AppKit serves to an assistive application; the control itself reads
+        // as an element of unknown role from outside (`VoiceOverGroup.element(of:)`).
+        let elements = views.map(VoiceOverGroup.element(of:))
+        for element in elements {
+            element.setAccessibilityParent(host)
+        }
+        return children + elements
+    }
+
+    /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
+    /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
+    package var messageElement: TimelineMessageElement? {
+        subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
+    }
+
+    /// The parent of the row's parts.
+    private var accessibilityHost: NSView {
+        messageElement ?? self
+    }
+
+    /// The table placed the row's cell: its message element answers from this row.
+    package override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        (subview as? TimelineRowCell)?.element.row = self
+    }
+
+    /// The table took the row's cell away: its element no longer answers from this row.
+    package override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        if let cell = subview as? TimelineRowCell, cell.element.row === self {
+            cell.element.row = nil
+        }
     }
 
     /// Whether accessibility focus sits on the row.

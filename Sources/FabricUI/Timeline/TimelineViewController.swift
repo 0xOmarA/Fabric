@@ -929,9 +929,10 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         (rowView as? TimelineRowView)?.joinedTable()
     }
 
-    /// Rows have no cell views; the row view draws everything.
+    /// The row view draws everything; its one cell view, which draws nothing, is where Accessibility finds the message
+    /// and its parts (`TimelineRowCell`).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        nil
+        tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
     }
 
     /// Keyboard focus follows the selected row while the table is first responder.
