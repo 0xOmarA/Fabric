@@ -182,7 +182,10 @@ def nodes(app: kit.App, role: Optional[str] = None, label: Optional[str] = None,
           under: str = "") -> List[Dict[str, Any]]:
     """Every element of the window matching the query, optionally under the path `under`."""
     found = []
-    for node in app.tree():
+    for raw in app.tree():
+        # The app wraps names and numbers in invisible direction marks (U+2068, U+2069); compare without them.
+        node = {k: v.replace("\u2068", "").replace("\u2069", "") if isinstance(v, str) and k != "path" else v
+                for k, v in raw.items()}
         if under and not (node["path"] == under or node["path"].startswith(under + "/")):
             continue
         if role and node["role"] != role:
@@ -363,7 +366,8 @@ def show_details(t: Row, app: kit.App, room_name: str) -> None:
         return
     except Fail:
         dump(t, app, f"after Show Details in {room_name}")
-    header = [n for n in nodes(app, role="AXButton", exact=room_name) if "/" in n["path"]]
+    header = t.wait(f"the header's room name button “{room_name}”",
+                    lambda: [n for n in nodes(app, role="AXButton", exact=room_name) if "/" in n["path"]], 20)
     app.ax("press", f"path={header[-1]['path']}", check=False)
     t.wait("the Details pane after the header's room name", lambda: details_open(app), 15)
     t.note("the header's room name button opened Details")
