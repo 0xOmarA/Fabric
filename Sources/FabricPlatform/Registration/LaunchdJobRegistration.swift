@@ -89,14 +89,18 @@ package struct LaunchdJobRegistration: AgentRegistration {
     /// is not tied to this process and the copy's quit never makes macOS show it as an app running in the background
     /// (`LaunchctlExecutor`); otherwise this process.
     package let executor: LaunchctlExecutor
+    /// How a command reaches the runner: `LaunchctlRunner.request`, or a test's stand-in.
+    private let ask: LaunchctlRunner.Ask
 
-    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment.
-    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String]) {
+    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment; `ask`
+    /// carries a command to the runner when `forwarded` names one.
+    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String], ask: @escaping LaunchctlRunner.Ask = LaunchctlRunner.request) {
         self.label = label
         plist = root.appending(path: label + ".plist", directoryHint: .notDirectory)
         self.bundle = bundle.bundleURL
         self.forwarded = forwarded
         executor = .suite(forwarded: forwarded, root: root)
+        self.ask = ask
     }
 
     /// The values of `forwardedVariables` in `environment`.
@@ -223,7 +227,7 @@ package struct LaunchdJobRegistration: AgentRegistration {
             case .print: Self.launchctl(["print", "\(Self.domain)/\(label)"])
             }
         case .runner(let socket):
-            LaunchctlRunner.request(command, label: label, plist: plist, socket: socket)
+            ask(command, label, plist, socket)
         case .refused:
             LaunchctlRunner.unanswered
         }

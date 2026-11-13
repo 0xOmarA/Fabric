@@ -87,8 +87,8 @@ struct AppLaunchOptionsTests {
     @Test func onlyASuiteBundleOnItsOwnRootAsksTheRunnerAndProductionRegistersAsItShips() {
         // Arrange
         let environment = [
-            "FABRIC_DATA_ROOT": "/private/tmp/fabric-acceptance/90/B2/root", AgentJobChoice.variable: "app.fabric.acceptance.90.agent",
-            LaunchctlExecutor.variable: "/private/tmp/fabric-acceptance/90/launchd/socket",
+            "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/90/B2/root", AgentJobChoice.variable: "app.fabric.acceptance.90.agent",
+            LaunchctlExecutor.variable: "/Volumes/Scratch/acceptance/90/launchd/socket",
         ]
 
         // Act
@@ -100,7 +100,7 @@ struct AppLaunchOptionsTests {
         // Assert
         #expect(production == .production)
         #expect(shipping is ServiceManagementRegistration)
-        #expect(test?.executor == .runner(socket: URL(filePath: "/private/tmp/fabric-acceptance/90/launchd/socket", directoryHint: .notDirectory)))
+        #expect(test?.executor == .runner(socket: URL(filePath: "/Volumes/Scratch/acceptance/90/launchd/socket", directoryHint: .notDirectory)))
     }
 
     /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls

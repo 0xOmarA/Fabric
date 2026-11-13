@@ -42,16 +42,21 @@ package enum LaunchctlExecutor: Sendable, Equatable {
 
     /// The environment variable that names the runner's socket.
     package static let variable = "FABRIC_SUITE_LAUNCHD"
+    /// The longest socket path a Unix socket address holds (`sun_path`, 104 bytes with its terminating zero).
+    package static let longestSocketPath = 103
 
     /// The executor `forwarded` (the launch's suite settings) names for a job whose data root is `root`: the runner
-    /// when the variable names an absolute path, without `.` or `..` parts, whose folder's parent (the run's instance
-    /// folder) holds `root` strictly inside it; `refused` for any other value; `direct` without the variable.
+    /// when the variable names an absolute path of at most `longestSocketPath` bytes, without `.` or `..` parts, whose
+    /// folder's parent (the run's instance folder) holds `root` strictly inside it; `refused` for any other value;
+    /// `direct` without the variable.
     package static func suite(forwarded: [String: String], root: URL) -> LaunchctlExecutor {
         guard let path = forwarded[variable] else {
             return .direct
         }
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        guard path.hasPrefix("/"), parts.count > 3, !parts.dropFirst().contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+        guard path.hasPrefix("/"), path.utf8.count <= longestSocketPath, parts.count > 3,
+            !parts.dropFirst().contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+        else {
             Log.platform.error("the suite's launchd runner socket is not an absolute plain path; no launchctl command runs")
             return .refused
         }
@@ -76,24 +81,25 @@ package enum LaunchctlExecutor: Sendable, Equatable {
 /// let status = LaunchctlRunner.request(.print, label: label, plist: plist, socket: socket)
 /// ```
 package enum LaunchctlRunner {
-    /// The status when the runner could not be asked or gave no usable answer within `timeout`.
+    /// Asks the runner at a socket to run a command for a job's label and file, and returns its status.
+    package typealias Ask = @Sendable (_ command: LaunchctlCommand, _ label: String, _ plist: URL, _ socket: URL) -> Int32
+
+    /// The status when the runner could not be asked or gave no usable answer.
     package static let unanswered: Int32 = -1
-    /// How long a command waits for the runner's answer: a `bootout` returns while the agent is still exiting.
-    static let timeout = DispatchTimeInterval.seconds(60)
     /// The longest answer read.
     static let answerLimit = 4096
 
     /// Asks the runner at `socket` to run `command` for the job `label` whose file is `plist`; returns its status, or
-    /// `unanswered`. Blocks the calling thread until the answer, as running `/bin/launchctl` here does.
-    package static func request(_ command: LaunchctlCommand, label: String, plist: URL, socket: URL, timeout: DispatchTimeInterval = timeout) -> Int32 {
-        let body = ["command": command.rawValue, "label": label, "plist": plist.path(percentEncoded: false)]
-        guard var line = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else {
+    /// `unanswered`. Blocks the calling thread until the answer, as running `/bin/launchctl` here waits for its exit:
+    /// the runner answers once `launchctl` ends, and a connection that cannot be made or that the runner drops (a
+    /// runner that ended) ends the wait with `unanswered`.
+    package static func request(_ command: LaunchctlCommand, label: String, plist: URL, socket: URL) -> Int32 {
+        let path = socket.path(percentEncoded: false)
+        guard path.utf8.count <= LaunchctlExecutor.longestSocketPath, let payload = requestLine(command, label: label, plist: plist) else {
             return unanswered
         }
-        line.append(UInt8(ascii: "\n"))
-        let payload = line
         let answer = Answer()
-        let connection = NWConnection(to: .unix(path: socket.path(percentEncoded: false)), using: .tcp)
+        let connection = NWConnection(to: .unix(path: path), using: .tcp)
         connection.stateUpdateHandler = { state in
             switch state {
             case .ready:
@@ -115,12 +121,22 @@ package enum LaunchctlRunner {
             }
         }
         connection.start(queue: DispatchQueue(label: "app.fabric.suite-launchd"))
-        let status = answer.wait(timeout)
+        let status = answer.wait()
         connection.cancel()
         if status == unanswered {
             Log.platform.error("the suite's launchd runner gave no answer to \(command.rawValue, privacy: .public)")
         }
         return status
+    }
+
+    /// The request for `command` on the job `label` whose file is `plist`: one JSON line with sorted keys.
+    package static func requestLine(_ command: LaunchctlCommand, label: String, plist: URL) -> Data? {
+        let body = ["command": command.rawValue, "label": label, "plist": plist.path(percentEncoded: false)]
+        guard var line = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+            return nil
+        }
+        line.append(UInt8(ascii: "\n"))
+        return line
     }
 
     /// Reads the answer line from `connection` after the bytes in `buffer`.
@@ -141,7 +157,7 @@ package enum LaunchctlRunner {
     }
 
     /// The status of the answer `line`, or `unanswered` when it holds none that fits a process status.
-    static func status(in line: Data) -> Int32 {
+    package static func status(in line: Data) -> Int32 {
         guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], let value = object["status"] as? Int,
             let status = Int32(exactly: value)
         else {
@@ -172,11 +188,9 @@ private final class Answer: Sendable {
         }
     }
 
-    /// The status, or `LaunchctlRunner.unanswered` when none is set within `timeout`.
-    func wait(_ timeout: DispatchTimeInterval) -> Int32 {
-        guard done.wait(timeout: .now() + timeout) == .success else {
-            return LaunchctlRunner.unanswered
-        }
+    /// The status, once set.
+    func wait() -> Int32 {
+        done.wait()
         return value.withLock { $0 } ?? LaunchctlRunner.unanswered
     }
 }
