@@ -1,3 +1,6 @@
+#if DEBUG
+    internal import FabricCrashFile
+#endif
 package import Foundation
 internal import os
 internal import Synchronization
@@ -8,7 +11,9 @@ internal import Synchronization
 /// and check that the next owner converges without loss or duplicates (BB-A4, PN-S4). Code calls
 /// `reach()` at the point; nothing happens unless a rule armed it, through `CrashPoints.arm` in process or
 /// the `FABRIC_CRASH_POINTS` environment value of a spawned host, or for the calling task only through
-/// `CrashPoints.withRules` (a `CrashScope`). Release builds never act on rules.
+/// `CrashPoints.withRules` (a `CrashScope`). Release builds never act on rules, and hold no code that could: the
+/// process-wide arming, its environment reader and the variable's name exist in debug builds only, so a release
+/// binary (the owner's app) contains neither the string `FABRIC_CRASH_POINTS` nor a function that reads it.
 ///
 /// A store boundary (`store.beforeCommit`, `shared.<kind>.afterCommit`, `lease.afterBump`) carries the file it
 /// writes, so an out-of-scope reach can be charged to the crash world whose root holds that file.
@@ -71,16 +76,22 @@ package struct CrashPoint: Sendable, Hashable {
 
     /// Reaches the point as a build of `configuration` does: a release build always proceeds, without reading
     /// any arming, counting the point or recording a fault. Separate from `reach()` so a debug-built test can
-    /// prove that the release path ignores every rule.
+    /// prove that the release path ignores every rule. In a release build the debug path is not compiled, so this
+    /// is the proceed answer whatever it is asked.
     package func reach(in configuration: CrashPointBuild) -> CrashPointOutcome {
-        switch configuration {
-        case .release:
+        #if DEBUG
+            switch configuration {
+            case .release:
+                return .proceed
+            case .debug:
+                return debugReach()
+            }
+        #else
             return .proceed
-        case .debug:
-            return debugReach()
-        }
+        #endif
     }
 
+    #if DEBUG
     /// The debug build's reach: the task's scope, or else the process-wide arming.
     private func debugReach() -> CrashPointOutcome {
         if let scope = CrashPoints.scope {
@@ -97,6 +108,8 @@ package struct CrashPoint: Sendable, Hashable {
         case .terminate:
             kill(getpid(), SIGKILL)
             _exit(EXIT_FAILURE)
+        case .trap:
+            CrashPoints.trap(at: text)
         case .refuseMalformedEnvironment(let error):
             Log.launch.fault(
                 "exiting at crash point \(text, privacy: .public): \(CrashPoints.environmentVariable, privacy: .public) is malformed (\(error.entry, privacy: .public))"
@@ -104,6 +117,7 @@ package struct CrashPoint: Sendable, Hashable {
             _exit(EX_CONFIG)
         }
     }
+    #endif
 }
 
 /// Which build's crash-point behaviour applies.
@@ -138,15 +152,18 @@ package enum CrashPointOutcome: Sendable, Equatable {
     case fail
 }
 
-/// The process-wide crash-point configuration: the rules armed so far, starting with the environment's.
+/// The process-wide crash-point configuration: the rules armed so far, starting with the environment's. The arming,
+/// its environment reader and the variable's name are debug-build only (see `CrashPoint`).
 package enum CrashPoints {
+    #if DEBUG
     /// The environment value a spawned process reads its rules from, such as
     /// `sync.afterSegment(2)=terminate,sync.afterParse=fail` (the action defaults to `terminate`; a name
-    /// without an index, or with `(*)`, matches every occurrence).
+    /// without an index, or with `(*)`, matches every occurrence). Debug builds only.
     package static let environmentVariable = "FABRIC_CRASH_POINTS"
 
     /// The arming state, read from the environment on first use.
     private static let arming = Mutex<CrashPointArming>(environmentArming())
+    #endif
 
     /// The calling task's crash world, inherited by child and unstructured tasks; `nil` outside every scope.
     @TaskLocal package static var scope: CrashScope?
@@ -194,7 +211,8 @@ package enum CrashPoints {
         #endif
     }
 
-    /// Arms a rule in this process; a process whose environment rules were malformed stays refused.
+    #if DEBUG
+    /// Arms a rule in this process; a process whose environment rules were malformed stays refused. Debug builds only.
     package static func arm(_ rule: CrashPointRule) {
         arming.withLock { $0 = $0.arming(rule) }
     }
@@ -209,6 +227,18 @@ package enum CrashPoints {
         arming.withLock { $0.decision(for: point) }
     }
 
+    /// Stops the process at the point named `text` (a `trap` rule) with the trap instruction a Swift runtime trap
+    /// executes (`fabric_crash_file_trap`), so it dies of `SIGTRAP` as of a real crash on whatever thread reached the
+    /// point: the frame a crash report or a test copy's crash file names, kept out of line so it is always on the
+    /// stack. Like `terminate`'s `SIGKILL`, a crash on purpose, never an error path. Debug builds only.
+    @inline(never)
+    static func trap(at text: String) -> Never {
+        Log.launch.fault("crash point \(text, privacy: .public) traps the process on purpose")
+        fabric_crash_file_trap()
+        _exit(EXIT_FAILURE)
+    }
+    #endif
+
     /// Parses the environment format.
     package static func parse(_ text: String) throws(CrashPointRuleError) -> [CrashPointRule] {
         try text.split(separator: ",").map { entry throws(CrashPointRuleError) in
@@ -216,6 +246,7 @@ package enum CrashPoints {
         }
     }
 
+    #if DEBUG
     /// The arming of this process's environment, with a `fault` logged when the value does not parse, so
     /// the refusal is visible in the log as well as in the exit status.
     private static func environmentArming() -> CrashPointArming {
@@ -227,6 +258,7 @@ package enum CrashPoints {
         }
         return arming
     }
+    #endif
 }
 
 /// The crash-point configuration of one process.
@@ -272,6 +304,7 @@ package enum CrashPointArming: Sendable, Equatable {
             switch rules.last(where: { $0.matches(point) })?.action {
             case .some(.terminate): .terminate
             case .some(.fail): .fail
+            case .some(.trap): .trap
             case .none: .proceed
             }
         case .malformedEnvironment(let error):
@@ -288,6 +321,8 @@ package enum CrashPointDecision: Sendable, Equatable {
     case fail
     /// A matching rule kills the process with `SIGKILL`.
     case terminate
+    /// A matching rule stops the process with the trap instruction, as a Swift runtime trap does.
+    case trap
     /// The environment's rules were malformed: exit with `EX_CONFIG`.
     case refuseMalformedEnvironment(CrashPointRuleError)
 }

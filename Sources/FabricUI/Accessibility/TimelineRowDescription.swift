@@ -34,9 +34,16 @@ package struct TimelineRowDescription {
 
     /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
     /// sent", then the reason sentence, as in "Not delivered, Your server didn't respond, so this message wasn't sent.";
-    /// nil for a row without a failure line.
+    /// nil for a row without a failure line. A cancelled upload's notice is heard the same way: its title, then its
+    /// explanation.
     package static func failureLineLabel(of item: TimelineItem) -> String? {
-        guard case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) else {
+        guard case .outgoing(let echo) = item.content else {
+            return nil
+        }
+        if case .notice(let title, let text) = SendingState(echo) {
+            return title + " " + text
+        }
+        guard case .failure(let words) = SendingState(echo) else {
             return nil
         }
         let head = words.hasPrefix(L10n.timelineNotSent()) ? L10n.timelineNotSent() : L10n.timelineNotDelivered()
@@ -110,6 +117,8 @@ package struct TimelineRowDescription {
         switch SendingState(echo) {
         case .quiet:
             return nil
+        case .notice(let title, let text):
+            return title + " " + text
         case .failure(let words):
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
@@ -120,13 +129,13 @@ package struct TimelineRowDescription {
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
-                case .sent, .blocked, .failed: return nil
+                case .sent, .blocked, .failed, .withdrawn: return nil
                 }
             }
             switch echo.phase {
             case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
             case .waiting: return words
-            case .sent, .blocked, .failed: return nil
+            case .sent, .blocked, .failed, .withdrawn: return nil
             }
         }
     }
@@ -277,6 +286,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case delete
     /// Show the event's source.
     case viewSource
+    /// Report another person's event to the server's administrators (`POST /rooms/{roomId}/report/{eventId}`).
+    case report
     /// Load the history a gap row stands for.
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
@@ -300,9 +311,14 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case openEncryptionSettings
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
+    /// Open a picture, video, audio or file in its viewer, as a double click or Space on the selected row does: the
+    /// action VoiceOver offers for it, and the press of its message (`TimelineMessageElement`).
+    case open
     /// Stop a picture's, video's, audio's or file's upload before its message is sent, and remove the message (Cancel
     /// Upload, DESIGN 3.11.8).
     case cancelUpload
+    /// Remove the notice of an upload cancelled after its file reached the server, for good (DESIGN 3.11.8).
+    case dismissNotice
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -318,6 +334,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .unpin: L10n.actionsMenuUnpin()
         case .delete: L10n.actionDelete()
         case .viewSource: L10n.actionViewSource()
+        case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendAsFile: L10n.timelineFixSendAsFile()
@@ -329,7 +346,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
         case .saveToFile: L10n.actionSaveToFile()
+        case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
+        case .dismissNotice: L10n.timelineFixDismiss()
         }
     }
 
@@ -363,7 +382,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
-            return account && room.allows(action)
+            let roomAllows = action == .delete ? room.allowsDeletion(ofOwn: TimelineRowHeader.header(of: item.content)?.authorship == .own) : room.allows(action)
+            return account && roomAllows
         }
     }
 
@@ -385,8 +405,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .replyInThread: .account(.replyInThread)
         case .edit: .account(.edit)
         case .delete: .account(.redact)
+        case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload:
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -402,14 +423,18 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
-            let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
+            // Delete on anyone's message, which the room's rules then decide: an own one by the account's right to redact,
+            // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
+            let deletion: [TimelineRowAction] = [.delete]
+            let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
+            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
             let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
-            return [.reply, .react, .replyInThread, .copyLink] + save + pin + (own ? [.delete] : []) + [.viewSource]
+            let open: [TimelineRowAction] = if case .media = item.content { [.open] } else { [] }
+            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -439,7 +464,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
         switch echo.phase {
         case .queued, .waiting, .uploading: return true
-        case .sending, .sent, .blocked, .failed: return false
+        case .sending, .sent, .blocked, .failed, .withdrawn: return false
         }
     }
 
@@ -499,10 +524,19 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _):
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _):
             true
         }
+    }
+
+    /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer
+    /// only, as for `allows(.delete)`; another person's needs the room's `redact` level (`redaction.yaml`).
+    package func allowsDeletion(ofOwn own: Bool) -> Bool {
+        guard case .read(let capabilities) = self else {
+            return false
+        }
+        return capabilities.redact(own ? .own : .others) == .allowed
     }
 
     /// Whether `capabilities` refuse sending an event of the plaintext type `type`: a denial, never an unknown answer.

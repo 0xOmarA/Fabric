@@ -19,6 +19,8 @@ final class AutocompleteController {
     private let source: any AutocompleteSource
     /// The popup.
     let popup: AutocompletePopup
+    /// The text view the query was typed in, which a clicked or pressed suggestion goes into.
+    private weak var textView: ComposerTextView?
     /// The running request; replaced, and so cancelled, by each change.
     private var request = ModelTasks()
     /// The query being completed.
@@ -39,9 +41,12 @@ final class AutocompleteController {
     private var settleWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A controller over `source` whose popup is shown as `presentation` says.
-    init(source: any AutocompleteSource, presentation: SurfacePresentation) {
+    init(source: any AutocompleteSource, presentation: SurfacePresentation, hidesWhileInactive: Bool = true) {
         self.source = source
-        popup = AutocompletePopup(presentation: presentation)
+        popup = AutocompletePopup(presentation: presentation, hidesWhileInactive: hidesWhileInactive)
+        popup.onChoose = { [weak self] index in
+            self?.choose(index)
+        }
     }
 
     /// Whether the popup shows.
@@ -51,6 +56,7 @@ final class AutocompleteController {
 
     /// Reads the query at the caret and starts a request for it, cancelling the previous one.
     func textChanged(in view: ComposerTextView) {
+        textView = view
         request.cancelAll()
         request = ModelTasks()
         generation &+= 1
@@ -107,6 +113,16 @@ final class AutocompleteController {
         case .accept: accept(in: view)
         case .dismiss: dismiss()
         }
+    }
+
+    /// A click or an Accessibility press on the suggestion at `index`: it is accepted as Tab or Return accepts the
+    /// selected one, into the text view the query was typed in.
+    func choose(_ index: Int) {
+        guard let textView, suggestions.indices.contains(index) else {
+            return
+        }
+        select(index)
+        accept(in: textView)
     }
 
     /// Replaces the query with the selected suggestion.

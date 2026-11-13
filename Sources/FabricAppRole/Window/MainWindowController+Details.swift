@@ -25,7 +25,7 @@ package final class WindowDetails {
     /// The details sheet, while open.
     package internal(set) var sheet: DetailsSheetController?
     /// The sheet's window: attached to the main window on screen, kept for renders off screen.
-    package internal(set) var sheetWindow: NSWindow?
+    package internal(set) var sheetWindow: SheetWindow?
     /// The Members tab's feed.
     package internal(set) var feed: DetailsMembersFeed?
     /// The profile panel, while open.
@@ -68,6 +68,9 @@ package final class WindowDetails {
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
     /// The Shared Conversations page's list, while the page is pushed.
     var shared: SharedConversationsFeed?
+    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
+    /// follow.
+    var memberships: [UserId: Membership] = [:]
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
@@ -80,6 +83,8 @@ package final class WindowDetails {
     var timeZones: [UserId: SharedTimeZone] = [:]
     /// The minute tick that keeps a shown Local Time line current, while a profile shows one (3.13.13).
     var localTimeTick: ModelTasks?
+    /// Follows the person of the open panel or pushed person page: their name, photo and time zone changed on any device.
+    package internal(set) var personWatch: PersonProfileWatch?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -230,6 +235,10 @@ extension MainWindowController {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            if let settingsTab = settings?.controller as? RoomSettingsTabController {
+                settingsTab.roomRules = facts.capabilities
+                self.loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
             if let command, self.details.sheet != nil {
                 self.handleDetails(command, room: room)
             }
@@ -463,8 +472,17 @@ extension MainWindowController {
         guard let session, details.room == room else {
             return
         }
+        let rulesBefore = details.facts?.capabilities
         details.facts = facts
         redrawDetails(in: session)
+        // The Settings tab's controls follow the room's rules: a power-level change while it is open redraws them, and
+        // the Permissions, Roles, Addresses and Upgrade cards are read again.
+        if let settingsTab = details.sheet?.settings as? RoomSettingsTabController {
+            settingsTab.roomRules = facts.capabilities
+            if rulesBefore != facts.capabilities {
+                loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
+        }
         if details.sheet != nil {
             details.feed?.facts = memberFacts(facts, in: session)
             requestRoomPhoto(facts, in: session)
@@ -569,6 +587,8 @@ extension MainWindowController {
         details.panelPresence = nil
         details.timeZones = [:]
         details.localTimeTick = nil
+        details.personWatch = nil
+        details.owner?.personActivated = nil
         details.room = nil
         details.account = nil
         details.panelPerson = nil
@@ -664,7 +684,8 @@ extension MainWindowController {
                     notifications: try NotificationRulesReading.room(room, of: user, in: snapshot), avatar: try? MxcUri(avatar), peer: peer, name: name,
                     directness: directness, accountSendsReceipts: try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt,
                     keySharing: DetailsKeySharingState(try SharingPolicyStore.settings(of: room, in: snapshot)),
-                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)))
+                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
+                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room)
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(cases: error)")
@@ -745,6 +766,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     package let keySharing: DetailsKeySharingState
     /// The people the account blocks (`m.ignored_user_list`), whose overflow item reads Unblock.
     package let ignored: Set<UserId>
+    /// The conversation this one replaced (its `m.room.create` names it as `predecessor`), when it continues an earlier
+    /// one: the About tab says so and offers Go to Earlier Conversation.
+    package let earlier: RoomId?
 
     /// Facts as read.
     package init(
@@ -752,8 +776,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = []
+        ignored: Set<UserId> = [], earlier: RoomId? = nil
     ) {
+        self.earlier = earlier
         self.topic = topic
         self.topicEmphasis = topicEmphasis
         self.alias = alias
@@ -1114,6 +1139,13 @@ package enum DetailsPlan {
         }
         if !about.isEmpty {
             cards.append(DetailsCard(rows: about))
+        }
+        if facts.earlier != nil {
+            cards.append(
+                DetailsCard(rows: [
+                    .note(L10n.detailsContinuesEarlier()),
+                    .action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation),
+                ]))
         }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))

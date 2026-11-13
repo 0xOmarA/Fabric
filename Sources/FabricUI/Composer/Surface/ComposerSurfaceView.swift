@@ -76,13 +76,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The composer's one glass shape.
     package let glass = NSGlassEffectView()
     /// The glass's content.
-    private let content = ComposerFlippedView()
+    private let content = ComposerBoxContentView()
     /// The plain body under everything inside the glass: none in light, Slack's graphite in dark (`composerBody`).
     package let body = ComposerFillView(fill: .composerBody, radius: ComposerLayout.radius)
     /// The text area.
     private let textScroll = NSScrollView()
     /// The placeholder.
-    package let placeholderField = NSTextField(labelWithString: "")
+    package let placeholderField = ComposerPlaceholderLabel(labelWithString: "")
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .glassFill, radius: ComposerLayout.cell / 2)
     /// The + button.
@@ -210,6 +210,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         glass.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer")
         glass.contentView = content
+        content.clicked = { [weak self] in
+            self?.focusTextAtEnd()
+        }
         addSubview(glassContainer)
         focusRing.isHidden = true
         addSubview(focusRing)
@@ -899,8 +902,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// + opens the Add menu from the circle.
+    /// + opens the Add menu from the circle, which shows its pressed fill while the menu is open (DESIGN.md 3.11.7).
     @objc private func openAddMenu(_ sender: Any?) {
+        plusButton.isOn = true
+        defer { plusButton.isOn = false }
         addMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
     }
 
@@ -918,6 +923,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         choose(sender.tag == 1, composer.window ?? FormKit.window(of: self)) { [weak composer] urls in
             composer?.attach(urls.map { .file($0) })
         }
+    }
+
+    /// A click on the box outside its text and controls (its padding, the chip band's gaps, the reply or notice row's
+    /// words) puts the caret at the end of the text, as Slack's box does, so a click anywhere in the box writes there.
+    private func focusTextAtEnd() {
+        guard let view = composer?.textView, replacement == nil, let window = composer?.window else {
+            return
+        }
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
     }
 
     /// Aa shows or hides the formatting row.

@@ -23,6 +23,10 @@ internal import FabricStrings
 package final class ShellWindow: NSWindow {
     /// Answers key equivalents before the menus do.
     package var keyEquivalents: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// Takes a printable key typed while nothing that takes text has the keyboard (the room list, the timeline, the rail,
+    /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
+    /// picks a conversation by name or is lost. `.handled` when the composer took it.
+    package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Moves focus to the next or previous region (F6, ⇧F6).
     package var regionKeys: (FocusDirection) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
@@ -61,7 +65,8 @@ package final class ShellWindow: NSWindow {
 
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    /// The smallest content size (3.3.1, `minimumWindowIs760By480`).
+    /// The smallest content size: the space column, the rail and the conversation card at its minimum; a narrower window
+    /// first closes the right card, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
     /// A window of content size `size`, with 3.3.1's chrome.
@@ -164,7 +169,22 @@ package final class ShellWindow: NSWindow {
         if let direction = Self.regionDirection(of: event), !isComposing, regionKeys(direction) == .handled {
             return
         }
+        if takesTypingForTheComposer(event), typing(event) == .handled {
+            return
+        }
         super.sendEvent(event)
+    }
+
+    /// Whether `event` is typing the composer should take: a printable key with no Command or Control (key equivalents
+    /// and shortcuts are not typing), with no sheet up on the window and nothing that takes text holding the keyboard (the
+    /// composer itself, an edit in place, the search field's editor and every other text input keep their keys). Space is
+    /// left to the focused view, which uses it (the timeline opens the selected media with it) and hands the box what it
+    /// does not use. A menu that is open takes its keys before the window sees them.
+    package func takesTypingForTheComposer(_ event: NSEvent) -> Bool {
+        guard TypingForward.isTyping(event), event.characters != " ", !isUnderSheet else {
+            return false
+        }
+        return !(firstResponder is any NSTextInputClient)
     }
 
     /// Whether the focused view holds an input method's marked text. While it does, F6 and ⇧F6 go to the focused view

@@ -50,7 +50,7 @@ final class RuntimeUnit: Sendable {
     /// reads its account set as `accountSet` says, posts and hears its process signals as `signals` says (its registry
     /// posts through them too), and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
-    /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
+    /// go to `sender` instead when one is given, and uploads and downloads to `transfers`. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
     /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline. Every
     /// owner's sync engine, intent engine and loop supervisor draw their backoff jitter from `syncJitter` (`random`, as
@@ -62,7 +62,7 @@ final class RuntimeUnit: Sendable {
         activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
-        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
+        sender: (any RequestSender)? = nil, transfers: (any TransferSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
         bindings: any BindingSource = StoreBindingReader(profile: .host)
@@ -108,7 +108,7 @@ final class RuntimeUnit: Sendable {
             }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
-            role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
+            role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: transfers ?? server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: host,
             bindings: bindings, signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),

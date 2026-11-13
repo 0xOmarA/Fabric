@@ -377,6 +377,20 @@ struct HealthTierTests {
         #expect(short.rowHeight(forWidth: 260) == HealthLineRowView.height)
         #expect(footer.contentHeight(forWidth: 260) == narrow.height + HealthLinesView.bottomInset)
     }
+
+    /// An account this process has not opened yet waits with a line that says so, never one that names the Keychain.
+    @Test func accountNotOpenedYetWaitsWithItsOwnLine() {
+        // Arrange
+        let banner = HealthBanner.openingAccount
+
+        // Act
+        let line = HealthLine.of(banner, wording: Self.wording)
+
+        // Assert
+        #expect(line == HealthLine(glyph: .waiting, text: "Opening your account…"))
+        #expect(banner.tier == .waiting)
+        #expect(!BannerCopy.text(of: banner).contains("Keychain"))
+    }
 }
 
 /// Banner actions that do nothing.

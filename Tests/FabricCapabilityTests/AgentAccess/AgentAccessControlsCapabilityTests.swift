@@ -160,15 +160,15 @@ struct AgentAccessControlsCapabilityTests {
             // Act
             await app.act { agents.perform(.showActivity(id)) }
             try await app.settle("the activity listed") {
-                agents.facts.activity?.entries.contains { $0.action == AgentActivityWords.action(tool: "send_message", outcome: .succeeded) } == true
+                agents.facts.activity?.entries.contains { $0.action == "Send Message" } == true
             }
             let sheet = try #require(agents.facts.activity)
             let spoken = sheet.entries.map { AgentActivityCopy.spoken($0, locale: Locale(identifier: "en_US")) }
 
             // Assert
             let entries = sheet.entries
-            let read = try #require(entries.first { $0.action == AgentActivityWords.action(tool: "read_messages", outcome: .counted) })
-            let send = try #require(entries.first { $0.action == AgentActivityWords.action(tool: "send_message", outcome: .succeeded) })
+            let read = try #require(entries.first { $0.action == "Read Messages" })
+            let send = try #require(entries.first { $0.action == "Send Message" })
             let refusal = try #require(entries.first { $0.result == AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1) })
             #expect(started.errorCode == nil, "\(started.text)")
             #expect(sheet.filter == id)
@@ -183,7 +183,7 @@ struct AgentAccessControlsCapabilityTests {
             #expect(send.conversation == "Plans")
             #expect(send.result == AgentActivityWords.result(.succeeded, count: 1))
             #expect(refusal.account == AgentActivityCopy.noAccount)
-            #expect(refusal.action == AgentActivityWords.action(tool: "list_accounts", outcome: .refused(code: "client_not_approved")))
+            #expect(refusal.action == "List Accounts")
             #expect(spoken.allSatisfy { $0.contains(AgentActivityCopy.app + ": capability-agent") })
             for text in ["Lunch at noon?", "Meet at the fountain"] {
                 #expect(!entries.contains { [$0.app, $0.account, $0.action, $0.conversation, $0.result].contains { $0.contains(text) } })
@@ -260,11 +260,11 @@ struct AgentAccessControlsCapabilityTests {
             try await app.approve(client, readAndSend: false)
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
-            let approved = AgentActivityWords.action(tool: nil, outcome: .approval(event: "approved", scope: .read))
-            let widened = AgentActivityWords.action(tool: nil, outcome: .approval(event: "widened", scope: .readAndSend))
-            let narrowed = AgentActivityWords.action(tool: nil, outcome: .approval(event: "narrowed", scope: .read))
-            let cleared = AgentActivityWords.action(tool: nil, outcome: .historyCleared)
-            let forgotten = AgentActivityWords.action(tool: nil, outcome: .appsForgotten)
+            let approved = AgentActivityWords.action(tool: nil, outcome: .approval(event: "approved", scope: .read), titles: [:])
+            let widened = AgentActivityWords.action(tool: nil, outcome: .approval(event: "widened", scope: .readAndSend), titles: [:])
+            let narrowed = AgentActivityWords.action(tool: nil, outcome: .approval(event: "narrowed", scope: .read), titles: [:])
+            let cleared = AgentActivityWords.action(tool: nil, outcome: .historyCleared, titles: [:])
+            let forgotten = AgentActivityWords.action(tool: nil, outcome: .appsForgotten, titles: [:])
             let store = try #require(app.composition.process?.agentStore)
             let logged = { (outcome: ActivityOutcome) in
                 (try? await store.activity(before: .max, client: nil, limit: 100))?.contains { $0.outcome == outcome } == true

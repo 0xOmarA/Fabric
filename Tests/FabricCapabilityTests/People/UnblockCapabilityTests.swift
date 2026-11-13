@@ -120,6 +120,72 @@ struct UnblockCapabilityTests {
         }
     }
 
+    /// Alice is also in six conversations Bob never joined, whose member lists the app holds only in part (lazily loaded,
+    /// never opened): the Unblock pages only Plans, and learns that the six are not his by one `/mutual_rooms` list from a
+    /// server that advertises v1.19, or one member read per room otherwise, never a page.
+    @Test(arguments: HomeserverKind.allCases) func anUnblockPagesOnlyTheConversationsThePersonIsIn(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
+            // Arrange
+            let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
+            let dave = try await scenario.server.registerUser(prefix: "dave")
+            let erin = try await scenario.server.registerUser(prefix: "erin")
+            var others: [RoomId] = []
+            for index in 0..<6 {
+                let room = try await world.carol.createRoom(named: "Team \(index)", members: [world.alice, dave, erin])
+                _ = try await world.carol.sendText("Carol in team \(index)", to: room)
+                others.append(room)
+            }
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(world.alice)
+            let session = try app.session
+            try await app.settle("the six conversations listed") {
+                let listed = Set(session.listModel.content.items.map(\.id))
+                return others.allSatisfy { listed.contains($0) }
+            }
+            let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
+            let mark = try await app.listener.logMark()
+            let listsShared = try await Self.advertisesMutualRooms(scenario, as: world.alice)
+
+            // Act
+            try await world.unblock(in: app, from: .fromTheApp)
+            try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(written.bobLast) }
+            try await app.settle("the app at rest") { true }
+            let log = try await app.listener.log(since: mark)
+
+            // Assert
+            let paths = log.map { $0.path.removingPercentEncoding ?? $0.path }
+            let paged = Set(log.filter { $0.path.hasSuffix("/messages") && $0.query["limit"] == "100" }.compactMap { entry in
+                ([world.plans, world.lunch] + others).first { (entry.path.removingPercentEncoding ?? entry.path).contains($0.rawValue) }
+            })
+            let memberReads = paths.filter { $0.contains("/state/m.room.member/\(world.bob.user.rawValue)") }
+            let lists = paths.filter { $0.hasSuffix("/mutual_rooms") }
+            #expect(written.withheld)
+            #expect(paged == [world.plans])
+            if listsShared {
+                #expect(lists.count == 1)
+                #expect(memberReads.isEmpty)
+            } else {
+                #expect(lists.isEmpty)
+                #expect(others.allSatisfy { room in memberReads.contains { $0.contains(room.rawValue) } })
+                #expect(memberReads.count <= others.count + 1)
+            }
+            print("unblock requests on \(server): /mutual_rooms \(lists.count), member reads \(memberReads.count), refetched rooms \(paged.count)")
+            try await world.expectWhole(in: app, written: written)
+        }
+    }
+
+    /// Whether the server advertises v1.19 or later to `account`, the version that serves `/mutual_rooms`.
+    static func advertisesMutualRooms(_ scenario: CapabilityScenario, as account: TestAccount) async throws -> Bool {
+        let path = "/_matrix/client/versions"
+        let root = try await scenario.server.tenant.request(RawAdminRequest(method: .get, path: path), as: account)
+            .requiring(status: 200..<300, path: path).document().root
+        let versions = (try? root.decode([String].self, at: "versions")) ?? []
+        return versions.contains { version in
+            let parts = version.dropFirst().split(separator: ".").compactMap { Int($0) }
+            return version.hasPrefix("v") && parts.count == 2 && (parts[0] > 1 || (parts[0] == 1 && parts[1] >= 19))
+        }
+    }
+
     /// Whether the app asked for a refetch page (`/messages`, 100 events) since `mark`.
     static func refetchAsked(_ app: CapabilityApp, since mark: Int) async -> Bool {
         let log = (try? await app.listener.log(since: mark)) ?? []

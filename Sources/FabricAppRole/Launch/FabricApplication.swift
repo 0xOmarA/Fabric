@@ -1,0 +1,150 @@
+package import AppKit
+internal import FabricPlatform
+
+/// The app role's application object (PN 1.10.4; DESIGN.md 3.30.4): Quit always does something the person can see.
+///
+/// AppKit's `terminate:` refuses outright while a sheet is attached to a window: it plays the alert sound, logs "App
+/// termination blocked by modal sheet" and stops before it asks the delegate. Every route to quitting passes through it
+/// (⌘Q and Fabric › Quit Fabric, the Dock's Quit, a quit Apple event, and log out, restart and shut down, whose quit
+/// AppKit cancels so that the Mac's log out stalls), so while the first-run pages or any other sheet showed, quitting did
+/// nothing (the owner's work Mac, rows L3 and B19, 2026-11-13). This object decides before AppKit's own `terminate:`:
+///
+/// | Request | What it does |
+/// |---|---|
+/// | The session ends | Every sheet is ended as Cancel ends it and AppKit terminates: nothing may hold the session's end up. |
+/// | Quit, the quit question shows | The question comes to the front; nothing else happens. |
+/// | Quit, sheets that lose nothing | The interface takes them down (`QuitPreparing.takeDownForQuit(everything:)`): the first-run pages and their wait for another device, the conversation's details, informing messages, menus, cards and suggestions; then AppKit terminates. |
+/// | Quit, a sheet holding work remains | Fabric comes to the front and the interface asks once, attached on top of that sheet, in its own confirm dialog (`QuitPreparing.askToQuit(over:answer:)`), whether to quit and lose what is in it; Quit ends every sheet and terminates, Cancel leaves everything as it was. |
+///
+/// AppKit's own `terminate:` therefore runs only once no sheet is attached, so it never refuses and never sounds. A quit
+/// Apple event (the Dock's Quit, a script, loginwindow at a log out) does not reach `terminate:` through AppKit's own
+/// handler, which refuses it first while a sheet is attached; so once AppKit installed its handlers this object answers
+/// the quit event itself, through `terminate:`, while the event is the current one, so its log-out reason still reads
+/// (`TerminationRequest.current()`). The
+/// object is the shared application only when `AppRole.run()` names it first (`FabricApplication.shared`); the bundle's
+/// `NSPrincipalClass` stays `NSApplication`, which AppKit reads only when it starts the app itself.
+///
+/// ```swift
+/// let application = FabricApplication.shared
+/// (application as? FabricApplication)?.quitPreparation = composition
+/// ```
+package final class FabricApplication: NSApplication {
+    /// What the interface takes down or brings forward for a quit; set once the interface runs.
+    package weak var quitPreparation: (any QuitPreparing)?
+    /// Brings Fabric to the front for its question about an open sheet (the running app activates itself; a test
+    /// process never takes the focus).
+    package var bringForward: @MainActor () -> Void = { NSApplication.shared.activate() }
+    /// The sheet the question about an open sheet is attached to, while it shows; nil once either is gone.
+    private weak var askingOver: NSWindow?
+
+    /// Launches as AppKit does, then answers the quit Apple event itself.
+    override package func finishLaunching() {
+        super.finishLaunching()
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(quitEvent(_:withReplyEvent:)), forEventClass: AEEventClass(kCoreEventClass),
+            andEventID: AEEventID(kAEQuitApplication))
+    }
+
+    /// A quit Apple event: the quit as the table above says, by its reason.
+    @objc private func quitEvent(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        terminate(nil)
+    }
+
+    /// Deals with the attached sheets as the table above says, then terminates as AppKit does when nothing is attached.
+    override package func terminate(_ sender: Any?) {
+        switch TerminationRequest.current() {
+        case .sessionEnds:
+            quitPreparation?.takeDownForQuit(everything: true)
+            endEverySheet()
+            super.terminate(sender)
+        case .quitFabric:
+            if quitPreparation?.bringQuitQuestionForward() == true {
+                return
+            }
+            if let askingOver {
+                bringForward()
+                (askingOver.attachedSheet ?? askingOver).makeKeyAndOrderFront(nil)
+                return
+            }
+            quitPreparation?.takeDownForQuit(everything: false)
+            guard let open = SheetsAtQuit.innermostAttached(in: windows) else {
+                super.terminate(sender)
+                return
+            }
+            guard let quitPreparation else {
+                endEverySheet()
+                super.terminate(sender)
+                return
+            }
+            ask(over: open, of: quitPreparation, sender: sender)
+        }
+    }
+
+    /// Has `preparation` ask, attached on top of `sheet`, whether to quit and lose what it holds.
+    private func ask(over sheet: NSWindow, of preparation: any QuitPreparing, sender: Any?) {
+        askingOver = sheet
+        bringForward()
+        preparation.askToQuit(over: sheet) { [weak self] quit in
+            guard let self else {
+                return
+            }
+            self.askingOver = nil
+            guard quit else {
+                return
+            }
+            self.quitPreparation?.takeDownForQuit(everything: true)
+            self.endEverySheet()
+            self.terminate(sender)
+        }
+    }
+
+    /// Ends every sheet of every window, the innermost first, as Cancel ends it.
+    private func endEverySheet() {
+        for window in windows where window.sheetParent == nil {
+            SheetsAtQuit.end(sheetsOf: window)
+        }
+    }
+}
+
+/// What the interface does for a quit before AppKit's own `terminate:` (`FabricApplication`).
+@MainActor
+package protocol QuitPreparing: AnyObject {
+    /// Brings the quit question to the front when it shows; whether it does.
+    func bringQuitQuestionForward() -> Bool
+    /// Takes down the interface's sheets, forms and menus that lose nothing, or with `everything` all of them.
+    func takeDownForQuit(everything: Bool)
+    /// Asks once, attached on top of `sheet`, whether to quit and lose what it holds ("Quit Fabric?", what is lost in the
+    /// sheet's own words where the interface knows them, Cancel and Quit); `answer` hears whether the person chose Quit.
+    func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void)
+}
+
+/// The windows' sheets at a quit.
+@MainActor
+package enum SheetsAtQuit {
+    /// The innermost sheet attached to any of `windows` (a sheet on a sheet is the one in front), if any.
+    package static func innermostAttached(in windows: [NSWindow]) -> NSWindow? {
+        for window in windows where window.sheetParent == nil {
+            var sheet = window.attachedSheet
+            while let inner = sheet?.attachedSheet {
+                sheet = inner
+            }
+            if let sheet {
+                return sheet
+            }
+        }
+        return nil
+    }
+
+    /// Ends `window`'s sheets, each sheet's own sheets first, as Cancel ends them; a sheet AppKit does not end stops the
+    /// loop rather than spinning on it.
+    package static func end(sheetsOf window: NSWindow) {
+        while let sheet = window.attachedSheet {
+            end(sheetsOf: sheet)
+            window.endSheet(sheet, returnCode: .cancel)
+            if window.attachedSheet === sheet {
+                sheet.orderOut(nil)
+                return
+            }
+        }
+    }
+}

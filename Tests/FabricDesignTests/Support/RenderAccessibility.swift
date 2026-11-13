@@ -84,6 +84,8 @@ enum RenderAccessibility {
         case .unnamedList(let path, let role): "\(role) has no name at \(path.joined(separator: " > "))"
         case .unreachable(let path): "a control that shows is not reachable at \(path.joined(separator: " > "))"
         case .keyInLabel(let path, let label): "the control's label ends in its key, \"\(label)\", at \(path.joined(separator: " > "))"
+        case .elementIsTableCell(let path, let label):
+            "a table's row or cell view is an element itself (\"\(label)\"), whose press fails out of process, at \(path.joined(separator: " > "))"
         }
     }
 }

@@ -58,8 +58,9 @@ nonisolated package struct AccountMedia: Sendable {
         shared: SharedMedia
     ) {
         let paths = environment.paths.account(account.key)
-        let temporary = TemporaryPlaintextArea(root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier)
-        let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources)
+        let temporary = TemporaryPlaintextArea(
+            root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier, listing: environment.temporary.listing)
+        let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources, listing: environment.temporary.listing)
         census = environment.resources
         self.cache = cache
         self.temporary = temporary
@@ -92,7 +93,7 @@ nonisolated package struct AccountMedia: Sendable {
         }
         return MediaPreparers(
             attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig, census: census),
-            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census))
+            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census, temporary: temporary))
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows

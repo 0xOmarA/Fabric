@@ -4,32 +4,35 @@ internal import FabricJSON
 internal import FabricStore
 internal import Foundation
 
-/// The rooms of one bootstrap chunk (DC 6.5): the next pending rooms by priority, up to 25 rooms and 5,000 joined
-/// members by the skeleton's `m.joined_member_count` hints, so a chunk of 5,000-member encrypted rooms (tuwunel sends
-/// every member of an encrypted room, D6) is never one huge response; a room larger than that is a chunk of its own
-/// (attack R2-PERFORMANCE-01). A room without a hint counts as one member.
+/// The rooms of one bootstrap chunk (DC 6.5): every pending room, in priority order (the skeleton's activity order),
+/// fetched with one request and applied in that order, so the rooms at the top of the list are complete first.
+///
+/// One request, because a room-filtered initial sync costs a server the whole account on Synapse: its classic `/sync`
+/// builds every joined room's timeline and state and only then drops the rooms the filter does not list (Synapse
+/// 1.165, `handlers/sync.py`), so 25-room pages cost 20 whole-account syncs for 500 rooms, one after another, and grew
+/// with the square of the account. The size of the answer is bounded where it is applied, not by the request: the
+/// response spills to a file above 4 MiB and is applied room by room in the stream's segments and state parts
+/// (backbone 2.1, DC 6.4), so a room of 5,000 members (tuwunel sends every member of an encrypted room, D6) is still
+/// never one transaction (attack R2-PERFORMANCE-01).
+///
+/// A chunk of up to `namedRoomLimit` rooms names them in its filter, as a resumed bootstrap's few remaining rooms do;
+/// a larger one names none, since a request line naming hundreds of rooms outgrows what proxies accept (nginx's
+/// default header buffer is 8 KiB), and the job applies only the chunk's rooms of the answer (`RoomOrdering.chosen`).
 package struct BootstrapChunk: Sendable, Equatable {
-    /// The most rooms in one chunk.
-    package static let roomLimit = 25
-    /// The most joined members in one chunk, unless a single room exceeds it.
-    package static let memberLimit: Int64 = 5_000
+    /// The most rooms a chunk's request names; a larger chunk asks for every room.
+    package static let namedRoomLimit = 25
 
     /// The chunk's rooms, in priority order.
     package let rooms: [RoomId]
 
-    /// The chunk of the first rooms of `pending` (in priority order).
+    /// The chunk of every room of `pending` (in priority order).
     package init(choosingFrom pending: [PlannedRoom]) {
-        var rooms: [RoomId] = []
-        var members: Int64 = 0
-        for planned in pending.prefix(Self.roomLimit) {
-            let size = max(planned.joinedCount ?? 1, 1)
-            guard rooms.isEmpty || members + size <= Self.memberLimit else {
-                break
-            }
-            rooms.append(planned.room)
-            members += size
-        }
-        self.rooms = rooms
+        rooms = pending.map(\.room)
+    }
+
+    /// The filter of the chunk's request: its rooms when it names them, else every room.
+    package var filter: SyncFilter {
+        rooms.count <= Self.namedRoomLimit ? .snapshot(rooms) : .everyRoomSnapshot
     }
 }
 

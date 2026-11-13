@@ -29,8 +29,8 @@ nonisolated package enum VerificationCopy {
     package static let mismatch = "They Don't Match"
     /// The button that confirms the other side scanned.
     package static let scanned = "Yes, They Saw It"
-    /// The button that retries the secret transfer.
-    package static let retry = "Retry Transfer"
+    /// The button that asks the account's other devices again after this device's request ended without verifying.
+    package static let retry = "Try Again"
     /// Why the camera cannot scan.
     package static let cameraProblem = "The camera cannot be used. Check Fabric's camera access in System Settings, or compare emoji instead."
     /// What a screen reader says about the QR image.
@@ -68,7 +68,10 @@ nonisolated package enum VerificationCopy {
     package static func end(_ result: VerificationResult) -> String {
         switch result {
         case .verified: "Verified."
-        case .verifiedWithoutSecrets(let missing): "Verified, but \(missing.count) secrets did not arrive. Try transferring them again."
+        case .verifiedWithoutSecrets(let missing) where missing == [.megolmBackupV1]:
+            "This Mac is verified. Your other device didn't send the key to your key backup, so to read older messages from the backup, enter your recovery key in Settings › Privacy & Security."
+        case .verifiedWithoutSecrets:
+            "This Mac is verified, but your other device didn't send all of your security keys. To finish, enter your recovery key in Settings › Privacy & Security."
         case .cancelled(.local(let cause), _): localCancel(cause)
         case .cancelled(.peer, .accepted): "This request was answered on another of your devices."
         case .cancelled(.peer, let code): "The other device cancelled: \(reason(code))"
@@ -126,6 +129,17 @@ nonisolated package enum VerificationCopy {
         case .accountMissing: "This device is not set up for verification yet."
         case .notSent: "The verification could not be sent to your chat with them. Check that you are both still in it and try again."
         case .chatNotCreated: "Fabric could not start a chat with them to send the verification. Check their user ID and try again."
+        }
+    }
+}
+
+/// Whether a flow's end verified the device, which decides the ended sheet's buttons.
+extension VerificationResult {
+    /// Whether the flow verified this device, with or without every secret.
+    var verifiedThisDevice: Bool {
+        switch self {
+        case .verified, .verifiedWithoutSecrets: true
+        case .cancelled, .timedOut, .failed: false
         }
     }
 }

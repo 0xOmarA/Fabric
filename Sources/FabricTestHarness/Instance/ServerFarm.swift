@@ -120,8 +120,9 @@ struct FarmServer: Sendable {
     let serverURL: URL
     /// The token users register with.
     let registrationToken: String
-    /// The operator account its template registered first: the admin, a member of the admin room where it exists.
-    let operatorAccount: TestAccount
+    /// The operator account its template registered first: the admin, a member of the admin room where it exists;
+    /// `unknown` for a server started from a database seeded elsewhere.
+    let operatorAccount: OperatorPresence
     /// The client registration and callback relay of a legacy SSO configuration, kept running with the server.
     let broker: SSOBroker?
 
@@ -148,7 +149,7 @@ struct FarmServer: Sendable {
             }
             return FarmServer(
                 homeserver: .tuwunel, registrar: .registrationToken, configuration: configuration, process: running.process,
-                serverURL: running.baseURL, registrationToken: token, operatorAccount: template.operatorAccount, broker: broker)
+                serverURL: running.baseURL, registrationToken: token, operatorAccount: .registered(template.operatorAccount), broker: broker)
         } catch {
             await broker?.stop()
             throw error
@@ -168,6 +169,6 @@ struct FarmServer: Sendable {
         return FarmServer(
             homeserver: .synapse, registrar: .sharedSecret(started.running.configuration.sharedSecret), configuration: configuration,
             process: started.running.process, serverURL: started.running.configuration.baseURL, registrationToken: token,
-            operatorAccount: started.operatorAccount, broker: nil)
+            operatorAccount: .registered(started.operatorAccount), broker: nil)
     }
 }

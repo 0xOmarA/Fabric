@@ -102,14 +102,15 @@ struct SendRequests {
             switch try await MediaTransfer(context: context).upload(thumbnail, mode: uploads.mode, progress: progress(payload, .thumbnail), trace: trace) {
             case .uploaded(let uri): return .uploaded(uri)
             case .expired: return .mediaExpired
-            case .refused: return .thumbnailSkipped
+            case .tooLarge, .refused: return .thumbnailSkipped
             }
         } catch .rejected, .classified(.permanent) {
             return .thumbnailSkipped
         }
     }
 
-    /// Uploads the file; an expired media ID is answered `mediaExpired` (R181).
+    /// Uploads the file; an expired media ID is answered `mediaExpired` (R181), a file refused as too large
+    /// `fileTooLarge`.
     private func uploadFile(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
@@ -117,6 +118,7 @@ struct SendRequests {
         switch try await MediaTransfer(context: context).upload(uploads.file, mode: uploads.mode, progress: progress(payload, .original), trace: trace) {
         case .uploaded(let uri): return .uploaded(uri)
         case .expired: return .mediaExpired
+        case .tooLarge: return .fileTooLarge
         case .refused(let failure): return .refused(failure)
         }
     }

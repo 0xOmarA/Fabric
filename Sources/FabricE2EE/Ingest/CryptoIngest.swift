@@ -45,6 +45,9 @@ package struct CryptoIngest: Sendable {
     let keyBackup: KeyBackupPreferenceIngest
     /// Where every to-device event outside the key-material list is recorded (agent access 8.2's journal).
     let arrivals: any ToDeviceArrivalSink
+    /// The account's homeserver clock, which times the expiry of superseded fallback keys when the sync's answer carried
+    /// no readable `Date`; none in a harness of one subsystem.
+    let clock: (any HomeserverClock)?
 
     /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`),
     /// reading other subsystems through `sources`, and handing the event types of `consumers` to them (the first
@@ -64,8 +67,9 @@ package struct CryptoIngest: Sendable {
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
         keyBackup: KeyBackupPreferenceIngest, arrivals: any ToDeviceArrivalSink = NoToDeviceArrivals(),
-        inlineBudget: DecryptionBudget = .standard, requests: KeyRequestPolicy = .ownDevices
+        inlineBudget: DecryptionBudget = .standard, requests: KeyRequestPolicy = .ownDevices, clock: (any HomeserverClock)? = nil
     ) {
+        self.clock = clock
         self.keyBackup = keyBackup
         self.arrivals = arrivals
         self.device = device
@@ -110,7 +114,7 @@ package struct CryptoIngest: Sendable {
         }
         try keys.applyFallbackReport(metadata.unusedFallbackKeyTypes, issuedAt: context.issuedAtCommit, in: &txn)
         try keys.applyCounts(metadata.oneTimeKeyCounts, issuedAt: context.issuedAtCommit, in: &txn)
-        if context.toDeviceCount < Self.drainedBatchLimit, case .known(let now) = context.serverTime {
+        if context.toDeviceCount < Self.drainedBatchLimit, case .known(let now) = UploadKeysKind.stamp(context.serverTime, clock: clock) {
             try PreKeyRetention.expireFallbacks(now: now, in: &txn)
         }
     }

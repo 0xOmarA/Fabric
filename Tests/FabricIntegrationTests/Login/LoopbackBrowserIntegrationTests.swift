@@ -61,7 +61,7 @@ struct LoopbackBrowserIntegrationTests {
     @MainActor
     private static func flows(_ env: LoginEnvironment, continuingAs account: String) -> SignInFlows {
         SignInFlows(
-            sender: env.coordinator, authenticator: SystemWebAuthenticator(starter: LoopbackBrowser(account: account)), channel: .release,
+            sender: env.coordinator, authenticator: SystemWebAuthenticator(starter: LoopbackBrowser(account: account)), channel: .tests,
             estimate: ServerClockEstimate(time: env.clocks.timeSource), time: env.clocks.timeSource)
     }
 }

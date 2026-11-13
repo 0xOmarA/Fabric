@@ -176,7 +176,7 @@ package enum ExpectedDefaultKey: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// An edit of `app.fabric.rollback_marker.<device_id>` (EI 1.7, DC 13.3).
+/// An edit of one device's marker, its entry in `app.fabric.rollback_markers` (EI 1.7, DC 13.3).
 package enum RollbackMarkerPatch: Sendable, Hashable, JSONCodable {
     /// Precondition: the latest marker is absent, or names the same store with a watermark no greater than
     /// `watermark`; then writes `{store_id, watermark, v: 1}`, keeping unknown fields. Anything else fails the

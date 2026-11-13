@@ -116,8 +116,18 @@ package final class ServerModel: Sendable {
     /// keys: a new device an interrupted upgrade created stays listed without keys (EI 1.36).
     package func devices(of user: UserId) -> [ModelDevice] {
         state.withLock { state in
-            state.devices.filter { $0.user == user.rawValue }.compactMap { record in
+            state.listedDevices(of: user.rawValue).compactMap { record in
                 (try? DeviceId(record.device)).map { ModelDevice(id: $0, hasKeys: record.deviceKeys != nil) }
+            }
+        }
+    }
+
+    /// Deletes `devices` of `user` as a server's `POST /delete_devices` does once its authentication passed: they leave
+    /// `GET /devices` and their tokens are refused.
+    package func deleteDevices(_ devices: [DeviceId], of user: UserId) {
+        state.withLock { state in
+            for device in devices {
+                state.deleteDevice(DeviceRef(user: user.rawValue, device: device.rawValue))
             }
         }
     }
@@ -459,6 +469,11 @@ package final class ServerModel: Sendable {
             },
             route("model.keys", .post, exact: client + "keys/signatures/upload") { state, request, device, _ throws(ModelRefusal) in
                 .answer(.response(try state.uploadSignatures(request, by: try device())))
+            },
+            route("model.devices", .get, exact: client + "devices") { state, _, device, _ throws(ModelRefusal) in
+                let user = try device().user
+                let listed = state.listedDevices(of: user).map { JSONValue.object(["device_id": .string($0.device)]) }
+                return .answer(.response(.ok(["devices": .array(listed)])))
             },
             route("model.keys", .post, exact: client + "keys/claim") { state, request, device, _ throws(ModelRefusal) in
                 _ = try device()

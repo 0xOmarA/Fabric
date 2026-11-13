@@ -12,11 +12,12 @@ import uuid
 import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
+import kit
 import matrix
 import steps
 from kit import Fail, Row, row
 
-HEADER = re.compile(r"^(.+), (\d+) conversations, (expanded|collapsed)$")
+HEADER = re.compile(r"^(.+), (\d+) conversations?, (expanded|collapsed)$")  # "1 conversation" is singular
 PICKER = "Emoji picker"
 
 
@@ -199,7 +200,7 @@ def app_log(t: Row, pid: int, words: str) -> List[str]:
     """The app's own log lines since the row started whose text matches the regular expression `words`."""
     pattern = re.compile(words, re.IGNORECASE)
     return [f"[{e.get('category')}] {e['eventMessage'][:200]}" for e in t.log(f'processID == {pid}')
-            if e.get("subsystem") == "app.fabric.mac.dev" and pattern.search(e["eventMessage"])]
+            if e.get("subsystem") == kit.SUBSYSTEM and pattern.search(e["eventMessage"])]
 
 
 def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
@@ -248,7 +249,11 @@ def b16(t: Row) -> None:
     t.check(isinstance(order, (int, float)) and 0 <= order <= 1,
             f"the header's Add to Favourites: the server holds m.favourite on “{fav_name}” with order {order} "
             f"(inside [0, 1])")
-    t.wait(f"“{fav_name}” under Favourites", lambda: section_of(app, fav_name) == "Favourites", 20)
+    try:
+        t.wait(f"“{fav_name}” under Favourites", lambda: section_of(app, fav_name) == "Favourites", 20)
+    except Fail:
+        t.note(f"the sidebar then: {describe(app)}")
+        raise
     t.wait("the star to read Remove from Favourites", lambda: app.find(role="AXButton", exact="Remove from Favourites"),
            20)
     t.note(f"the sidebar shows “{fav_name}” under Favourites and the star reads Remove from Favourites: "

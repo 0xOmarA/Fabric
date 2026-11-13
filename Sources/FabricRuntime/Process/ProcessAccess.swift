@@ -117,7 +117,9 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// wipes the account's folder no descriptor of this process keeps the deleted store, its log or its inbox readable
     /// and their blocks allocated. A wipe does not wait for other processes' readers (only the owner lock is taken), so
     /// letting go is each process's own part; the running episode forgets its own when it yields the logging-out account
-    /// (`ProcessRuntime`), and agent access calls this when it hears the registry change.
+    /// (`ProcessRuntime`), and agent access calls this when it hears the registry change. The account is forgotten for
+    /// the life of the process: a key never comes back once its account logs out (`loggingOut` only moves forward, and a
+    /// sign-in, the same account's again included, registers a new random key, `AccountCreation`).
     package func forget(_ account: AccountKey) async {
         forgotten.insert(account)
         await idle.accounts.forget(account)
@@ -227,9 +229,10 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// process that are no account's owner: the process's estimate, which the account's context feeds from every
     /// response while this process owns the account. While no response this process saw carried the homeserver's
     /// `Date`, as for an agent that only observes an account the app owns, the `Date` of one unauthenticated
-    /// `GET /_matrix/client/versions` to the account's homeserver, through the running episode's sender, feeds it.
-    /// Unknown while the account is not registered, no episode runs or that request fails (offline it fails at once);
-    /// the next reading asks again.
+    /// `GET /_matrix/client/versions` to the account's homeserver, through the running episode's sender, feeds it; an
+    /// answer without a readable `Date` makes the Mac's clock stand in, and asks that get no answer back off
+    /// (`HomeserverClockBook`). Unknown while the account is not registered, no episode runs or that request fails
+    /// (offline it fails at once), until the stand-in.
     package func serverTime(of account: AccountKey) async -> Knowledge<ServerInstant> {
         let sender: (any RequestSender)? =
             switch source {
@@ -237,27 +240,39 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
             case .idle: nil
             }
         let registry = environment.registry
-        return await environment.serverClocks.now(on: account, time: environment.time) { @Sendable () async -> Knowledge<ServerInstant> in
+        return await environment.serverClocks.now(on: account, time: environment.time) { @Sendable () async -> ServerTimeAnswer in
             guard let sender else {
-                return .unknown(.notYetLoaded)
+                return .noAnswer
             }
             let homeserver: HomeserverURL
             do throws(RegistryFailure) {
                 guard let row = try await registry.accounts().first(where: { $0.key == account }) else {
-                    return .unknown(.notYetLoaded)
+                    return .noAnswer
                 }
                 homeserver = row.homeserver
             } catch {
                 Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(cases: error)")
-                return .unknown(.notYetLoaded)
+                return .noAnswer
             }
             let options = ReadOptions(base: SendOptions(whenOffline: .failImmediately, trace: TraceID.random()))
             do throws(NetworkFailure) {
-                return try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate
+                switch try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate {
+                case .known(let date): return .dated(date)
+                case .confirmedAbsent, .unknown, .unavailable: return .undated
+                }
             } catch {
                 Log.agentAccess.error("the homeserver's clock could not be read: \(cases: error)")
-                return .unknown(.notYetLoaded)
+                return Self.timeAnswer(after: error)
             }
+        }
+    }
+
+    /// What a failed request for the homeserver's time tells: an HTTP answer of the server (a refusal, a 5xx, a rate
+    /// limit, a challenge, an undecodable body) is an answer without a readable `Date`; anything else is no answer.
+    package nonisolated static func timeAnswer(after failure: NetworkFailure) -> ServerTimeAnswer {
+        switch failure {
+        case .rejected, .serverUnavailable, .rateLimited, .interactiveAuthRequired, .protocolViolation: .undated
+        case .connectivity, .outcomeUnknown, .authentication, .cancelled, .localFault: .noAnswer
         }
     }
 

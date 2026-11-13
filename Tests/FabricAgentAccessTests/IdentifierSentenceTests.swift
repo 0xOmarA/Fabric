@@ -74,7 +74,7 @@ struct IdentifierSentenceTests {
         let meta = ChannelMeta(kind: "message", account: alice, conversation: hostileRoom, sender: historical, event: hostileEvent, cursor: nil)
         let modernMeta = ChannelMeta(
             kind: "message", account: alice, conversation: try RoomId("!abc:example.org"), sender: try UserId(Self.stranger),
-            event: try EventId("$def"), cursor: SealedToken(text: "c1.abc"))
+            event: try EventId("$def"), cursor: "c1.abc")
         let owned = try [Self.own, "example.org", Self.stranger, Self.strangerServer, "!abc:example.org", "$abc:example.org"].map {
             OwnIdentifier(try checked($0), among: accounts) != nil
         }

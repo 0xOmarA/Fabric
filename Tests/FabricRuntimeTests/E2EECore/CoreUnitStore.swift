@@ -22,8 +22,9 @@ struct CoreUnitStore {
     /// The ingest.
     let ingest: CryptoIngest
 
-    /// A fresh bound store for `@alice:fabric.test` on `ALICEDEVICE` whose kinds send through `sender`.
-    static func make(sender: any RequestSender = UnreachableServer()) async throws -> CoreUnitStore {
+    /// A fresh bound store for `@alice:fabric.test` on `ALICEDEVICE` whose kinds send through `sender`; its ingest times
+    /// fallback-key expiry on `clock` when a batch carries no readable `Date` (nothing, unless a test gives one).
+    static func make(sender: any RequestSender = UnreachableServer(), clock: (any HomeserverClock)? = nil) async throws -> CoreUnitStore {
         let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
@@ -42,7 +43,8 @@ struct CoreUnitStore {
             RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         let creator = IntentCreator(kinds: kinds)
         return CoreUnitStore(
-            bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached))
+            bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(
+                device: own, creator: creator, sources: .detached, consumers: [], keyBackup: .ignored, clock: clock))
     }
 
     /// Runs an intent engine over the store on a manual clock that nothing advances until it is quiescent, then stops

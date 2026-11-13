@@ -66,6 +66,13 @@ nonisolated package struct AppSystem: Sendable {
     /// The process's census (backbone 6.4, CR-W13-70), over `time`'s activity: the runtime's `RuntimeEnvironment.resources`
     /// and the census the coordinator and, in production, the transport count in.
     package let census: ResourceCensus
+    /// The folder whose `Fabric/<pid>/` holds the process's decrypted and rewritten media while they are used, and the
+    /// send pipeline's upload plaintext (ES 1.5.6, DC 12.5): the process's temporary folder in production, a scratch
+    /// folder in tests (BB 1.7).
+    package let temporary: TemporaryPlaintextRoot
+    /// When the runtime's launch sweep of ended processes' decrypted files starts: at once, beside the account loop; a
+    /// test holds it open to show that a sign-in's ownership does not wait for it.
+    package var plaintextSweep = PlaintextSweepStart.atLaunch
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.
@@ -73,12 +80,14 @@ nonisolated package struct AppSystem: Sendable {
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
         host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
-        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted))
+        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        temporary: TemporaryPlaintextRoot = .current
     ) {
         self.init(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: platformSignals,
             systemEvents: systemEvents, inputIdle: inputIdle, host: host, build: build, probe: probe, registration: registration,
-            migrations: migrations, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity))
+            migrations: migrations, time: time, syncJitter: syncJitter, location: location, census: ResourceCensus(activity: time.activity),
+            temporary: temporary)
     }
 
     /// Parts from their values with `census`, which the parts built before it (the transport) already count in.
@@ -86,8 +95,10 @@ nonisolated package struct AppSystem: Sendable {
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
         host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
-        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource, census: ResourceCensus
+        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource, census: ResourceCensus,
+        temporary: TemporaryPlaintextRoot = .current
     ) {
+        self.temporary = temporary
         self.census = census
         self.location = location
         self.paths = paths

@@ -47,6 +47,37 @@ struct VerificationCompositionTests {
         #expect(sheets == 1)
     }
 
+    /// Quit with a flow's sheet open closes the sheet through its own close, as its Cancel does (the owner's ⌘Q with Verify
+    /// This Mac's flow in front, row A15): the window shows no sheet, and once the owner imported the cancel the flow is no
+    /// longer open, so the other device stops waiting. Before, the quit left the sheet to AppKit and no cancel was sent.
+    @Test func aQuitClosesTheFlowsSheetThroughItsOwnCloseAndCancelsTheFlow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await Self.placeRequest(in: scene, account: account)
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.window.verificationSheet.model != nil }
+        let verifications = open.session.verifications
+        let flow = try FlowID("flow-from-alice")
+        let openBefore = verifications.flows[flow]?.phase.isOpen
+
+        // Act
+        open.composition.takeDownForQuit(everything: false)
+        let sheetAfter = open.window.verificationSheet.model == nil
+        let shownAfter = verifications.shown == nil
+        await verifications.cancelsRecorded()
+        try await open.untilEveryRecordedCommandIsImported()
+        await open.scene.settle { verifications.flows[flow]?.phase.isOpen != true }
+        let openAfter = verifications.flows[flow]?.phase.isOpen
+        await open.close()
+
+        // Assert
+        #expect(openBefore == true)
+        #expect(sheetAfter)
+        #expect(shownAfter)
+        #expect(openAfter != true)
+    }
+
     /// Scan Their Code in the window's sheet of a ready flow whose other device shows a code (the button calls
     /// `openCamera()` on the sheet's model) opens the scan view on the window's verification camera
     /// (`InterfaceParts.capture`, the scene's scripted camera): exactly one scan starts, shown in the sheet, so no test
@@ -94,6 +125,54 @@ struct VerificationCompositionTests {
         #expect(pending == .scanQR([1, 2, 3]))
     }
 
+    /// A flow shows as a sheet on the window, as every form does, never as a window of its own that the main window can
+    /// cover: the owner's first run showed "waiting for the other device" on its page while the flow's chooser opened in
+    /// a window behind the main window. The flow's surface is a sheet without title bar buttons (it closes only through
+    /// its own Cancel or Done), and it is the one verification surface shown.
+    @Test func aFlowShowsAsASheetNeverAsAWindowOfItsOwn() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await Self.placeRequest(in: scene, account: account)
+        }
+        await open.waitUntilOwned()
+
+        // Act
+        await open.scene.settle { open.window.verificationSheet.model != nil }
+        let presence = open.window.verificationSheet
+        let sheets = open.window.statistics.verificationSheets
+        await open.close()
+
+        // Assert
+        guard case .shown(_, let surface, _) = presence else {
+            Issue.record("no verification sheet: \(presence)")
+            return
+        }
+        #expect(surface is SheetWindow)
+        #expect(!surface.styleMask.contains(.closable))
+        #expect(surface.standardWindowButton(.closeButton)?.isHidden ?? true)
+        #expect(sheets == 1)
+    }
+
+    /// The sheet a flow's sheet goes on is the window's topmost sheet: first run's pages while they show, so the flow
+    /// Verify This Mac started appears on the page that waits for it, in front of it; the window itself when it has none.
+    @Test func theFlowsSheetGoesOnTheWindowsTopmostSheet() {
+        // Arrange
+        let sheets = WindowQueues()
+        let main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        let pages = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered, defer: true)
+        main.isReleasedWhenClosed = false
+        pages.isReleasedWhenClosed = false
+        let bare = MainWindowController.topmostSheet(of: main, in: sheets)
+
+        // Act
+        sheets.begin(pages, on: main)
+        let withPages = MainWindowController.topmostSheet(of: main, in: sheets)
+
+        // Assert
+        #expect(bare === main)
+        #expect(withPages === pages)
+    }
+
     /// Writes a request Alice's device sent this device, its prompt open until 2100, as the owner's ingest leaves it.
     static func placeRequest(in scene: AppScene, account: RegisteredAccount) async throws {
         let request = VerificationPhase.requested(
@@ -113,5 +192,54 @@ struct VerificationCompositionTests {
         try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
             try VerificationFlowStore.save(flow, own: AppScene.me, in: &txn)
         }
+    }
+}
+
+/// Sheets held per window, as AppKit holds them, for a test that never asks the window server.
+@MainActor
+private final class WindowQueues: WindowSheets {
+    /// Each window's queue.
+    private var queues: [ObjectIdentifier: WindowQueue] = [:]
+
+    /// Queues `sheet` on `window`.
+    func begin(_ sheet: SheetWindow, on window: NSWindow) {
+        queue(of: window).sheets.append(sheet)
+    }
+
+    /// Queues `sheet` on `window`.
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        queue(of: window).sheets.append(sheet)
+    }
+
+    /// `window`'s queue.
+    func holder(of window: NSWindow) -> any SheetHolding {
+        queue(of: window)
+    }
+
+    /// `window`'s queue, made on first use.
+    private func queue(of window: NSWindow) -> WindowQueue {
+        if let queue = queues[ObjectIdentifier(window)] {
+            return queue
+        }
+        let queue = WindowQueue()
+        queues[ObjectIdentifier(window)] = queue
+        return queue
+    }
+}
+
+/// One window's sheets: the one shown, then the queue.
+@MainActor
+private final class WindowQueue: SheetHolding {
+    /// The sheets held.
+    var sheets: [NSWindow] = []
+
+    /// The sheet shown.
+    var attachedSheet: NSWindow? {
+        sheets.first
+    }
+
+    /// Takes `sheet` out.
+    func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse) {
+        sheets.removeAll { $0 === sheet }
     }
 }

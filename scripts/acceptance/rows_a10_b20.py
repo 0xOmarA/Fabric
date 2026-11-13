@@ -667,20 +667,21 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     expect("the server's profile to drop m.tz", lambda: "m.tz" not in profile(bob, alice.user_id), 30,
            "turned off again in the app: the server's profile holds no m.tz")
     far = "Pacific/Auckland" if zone != "Pacific/Auckland" else "America/Lima"
+    # The app reads the own profile again when Settings opens and when it becomes active, not while Settings stays
+    # open (a field such as m.tz makes no member event to follow): another session's change shows once Account
+    # information is opened again.
     elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/m.tz", {"m.tz": far})
-    if not expect("the checkbox to turn on after another session shared a time zone",
-                  lambda: checkbox(app, "Share my time zone") is True, 30,
-                  f"another session set m.tz = {far}: the app's “Share my time zone” shows on"):
+    act(app, "press", "role=AXButton;exact=Close")
+    open_account_information(t, app, alice)
+    if expect("the checkbox to show on after another session shared a time zone and Settings was opened again",
+              lambda: checkbox(app, "Share my time zone") is True, 30,
+              f"another session set m.tz = {far}: Account information opened again shows “Share my time zone” on"):
+        elsewhere.call("DELETE", f"/_matrix/client/v3/profile/{me}/m.tz")
         act(app, "press", "role=AXButton;exact=Close")
         open_account_information(t, app, alice)
-        t.note(f"after closing and reopening Settings the checkbox shows "
-               f"{'on' if checkbox(app, 'Share my time zone') else 'off'}; the server holds m.tz = "
-               f"{profile(bob, alice.user_id).get('m.tz')}")
-    else:
-        elsewhere.call("DELETE", f"/_matrix/client/v3/profile/{me}/m.tz")
-        expect("the checkbox to turn off after another session removed m.tz",
+        expect("the checkbox to show off after another session removed m.tz and Settings was opened again",
                lambda: checkbox(app, "Share my time zone") is False, 30,
-               "another session removed m.tz: the checkbox shows off")
+               "another session removed m.tz: Account information opened again shows the checkbox off")
 
     # Picture from another session: the app fetches it from the server (the picture itself is not readable through
     # Accessibility, so the proxy's record of the app's media requests is the outside view).

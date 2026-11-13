@@ -419,7 +419,7 @@ struct LoginEnvironment: Sendable {
         let localpart = String(signer.userID.rawValue.dropFirst().prefix { $0 != ":" })
         let browser = await TestBrowser(username: localpart, password: signer.password)
         let flows = SignInFlows(
-            sender: coordinator, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: clocks.timeSource),
+            sender: coordinator, authenticator: browser, channel: .tests, estimate: ServerClockEstimate(time: clocks.timeSource),
             time: clocks.timeSource)
         return LoginEnvironment(
             server: server, proxy: proxy, alice: alice, homeserver: homeserver, account: account, coordinator: coordinator,

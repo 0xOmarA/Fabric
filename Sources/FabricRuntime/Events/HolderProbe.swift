@@ -1,7 +1,7 @@
 /// How the app confirms which process holds an account's lock before it escalates a yield (backbone 3.3,
-/// PN 1.3.3): declared here, implemented by FabricPlatform's `RunningProcessProbe` over
-/// `NSRunningApplication(processIdentifier:)` (F-PN27), which resolves the launchd-spawned headless role with this
-/// bundle's executable URL and activation policy `.prohibited`.
+/// PN 1.3.3): declared here, implemented by FabricPlatform's `RunningProcessProbe` from the kernel's record of the
+/// process (its executable and the arguments it was started with), since the launchd-spawned headless role is no
+/// application LaunchServices knows.
 ///
 /// Only a pid confirmed as this bundle's headless role is ever signalled: the UI role, another executable or a
 /// pid that is gone is never sent `SIGTERM`, and no timeout ever takes ownership from a live holder that cannot
@@ -19,9 +19,9 @@ package protocol HolderProbe: Sendable {
 
 /// What a probed pid is.
 package enum ProbedProcess: Sendable, Equatable {
-    /// This bundle's executable with activation policy `.prohibited`: the headless agent role.
+    /// This bundle's executable started with the agent argument (`LaunchRole.agentArgument`): the headless agent role.
     case headlessRole
-    /// This bundle's executable with activation policy `.regular` or `.accessory`: a UI role.
+    /// This bundle's executable started without a role argument: a UI role.
     case uiRole
     /// Another executable, or one the probe cannot resolve: never signalled.
     case unconfirmed

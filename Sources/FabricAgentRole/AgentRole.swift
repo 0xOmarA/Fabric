@@ -1,4 +1,4 @@
-internal import AppKit
+internal import Foundation
 internal import FabricAgentAccess
 internal import FabricCore
 internal import FabricNotify
@@ -10,16 +10,21 @@ internal import os
 /// The headless role of the one `Fabric` executable (PN 1.2.4, 1.2.5; backbone 1.4.1): `main.swift` calls `run()` when
 /// launchd starts the bundle with `LaunchRole.agentArgument`, and it never returns.
 ///
-/// It creates `NSApplication.shared`, sets activation policy `.prohibited` before `finishLaunching` (no Dock tile,
-/// switcher entry, window or menu bar, F-PN23), installs `AgentDelegate` and the `SIGTERM` source, and runs the main run
-/// loop. Its one task root composes the process (stores, presenter, signals; nothing creates an account or logs in),
+/// It never creates `NSApplication`: an application object would make the process an instance of the bundle that
+/// LaunchServices counts as Fabric running, so a Finder or Dock open would be handed to it and the Dock tile that open
+/// made would stay shown as running after the app quits, for as long as the agent runs (row A14). Without one, the
+/// process has no Dock tile, switcher entry, window or menu bar, macOS never activates it, a Finder or Dock open starts
+/// the UI role itself, and a quit addressed to Fabric reaches only the UI role; the end of the session reaches it as
+/// launchd's `SIGTERM`. It installs the `SIGTERM` source and runs the main run loop (`CFRunLoopRun`, which also runs the
+/// main queue and the distributed notifications the signals arrive by). Its one task root composes the process (stores,
+/// presenter, signals; nothing creates an account or logs in),
 /// installs the notification response router as the presenter's delegate (responses route through `ActivationRelay`),
 /// and runs the lifecycle with its event sources as children (`AgentTasks`): the platform's and this process's signals
 /// (`accountsChanged`, `agentStatusChanged`; `StandingSignals`, subscribed before the lifecycle starts), the bundle's
 /// `Info.plist` on disk, the relay and, once composed, agent access's server (agent access 2.1); each episode's runtime
 /// reports its safety passes to the same event feed, which reads the disk build again on that wakeup (PN 1.4). The stop
-/// bound (`StopBound.guarding`) runs beside all of it from before composition, so a `SIGTERM` or AppKit quit that
-/// arrives while the stores open still ends the process 5 s later. When the lifecycle ends (a stray second instance,
+/// bound (`StopBound.guarding`) runs beside all of it from before composition, so a `SIGTERM` that arrives while the
+/// stores open still ends the process 5 s later. When the lifecycle ends (a stray second instance,
 /// `SIGTERM`, an update on disk) the process calls `_exit(0)`; launchd's `KeepAlive` restarts it when it should. A process outside an assembled bundle (no
 /// `FabricBuildID`) logs a fault and exits with `EX_CONFIG` before touching any data root.
 ///
@@ -29,7 +34,7 @@ internal import os
 /// The closure of this library excludes every UI, media and WebRTC target (backbone G3), so no code reachable from
 /// here can name one; dyld still maps them, which PN-P7 bounds.
 ///
-/// This file is a task root of backbone 6.4 (lint L8): AppKit's run loop is entered synchronously, so the agent's
+/// This file is a task root of backbone 6.4 (lint L8): the main run loop is entered synchronously, so the agent's
 /// structured work hangs off the one task started here, which owns every other task of the role.
 ///
 /// ```swift
@@ -42,18 +47,15 @@ package enum AgentRole {
     /// Runs the headless role until the process exits.
     @MainActor
     package static func run() -> Never {
+        TestCrashFile.installInTestsChannel()
         let options: AgentLaunchOptions
         do {
             options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
         } catch {
             SuiteIsolation.refuse(error)
         }
-        let application = NSApplication.shared
-        application.setActivationPolicy(.prohibited)
         let composition = AgentComposition()
         let termination = TerminationSignal(feed: composition.events)
-        let delegate = AgentDelegate(events: composition.events, activations: composition.activations, quits: composition.quits)
-        application.delegate = delegate
         let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
             let status = await bound.guarding(composition.events.stopRequests, in: options.time.activity) {
@@ -69,14 +71,13 @@ package enum AgentRole {
             withExtendedLifetime(termination) {}
             _exit(status)
         }
-        application.run()
-        withExtendedLifetime(delegate) {}
+        CFRunLoopRun()
         _exit(EXIT_SUCCESS)
     }
 }
 
 /// The headless role's composition root (backbone 10.3; PN 1.2.4), as `AppComposition` is the app role's: the event
-/// and activation feeds the delegate and the `SIGTERM` source feed, and `run(_:)`, which composes the process over an
+/// feed the `SIGTERM` source feeds, and `run(_:)`, which composes the process over an
 /// `AgentSystem` and runs the lifecycle with every companion. `AgentRole.run()` builds it over the running bundle; a
 /// test builds it over its own system and ends it with `stop()`, so everything above the system is what ships.
 ///
@@ -85,12 +86,8 @@ package enum AgentRole {
 /// let status = await composition.run(try AgentSystem.production(options: options, bundle: .main))
 /// ```
 package final class AgentComposition: Sendable {
-    /// The lifecycle's events: signals, `SIGTERM`, AppKit's termination requests, the disk build.
+    /// The lifecycle's events: signals, `SIGTERM`, the disk build.
     package let events = AgentEventFeed()
-    /// The activations the delegate receives.
-    package let activations = ActivationFeed()
-    /// The requests to quit Fabric the delegate receives, passed on to the app.
-    package let quits = QuitRelayFeed()
 
     /// A composition not run yet.
     package init() {}
@@ -98,12 +95,12 @@ package final class AgentComposition: Sendable {
     /// Composes the process over `system` and runs the lifecycle until it ends; the exit status.
     @MainActor
     package func run(_ system: AgentSystem) async -> Int32 {
-        await AgentMain.run(system: system, events: events, activations: activations, quits: quits)
+        await AgentMain.run(system: system, events: events)
     }
 
-    /// Asks the role to stop as AppKit's termination request does: the lifecycle stops its episode and ends.
+    /// Asks the role to stop from inside the process (a test's end): the lifecycle stops its episode and ends.
     package func stop() {
-        events.requestStop(.applicationTermination)
+        events.requestStop(.composition)
     }
 }
 
@@ -114,7 +111,7 @@ enum AgentMain {
     /// The standing signals are subscribed right after composition (`StandingSignals`), before `AgentTasks.run` starts
     /// the lifecycle and so before its first read of the standing (backbone 2.5, CR-W13-146 item 4).
     @MainActor
-    static func run(system: AgentSystem, events: AgentEventFeed, activations: ActivationFeed, quits: QuitRelayFeed) async -> Int32 {
+    static func run(system: AgentSystem, events: AgentEventFeed) async -> Int32 {
         let options = system.options
         let process: AgentProcess
         let runtimes: AgentRuntimes
@@ -132,8 +129,7 @@ enum AgentMain {
         await system.responses.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
-        var companions = companions(process: process, system: system, relay: relay, activations: activations, events: events)
-        companions.append(AgentCompanion("agent.quitRelay") { await relayQuits(quits, through: process.signals) })
+        var companions = companions(process: process, system: system, relay: relay, events: events)
         if let access {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
@@ -147,15 +143,11 @@ enum AgentMain {
         return EXIT_SUCCESS
     }
 
-    /// The children the role runs beside its lifecycle, agent access's server aside: the activation relay and its
-    /// forwarder, the disk watch, and the log-export responder. Every subscription is made here, before the role's tasks
-    /// start.
-    static func companions(
-        process: AgentProcess, system: AgentSystem, relay: ActivationRelay, activations: ActivationFeed, events: AgentEventFeed
-    ) -> [AgentCompanion] {
+    /// The children the role runs beside its lifecycle, agent access's server aside: the activation relay, the disk
+    /// watch, and the log-export responder. Every subscription is made here, before the role's tasks start.
+    static func companions(process: AgentProcess, system: AgentSystem, relay: ActivationRelay, events: AgentEventFeed) -> [AgentCompanion] {
         [
             AgentCompanion("agent.relay") { await relay.run() },
-            AgentCompanion("agent.activations") { await forwardActivations(activations, to: relay) },
             AgentCompanion("agent.diskWatch") { await forwardDiskChanges(system.builds.changes(), to: events) },
             logExport(process: process, system: system),
         ]
@@ -176,18 +168,4 @@ enum AgentMain {
         }
     }
 
-    /// Passes each request to quit Fabric the delegate received on to the app (`quitRequested`); with no app running,
-    /// nobody hears it and the agent goes on as before.
-    private static func relayQuits(_ quits: QuitRelayFeed, through signals: any ProcessSignals) async {
-        for await _ in quits.requests {
-            signals.post(.quitRequested)
-        }
-    }
-
-    /// Hands each activation the delegate received to the relay.
-    private static func forwardActivations(_ activations: ActivationFeed, to relay: ActivationRelay) async {
-        for await target in activations.targets {
-            await relay.relay(target)
-        }
-    }
 }

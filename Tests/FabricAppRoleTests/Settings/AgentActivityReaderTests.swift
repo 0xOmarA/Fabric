@@ -63,7 +63,7 @@ struct AgentActivityReaderTests {
         #expect(all.compactMap(\.at) == all.compactMap(\.at).sorted(by: >))
         #expect(Set(all.map(\.app)) == ["Claude Code"])
         #expect(Set(all.map(\.account)) == ["@user0:fabric.test"])
-        #expect(Set(all.map(\.action)) == [AgentActivityWords.action(tool: "send_message", outcome: .succeeded)])
+        #expect(Set(all.map(\.action)) == ["Send Message"])
         #expect(Set(all.map(\.conversation)) == ["Plans"])
         #expect(Set(all.map(\.result)) == [AgentActivityWords.result(.succeeded, count: 1)])
         #expect(first.apps == [AgentActivityApp(id: app, name: "Claude Code")])
@@ -71,6 +71,34 @@ struct AgentActivityReaderTests {
         #expect(section.lastUsed == all.first?.at)
         #expect(section.scope == .readAndSend)
         #expect(section.accounts == ["@user0:fabric.test"])
+    }
+
+    /// A tool this build of the app was never told about, `summon_owl`, reads in the log by the title its own
+    /// definition gave it, which reaches the app only through the catalog summary the agent published; a tool the
+    /// summary does not list reads "Use <name>", and before any summary is published every tool does.
+    @Test func aToolNewToTheAppReadsByItsTitleFromTheCatalog() async throws {
+        // Arrange
+        let world = try await ApprovalWorld.make(publishing: [
+            CatalogSummaryTool(name: "summon_owl", title: "Summon an Owl", classes: [.read], files: .noFiles, kind: .query)
+        ])
+        let silent = try await ApprovalWorld.make(publishing: nil)
+        for (store, tool) in [(world.store, "summon_owl"), (world.store, "retired_tool"), (silent.store, "summon_owl")] {
+            let record = ActivityRecord(
+                client: AgentApprovalsTests.claude.key, account: AgentApprovalsTests.ava, tool: tool, outcome: .succeeded, operation: nil, at: nil)
+            _ = try await store.appendActivity(record)
+        }
+        let reader = AgentActivityReader(agentStore: world.store, paths: world.paths, sealing: world.sealing) { _, _ in nil }
+        let unpublished = AgentActivityReader(agentStore: silent.store, paths: silent.paths, sealing: silent.sealing) { _, _ in nil }
+
+        // Act
+        let page = try #require(await reader.page(AgentActivityRequest(filter: nil, before: .max), accounts: world.accounts))
+        let before = try #require(await unpublished.page(AgentActivityRequest(filter: nil, before: .max), accounts: silent.accounts))
+
+        // Assert
+        let unnamed = { (tool: String) in AgentActivityWords.action(tool: tool, outcome: .succeeded, titles: [:]) }
+        #expect(page.entries.map(\.action) == [unnamed("retired_tool"), "Summon an Owl"])
+        #expect(before.entries.map(\.action) == [unnamed("summon_owl")])
+        #expect(unnamed("summon_owl").contains("summon_owl"))
     }
 
     /// A row's detail sealed under another account's key opens to no conversation; a client with no decision yet is

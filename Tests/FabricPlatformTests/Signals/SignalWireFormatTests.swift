@@ -10,7 +10,8 @@ struct SignalWireFormatTests {
     /// decodes to the same signal and sender.
     @Test func everySignalRoundTripsWithItsAccountAndSender() throws {
         // Arrange
-        let format = SignalWireFormat(namespace: "app.fabric.mac")
+        let namespace = Channel.tests.bundleIdentifier
+        let format = SignalWireFormat(namespace: namespace)
         let sender = try SignalSender(token: "0123456789abcdef")
         let signals = try SignalSamples.all()
 
@@ -21,37 +22,40 @@ struct SignalWireFormatTests {
         // Assert
         #expect(decoded == signals.map { SignalDecoding.signal($0, from: sender) })
         #expect(wires.map(\.name) == [
-            "app.fabric.mac.signal.storeCommitted", "app.fabric.mac.signal.commandsSubmitted", "app.fabric.mac.signal.yieldRequested",
-            "app.fabric.mac.signal.ownershipReleased", "app.fabric.mac.signal.accountsChanged", "app.fabric.mac.signal.agentStatusChanged",
-            "app.fabric.mac.signal.activationRequested", "app.fabric.mac.signal.sealingAccessRequested", "app.fabric.mac.signal.logExportRequested",
-            "app.fabric.mac.signal.agentAccessChanged", "app.fabric.mac.signal.logExportWritten", "app.fabric.mac.signal.quitRequested",
-        ])
+            "storeCommitted", "commandsSubmitted", "yieldRequested", "ownershipReleased", "accountsChanged", "agentStatusChanged",
+            "activationRequested", "sealingAccessRequested", "logExportRequested", "agentAccessChanged", "logExportWritten", "quitRequested",
+        ].map { "\(namespace).signal.\($0)" })
         #expect(wires[0].object == "0123456789abcdef|" + SignalSamples.keyText)
         #expect(wires[4].object == "0123456789abcdef")
     }
 
-    /// A post of the other channel, a name this build does not know and objects that are not of the format decode
-    /// to no signal.
+    /// A post of either real channel (whose names are written out on purpose: a test process must never take the
+    /// owner's app's signals), a name this build does not know and objects that are not of the format decode to no
+    /// signal.
     @Test func foreignNamesAndDamagedObjectsAreNotSignals() throws {
         // Arrange
+        let tests = SignalWireFormat(namespace: Channel.tests.bundleIdentifier)
         let release = SignalWireFormat(namespace: "app.fabric.mac")
         let development = SignalWireFormat(namespace: "app.fabric.mac.dev")
         let sender = try SignalSender(token: "0123456789abcdef")
+        let releasePost = release.encode(.accountsChanged, from: sender)
         let developmentPost = development.encode(.accountsChanged, from: sender)
-        let name = "app.fabric.mac.signal.storeCommitted"
+        let name = "\(Channel.tests.bundleIdentifier).signal.storeCommitted"
 
         // Act
         let readings = [
+            tests.decode(name: releasePost.name, object: releasePost.object),
+            tests.decode(name: developmentPost.name, object: developmentPost.object),
             release.decode(name: developmentPost.name, object: developmentPost.object),
-            release.decode(name: "app.fabric.mac.signal.someFutureSignal", object: "0123456789abcdef"),
-            release.decode(name: name, object: "0123456789abcdef"),
-            release.decode(name: name, object: "0123456789abcdef|not-a-key"),
-            release.decode(name: name, object: "short|" + SignalSamples.keyText),
-            release.decode(name: "app.fabric.mac.signal.accountsChanged", object: "0123456789abcdef|" + SignalSamples.keyText),
+            tests.decode(name: "\(Channel.tests.bundleIdentifier).signal.someFutureSignal", object: "0123456789abcdef"),
+            tests.decode(name: name, object: "0123456789abcdef"),
+            tests.decode(name: name, object: "0123456789abcdef|not-a-key"),
+            tests.decode(name: name, object: "short|" + SignalSamples.keyText),
+            tests.decode(name: "\(Channel.tests.bundleIdentifier).signal.accountsChanged", object: "0123456789abcdef|" + SignalSamples.keyText),
         ]
 
         // Assert
-        #expect(readings == [.notASignal, .notASignal, .malformed, .malformed, .malformed, .malformed])
+        #expect(readings == [.notASignal, .notASignal, .notASignal, .notASignal, .malformed, .malformed, .malformed, .malformed])
     }
 
     /// The names a process observes are exactly the encodings of the ten cases, so a newer build's case is never

@@ -89,10 +89,10 @@ struct ReauthenticationContinuityTests {
             var callback = URLComponents(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
             let items = callback?.queryItems ?? []
             callback?.queryItems = items + [URLQueryItem(name: "loginToken", value: "sso-token")]
-            return .success(.callback(callback?.url ?? URL(string: "app.fabric.mac:/sso/callback")!))
+            return .success(.callback(callback?.url ?? URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback")!))
         }
         let flows = SignInFlows(
-            sender: fixture.sender, authenticator: browser, channel: .release, estimate: fixture.estimate, time: fixture.time.timeSource)
+            sender: fixture.sender, authenticator: browser, channel: .tests, estimate: fixture.estimate, time: fixture.time.timeSource)
         let row = try await fixture.registryRow()
 
         // Act
@@ -157,7 +157,7 @@ struct ReauthenticationContinuityTests {
     /// The executor over the fixture's sender, estimate and clock.
     private static func flows(_ fixture: RefresherFixture) async -> SignInFlows {
         await SignInFlows(
-            sender: fixture.sender, authenticator: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, channel: .release,
+            sender: fixture.sender, authenticator: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, channel: .tests,
             estimate: fixture.estimate, time: fixture.time.timeSource)
     }
 

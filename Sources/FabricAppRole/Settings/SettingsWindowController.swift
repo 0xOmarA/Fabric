@@ -133,10 +133,12 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         panes.showAccounts()
     }
 
-    /// Settings opened on `pane`: the app-wide rows read the window's values again, the agent requests are read again
-    /// for Agents and its count, and an agent request's notice selects its request.
+    /// Settings opened on `pane`: the app-wide rows read the window's values again, each open account's own profile is
+    /// read again (what another device changed that no member event carries, `m.tz`, shows), the agent requests are read
+    /// again for Agents and its count, and an agent request's notice selects its request.
     package func opened(_ pane: SettingsPane) {
         panes.preferencesChanged()
+        panes.rereadOwnProfiles()
         if case .agents(let request) = pane {
             panes.selectRequest(request?.text)
         } else {
@@ -275,6 +277,7 @@ package final class SettingsPanes {
     /// list says the list can't be read; it never empties the rows nor moves a chosen account row away.
     package func showAccounts() {
         publishAccounts()
+        followLinkPreviewReach()
         let read = window.accounts
         tasks.spawn { [weak self] in
             let reading = await read()
@@ -340,6 +343,13 @@ package final class SettingsPanes {
             }
         }
         _ = names
+    }
+
+    /// Reads every open account's own profile again, as Settings opens.
+    package func rereadOwnProfiles() {
+        for session in openSessions() {
+            session.settings.reread(.settingsOpened)
+        }
     }
 
     /// The open sessions: the window's, and those opened for a pane.
@@ -670,6 +680,8 @@ package final class SettingsPanes {
             }
         case .setScope(let client, let scope):
             change { parts, _ in await parts.setScope(client, scope) }
+        case .setPushes(let client, let pushes):
+            change { parts, _ in await parts.setPushes(client, pushes) }
         case .ask(let confirmation):
             showAgents {
                 $0.confirming = confirmation
@@ -928,12 +940,21 @@ package final class SettingsPanes {
         }
     }
 
+    /// Shows whether the link preview rows have anything to set, as the window now knows the accounts and their servers:
+    /// read again each time Settings shows, so a server learnt to offer no previews takes the rows away.
+    private func followLinkPreviewReach() {
+        var facts = local.facts
+        facts.linkPreviews = window.linkPreviewReach()
+        local.show(facts)
+    }
+
     /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
     private func measure() {
         let cameras = window.cameras.cameras()
         let camera = Self.permission(window.captureAccess.authorization(for: .camera))
         let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
-        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring))
+        let reach = window.linkPreviewReach()
+        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach))
         let caches = window.mediaCaches()
         tasks.spawn { [weak self] in
             var total: Int64 = 0
@@ -947,7 +968,13 @@ package final class SettingsPanes {
                     }
                 }
             }
-            self?.local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total)))
+            guard let self else {
+                return
+            }
+            self.local.show(
+                SettingsMachineFacts(
+                    cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
+                    linkPreviews: self.local.facts.linkPreviews))
         }
     }
 

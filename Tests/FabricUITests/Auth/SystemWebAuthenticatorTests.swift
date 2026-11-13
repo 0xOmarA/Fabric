@@ -1,4 +1,5 @@
 import FabricAccount
+import FabricCore
 import Foundation
 import Testing
 
@@ -55,7 +56,7 @@ final class ScriptedSessionStarter: WebAuthSessionStarting {
 @MainActor
 struct SystemWebAuthenticatorTests {
     /// The callback scheme of the scenarios.
-    private static let scheme = "app.fabric.mac"
+    private static let scheme = Channel.tests.bundleIdentifier
 
     /// A request that ends with a redirect to the scheme.
     private static let callbackRequest = WebAuthRequest(
@@ -74,7 +75,7 @@ struct SystemWebAuthenticatorTests {
     }
 
     /// The callback the server redirects to.
-    private static let callbackURL = URL(string: "app.fabric.mac:/sso/callback?attempt=attempt-1&loginToken=abc")!
+    private static let callbackURL = URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=attempt-1&loginToken=abc")!
 
     /// A redirect ends a callback session with the URL it carried.
     @Test func redirectEndsACallbackSessionWithItsURL() async {
@@ -221,9 +222,9 @@ struct SystemWebAuthenticatorTests {
         async let result = Self.outcome(authenticator, Self.callbackRequest)
         await starter.waitUntilPresented()
         let unclaimed = [
-            "app.fabric.mac:/sso/callback?loginToken=made-up",
-            "app.fabric.mac:/sso/callback?attempt=attempt-2&loginToken=made-up",
-            "app.fabric.mac:/sso/callback?attempt=attempt-1&attempt=attempt-2&loginToken=made-up",
+            "\(Channel.tests.bundleIdentifier):/sso/callback?loginToken=made-up",
+            "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=attempt-2&loginToken=made-up",
+            "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=attempt-1&attempt=attempt-2&loginToken=made-up",
         ].compactMap(URL.init(string:))
 
         // Act

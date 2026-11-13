@@ -1,10 +1,14 @@
 """K9. A test copy started without a data folder of its own refuses to run.
 
-Every test copy is compiled as the development channel, the owner's. macOS starts it with no environment at all through
-LaunchServices (a notification click, a `matrix:` link, the Finder) and launchd starts its Login Items job the same way,
-so its executable must refuse before it opens, creates or registers anything (`SuiteIsolation`, the first statement of
+Every test copy is compiled as the tests channel, whose names no real identity uses; this refusal is the second
+barrier, for a copy that still reaches a real folder or starts with none of its own. macOS starts it with no
+environment at all through LaunchServices (a notification click, a `matrix:` link, the Finder) and launchd starts its
+Login Items job the same way, so its executable must refuse before it opens, creates or registers anything (`SuiteIsolation`, the first statement of
 `main.swift`). This row starts the row's own copy's executable directly, never through LaunchServices, and reads only
 what is outside the app: the exit status, standard error, the folders.
+
+The copy's `Info.plist` must claim no URL scheme and no document type (`scripts/bundle-app.sh` strips them from every
+test copy), so nothing but a test can start it.
 
 A failed guard must not be able to harm the owner, so every start is wrapped three ways:
 - `sandbox-exec` with a profile that denies every Mach service lookup (no window server, keychain, Login Items,
@@ -40,6 +44,8 @@ PREFIX = "fabric: refused to start: "
 NO_DATA_ROOT = PREFIX + "a test copy started without FABRIC_DATA_ROOT, which would put it on the real app's data folder\n"
 CHANNEL_DATA = PREFIX + "a test copy's FABRIC_DATA_ROOT reaches the development channel's real data folder\n"
 CHANNEL_NAMES = ("Fabric", "Fabric Dev")
+# The Info.plist keys through which LaunchServices chooses an app for a link or a file (scripts/bundle-app.sh).
+CLAIM_KEYS = ("CFBundleURLTypes", "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations")
 
 
 def owner_home() -> Path:
@@ -106,6 +112,10 @@ def k9(t: Row) -> None:
     if info.get("CFBundleIdentifier") in ("app.fabric.mac", "app.fabric.mac.dev"):
         raise Fail(f"{t.bundle} carries the real app's identifier {info['CFBundleIdentifier']}; refusing to start it")
     t.note(f"the row's copy {info['CFBundleIdentifier']}, FabricTestSuite {info['FabricTestSuite']}")
+    claims = [key for key in CLAIM_KEYS if key in info]
+    t.check(not claims, "the copy's Info.plist claims no URL scheme and no document type, so LaunchServices never "
+                        "chooses it for a matrix: link, a sign-in callback or a file" if not claims
+            else f"the copy's Info.plist carries {', '.join(claims)}: LaunchServices could start it for a link or a file")
 
     folders = owner_folders()
     before = snapshot(folders)

@@ -7,7 +7,9 @@ internal import FabricWork
 /// A request is outstanding while `pending` (waiting 10 s for the key to arrive by itself) or `sent`; it ends
 /// `fulfilled` when a copy of the session arrives from any source, or `cancelled` when no own device can be
 /// asked. A session that needs its key again later (a copy that starts too late) reopens its row with a new
-/// request ID.
+/// request ID. A sent request stays outstanding after its intent stops waiting for the answer
+/// (`RequestKeyKind.answerWait`): a device that answers later is still heard, but the window no longer says the key
+/// is being asked for (`asking`), so every write here re-reads the session's waiting events.
 ///
 /// ```swift
 /// switch try KeyRequestStore.request(for: session, in: txn) { case .found(let request): ...; case .confirmedAbsent: ... }
@@ -19,7 +21,8 @@ package enum KeyRequestStore {
         _ session: MegolmSessionId, room: RoomNid, requestID: String, intent: IntentID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(
-            RequestUpsert.upsert, Parameters(session.rawValue, requestID, room, intent.bytes), effect: .bookkeeping)
+            RequestUpsert.upsert, Parameters(session.rawValue, requestID, room, intent.bytes),
+            effect: try waitingRows(of: session, in: txn))
     }
 
     /// The request for `session`.
@@ -32,11 +35,68 @@ package enum KeyRequestStore {
         return .found(row)
     }
 
+    /// Every request row, in request ID order (the security pane's diagnostics and tests).
+    package static func all<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [StoredKeyRequest] {
+        try source.query(EveryRequestQuery.all, NoBindings())
+    }
+
     /// Moves the request for `session` to `state`.
     static func setState(_ state: RequestState, of session: MegolmSessionId, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
-        try txn.execute(RequestStateUpdate.update, Parameters(state, session.rawValue), effect: .bookkeeping)
+        try txn.execute(RequestStateUpdate.update, Parameters(state, session.rawValue), effect: try waitingRows(of: session, in: txn))
+    }
+
+    /// Ends the asking of the sent request `requestID` for `session` without ending the request: its intent let go of
+    /// it, so the window shows the events' own reason again while a late answer is still accepted.
+    static func stopAsking(_ session: MegolmSessionId, requestID: String, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(
+            AskingEnd.end, Parameters(session.rawValue, requestID), effect: try waitingRows(of: session, in: txn))
+    }
+
+    /// Whether `event`'s key is being asked for now (the snapshot's view).
+    package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard let request = try snapshot.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
+            return false
+        }
+        guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
+            return false
+        }
+        return request.asks(while: header.state)
+    }
+
+    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction).
+    package static func asking(for event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let request = try txn.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
+            return false
+        }
+        guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
+            return false
+        }
+        return request.asks(while: header.state)
+    }
+
+    /// The decryption change of every event waiting on `session`, each at its own event, so the rows that show whether
+    /// its key is being asked for are read again and no room is recounted whole.
+    private static func waitingRows(of session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> StatementEffect
+    {
+        try waitingRows(of: [session.rawValue], in: txn)
+    }
+
+    /// The decryption change of every event waiting on one of `sessions` (their raw IDs), each at its own event.
+    static func waitingRows(of sessions: [String], in txn: borrowing WriteTransaction) throws(StoreFailure) -> StatementEffect {
+        var scopes = Set<DirtyScope>()
+        for session in sessions {
+            for row in try txn.query(WaitingRowsQuery.bySession, session) {
+                guard case .interned(let room) = try txn.identifier(of: row.room), case .interned(let event) = try txn.identifier(of: row.event)
+                else {
+                    continue
+                }
+                scopes.insert(.event(room, event))
+            }
+        }
+        return scopes.isEmpty ? .bookkeeping : .changes([.decryption: scopes])
     }
 }
 
@@ -52,7 +112,7 @@ package enum RequestState: Int64, PersistedCode, CaseIterable, Sendable {
     case cancelled = 4
 
     /// Whether the request still waits for its key.
-    var isOutstanding: Bool {
+    package var isOutstanding: Bool {
         switch self {
         case .pending, .sent: true
         case .fulfilled, .cancelled: false
@@ -92,6 +152,109 @@ package struct StoredKeyRequest: SQLRowDecodable, Sendable, Equatable {
     }
 }
 
+/// The request of an event's session and its intent, while it is outstanding.
+private struct AskingRequest: SQLRowDecodable, Sendable {
+    /// Where it stands.
+    let state: RequestState
+    /// The intent that asks for it, if one still does.
+    let intent: IntentID?
+
+    /// Decodes `state, intent_id`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        state = try row.code(RequestState.self, 0)
+        do {
+            intent = try row.optionalBlob(1).map { bytes throws(IdentifierLengthError) in try IntentID(bytes: bytes) }
+        } catch {
+            throw row.failure(1, .outOfRange)
+        }
+    }
+
+    /// Whether the request is being asked for while its intent is in `state`: pending (waiting for the key to arrive by
+    /// itself, about to ask) or sent and still awaiting the answer. An intent that ended, failed or was cancelled asks
+    /// nothing, whatever the row still says.
+    func asks(while intent: IntentState) -> Bool {
+        guard state.isOutstanding else {
+            return false
+        }
+        switch intent {
+        case .pending, .awaitingObservation, .parked: return true
+        case .succeeded, .failed, .cancelled: return false
+        }
+    }
+}
+
+/// Reads the request of an event's session.
+private enum AskingQuery: StoreQuery {
+    /// By the waiting event.
+    case byEvent
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// The request.
+    typealias Row = AskingRequest
+
+    /// The SQL: the session index of `key_request` from the event's `undecryptable` row.
+    var sql: StaticString {
+        """
+        SELECT k.state, k.intent_id FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
+        WHERE u.event_nid = ?
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// One event waiting on a session.
+private struct WaitingRow: SQLRowDecodable, Sendable {
+    /// Its room.
+    let room: RoomNid
+    /// The event.
+    let event: EventNid
+
+    /// Decodes `room_nid, event_nid`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        room = try row.roomNid(0)
+        do {
+            event = try EventNid(try row.int64(1))
+        } catch {
+            throw row.failure(1, .outOfRange)
+        }
+    }
+}
+
+/// The events waiting on a session.
+private enum WaitingRowsQuery: StoreQuery {
+    /// By session.
+    case bySession
+
+    /// The session.
+    typealias Bindings = String
+    /// The event and its room.
+    typealias Row = WaitingRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT room_nid, event_nid FROM undecryptable WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Ends the asking of a sent request.
+private enum AskingEnd: StoreStatement {
+    /// Clears the intent of the sent request with this session and request ID.
+    case end
+
+    /// The session and the request ID.
+    typealias Bindings = Parameters<String, String>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE key_request SET intent_id = NULL WHERE session_id = ?1 AND request_id = ?2 AND state = 2" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
 /// Reads one session's request.
 private enum RequestQuery: StoreQuery {
     /// By session.
@@ -104,6 +267,23 @@ private enum RequestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Every request row.
+private enum EveryRequestQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// The request.
+    typealias Row = StoredKeyRequest
+
+    /// The SQL.
+    var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

@@ -45,6 +45,12 @@ package actor DiskMediaCache {
     private var countedEntries = 0
     /// Reads the rows `entries` counts: the index's `count(*)`, which a test replaces with a read that fails.
     private let readEntryCount: @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
+    /// Lists the cache's folder for the launch sweep: the file system, or a test's counting stand-in. The sweep lists
+    /// this cache's own folder and nothing else.
+    private let listing: DirectoryListing
+    /// The resources this process is writing (`claim(_:)`): a download running or resumable, an import being written.
+    /// The launch sweep never touches their files.
+    private var claimed: Set<MediaKeyDigest> = []
 
     /// The largest total of partial downloads the launch sweep keeps (resumable bytes, ES 1.3.8).
     package static let partialDownloadAllowance: Int64 = 1 << 30
@@ -53,18 +59,20 @@ package actor DiskMediaCache {
 
     /// The cache in `directory`, with its index at `directory`'s sibling `media-index.sqlite`. `directory`'s parent is the
     /// account's cache directory, which the cache never makes.
-    package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), census: ResourceCensus = .standalone()) {
-        self.init(directory: directory, budgets: budgets, census: census) { (index: MediaIndex) throws(MediaStorageFailure) -> Int in
+    package init(directory: URL, budgets: CacheBudgets = CacheBudgets(), census: ResourceCensus = .standalone(), listing: DirectoryListing = .system) {
+        self.init(directory: directory, budgets: budgets, census: census, listing: listing) { (index: MediaIndex) throws(MediaStorageFailure) -> Int in
             try index.entryCount()
         }
     }
 
-    /// The cache in `directory`, reading the rows it counts in `census` through `readEntryCount`.
+    /// The cache in `directory`, reading the rows it counts in `census` through `readEntryCount`, listing its folder
+    /// through `listing`.
     init(
-        directory: URL, budgets: CacheBudgets, census: ResourceCensus,
+        directory: URL, budgets: CacheBudgets, census: ResourceCensus, listing: DirectoryListing = .system,
         readEntryCount: @escaping @Sendable (MediaIndex) throws(MediaStorageFailure) -> Int
     ) {
         self.directory = directory
+        self.listing = listing
         folder = AccountFolder([directory.lastPathComponent], in: directory.deletingLastPathComponent())
         importFolder = folder.appending("tmp")
         indexURL = directory.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .notDirectory)
@@ -100,10 +108,28 @@ package actor DiskMediaCache {
         return CachedFile(url: url, bytes: entry.bytes, content: entry.content)
     }
 
+    /// Where an import of `key` is written before `importFile` moves it into place: `tmp/<hex>.<random>`, so the
+    /// launch sweep can tell whose it is.
+    package nonisolated func importTarget(for key: MediaKeyDigest) -> URL {
+        importFolder.url.appending(path: "\(key.hex).\(RandomName.make())", directoryHint: .notDirectory)
+    }
+
+    /// Claims `key` for a write of this process and creates the cache folder: from now until its bytes are indexed,
+    /// the launch sweep leaves its file, its partial download and its import files alone, whatever their size or age.
+    /// A download claims before its request goes out and an import before it writes its file, so nothing either writes
+    /// exists unclaimed; the claim and the sweep both run on this actor, so a sweep sees a write either claimed or not
+    /// yet begun. A write that fails or is cancelled keeps its claim for the life of the process, because this process
+    /// may resume it; what it left is the next launch's sweep's.
+    package func claim(_ key: MediaKeyDigest) throws(MediaStorageFailure) {
+        claimed.insert(key)
+        try Self.makeFolder(folder)
+    }
+
     /// Indexes the file installed at `file(for: key)` in `pool`, then evicts the pool down to 80% of its
     /// budget when it is over. A failed index write deletes the file, so no file exists without its row
-    /// for longer than the call.
+    /// for longer than the call. Ends `key`'s claim: its bytes are indexed, or gone.
     package func commit(_ key: MediaKeyDigest, pool: CachePool, content: CachedContent) throws(MediaStorageFailure) -> CachedFile {
+        defer { claimed.remove(key) }
         let url = file(for: key)
         guard let size = Self.size(of: url) else {
             throw .io
@@ -169,23 +195,49 @@ package actor DiskMediaCache {
         try openIndex().bytes(in: pool)
     }
 
-    /// The launch sweep (after the first frame, off the main actor): deletes cache files without a row, rows
-    /// without a file, partial downloads whose size cannot be read, and partial downloads beyond
-    /// `partialDownloadAllowance` (largest first), so a kill at any point leaves nothing behind for long.
+    /// The launch sweep (after the first frame, off the main actor). It lists this cache's folder, and its `tmp/` when
+    /// there is one, and touches only what this process is not writing (`claim(_:)`):
+    /// - a cache file without a row (a kill between installing a file and indexing it) and a row without a file;
+    /// - an import file in `tmp/` (a kill while importing);
+    /// - partial downloads whose size cannot be read, then the oldest until the rest fit in `partialDownloadAllowance`.
+    /// A claimed resource's file, partial download and import files are never touched and do not count against the
+    /// allowance. Names the cache never writes are left alone. One call runs without suspending, so no claim or write
+    /// of this actor interleaves with it.
     package func sweep() throws(MediaStorageFailure) -> SweepReport {
         let opened = try openIndex()
         let indexed = try opened.allKeys()
         let indexedNames = Set(indexed.map(\.hex))
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
-        let partials = names.filter { $0.hasPrefix(".") }
-        let present = Set(names.filter { !$0.hasPrefix(".") })
-        let orphanFiles = present.subtracting(indexedNames)
+        let claimedNames = Set(claimed.map(\.hex))
+        var files: Set<String> = []
+        var partials: [String] = []
+        var hasImports = false
+        for name in listing.names(directory) {
+            switch CacheEntry(name) {
+            case .file(let hex): files.insert(hex)
+            case .partial(let hex) where !claimedNames.contains(hex): partials.append(name)
+            case .partial: continue
+            case .importFolder: hasImports = true
+            case .other: continue
+            }
+        }
+        let orphanFiles = files.subtracting(indexedNames).subtracting(claimedNames)
         orphanFiles.forEach { try? FileManager.default.removeItem(at: directory.appending(path: $0, directoryHint: .notDirectory)) }
-        let missing = indexed.filter { !present.contains($0.hex) }
+        let missing = indexed.filter { !files.contains($0.hex) }
         try opened.delete(Array(missing))
         countEntries(opened)
+        let removedImports = hasImports ? sweepImports(keeping: claimedNames) : 0
         let removedPartials = trimPartials(partials)
-        return SweepReport(orphanFiles: orphanFiles.count, orphanRows: missing.count, partialFiles: removedPartials)
+        return SweepReport(orphanFiles: orphanFiles.count, orphanRows: missing.count, partialFiles: removedPartials, importFiles: removedImports)
+    }
+
+    /// Deletes the files in `tmp/` that no claimed import owns: what a kill during an import left. How many it deleted.
+    private func sweepImports(keeping claimedNames: Set<String>) -> Int {
+        let folder = importFolder.url
+        let left = listing.names(folder).filter { name in
+            !claimedNames.contains(String(name.prefix { $0 != "." }))
+        }
+        left.forEach { try? FileManager.default.removeItem(at: folder.appending(path: $0, directoryHint: .notDirectory)) }
+        return left.count
     }
 
     /// Deletes every cached file and row: "Clear media cache" in Settings, which only the confirmation that
@@ -227,15 +279,19 @@ package actor DiskMediaCache {
         }
     }
 
-    /// Deletes the partial downloads (and their records) whose size cannot be read, then those beyond the
-    /// allowance, largest first; returns how many files it deleted.
+    /// Deletes the partial downloads `names` (and their records) whose size cannot be read, then the oldest until the
+    /// rest fit in the allowance; returns how many files it deleted. `names` holds no claimed resource's partial.
     ///
     /// A partial download whose size cannot be read cannot be resumed reliably and would not count against
-    /// the allowance, so it is always deleted rather than counted as empty and kept.
+    /// the allowance, so it is always deleted rather than counted as empty and kept. Oldest first, by the time its
+    /// last byte was written: the bytes least likely to be resumed go first.
     private func trimPartials(_ names: [String]) -> Int {
-        let partials = names.filter { $0.hasSuffix(".download") }.map { name in
-            let size = Self.size(of: directory.appending(path: name, directoryHint: .notDirectory))
-            return PartialFile(name: name, size: size.map(PartialSize.measured) ?? .unreadable)
+        let partials = names.map { name in
+            let url = directory.appending(path: name, directoryHint: .notDirectory)
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+            return PartialFile(
+                name: name, size: (attributes?[.size] as? NSNumber).map { PartialSize.measured($0.int64Value) } ?? .unreadable,
+                written: attributes?[.modificationDate] as? Date ?? .distantPast)
         }
         var total = partials.reduce(Int64(0)) { total, partial in
             switch partial.size {
@@ -243,7 +299,7 @@ package actor DiskMediaCache {
             case .unreadable: total
             }
         }
-        let excess = partials.sorted { $0.size > $1.size }.prefix { partial in
+        let excess = partials.sorted(by: PartialFile.deletedBefore).prefix { partial in
             switch partial.size {
             case .unreadable:
                 return true
@@ -332,12 +388,47 @@ package struct SweepReport: Sendable, Equatable {
     package let orphanRows: Int
     /// Partial downloads beyond the allowance.
     package let partialFiles: Int
+    /// Files in `tmp/` no import of this process was writing.
+    package let importFiles: Int
 
     /// A report.
-    package init(orphanFiles: Int, orphanRows: Int, partialFiles: Int) {
+    package init(orphanFiles: Int, orphanRows: Int, partialFiles: Int, importFiles: Int = 0) {
         self.orphanFiles = orphanFiles
         self.orphanRows = orphanRows
         self.partialFiles = partialFiles
+        self.importFiles = importFiles
+    }
+}
+
+/// What a name in the cache folder is, as the launch sweep reads it.
+private enum CacheEntry {
+    /// A resource's file, `<hex>`.
+    case file(String)
+    /// A resource's partial download, `.<hex>.download`.
+    case partial(String)
+    /// `tmp/`, where imports are written.
+    case importFolder
+    /// Anything else: a partial download's resume record, a name the cache never writes.
+    case other
+
+    /// The entry named `name`.
+    init(_ name: String) {
+        if name == "tmp" {
+            self = .importFolder
+        } else if Self.isDigest(name) {
+            self = .file(name)
+        } else if name.hasPrefix("."), name.hasSuffix(".download"), case let hex = String(name.dropFirst().dropLast(".download".count)),
+            Self.isDigest(hex)
+        {
+            self = .partial(hex)
+        } else {
+            self = .other
+        }
+    }
+
+    /// Whether `name` is a digest's lower-case hexadecimal, as `MediaKeyDigest.hex` writes it.
+    private static func isDigest(_ name: String) -> Bool {
+        name.utf8.count == 64 && name.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
     }
 }
 
@@ -355,13 +446,21 @@ private struct PartialFile {
     let name: String
     /// Its size, or that it could not be read.
     let size: PartialSize
+    /// When its last byte was written; long ago when that cannot be read.
+    let written: Date
+
+    /// The sweep's deletion order: unreadable ones first, then the oldest.
+    static func deletedBefore(_ first: PartialFile, _ second: PartialFile) -> Bool {
+        switch (first.size, second.size) {
+        case (.unreadable, .measured): true
+        case (.measured, .unreadable): false
+        default: first.written < second.written
+        }
+    }
 }
 
 /// The size of a partial download as the launch sweep sees it.
-///
-/// The synthesised order (case order, then bytes) is the sweep's deletion order read from the largest:
-/// `unreadable` sorts above every measured size, so unreadable partial downloads are deleted first.
-private enum PartialSize: Comparable {
+private enum PartialSize {
     /// The file's size in bytes.
     case measured(Int64)
     /// The file's attributes could not be read (it vanished or is inaccessible), so it cannot be resumed

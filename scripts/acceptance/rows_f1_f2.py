@@ -4,7 +4,8 @@ To see a row fail on purpose, set FABRIC_F_BREAK before the run:
   F1: "agent-stopped" boots the agent's job out before the clients connect; "wrong-revision" expects 2025-03-26 from
       the 2025-11-25 client.
   F2: "leak" counts the word "Fabric" as a fact of the account (the refusal text names it); "no-approval" presses
-      Don't Allow where the row would press Allow; "no-remove" skips Remove before the last call.
+      Don't Allow where the row would press Allow; "no-remove" skips Remove before the last call; "no-read-and-send"
+      leaves the client at Read Only where the row raises it.
 """
 
 from __future__ import annotations
@@ -18,16 +19,15 @@ import time
 from typing import Any, Dict, List, Optional
 
 import kit
+import matrix
 import mcp_client
 import steps
 from kit import Fail, Row, row
 
-# The 16 tools of agent access (the scout's map, Sources/FabricAgentAccess/Tools/).
-TOOLS = sorted([
-    "list_accounts", "list_conversations", "get_conversation", "read_messages", "wait_for_events", "send_message",
-    "search_people", "message_person", "search_public_rooms", "join_conversation", "respond_to_invite",
-    "get_my_profile", "set_display_name", "rename_conversation", "get_operation", "cancel_operation",
-])
+# The tools of agent access, one per file of Sources/FabricAgentAccess/Tools/ by its wire name, read from the checkout
+# the bundle was built from, so a new tool is expected with no edit here (agent access 19.1).
+TOOLS = sorted(re.search(r'static let name: ToolName = "([^"]+)"', path.read_text()).group(1)
+               for path in (kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift"))
 BREAK = os.environ.get("FABRIC_F_BREAK", "")
 
 
@@ -331,8 +331,11 @@ def f2(t: Row) -> None:
     attempt = f"refused at read only {secrets.token_hex(3)}"
     send_args = filler(tools["send_message"].get("inputSchema", {}), facts)
     for key in send_args:
-        if key in ("text", "body", "message"):
+        if key in ("markdown", "text", "body", "message"):
             send_args[key] = attempt
+    if attempt not in send_args.values():
+        raise Fail(f"the row found no text field in send_message's input schema to put its message in: {send_args}")
+    send_args_read_only = dict(send_args)
     refused = first.call("send_message", send_args)
     renamed = first.call("rename_conversation", dict(filler(tools["rename_conversation"].get("inputSchema", {}), facts),
                                                      **{k: "renamed at read only" for k in ("name", "title")
@@ -368,7 +371,8 @@ def f2(t: Row) -> None:
     blocked: List[str] = []
     status = "Can read"
     try:
-        mcp_client.set_scope(t, app, "Read and Send", status="Can read")
+        if BREAK != "no-read-and-send":
+            mcp_client.set_scope(t, app, "Read and Send", status="Can read")
     except Fail as failure:
         blocked.append(f"Read and Send could not be chosen, so no send was tried: {failure}"[:900])
         t.note(f"NOT CHECKED: {blocked[-1]}")
@@ -384,13 +388,24 @@ def f2(t: Row) -> None:
             if send_args[key] == attempt:
                 send_args[key] = sent
         result = restarted.call("send_message", send_args)
-        t.check(not result.get("is_error"), f"Read and Send: send_message accepted ({json.dumps(result.get('structured'))[:160]})")
-        arrived = t.wait("bob to see the agent's message on the server",
-                         lambda: [m for m in bob.texts(room) if m["body"] == sent and m["sender"] == alice.user_id], 60)
-        bodies = [m["body"] for m in bob.texts(room)]
-        t.check(attempt not in bodies and "renamed at read only" not in json.dumps(bob.messages(room, 100)),
-                f"the server holds the Read and Send message ({arrived[0]['event_id']}) from {alice.user_id}, and none of the "
-                f"Read Only writes: the refused send is not among the room's {len(bodies)} messages, no rename event")
+        t.check(not result.get("is_error") and sent in send_args.values(),
+                f"Read and Send: send_message with markdown “{sent}” accepted ({json.dumps(result.get('structured'))[:200]})")
+        try:
+            arrived = t.wait("bob to see the agent's message on the server",
+                             lambda: [m for m in bob.texts(room) if m["body"] == sent and m["sender"] == alice.user_id], 60)
+        except Fail as failure:
+            raise Fail(f"{failure}; the room's newest messages as bob reads them: "
+                       f"{[(m['sender'], m['body'], m['event_id']) for m in bob.texts(room)[:6]]}; as alice reads them: "
+                       f"{[(m['sender'], m['body'], m['event_id']) for m in alice.texts(room)[:6]]}") from None
+        t.note(f"bob read “{sent}” from {alice.user_id} on the server ({arrived[0]['event_id']})")
+        bodies = [m["body"] for m in bob.texts(room, 100)]
+        room_name = bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.name").get("name")
+        shown_name = bob.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}").get("displayname")
+        t.check(attempt in json.dumps(send_args_read_only) and attempt not in bodies and room_name == name
+                and shown_name != "read only name",
+                f"after the Read and Send message ({arrived[0]['event_id']}) the server holds none of the Read Only writes "
+                f"made before it: “{attempt}” is not among the room's {len(bodies)} messages, the room is still named "
+                f"“{room_name}”, {alice.user_id}'s display name is “{shown_name}”")
 
     other = mcp_client.connect(t, python=mcp_client.other_client(t), label="other-client")
     other.initialize()

@@ -453,6 +453,13 @@ def act(t: Row, app: kit.App, verb: str, find: Callable[[], Optional[Dict[str, A
 PRIVACY_ROW = 7
 
 
+def row_name(nodes: List[Dict[str, Any]], row: Dict[str, Any]) -> str:
+    """What a Settings sections row says: the first named element inside its cell (where the app puts the name, and
+    what VoiceOver reads for a list row, as row K6S reads it), else the row's own name."""
+    named = next((n for n in nodes if n["path"].startswith(row["path"] + "/") and words(n)), None)
+    return words(named) if named else words(row)
+
+
 def open_privacy(t: Row, app: kit.App, problems: Optional["Problems"] = None) -> None:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     if not settings_window(app):
@@ -461,11 +468,11 @@ def open_privacy(t: Row, app: kit.App, problems: Optional["Problems"] = None) ->
     nodes = app.tree()
     listing = next(n for n in inside(nodes, window) if n["role"] == "AXList" and n.get("description") == "Settings sections")
     rows = [n for n in nodes if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
-    labelled = next((r for r in rows if "Privacy" in words(r)), None)
+    labelled = next((r for r in rows if "Privacy" in row_name(nodes, r)), None)
     if problems is not None:
         problems.check(labelled is not None or not rows,
                        f"the Settings sections list names its rows through Accessibility (its {len(rows)} rows read "
-                       f"{[words(r) for r in rows][:4]}…)")
+                       f"{[row_name(nodes, r) for r in rows][:4]}…)")
     target = labelled or (rows[PRIVACY_ROW] if len(rows) > PRIVACY_ROW else None)
     if target is None:
         raise Fail(f"the Settings sections list has {len(rows)} rows; no Privacy & security row to choose")

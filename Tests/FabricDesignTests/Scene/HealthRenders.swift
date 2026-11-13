@@ -54,6 +54,7 @@ struct HealthRenders {
 
             process.restrictions.apply(.restricted(key, .suspended, reason: UserText(Self.reason)))
             await process.environment.board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+            await scene.advance(by: DeliveryNoticeHold.settle)
             try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && health.footer.lines.count == 2 }
             cards.append(health.card.card)
             lines.append(health.footer.lines.map(\.text))
@@ -126,17 +127,20 @@ struct HealthRenders {
 
             let mailto = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Monthly active user limit exceeded"))
             await board.report(.problem(.resourceLimited(mailto, retry: .awaitingUser)), from: .requests, account: key)
+            await scene.advance(by: DeliveryNoticeHold.settle)
             try await scene.settle("the resource limit's card") { health.card.card?.dismissible == true }
             cards.append(health.card.card)
             outputs += try await Self.renders("resource-limit", in: scene, into: folder)
 
             let text = ResourceLimit(adminContact: UserText("Priya in #ops"), message: nil)
             await board.report(.problem(.resourceLimited(text, retry: .syncRetrying)), from: .requests, account: key)
+            await scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await scene.settle("the resource limit's card without a close button") { health.card.card?.dismissible == false }
             cards.append(health.card.card)
             outputs += try await Self.renders("resource-limit-text-contact", in: scene, into: folder)
 
             await board.report(.clear, from: .requests, account: key)
+            await scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await scene.settle("no card") { health.card.card == nil }
             let wording = HealthWording(user: session.surface.account.userId)
             let footers: [(String, [HealthLine])] = [
@@ -221,14 +225,13 @@ struct HealthRenders {
 
     /// The window's questions and messages [S30] as Slack's own confirm dialogs (`states/046`, `states/051`, `states/058`),
     /// never the system's alert: Leave this room? (Cancel and Slack's green Leave), Remove this guest account? (its
-    /// checkbox and line, Cancel and Slack's red Remove), a message with one green OK, and New Message (its field, Cancel
-    /// and Start Chat), each the sheet's own window rendered light and dark at the size it lays itself out at. Every word
+    /// checkbox and line, Cancel and Slack's red Remove) and a message with one green OK, each the sheet's own window
+    /// rendered light and dark at the size it lays itself out at. Every word
     /// is drawn with ink in Lato, no run is in the system font, and no `NSAlert` view is drawn. Remove's render is written
     /// beside Slack's archive confirm (`states/051`), the message's beside Slack's OK alert (`states/058`).
     @Test func promptSheetsRenderAsSlacksConfirmDialogs() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "health")
-        let field = FormTextBox(placeholder: AppCopy.newMessagePlaceholder)
         let cases: [(state: String, sheet: PromptSheet, reference: String?)] = [
             ("prompt-leave", PromptSheet(question: PromptQuestion(title: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirm: AppCopy.leaveConfirm, cancel: AppCopy.cancel)), nil),
             (
@@ -241,13 +244,6 @@ struct HealthRenders {
                 "states/051-confirm-archive-channel-light.png"
             ),
             ("prompt-inform", PromptSheet(message: "That link doesn't lead to anything Fabric can open.", ok: AppCopy.ok), "states/058-alert-limit-reached-ok-light.png"),
-            (
-                "prompt-new-message",
-                PromptSheet(
-                    question: PromptQuestion(title: AppCopy.newMessageQuestion, detail: AppCopy.newMessageDetail, confirm: AppCopy.newMessageConfirm, cancel: AppCopy.cancel),
-                    field: field),
-                nil
-            ),
         ]
 
         // Act
@@ -273,7 +269,7 @@ struct HealthRenders {
         }
 
         // Assert
-        #expect(outputs.count == 8)
+        #expect(outputs.count == 6)
         for (index, output) in outputs.enumerated() {
             let problems = CorpusSceneRenders.drawn(words[index / 2], in: output)
             #expect(problems.isEmpty, "\(output.png.lastPathComponent): \(problems)")

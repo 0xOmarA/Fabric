@@ -18,7 +18,8 @@ await_parked, await_finished, note_write, release, advance_clock, freeze, thaw, 
 guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
 emulate_threepid, threepid_follow_link, threepid_state, capture_wire, wire. Commands run concurrently, so one test's
 ``await_*`` never delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py``
-for the guest rules, ``threepid.py`` for the emulated password reset and ``wire.py`` for the kept request bytes.
+for the guest rules, ``threepid.py`` for the emulated password reset, ``wire.py`` for the kept request bytes and
+``upstream.py`` for a connection the server turned away, which is asked again rather than answered 500.
 
 **Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
 emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
@@ -94,6 +95,7 @@ from rules import RuleError, RuleSet
 from spec_schema import SpecIndex
 from threepid import ThreepidReset
 from tokens import TokenExpiries
+from upstream import UpstreamExchanges, origin_of
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
@@ -719,7 +721,7 @@ class Listener:
         (``longpoll.UPSTREAM_TIMEOUT_MILLISECONDS``)."""
         query = longpoll.upstream_query(
             context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS, self.presence.current(context))
-        return asyncio.ensure_future(self._forward(request, context, body, target, query=query))
+        return asyncio.ensure_future(self._forward(request, context, body, target, query=query, waits_for_news=True))
 
     async def _forward_written(self, request, context, body, target, strip_ranges=False, query=None):
         """``_forward`` for the client's own request (a long poll's first ask among them): when it may write
@@ -763,22 +765,28 @@ class Listener:
             return answer
         return status, headers, longpoll.without_presence(document)
 
-    async def _forward(self, request, context, body, target, strip_ranges=False, query=None):
+    async def _forward(self, request, context, body, target, strip_ranges=False, query=None, waits_for_news=False):
         """Sends the request to ``target`` and returns the answer as it came: a redirect is the client's to follow
         (a browser keeps the cookies it sets and may be sent to a custom scheme no proxy can open), never the
-        proxy's. ``query`` replaces the client's query (the virtual long poll's asks); profiles still rewrite it."""
+        proxy's. ``query`` replaces the client's query (the virtual long poll's asks); profiles still rewrite it. A
+        connection the server turned away is asked again once another exchange with it ends (``upstream.py``);
+        ``waits_for_news`` marks a long ask, which the server may hold until news arrives."""
         query = profile_module.rewrite_request(
             self.profiles_for(context), context.method, context.path, context.query if query is None else query
         )
         dropped = DROPPED_REQUEST_HEADERS | ({"range", "if-range"} if strip_ranges else set())
         headers = {k: v for k, v in request.headers.items() if k.lower() not in dropped}
         headers["Accept-Encoding"] = "identity"
-        async with self.session.request(
-            request.method, target, params=query, headers=headers, data=body or None, allow_redirects=False
-        ) as response:
-            payload = await response.read()
-            forwarded = {k: v for k, v in response.headers.items() if k.lower() not in DROPPED_RESPONSE_HEADERS}
-            return response.status, forwarded, payload
+
+        async def send():
+            async with self.session.request(
+                request.method, target, params=query, headers=headers, data=body or None, allow_redirects=False
+            ) as response:
+                payload = await response.read()
+                forwarded = {k: v for k, v in response.headers.items() if k.lower() not in DROPPED_RESPONSE_HEADERS}
+                return response.status, forwarded, payload
+
+        return await self.host.exchanges.exchange(origin_of(target), send, waits_for_news=waits_for_news)
 
     def _rewrite(self, context, faults, headers, payload):
         """The forwarded answer's body after the listener's server time, its profiles and the request's rewrite rules
@@ -1009,9 +1017,9 @@ def _token(request):
 
 
 class ProxyHost:
-    """The process's listeners, the upstream session they share, which tenant each claimed token belongs to, and the
+    """The process's listeners, the upstream session they share, which tenant each claimed token belongs to, the
     write counts and presence choices the listeners of one tenant (or of one upstream, for listeners without a tenant)
-    share."""
+    share, and the exchanges underway with each upstream (``upstream.py``)."""
 
     def __init__(self, catalog):
         self.catalog = catalog
@@ -1019,6 +1027,8 @@ class ProxyHost:
         self._next = 1
         self.token_owners = {}
         self.session = None
+        # The exchanges underway with each upstream, which a connection the server turned away waits on.
+        self.exchanges = UpstreamExchanges()
         self._writes = {}
         self._presence = {}
 

@@ -95,6 +95,10 @@ package final class CreateRoomSheetController: FormSheetController {
     }
     /// The people field's picker on step 3.
     package private(set) var picker: PeoplePicker?
+    /// Step 3's People box, built once and moved into every later step 3: a step drawn again (a state the model moved
+    /// to, the co-creator line) keeps the field a person or an assistive application is typing in, with what it holds,
+    /// and the field Create reads is the only one there is.
+    private var peopleBox: PeopleFieldBox?
     /// The address field on step 2, while Anyone is chosen.
     package private(set) var addressBox: FormTextBox?
     /// The full address under the address field.
@@ -364,14 +368,24 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Step 3: People over the token field in its box, with the suggestions under it; Back and Create, and the weather
     /// line of a refusal above the footer.
     private func stepThree() -> FormSheetView {
-        let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
+        let box: PeopleFieldBox
+        let picker: PeoplePicker
+        if let kept = peopleBox, let keptPicker = self.picker {
+            box = kept
+            picker = keptPicker
+            box.removeFromSuperview()
+            picker.panel.removeFromSuperview()
+        } else {
+            box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
+            box.tokens.setTokens(draft.people)
+            picker = PeoplePicker(box: box, people: people, server: context.server)
+            picker.acceptsEmail = { [weak self] in self?.model.offer.emailInvitees == .offered }
+            picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
+            box.tokens.onReturn = { [weak self] in self?.createPressed() }
+            peopleBox = box
+            self.picker = picker
+        }
         box.tokens.offersCoCreator = offersCoCreators
-        box.tokens.setTokens(draft.people)
-        let picker = PeoplePicker(box: box, people: people, server: context.server)
-        picker.acceptsEmail = { [weak self] in self?.model.offer.emailInvitees == .offered }
-        picker.onTokensChange = { [weak self] tokens in self?.peopleChanged(tokens) }
-        box.tokens.onReturn = { [weak self] in self?.createPressed() }
-        self.picker = picker
         var parts: [NSView] = [FormKit.label(FormsCopy.peopleLabel, font: FormKit.fieldLabelFont, ink: .bodyText), box, picker.panel]
         if draft.people.contains(where: \.isCoCreator) {
             parts.append(FormKit.label(FormsCopy.coCreatorsLine, font: FormKit.helpFont, ink: .metaText, lines: 2))
@@ -606,6 +620,8 @@ package final class CreateRoomSheetController: FormSheetController {
         stepShown = step
         nameBox = nil
         topicBox = nil
+        peopleBox = nil
+        picker = nil
         showStep(step)
         if editing {
             nameBox?.showEditingLook(true)

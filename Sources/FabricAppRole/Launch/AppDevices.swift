@@ -26,6 +26,16 @@ nonisolated package enum AppDevices: Sendable, Equatable {
         }
     }
 
+    /// How call windows and ring panels go on screen: in front of every application in the shipping app, where a call
+    /// that starts or rings comes to the front; among the app's own windows in a suite bundle, as its main window, so a
+    /// test's call never lands over what the person at the Mac is working in.
+    package var callSurfaces: SurfaceDisplay {
+        switch self {
+        case .system: .onScreen
+        case .silent: .amongOwnWindows
+        }
+    }
+
     /// Where the window's alert sounds go.
     @MainActor
     package func alertSounds() -> any AlertSounding {

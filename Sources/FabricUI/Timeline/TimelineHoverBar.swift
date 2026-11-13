@@ -179,6 +179,21 @@ package final class TimelineHoverBar: NSView {
         tracking = area
     }
 
+    /// The pointer is at `point` (window coordinates), or nowhere over the bar with nil: each cell draws its hover fill
+    /// only where the pointer is over it and a click would reach it, so a cell the bar moved away from under a still
+    /// pointer drops its fill, which its tracking area would only do at the pointer's next move. One hit test for all the
+    /// cells.
+    package func pointerIsAt(_ point: CGPoint?) {
+        let hit: NSView? =
+            switch point.map(windowHit(at:)) {
+            case .view(let view)?: view
+            default: nil
+            }
+        for button in buttons {
+            button.setPointerOver(hit.map { $0.isDescendant(of: button) } ?? false)
+        }
+    }
+
     /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
     package func pressMore(_ pressed: Bool) {
         buttons.first { $0.barCell == .more }?.isPressedLook = pressed
@@ -237,7 +252,7 @@ final class HoverCellButton: KeyStopButton {
         didSet { needsDisplay = true }
     }
     /// Whether the pointer is over the cell.
-    private var hovering = false
+    private(set) var hovering = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
 
@@ -310,6 +325,16 @@ final class HoverCellButton: KeyStopButton {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+    }
+
+    /// Draws the hover fill or not, as the pointer is over the cell or not; nothing redraws when that did not change.
+    func setPointerOver(_ over: Bool) {
+        guard over != hovering else {
+            return
+        }
+        hovering = over
+        HoverWork.lookChanges += 1
+        needsDisplay = true
     }
 
     /// The pointer entered.

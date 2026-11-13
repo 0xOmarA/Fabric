@@ -1,0 +1,108 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// A test copy claims no URL scheme and no document type (`scripts/bundle-app.sh`'s `app_strip_suite_claims` and
+/// `app_check_suite_claims`, which `bundle.sh` runs for every `--suite` bundle and in every verification): LaunchServices
+/// then never chooses one for a `matrix:` link, a sign-in callback or a file, so nothing but a test starts it. The real
+/// app keeps its two schemes. The tests run the script's own functions on an `Info.plist` rendered from the checked-in
+/// template and `Identity.plist` by `app_render_info_plist`.
+@Suite(.scratchDirectory)
+struct BundleSuiteClaimsTests {
+    /// What one run of the functions did: its status, its standard error and the rendered `Info.plist`.
+    struct Rendered {
+        /// The script's exit status.
+        let status: Int32
+        /// Its standard error.
+        let standardError: String
+        /// The `Info.plist` it left.
+        let info: RenderedInfo
+    }
+
+    /// The keys of a rendered `Info.plist` these tests read.
+    struct RenderedInfo: Decodable {
+        /// One URL type.
+        struct URLType: Decodable {
+            /// Its schemes.
+            let CFBundleURLSchemes: [String]?
+        }
+
+        /// One entry of a list whose contents these tests do not read.
+        struct AnyEntry: Decodable {
+            /// Reads nothing.
+            init(from decoder: any Decoder) throws {}
+        }
+
+        /// The URL types.
+        let CFBundleURLTypes: [URLType]?
+        /// The document types.
+        let CFBundleDocumentTypes: [AnyEntry]?
+        /// The suite mark.
+        let FabricTestSuite: String?
+    }
+
+    /// Renders the development bundle's `Info.plist` into a scratch app, marks it as a test copy when `suite` is set,
+    /// runs the strip step when `strip`, then the check.
+    static func render(suite: String?, strip: Bool) async throws -> Rendered {
+        let app = try Tooling.makeScratchDirectory().appending(path: "Fabric.app", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+        let plist = app.appending(path: "Contents/Info.plist").path(percentEncoded: false)
+        let lines = [
+            "set -uo pipefail",
+            "REPO_ROOT='\(Tooling.repositoryRoot.path(percentEncoded: false))'",
+            "IDENTITY_PLIST=\"$REPO_ROOT/Packaging/Identity.plist\"",
+            "IDENTITY_KEY=development",
+            "source \"$REPO_ROOT/scripts/bundle-app.sh\"",
+            "app_render_info_plist \"$1\" || exit 2",
+            suite.map { "plutil -replace FabricTestSuite -string \($0) \"$1/Contents/Info.plist\" || exit 3" } ?? ":",
+            strip ? "app_strip_suite_claims \"$1\" || exit 4" : ":",
+            "app_check_suite_claims \"$1\" || exit 5",
+        ]
+        let result = try await Tooling.run(URL(filePath: "/bin/bash"), arguments: ["-c", lines.joined(separator: "\n"), "bash", app.path(percentEncoded: false)])
+        let data = try Data(contentsOf: URL(filePath: plist))
+        return Rendered(status: result.status, standardError: result.standardError, info: try PropertyListDecoder().decode(RenderedInfo.self, from: data))
+    }
+
+    /// A test copy's `Info.plist` after the strip step holds no URL type at all, the sign-in callback's included, and
+    /// passes the check.
+    @Test func copyClaimsNoSchemeAfterTheStrip() async throws {
+        // Arrange
+        let suite = "gui"
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: true)
+
+        // Assert
+        #expect(rendered.status == 0, "\(rendered.standardError)")
+        #expect(rendered.info.CFBundleURLTypes == nil)
+        #expect(rendered.info.CFBundleDocumentTypes == nil)
+        #expect(rendered.info.FabricTestSuite == suite)
+    }
+
+    /// A test copy that still carries the template's URL types is refused by the check, which names the key.
+    @Test func copyStillClaimingSchemesIsRefused() async throws {
+        // Arrange
+        let suite = "gui"
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: false)
+
+        // Assert
+        #expect(rendered.status == 5)
+        #expect(rendered.standardError.contains("carries CFBundleURLTypes"))
+    }
+
+    /// The real app keeps both schemes, `matrix` and its identifier for the sign-in callback, and the check leaves it be.
+    @Test func realAppKeepsItsTwoSchemes() async throws {
+        // Arrange
+        let suite: String? = nil
+
+        // Act
+        let rendered = try await Self.render(suite: suite, strip: false)
+        let schemes = (rendered.info.CFBundleURLTypes ?? []).flatMap { $0.CFBundleURLSchemes ?? [] }
+
+        // Assert
+        #expect(rendered.status == 0, "\(rendered.standardError)")
+        #expect(schemes.sorted() == ["app.fabric.mac.dev", "matrix"])
+    }
+}

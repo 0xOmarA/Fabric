@@ -94,7 +94,9 @@ extension MediaRepository {
         let cache = dependencies.cache
         let destination = cache.file(for: key.digest)
         do {
-            try await cache.prepareDirectory()
+            // Claimed before the request goes out, so the launch sweep never deletes its partial file or the file it
+            // installs before it is indexed.
+            try await cache.claim(key.digest)
         } catch {
             return .failed(.storage(error))
         }
@@ -144,9 +146,11 @@ extension MediaRepository {
             return nil
         }
         let cache = dependencies.cache
-        let temporary = cache.importFolder.url.appending(path: RandomName.make(), directoryHint: .notDirectory)
+        let temporary = cache.importTarget(for: key.digest)
         let imported: CachedFile
         do {
+            // Claimed before its file is written, so the launch sweep never deletes it before it is moved into place.
+            try await cache.claim(key.digest)
             try cache.importFolder.create(.standard)
             switch key.source {
             case .encrypted(let file):

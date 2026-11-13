@@ -266,7 +266,7 @@ final class SessionFixture: Sendable {
         let localpart = String(alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
         let browser = await TestBrowser(username: localpart, password: alice.password)
         let flows = SignInFlows(
-            sender: coordinator, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: ownerClocks.timeSource),
+            sender: coordinator, authenticator: browser, channel: .tests, estimate: ServerClockEstimate(time: ownerClocks.timeSource),
             time: ownerClocks.timeSource)
         guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
             throw SessionSetupError.noOAuth

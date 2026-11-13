@@ -64,7 +64,8 @@ struct TestRunSecretsTests {
     }
 
     /// A role of a test run's namespace keeps its secrets in the run's keychain file in its data root; a channel's role
-    /// uses the login keychain.
+    /// uses the login keychain, the tests channel's too: its prefix is not under `app.fabric.test.`, so it is never
+    /// taken for a test run.
     @Test func aTestRunsRoleUsesTheRunFileAndAChannelsRoleTheLoginStore() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "run-root")
@@ -73,15 +74,17 @@ struct TestRunSecretsTests {
 
         // Act
         let testRun = try ProcessKeychain.backend(for: .testRun("gui"), paths: paths, mark: .suite("gui"))
-        let channel = try ProcessKeychain.backend(for: .channel(.release), paths: paths, mark: .production)
+        let channels = try Channel.allCases.map { channel throws(SuiteRefusal) in
+            try ProcessKeychain.backend(for: .channel(channel), paths: paths, mark: .production)
+        }
         let added = testRun.add(item, value: SecretBytes([6]))
         let readThroughTheFile = Self.bytes(RunKeychain(root: root).read(item))
 
         // Assert
         #expect(testRun is RunKeychain)
-        #expect(channel is SystemKeychain)
+        #expect(channels.allSatisfy { $0 is SystemKeychain })
         #expect(KeychainNamespace.testRun("gui").isTestRun)
-        #expect(!KeychainNamespace.channel(.release).isTestRun)
+        #expect(Channel.allCases.allSatisfy { !KeychainNamespace.channel($0).isTestRun })
         #expect(added == .success)
         #expect(readThroughTheFile == [6])
     }

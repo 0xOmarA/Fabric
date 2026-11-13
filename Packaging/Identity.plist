@@ -28,6 +28,15 @@
 			<key>BundleName</key>
 			<string>Fabric</string>
 		</dict>
+		<key>tests</key>
+		<dict>
+			<key>BundleIdentifier</key>
+			<string>app.fabric.mac.tests</string>
+			<key>DisplayName</key>
+			<string>Fabric Tests</string>
+			<key>BundleName</key>
+			<string>Fabric</string>
+		</dict>
 		<key>platform</key>
 		<dict>
 			<key>BundleIdentifier</key>

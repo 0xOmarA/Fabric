@@ -31,13 +31,19 @@ package struct AccessGrant: Sendable, Hashable {
     /// "Ask before joining conversations" (off by default, 4.2): with `.ask`, a join of a conversation the user has not
     /// joined, the acceptance of an invitation among them, waits for the user's Allow in the `joining` step (15.10, 15.11).
     package let joining: AskFirst
+    /// "Push events into Claude Code sessions" and "Include names and message text in pushes" (off by default, 4.2):
+    /// whether a channel connection of the client is pushed this account's events, and with how much (8.7).
+    package let pushes: PushEvents
 
     /// A grant; files ask first unless the user turned that off, every room shows unless the user left out encrypted
-    /// conversations, and messaging someone new and joining ask nothing unless the user turned them on.
+    /// conversations, messaging someone new and joining ask nothing unless the user turned them on, and nothing is
+    /// pushed on a channel unless the user turned pushes on.
     package init(
         client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
-        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk
+        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk,
+        pushes: PushEvents = .off
     ) {
+        self.pushes = pushes
         self.rooms = rooms
         self.newPeople = newPeople
         self.joining = joining
