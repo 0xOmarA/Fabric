@@ -22,6 +22,7 @@ def b9(t):
     t.check(..., "what an independent side saw")    # server API, nio peer, unified log, lsof, launchd
 ```
 
+- The window gets its frames from a timer of the suite bundle (`FABRIC_SUITE_FRAMES=timer`), so it updates hidden or covered by other test windows. Only a row that proves the real display path passes `frames="display"`; the runner then places and raises its window on the built-in display before each read. A row that drives the window passes `unlocked=True`: a locked session gives an outside process no windows through Accessibility.
 - Run it: `scripts/acceptance.sh --only B9 --instance <n>`; take the instance number the lead gave you, so parallel runs never meet. `--no-build` reuses the last bundle; `--keep` keeps the folder for a failed row; `--list` lists rows.
 - Start the app only with `t.launch()`, never `open` or a bundle of your own: it runs a `--suite gui` copy under the instance's own identifier, data folder, keychain file and launchd job, and refuses anything that could run as the real app (its login item, `~/Library/Application Support/Fabric Dev`, the real keychain); only `notifications=True` rows use the authorised identity `app.fabric.mac.dev`, one at a time, announced and cleaned up.
 - Drive the app only through `app.set/press/select/menu` (Accessibility by process id). `app.tree()` prints what the window exposes; never post keystrokes or clicks.
@@ -32,7 +33,8 @@ def b9(t):
 
 These come from the owner's requirements.
 
-- Swift only. No JavaScript or HTML interface. The only third-party code in the app is Google's WebRTC framework.
+- Swift only. No JavaScript or HTML interface.
+- Dependencies are allowed, under the rules in `docs/DEPENDENCIES.md`: look first for an Apple system framework, then for a trusted, established package that passes every gate there. Where one gives equal function and guarantees, use it; do not rebuild it. Propose a new dependency in your report with the evidence for each gate, and add it only when your brief says so. Nothing made by Element goes into the app's code; Element servers such as Synapse may be used in tests.
 - Type safety throughout: enums instead of flags and sentinel values, typed errors, no force unwraps.
 - Logging goes through `os.Logger` under the app's subsystem. User content is private in logs; secrets and message text are never logged.
 - Unsafe code lives only in the approved files that `docs/REQUIREMENTS.md` names.

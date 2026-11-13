@@ -1,5 +1,7 @@
 # L10 Crash and isolation escapes (BB 0.2): no @unchecked Sendable, nonisolated(unsafe), DispatchQueue.main.sync,
-# fatalError or precondition in Sources, and `swift format lint --strict --parallel --debug-disable-pretty-print`
+# fatalError or precondition in Sources, no @unchecked Sendable or nonisolated(unsafe) in Tests (the two opt-outs of
+# the compiler's concurrency checking; a test may still stop on a broken literal with preconditionFailure), and
+# `swift format lint --strict --parallel --debug-disable-pretty-print`
 # with NeverForceUnwrap, NeverUseForceTry and NeverUseImplicitlyUnwrappedOptionals (parse failures count too). The
 # pretty-printer is off because none of its findings belong to the rule: it is most of swift-format's time, and the
 # files are checked on every core. `--debug-disable-pretty-print` is a hidden option of swift-format; a toolchain
@@ -11,6 +13,9 @@ use warnings;
 use JSON::PP ();
 
 my $ESCAPE = Lint::pattern('@unchecked[[:space:]]+Sendable|nonisolated\(unsafe\)|DispatchQueue\.main\.sync|(^|[^A-Za-z0-9_])fatalError\(|(^|[^A-Za-z0-9_])precondition(Failure)?\(');
+# The opt-outs of concurrency checking, which Tests may not use either: test code is compiled in Swift 6 language mode
+# too, and an unchecked type there hides the same data races.
+my $UNCHECKED = Lint::pattern('@unchecked[[:space:]]+Sendable|nonisolated\(unsafe\)');
 my @FORMAT_RULES = ('NeverForceUnwrap', 'NeverUseForceTry', 'NeverUseImplicitlyUnwrappedOptionals');
 
 # location_order($a, $b): sort order of two swift-format lines, `path:line:column: message`, by path (bytes), line and
@@ -25,10 +30,14 @@ sub location_order {
 
 return {
     id => 'L10',
-    bases => ['Sources'],
-    wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^Sources/} },
+    bases => ['Sources', 'Tests'],
+    wants => sub { my ($rel, $kind) = @_; return $kind eq 'swift' && $rel =~ m{^(?:Sources|Tests)/} },
     scan => sub {
         my ($file) = @_;
+        if ($file->rel =~ m{^Tests/}) {
+            return ([map { { text => Lint::finding('L10', $file->rel, $_, 'unchecked concurrency in test code (BB 0.2)') } }
+                Lint::hits($file->nostr, $UNCHECKED)]);
+        }
         return ([map { { text => Lint::finding('L10', $file->rel, $_, 'crash or isolation escape (BB 0.2)') } }
             Lint::hits($file->nostr, $ESCAPE)]);
     },

@@ -574,7 +574,7 @@ private struct AgentStoreWrites: CrashScenario {
 
     /// Request and activity rows.
     private static func rows(_ store: AgentStatusStore) async throws -> Int {
-        try await store.accessRequests().count + store.activity(after: 0, limit: 10).count
+        try await store.accessRequests().count + store.activity(after: 0, limit: 10).filter { $0.outcome != .appsForgotten }.count
     }
 
     /// The named point after write `index`.

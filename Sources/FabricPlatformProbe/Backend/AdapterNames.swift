@@ -76,6 +76,7 @@ enum AdapterNames {
         case .sealingAccessRequested: "sealingAccessRequested"
         case .logExportRequested: "logExportRequested"
         case .agentAccessChanged: "agentAccessChanged"
+        case .logExportWritten: "logExportWritten"
         }
     }
 }

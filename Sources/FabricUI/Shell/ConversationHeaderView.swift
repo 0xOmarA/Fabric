@@ -369,10 +369,20 @@ package final class ConversationHeaderView: NSView {
 
     /// The tab group VoiceOver reads the tabs in, named "Conversation Views" (DESIGN.md 3.32.2).
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yHeaderTabs(), host: self, members: tabs)
+    /// The conversation's name as a heading (3.32.4) around the name button that opens the details; where no details
+    /// open (a preview, an invitation) the plain title is the heading itself (`readTitle(asHeading:)`).
+    private lazy var nameHeading = makeNameHeading()
+
+    /// The heading around the name button while it shows; none while it is hidden.
+    private func makeNameHeading() -> VoiceOverGroup {
+        VoiceOverGroup(role: VoiceOverHeading.role, label: "", host: self) { [unowned self] in
+            titleButton.isHidden ? [] : [titleButton]
+        }
+    }
 
     /// The header's elements, with the tabs inside their tab group.
     override package func accessibilityChildren() -> [Any]? {
-        tabGroup.gather(super.accessibilityChildren())
+        nameHeading.gather(tabGroup.gather(super.accessibilityChildren()))
     }
 
     /// An empty header.
@@ -577,6 +587,7 @@ package final class ConversationHeaderView: NSView {
         topic.toolTip = content.topic
         setAccessibilityValue(content.name)
         titleButton.setVoiceOverLabel(content.name)
+        nameHeading.setAccessibilityLabel(content.name)
         readTitle(asHeading: content.details != .offered)
         switch content.kind {
         case .publicRoom:

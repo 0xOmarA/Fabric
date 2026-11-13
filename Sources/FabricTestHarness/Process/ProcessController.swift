@@ -108,8 +108,15 @@ package enum ProcessStatus: Sendable, Equatable {
     /// Not in the process table, or a zombie waiting to be reaped.
     case gone
 
-    /// The status of `pid` right now, read with `proc_pidinfo` (no tool is spawned).
+    /// The status of `pid` right now, read with `proc_pidinfo` through FabricCore's `ProcessKernel` (no tool is spawned).
     package static func of(_ pid: Int32) -> ProcessStatus {
-        KernelCalls.status(of: pid)
+        guard let record = ProcessKernel.record(of: pid) else {
+            return .gone
+        }
+        return switch record.state {
+        case .stopped: .stopped
+        case .exited: .gone
+        case .live: .running
+        }
     }
 }

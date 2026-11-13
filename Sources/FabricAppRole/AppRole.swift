@@ -74,7 +74,7 @@ package enum AppRole {
         case .interface(let launch):
             runInterface(
                 application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
-                time: time, bound: bound)
+                time: time, bound: bound, paths: paths)
         }
     }
 
@@ -97,7 +97,7 @@ package enum AppRole {
     @MainActor
     private static func runInterface(
         application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
-        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound
+        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
@@ -112,10 +112,12 @@ package enum AppRole {
         let frames: any FrameSourceMaking =
             switch scenario {
             case .drive(_, _, let meter, _, _, _): meter
-            case .none: DisplayLinkFrames()
+            case .none: options.frames.sources(time: time)
             }
+        Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices), interval: interval, signIn: options.signIn,
+            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths), interval: interval,
+            signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let interface = AppInterface(composition: composition)

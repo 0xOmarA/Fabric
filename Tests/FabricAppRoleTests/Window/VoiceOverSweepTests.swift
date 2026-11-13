@@ -117,6 +117,51 @@ struct VoiceOverSweepTests {
         #expect(first == [L10n.railDirectMessages()])
         #expect(again == first)
         #expect(back == [L10n.railDirectMessages(), L10n.railHome()])
+        #expect(open.scene.announcements.priorities == [.medium, .medium])
+    }
+
+    /// Choosing a space is announced by the space's name, not the view's ("Research", never "Home"), and while VoiceOver
+    /// is off a view change says nothing (DESIGN.md 3.32.6).
+    @Test func spaceScopeIsAnnouncedByItsNameOnlyWhileVoiceOverRuns() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, space: "Research", spaceChildren: [0])
+        await open.scene.settle { !open.session.rail.displayed.isEmpty }
+        let tiles = open.window.shell.rail.tabTiles
+        let before = open.scene.announcements.spoken.count
+
+        // Act
+        await open.scene.settled { open.session.selectSpace(.one) }
+        let space = open.scene.announcements.spoken.dropFirst(before).map(AccessibilityAudit.normalised)
+        open.scene.screenReader.state = .notRunning
+        await open.scene.settled { tiles[1].performClick(nil) }
+        let silent = open.scene.announcements.spoken.dropFirst(before).map(AccessibilityAudit.normalised)
+        await open.close()
+
+        // Assert
+        #expect(space == ["Research"])
+        #expect(open.scene.announcements.priorities.dropFirst(before) == [.medium])
+        #expect(silent == space)
+    }
+
+    /// A change of the list's filter is announced once by what the list shows now: "Unread only" as View › Unread turns
+    /// it on, "All conversations" as it turns it off (DESIGN.md 3.32.6), at medium priority.
+    @Test func filterChangesAreAnnouncedOnceEach() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let before = open.scene.announcements.spoken.count
+
+        // Act
+        await open.scene.settled { open.window.perform(.unread) }
+        let on = Array(open.scene.announcements.spoken.dropFirst(before))
+        await open.scene.settled { open.window.perform(.unread) }
+        let off = Array(open.scene.announcements.spoken.dropFirst(before))
+        let priorities = Array(open.scene.announcements.priorities.dropFirst(before))
+        await open.close()
+
+        // Assert
+        #expect(on == [L10n.a11yUnreadOnly()])
+        #expect(off == [L10n.a11yUnreadOnly(), L10n.a11yAllConversations()])
+        #expect(priorities == [.medium, .medium])
     }
 
     /// Parts that only repeat or decorate are hidden: the rail's tab captions (the tabs read them), the message box's
@@ -146,17 +191,19 @@ struct VoiceOverSweepTests {
     }
 
     /// Search results read as a named list whose rows VoiceOver reaches, the tabs as "Result Types" with All
-    /// selected and the scope as its radio group; the result count is announced once for the query.
+    /// selected and the scope as its radio group; the result count is announced once for the query, at medium priority,
+    /// once typing has paused (the window's clock reaches the pause).
     @Test func searchResultsAreReachableAndTheirCountIsAnnouncedOnce() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(open.window.search)
         let window = open.window.window
+        let count = SearchWords.count(2)
 
         // Act
         await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.results.content?.cards.count == 2 }
+        await open.scene.settle { search.results.content?.cards.count == 2 && open.scene.announcements.spoken.contains(count) }
         window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: window)
         let tabs = Self.selection(in: L10n.a11ySearchTabs(), of: window)
@@ -170,7 +217,8 @@ struct VoiceOverSweepTests {
         #expect(rows.count >= 2, "\(rows.map(\.label))")
         #expect(tabs.map(\.selected) == [true, false, false, false], "\(tabs.map(\.label))")
         #expect(scope.map(\.selected) == [true, false], "\(scope.map(\.label))")
-        #expect(spoken.filter { $0 == SearchWords.count(2) }.count == 1, "\(spoken)")
+        #expect(spoken.filter { $0 == count }.count == 1, "\(spoken)")
+        #expect(open.scene.announcements.priorities.last == .medium)
     }
 
     /// The call window's controls read their names (the microphone, camera, screen share and leave controls among
@@ -188,6 +236,7 @@ struct VoiceOverSweepTests {
         let findings = VoiceOverSweep.findings(of: call)
         let main = VoiceOverSweep.findings(of: open.window.window)
         let images = VoiceOverSweep.labels(of: .image, in: call)
+        let labels = VoiceOverSweep.labels(of: call)
         await open.session.calls.registry.hangUp(in: open.rooms[0])
         await open.close()
 
@@ -196,6 +245,9 @@ struct VoiceOverSweepTests {
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(main.isEmpty, "\(main.joined(separator: "\n"))")
         #expect(!images.contains { AccessibilityAudit.symbolWords.contains($0) }, "\(images)")
+        for label in [L10n.callMuteMicrophone(), L10n.callCameraOn(), L10n.callShareScreen(), L10n.callDevices(), L10n.callLeave()] {
+            #expect(labels.contains(label), "no control of the call window reads \"\(label)\": \(labels)")
+        }
     }
 
     /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced.
@@ -244,27 +296,62 @@ struct VoiceOverSweepTests {
         #expect(fields.count == 1 && fields.allSatisfy { !$0.isEmpty }, "\(fields)")
     }
 
-    /// The conversation details sheet (⌥⌘I over a room) passes the audit, its tabs reading as the tab group "Details
-    /// Sections" with About selected.
+    /// The conversation details sheet (⌥⌘I over a room the account administers) passes the audit on its About, Members
+    /// and Settings tabs, its tabs reading as the tab group "Details Sections" with About selected; the Settings tab's
+    /// Who Can Join and Who Can Read History sheets pass too, each list of choices a radio group named after its question.
     @Test func detailsSheetPassesTheAudit() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"\#(AppScene.me.rawValue)":100,"\#(AppScene.alice.rawValue)":100}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [admin]])
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
 
         // Act
         window.perform(.toggleInspector)
         await open.commandsSettled()
+        await open.scene.settle { window.details.sheet?.content.tabs.contains(.settings) == true }
         let sheet = window.details.sheetWindow
+        let details = try #require(window.details.sheet)
+        var findings: [String] = []
         sheet?.layoutIfNeeded()
-        let findings = VoiceOverSweep.findings(of: sheet)
+        findings += VoiceOverSweep.findings(of: sheet).map { "About: \($0)" }
         let tabs = Self.selection(in: L10n.a11yDetailsTabs(), of: sheet)
+        for tab in [DetailsTab.members, .settings] {
+            details.select(tab)
+            sheet?.layoutIfNeeded()
+            findings += VoiceOverSweep.findings(of: sheet).map { "\(tab): \($0)" }
+        }
+        let settings = try #require(details.settings as? RoomSettingsTabController)
+        settings.editJoinRule()
+        let join = Self.hosting(settings.editSheet)
+        findings += VoiceOverSweep.findings(of: join).map { "Who Can Join: \($0)" }
+        let joinChoices = VoiceOverSweep.members(of: "Who can join", in: join)
+        settings.editSheet?.onCancel?()
+        settings.editHistory()
+        let history = Self.hosting(settings.editSheet)
+        findings += VoiceOverSweep.findings(of: history).map { "Who Can Read History: \($0)" }
+        let historyChoices = VoiceOverSweep.members(of: "Who can read history", in: history)
         await open.close()
 
         // Assert
         #expect(sheet != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         #expect(tabs.first?.selected == true && tabs.dropFirst().allSatisfy { !$0.selected }, "\(tabs)")
+        #expect(joinChoices.count >= 2 && joinChoices.allSatisfy { $0.role == .radioButton }, "\(joinChoices.map(\.label))")
+        #expect(historyChoices.count == 4 && historyChoices.allSatisfy { $0.role == .radioButton }, "\(historyChoices.map(\.label))")
+    }
+
+    /// `controller`'s view in a window of its own, laid out, never shown: a settings sheet that an offscreen window
+    /// never presents, so its accessibility tree is the one VoiceOver would walk in the sheet.
+    static func hosting(_ controller: NSViewController?) -> NSWindow? {
+        guard let controller else {
+            return nil
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = controller
+        window.layoutIfNeeded()
+        return window
     }
 
     /// File › New Room's sheet and File › Join Room's directory pass the audit.
@@ -286,6 +373,35 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(sheet != nil)
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
+    }
+
+    /// New Room's steps pass the audit: step 1's fields read their visible labels ("Name", "Topic"), never their example
+    /// placeholders, and step 2's Who can join reads as a radio group of that name whose radio buttons have tooltips
+    /// (DESIGN.md 3.32.2, 3.32.3).
+    @Test func newRoomStepsPassTheAuditAndFieldsReadTheirLabels() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        _ = await RoomFormsCompositionTests.form(in: open, pressing: { $0.perform(.newRoom) })
+        _ = await open.scene.rest()
+        let window = open.window.form?.window
+        let sheet = try #require(window?.contentViewController as? CreateRoomSheetController)
+        window?.layoutIfNeeded()
+
+        // Act
+        let fields = VoiceOverSweep.report(of: window).elements.filter { $0.role == .textField }.map { AccessibilityAudit.normalised($0.label) }
+        var draft = sheet.draft
+        draft.name = "Plans"
+        sheet.prefill(draft, step: 2)
+        window?.layoutIfNeeded()
+        let stepTwo = VoiceOverSweep.findings(of: window)
+        let choices = VoiceOverSweep.members(of: FormsCopy.whoCanJoin, in: window)
+        await open.close()
+
+        // Assert
+        #expect(fields == [FormsCopy.nameLabel, FormsCopy.topicLabel])
+        #expect(stepTwo.isEmpty, "\(stepTwo.joined(separator: "\n"))")
+        #expect(choices.count >= 2 && choices.allSatisfy { $0.role == .radioButton }, "\(choices.map(\.label))")
     }
 
     /// A person's profile passes the audit both ways it opens: the card a click on them opens, in its popover, and the

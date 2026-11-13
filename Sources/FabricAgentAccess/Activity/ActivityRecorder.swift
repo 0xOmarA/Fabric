@@ -157,6 +157,8 @@ package struct AgentStoreActivity: ActivityRecorder {
         var at: ServerInstant?
         if let account, case .known(let now) = await clock.now(on: account) {
             at = now
+        } else if account == nil {
+            at = await clock.nowOnAnyAccount()
         }
         let record = ActivityRecord(
             client: activity.client, account: account, tool: activity.tool.rawValue, outcome: activity.outcome, operation: activity.facts.operation, at: at)
@@ -188,8 +190,12 @@ package struct AgentStoreActivity: ActivityRecorder {
 
     /// Adds `refusals` to their account-less rows in one write, announced like any other.
     package func recordRefusals(_ refusals: [RefusalCount]) async {
+        guard !refusals.isEmpty else {
+            return
+        }
+        let at = await clock.nowOnAnyAccount()
         let counts = refusals.compactMap { refusal in
-            AccountlessCount(client: refusal.client, tool: refusal.tool.rawValue, outcome: .refused(code: refusal.code), count: refusal.count)
+            AccountlessCount(client: refusal.client, tool: refusal.tool.rawValue, outcome: .refused(code: refusal.code), count: refusal.count, at: at)
         }
         guard !counts.isEmpty else {
             return

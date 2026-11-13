@@ -757,7 +757,7 @@ package final class SettingsEditSheet: FormSheetController {
                 row.radio.tag = index
                 return row
             }
-            body = [FormKit.column(rows, spacing: 10)]
+            body = [FormChoiceList(question: title, rows: rows, spacing: 10)]
         case .history:
             title = "Who can read history"
             width = 420
@@ -767,7 +767,7 @@ package final class SettingsEditSheet: FormSheetController {
                 row.radio.tag = index
                 return row
             }
-            body = [FormKit.column(rows, spacing: 8)]
+            body = [FormChoiceList(question: title, rows: rows, spacing: 8)]
             if let footer = SettingsWords.historyFooter(draft.history, encrypted: model.settingsShown.encrypted) {
                 body.append(FormKit.label(footer, font: FormKit.helpFont, ink: .metaText, lines: 2))
             }

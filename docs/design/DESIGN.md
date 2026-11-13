@@ -1328,9 +1328,11 @@ Rules:
   by about 1.5 pt. Times and counts use monospaced digits so columns of times align.
 - Menus (13.5 pt on 26 pt rows, C65), tooltips, buttons, segmented controls, form controls and alerts use the system's
   fonts; Fabric sets none (`CustomViewAudit`, 5.5).
-- Nothing clips at the largest step: 3.0's `largestTextStepNeverClips` renders S1, S2 and S3 at `size28` and at
-  `size11`; every text run's sidecar frame is at least its fitting size, no run overlaps another, the avatar column
-  stays 36 pt and the body wraps.
+- Nothing clips at the largest step: 3.0's `largestTextStepNeverClips` renders the assembled window (the list, the
+  conversation with its message box, the thread in the right card) at `size30` (`t7`) and at `size11` (`t1`); in the
+  message rows and the composer, which the step scales, every label's sidecar frame holds its one line of text, no
+  run overlaps another of its row by more than a quarter of a line, the avatar column stays 36 pt and the body wraps
+  inside its card. Card headers keep their size and truncate a long topic by design, so they are not judged.
 - 2.6's contrast rules pair every role above with the background role it sits on (`textPairsMeetContrast`), and
   `ContrastSampler` (5.5) checks the rendered runs.
 
@@ -19590,7 +19592,10 @@ the docked call bar's and the header's plain title, `toolbarBandControlsAreTheTo
 - Words: Fabric's (3.0). Counts as digits with their noun ("2 mentions"). No colour words ("red"), no symbol names
   ("at sign"), and no role words ("button"), since VoiceOver speaks the role.
 - A symbol-only control's label is its action ("Add Reaction"); its tooltip adds the key ("Add Reaction ⌘T", 3.0). A
-  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it.
+  titled control's label is its visible title, so Voice Control's "Click Reply" reaches it; what the title leaves to
+  the context is its help (the profile's Message reads "Message", its help "Message Alice Liddell"). A text field reads
+  the visible label over it ("Name", "Topic"), never its example placeholder ("e.g. Design Review"), which VoiceOver
+  reads as the placeholder it is; a field with no label over it (a page's search field) reads its placeholder.
 - State lives in values: a switch, a checkbox and a checkmark item expose on or off as their value, not in the label.
   A flipping menu item is read by its current title.
 - Hidden from VoiceOver: the avatar beside a name it repeats, the field, the gutters, separators and a skeleton's
@@ -19608,27 +19613,38 @@ title; for every symbol-only control, the tooltip starts with the label).
   (3.4.10). Check: 3.4's `rowActionsAreVoiceOverActions`; 3.8's `hoverBarMatchesTheMenu`.
 - Rotors (`NSAccessibilityCustomRotor`) in the transcript: Messages, Unread Messages, Mentions, Links, Days (3.8).
   Check: `AccessibilityAudit` (each rotor reaches its targets in order).
-- Headings (`NSAccessibilityHeadingRole`, macOS 26). The conversation's name in the channel header, the right card's
-  title, the search results' title and every sheet's title are level 1; groups inside them (the Keyboard Shortcuts
-  page's groups, the support sheet's cards) are level 2. VoiceOver's heading keys then move from card to card. Check:
-  `cardTitlesAreHeadings` (new).
+- Headings (`NSAccessibilityHeadingRole`, macOS 26; `VoiceOverHeading`). The conversation's name in the channel header
+  (a heading around the name button, or around the name where no details open), the right card's title (the thread
+  card's "Thread", the profile panel's "Profile"), the search results' title and every sheet's title (C67's and the
+  forms' `FormSheetView`, a title of parts read as one heading) are headings; groups inside them (the Keyboard Shortcuts
+  page's groups, the support sheet's cards) will be too once those pages draw groups of their own. AppKit has no setter
+  for a heading's level (`NSAccessibilityHeadingLevelAttribute` is read only through the deprecated attribute API), so
+  Fabric's headings carry the role alone; VoiceOver's heading keys move from card to card all the same. Check:
+  `cardTitlesAreHeadings` (new; `HeadingsCompositionTests`, with its planted-mistake self-test).
 - The rail, the list pane, the conversation card, the right card and the search results are named groups, so
   VoiceOver's Window Spots reaches each (3.32.2).
 
 #### 3.32.5 Focus
 
-- Order. The key-view loop runs through the toolbar (Show Sidebar, Back, Forward, search), the rail (account tile,
-  tabs, space tiles, +, own avatar), the list pane (Filter, New Message, the outline, the "Unread mentions" capsule,
-  the footer lines' buttons), the conversation card (the header's star, name button, facepile, call split button, bell,
-  Find and More, the tabs, the message list, the jump pills, the composer and its controls) and the right card
-  (its header capsule, its content, its composer). F6 and ⇧F6 move to each region's first stop (3.0). With Keyboard
-  Navigation off, buttons take no keyboard focus, so a region whose first stop is a button takes focus on its content
-  instead: the list on its rows, the conversation card on its transcript, the right card on the thread card's
-  transcript or the first control of what it shows (decided for revision 3: F6 never lands where Tab could not).
-  Whether Keyboard Navigation is on is read from the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the
-  running app), so the loop's checks set it. The right card takes focus as a focus owner, so Escape there closes it
-  and returns focus to the owner before it. Check: `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` and
-  `f6CyclesTheFiveRegions`; `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
+- Order. The key-view loop runs through the toolbar (Back, Forward, search, Help: the band has no Show Sidebar,
+  3.3.2), the rail (account tile, tabs, space tiles, +, own avatar), the list pane (the scope button, Filter, New
+  Message, the outline, the "Unread mentions" capsule, the footer lines' buttons), the conversation card (the header's
+  star, name button, facepile, call split button, bell, Find and More, the tabs, the message list, the jump pills, the
+  composer's text view and then its controls) and the right card (its header capsule, its content, its composer's text
+  view and then its controls), then any control no region holds (a banner along the window's foot, the docked call
+  bar). F6 and ⇧F6 move to each region's first stop (3.0). The loop is Fabric's own (`KeyViewLoop`): `ShellWindow`
+  links it after every layout and before every Tab and ⇧Tab, the regions in this order as the window controller names
+  them and each region's stops in reading order (rows from the top, each from the leading edge), so the static
+  `nextKeyView` chain Full Keyboard Access and the audits read is the one Tab walks; AppKit's own recalculation, which
+  orders by geometry alone and ran only when Tab was pressed, is off. With Keyboard Navigation off, buttons take no
+  keyboard focus, so a region whose first stop is a button takes focus on its content instead: the list on its rows,
+  the conversation card on its transcript, the right card on the thread card's transcript or the first control of what
+  it shows (decided for revision 3: F6 never lands where Tab could not). Whether Keyboard Navigation is on is read from
+  the window (`ShellWindow.keyboardNavigation`, the Mac's setting in the running app), so the loop's checks set it. The
+  right card takes focus as a focus owner, so Escape there closes it and returns focus to the owner before it. Check:
+  `KeyViewLoopAudit`; 3.0's `keyViewLoopReachesEveryControl` (`KeyViewLoopCompositionTests`, with the rail's order and
+  a planted-mistake self-test; `KeyViewLoopTests` for the reading order) and `f6CyclesTheFiveRegions`;
+  `tabWithKeyboardNavigationStopsAtEveryControl`, `f6WithKeyboardNavigationLandsOnEachRegionsFirstStop`,
   `escapeInTheProfilePanelClosesItsDetailsAndReturnsFocusToItsOwner` (the profile panel's header buttons are stops, and
   Escape there closes the details as the panel's close does).
 - Where focus goes (ES 1.8.7): a click on a conversation row moves focus to that conversation's composer; Return in
@@ -19657,8 +19673,11 @@ title; for every symbol-only control, the tooltip starts with the label).
 
 #### 3.32.6 Announcements
 
-Announcements go out only while VoiceOver runs, as `NSAccessibility` `.announcementRequested` with a priority. They
-never repeat what the user just did and can see (no "Message sent"), and an event announces once.
+Announcements go out as the Accessibility framework's announcement with the table's priority (`VoiceOverPriority`,
+carried as the text's announcement priority attribute), and only while VoiceOver runs. They never repeat what the user just did and can see (no "Message sent"), and an event
+announces once. Toasts ([C70]'s `ToastPresenter`) and a sheet's outcome sentence have no production call site yet:
+the presenter announces at medium priority in its component test, and the departure sheets' outcomes are SwiftUI's
+(3.30.10), which the XCUI suite reads.
 
 | Event | Priority | Cap | Specified in |
 |-------|----------|-----|--------------|
@@ -19674,10 +19693,22 @@ never repeat what the user just did and can see (no "Message sent"), and an even
 | A field's error line appearing | medium | once per line | 3.22 |
 | An alert or sheet opening | none | VoiceOver reads a dialog by itself | 3.30.10 |
 
-Check: `announcementsStayWithinTheirCaps` (new: the accessibility recorder on the injected clock over a 100-message
-flood, two typers starting 1 s apart, a scope change, a toast, a health fact and a departure outcome: counts and
-priorities as the table); 3.10's `typingAnnouncementIsLimited`; 3.5's `scopeAndFilterChangesAreAnnounced`; [C70]'s
-`toastIsAnnounced`.
+Every announcement goes through `AccessibilityPosting.announce(_:priority:from:)` with its row's priority, and an
+announcer reads `ScreenReaderStatus` first (the window's `InterfaceParts.screenReader`, the workspace's in the app), as
+`NewMessageAnnouncer` and `TypingAnnouncer` do. A filter change announces what the list shows now: "Unread only",
+"Tagged Work", both, or "All conversations" (3.5.10). The search result count waits until neither the words nor the
+scope have changed for 1 s on the window's clock, then is announced once for those words, that scope and that count;
+the same words in another scope, and server results that arrive later and change the count, are announced again.
+
+Check: `announcementsStayWithinTheirCaps` (new, `AnnouncementsCompositionTests`: the scene's accessibility recorder
+on the injected clock over a 100-message flood, two typers starting 1 s apart through the window's `TypingAnnouncer`, a
+scope change and a health fact: counts and priorities as the table, with a planted-mistake self-test of the caps
+check; the toast and the departure outcome join it when they have production call sites); 3.10's
+`typingAnnouncementIsLimited` (`TypingAnnouncerTests`); 3.5's `scopeAndFilterChangesAreAnnounced` (the scope, "All
+conversations", "Unread only", "Tagged Work" and the views, once each at medium priority); [C70]'s `toastIsAnnounced`;
+the sweep's `viewChangesAreAnnouncedOnceEach`, `spaceScopeIsAnnouncedByItsNameOnlyWhileVoiceOverRuns` and
+`filterChangesAreAnnouncedOnceEach`; `resultCountIsAnnouncedOnceTypingPauses` and
+`laterServerResultsAreAnnouncedOnlyWhileVoiceOverRuns` on a manual clock.
 
 #### 3.32.7 Display settings and contrast
 
@@ -19689,7 +19720,8 @@ priorities as the table); 3.10's `typingAnnouncementIsLimited`; 3.5's `scopeAndF
   rows. Menus, popovers, alerts and sheets follow the system in each, with nothing set by Fabric.
 - Text size: the transcript, the composer and the right card follow `TranscriptScale`; the list follows the system's
   sidebar size (3.0). Menus, alerts, sheets and the Keyboard Shortcuts page keep the system's sizes. Nothing clips at
-  the largest step. Check: 3.0's `largestTextStepNeverClips`.
+  the largest step. Check: 3.0's `largestTextStepNeverClips` (`AccessibilityRenders`: set E's `t1` and `t7`, 11 and
+  30 pt, of the assembled window with the thread beside it, light and dark, read from the sidecars).
 - Voice Control: labels match visible titles and tooltips (3.32.3), so every control can be named aloud.
 
 #### 3.32.8 Checks and rubric
@@ -19702,6 +19734,51 @@ composer; a 100-message flood stays within the cap); `KeyViewLoopAudit`; 3.4's `
 `differentiateWithoutColorHasShapes`, `increaseContrastAddsEdges`, `reduceTransparencyFlattensFieldAndList` and
 `largestTextStepNeverClips`; `textPairsMeetContrast`; ES's freeze tests. New: `cardTitlesAreHeadings`,
 `focusRingsMeetThreeToOne`, `announcementsStayWithinTheirCaps`.
+
+The audit and its helpers, which every package that builds a control uses:
+
+- `AccessibilityAudit`'s rules (FabricUI; each planted as a defect and in its fixed form in
+  `AccessibilityAuditRulesTests`). ES 1.8.9's: every interactive element has a role (`missingRole`), a label, title
+  or value (`missingLabel`), and a name for each custom action (`unnamedAction`). On a control's cell, the element
+  VoiceOver reads:
+  - `labelNotOnCell`: a label set on the control that its cell does not carry;
+  - `roleNotOnCell`: a role set on the control that its cell does not answer (a pop-up still read as "button");
+  - `labelIsNotTitle`: a titled control whose label is not its visible title and does not start it with its first
+    phrase ("Members, 3" for "Members 3"); the title is the button's own, or for a button that draws its words in a
+    label inside it (a pill's "Message" beside its glyph), those words;
+  - `tooltipDoesNotStartWithLabel`: a symbol-only control (an image-only radio among them) whose tooltip does not start
+    with its label's first phrase;
+  - `keyInLabel`: a control's label that ends in a key equivalent ("Bold ⌘B"), which belongs in its tooltip. A glyph in
+    a row's label or inside a title is content (a message saying "press ⌘K", a conversation named "⇧ club"), not a key.
+
+  On every element: `unknownRole` (no role, or the unknown one), `unnamedImage`, `symbolName` (an element read by a
+  symbol's built-in words, "go down"), `looseRadioButton` (a radio button outside a named radio or tab group) and
+  `unnamedList` (a table, outline or list without a name). Over the views: `unreachable`, a control or table row that
+  shows and that the walk never reached. A control or row hidden on purpose names why with
+  `hideFromVoiceOver(because:)`; its reasons, `VoiceOverStandIn`, are the rule's named allow-list: `rowAction` (a
+  custom action of its row does the same, as a failed message's Retry and Delete) and `separator` (a table row that
+  only separates others, as Settings' hairline under Add Account). A control or row that shows and is hidden any other
+  way is unreachable, so hiding one by mistake fails the audit. A new reason is a new case with its doc comment, never a
+  type or a path.
+- The control helpers (`ControlAccessibility.swift`). AppKit reads a control through its cell and leaves the control out
+  of the tree, so a control is named, given a role, a value or help, and hidden only through the helpers, which write
+  the cell and the control: `setVoiceOverLabel`, `setVoiceOverRole`, `setVoiceOverValue`, `setVoiceOverHelp`,
+  `setVoiceOverElement`, `hideFromVoiceOver()` (a part that only repeats or decorates: a caption, a glyph),
+  `hideFromVoiceOver(because:)` (a control that shows) and `hideTreeFromVoiceOver()` (a row's parts that its own label
+  reads). `setAccessibilityLabel`, `setAccessibilityRole` and `setAccessibilityElement(false)` called on a control with
+  a cell are lint L44 findings. A view that is no control (a row, a card, a group) keeps AppKit's own setters.
+- `VoiceOverGroup`. Controls that share a view with other controls and make one choice (the rail's Views, the header's
+  Conversation Views, the search results' tabs, the details' sections) are gathered into a tab group or radio group
+  named for what they choose, with no view of its own: the host hands its children through `gather`. A form's radio
+  list is a `FormChoiceList`, a radio group named after its question ("Who can join", "Who Can Read History"), each
+  image-only radio's tooltip its title.
+- System parts. The VoiceOver sweep and the render matrix's audit leave out the same parts the system draws and names
+  (`AccessibilityAudit.isSystemPart`: the traffic lights, the toolbar's item viewers, a scroller's arrows and pages), so
+  the findings the critic packets and W14.15's whole-matrix check read are the sweep's.
+- The sweep (`VoiceOverSweepTests`, the production composition): the main window with a conversation and its thread,
+  the call window, the health card and footer, the details beside the conversation and the invite form, the details
+  sheet's About, Members and Settings tabs with Who Can Join and Who Can Read History, New Room's steps 1 and 2 and
+  Join Room, the profile card and panel, the sign-in pages and every Settings pane.
 
 - Rubric 3.32.a: the reading-order transcript `AccessibilityAudit` writes for the production window (S1's state, then
   S2's and S4's) reads like a person describing the screen: each region named once, each message once in 3.32.3's

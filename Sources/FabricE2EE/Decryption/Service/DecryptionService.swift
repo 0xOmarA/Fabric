@@ -67,6 +67,8 @@ package struct DecryptionService: Sendable {
         throws(StoreFailure) -> PreparedDecryptions
     {
         var results: [EventNid: PreDecryption] = [:]
+        let interval = Signposts.begin(.cryptoMegolmBatch)
+        defer { interval.end() }
         for event in events {
             guard case .absent = try DecryptedEventStore.presence(of: event.nid, in: snapshot),
                 case .named(let session, let ciphertext) = event.session
@@ -117,6 +119,11 @@ package struct DecryptionService: Sendable {
     /// left alone, and one whose session is not held is recorded undecryptable like a synced one. `room` is the
     /// container room, the only room a payload may name.
     package func decryptFetched(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard !events.isEmpty else {
+            return
+        }
+        let interval = Signposts.begin(.cryptoMegolmBatch)
+        defer { interval.end() }
         for event in events {
             _ = try decrypt(event, in: room, prepared: nil, txn: &txn)
         }
