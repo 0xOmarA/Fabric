@@ -169,17 +169,51 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
            "the timeline")
 
 
+POPUP_MENU_LAYER = 101
+
+
+def open_menus(app: kit.App) -> List[Dict[str, Any]]:
+    """The copy's windows at the pop-up menu level: an open context menu, as the window server shows it."""
+    return [w for w in kit.windows() if w["pid"] == app.pid and w["layer"] == POPUP_MENU_LAYER]
+
+
+def close_menu(t: Row, app: kit.App) -> bool:
+    """Closes the copy's open context menu: AXCancel on its menus, then, if it is still open after 2 s, a real left
+    click on the copy's own window's title bar, as a person dismisses a menu (never a key, never a click outside the
+    copy). True when no menu window of the copy is left."""
+    for node in [n for n in app.tree() if n["role"] == "AXMenu"]:
+        app.ax("action", f"path={node['path']}", "AXCancel", check=False)
+    try:
+        t.wait("the menu to close after AXCancel", lambda: not open_menus(app), 2)
+        return True
+    except Fail:
+        pass
+    window = next((n for n in app.tree(1) if n["role"] == "AXWindow" and n.get("frame")), None)
+    if window is not None:
+        app.click(f"path={window['path']}", at=(window["frame"][2] / 2, 6))
+    try:
+        t.wait("the menu to close after a click on the window's title bar", lambda: not open_menus(app), 3)
+        t.note("the menu ignored AXCancel and closed with a real click on the window's title bar")
+        return True
+    except Fail:
+        return False
+
+
 def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None:
-    """A real right-click on `target`: a menu opens; it holds at least the items the app says that element's menu holds
-    when the in-app step can read them, and at least one item when the app builds the menu only as it opens."""
+    """A real right-click on `target`: a menu opens (a pop-up menu window of the copy); it holds at least the items the
+    app says that element's menu holds when the in-app step can read them, and at least one item when the app builds the
+    menu only as it opens; it closes again."""
+    if open_menus(app) and not close_menu(t, app):
+        raise Fail(f"a menu of the app stayed open before the right-click on {what}")
     app.right_click(target)
     try:
-        t.wait(f"the menu of {what} after a right-click", lambda: [n for n in app.tree() if n["role"] == "AXMenu"], 10)
+        t.wait(f"the menu of {what} after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked {what} would see no menu") from None
     shown = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
-    app.ax("action", "role=AXMenu", "AXCancel", check=False)
-    t.wait(f"the menu of {what} to close", lambda: not [n for n in app.tree() if n["role"] == "AXMenu"], 10)
+    if not close_menu(t, app):
+        raise Fail(f"The menu of {what} stayed open: neither AXCancel nor a click on the window's title bar closed it, "
+                   f"so a person would have to press Escape")
     try:
         claimed: Optional[List[str]] = [i["title"] for i in app.in_app_menu_items(target, what)
                                         if not i.get("separator") and not i.get("hidden") and i.get("title")]
@@ -188,7 +222,7 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
         t.note(f"the app's own list for {what} cannot be read without opening the menu ({str(failure)[:160]})")
     if claimed is None:
         t.check(bool(shown), f"a right-click on {what} opened its menu: {shown}" if shown else
-                f"A person who right-clicked {what} would see an empty menu")
+                f"A person who right-clicked {what} would see a menu Accessibility shows no item of")
         return
     missing = [title for title in claimed if title not in shown]
     t.check(bool(claimed) and not missing, f"a right-click on {what} opened its menu with every item the app claims "
