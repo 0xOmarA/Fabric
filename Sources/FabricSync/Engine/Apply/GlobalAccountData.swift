@@ -11,12 +11,13 @@ package import FabricWork
 /// delivered and mark older unread events for a recount, never recounting inline); `m.direct` replaces
 /// `direct_entry` and marks `accountData` at every room whose directness changed, so only those summaries are
 /// recomputed; `m.ignored_user_list` replaces `ignored_user`, marks the rooms whose display depends on its changed
-/// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user (DC 9.9); `m.invite_permission_config`
+/// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user and `sync.unignoreRefetch` for the
+/// rooms that can lack the messages the server withheld from them (DC 9.9); `m.invite_permission_config`
 /// marks every invited room when it turns the blocking of invitations on or off, since `InviteVisibility` hides or
 /// shows all of them (DC 9.2). An event that does not decode is skipped: without a type it has no key.
 package enum GlobalAccountData {
-    /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes an unignore asks
-    /// for are created through `creator` under `trace`, the response's.
+    /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes and refetches an
+    /// unignore asks for are created through `creator` under `trace`, the response's.
     package static func write(
         _ events: [Decoded<AccountDataEvent>], creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
@@ -125,8 +126,16 @@ enum IgnoredUserList {
     /// off), and rooms where they have a message newer than the preview, or any message when there is no preview (an
     /// unignore can bring it back even where the store holds no member event of theirs). Each removed user also queues
     /// `sync.refreshRoomState` for every joined room they are joined to, and for no other room: the server
-    /// withheld their events while they were ignored, and a refresh of those rooms is all an unignore costs,
+    /// withheld their events while they were ignored, and a refresh of those rooms is all the state an unignore costs,
     /// never a resync of the account (DC 9.9, STARTUP-05). A refresh already live for a room is reused.
+    ///
+    /// The server also withheld their messages, from the stream and from every page fetched while they were ignored, and
+    /// never sends them later (spec `ignore_users.md`). So each removed user queues `sync.unignoreRefetch` for every joined
+    /// room that can lack them: the rooms where they hold any membership, and the rooms whose member list the store holds
+    /// only in part (they may be members the store has not seen). Its stop is the oldest main event placed since the user
+    /// was ignored (`ignored_user.since_commit`; the earliest over the users removed at once), or the newest main event when
+    /// none was, so its pages cover exactly the stretches the store filled while the user was ignored, plus the room's
+    /// newest page; a room with no main event has nothing to refetch.
     static func replace(
         with content: EventContentView, creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
@@ -137,16 +146,35 @@ enum IgnoredUserList {
         }
         let before = Set(try txn.query(IgnoredUserRowsQuery.all, NoBindings()))
         var refreshed: Set<RoomId> = []
+        var refetched: [RoomId: Int64] = [:]
+        let partial = try txn.query(RefetchRoomsQuery.partialMembers, NoBindings()).compactMap { try? RoomId($0) }
         for user in before.subtracting(after) {
             let rooms = try IgnoredUserRooms(of: user, in: txn)
+            let since = try txn.query(IgnoredSinceQuery.ofUser, user).first ?? 0
             try txn.execute(IgnoredUserWrite.delete, user, effect: rooms.effect)
             refreshed.formUnion(rooms.shared)
+            for room in rooms.membered + partial {
+                refetched[room] = min(refetched[room] ?? since, since)
+            }
         }
         for user in after.subtracting(before) {
             try txn.execute(IgnoredUserWrite.insert, user, effect: try IgnoredUserRooms(of: user, in: txn).effect)
         }
         for room in refreshed.sorted(by: { $0.rawValue < $1.rawValue }) {
             _ = try RefreshRoomStateKind.enqueue(room, creator: creator, trace: trace, in: &txn)
+        }
+        for (room, since) in refetched.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            guard case .interned(let roomNid) = try txn.lookup(room) else {
+                continue
+            }
+            var stop = try txn.query(RefetchStopQuery.oldestPlacedSince, Parameters(roomNid, since)).first
+            if stop == nil {
+                stop = try txn.query(RefetchNewestQuery.ofRoom, roomNid).first
+            }
+            guard let stop, let event = try? EventId(stop) else {
+                continue
+            }
+            _ = try UnignoreRefetchKind.enqueue(room, stop: event, creator: creator, trace: trace, in: &txn)
         }
     }
 
@@ -195,14 +223,17 @@ private struct IgnoredUserRooms {
     /// back, whether or not the store holds the user's member event).
     let previews: [RoomId]
 
-    /// Reads the four sets.
+    /// Joined rooms where the user holds any membership.
+    let membered: [RoomId]
+
+    /// Reads the five sets.
     init(of user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) {
         invites = try txn.query(IgnoredUserRoomsQuery.invites, user).compactMap { try? RoomId($0) }
         directs = try txn.query(IgnoredUserRoomsQuery.directs, user).compactMap { try? RoomId($0) }
         shared = try txn.query(IgnoredUserRoomsQuery.shared, user).compactMap { try? RoomId($0) }
-        let deciding = try txn.query(IgnoredUserRoomsQuery.membered, user) + txn.query(IgnoredUserRoomsQuery.previewed, user)
-            + txn.query(IgnoredUserRoomsQuery.newerThanPreview, user)
-        previews = deciding.compactMap { try? RoomId($0) }
+        membered = try txn.query(IgnoredUserRoomsQuery.membered, user).compactMap { try? RoomId($0) }
+        let deciding = try txn.query(IgnoredUserRoomsQuery.previewed, user) + txn.query(IgnoredUserRoomsQuery.newerThanPreview, user)
+        previews = membered + deciding.compactMap { try? RoomId($0) }
     }
 
     /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
@@ -316,6 +347,89 @@ private enum IgnoredUserRowsQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT user_nid FROM ignored_user" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// When the account began to ignore a user.
+private enum IgnoredSinceQuery: StoreQuery {
+    /// One user's row.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// `since_commit`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT since_commit FROM ignored_user WHERE user_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The joined rooms whose member list the store holds only in part.
+private enum RefetchRoomsQuery: StoreQuery {
+    /// All of them.
+    case partialMembers
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT r.room_id FROM room_meta AS rm JOIN room_ref AS r ON r.room_nid = rm.room_nid WHERE rm.own_membership = 1 AND rm.member_coverage = 1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The event a refetch pages back to: the oldest event of a room's main sequence placed at or after a commit (one scan of
+/// the room's main items, which the refetch pages through anyway).
+private enum RefetchStopQuery: StoreQuery {
+    /// The oldest one.
+    case oldestPlacedSince
+
+    /// The room and the commit.
+    typealias Bindings = Parameters<RoomNid, Int64>
+    /// An event ID.
+    typealias Row = String
+
+    /// The SQL; main is `role = 1`, an event item `kind = 1`.
+    var sql: StaticString {
+        """
+        SELECT r.event_id FROM timeline_sequence AS s
+        JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
+        JOIN event_ref AS r ON r.event_nid = i.event_nid
+        WHERE s.room_nid = ?1 AND s.role = 1 AND i.kind = 1 AND i.inserted_commit >= ?2
+        ORDER BY i.order_key LIMIT 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The newest event of a room's main sequence.
+private enum RefetchNewestQuery: StoreQuery {
+    /// Of one room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// An event ID.
+    typealias Row = String
+
+    /// The SQL; main is `role = 1`, an event item `kind = 1`.
+    var sql: StaticString {
+        """
+        SELECT r.event_id FROM timeline_sequence AS s
+        JOIN timeline_item AS i ON i.sequence_id = s.sequence_id
+        JOIN event_ref AS r ON r.event_nid = i.event_nid
+        WHERE s.room_nid = ?1 AND s.role = 1 AND i.kind = 1
+        ORDER BY i.order_key DESC LIMIT 1
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
