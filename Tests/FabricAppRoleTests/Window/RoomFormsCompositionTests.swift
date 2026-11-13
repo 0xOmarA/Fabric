@@ -396,6 +396,32 @@ struct RoomFormsCompositionTests {
         #expect(server == open.account.userId.server.rawValue)
     }
 
+    /// File › New Group or Room's step 3, as the window shows it, holds one People field: the field Create reads. A sheet
+    /// that kept earlier step 3s in its tree had an assistive application fill a field Create never read.
+    @Test func newGroupStepThreeHoldsOnePeopleField() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        _ = await Self.form(in: open, pressing: { $0.perform(.newRoom) })
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        let window = open.window.form?.window
+
+        // Act
+        sheet.next()
+        _ = await open.scene.rest()
+        sheet.next()
+        _ = await open.scene.rest()
+        window?.layoutIfNeeded()
+        let fields = AccessibilityAudit.audit(window?.contentView).elements.filter { $0.label == FormsCopy.peoplePlaceholder }
+        let live = sheet.picker?.field.input
+        await open.close()
+
+        // Assert
+        #expect(sheet.stepShown == 3)
+        #expect(fields.count == 1, "\(fields.map(\.path))")
+        #expect(fields.first.map { ($0.element as AnyObject) === live || ($0.element as AnyObject) === live?.cell } == true)
+    }
+
     /// Room Info's Report Room whose first answer is lost: the report intent sends it again, and the form reads sent once
     /// the second request is answered.
     @Test func reportWithALostResponseIsSentAgainThroughTheApp() async throws {

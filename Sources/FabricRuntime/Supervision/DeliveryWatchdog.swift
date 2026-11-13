@@ -22,7 +22,8 @@ internal import os
 /// group.addTask { await watchdog.watch() }
 /// ```
 package final class DeliveryWatchdog: Sendable {
-    /// How often the verdict is re-read while nothing reports (the stall and catch-up states change with time).
+    /// How often the verdict is re-read while nothing reports (the stall state changes with time); a catch-up state that
+    /// changes with time is re-read at its own instant (`SyncLivenessModel.nextHealthReading`).
     package static let checkInterval: Duration = .seconds(30)
 
     /// The account.
@@ -56,8 +57,11 @@ package final class DeliveryWatchdog: Sendable {
         while !Task.isCancelled {
             let generation = reported.generation
             let now = awake.elapsed()
-            let (verdict, unreadable, next, storage) = state.withLock { state in
-                (state.model.verdict(at: now), state.unreadable, state.model.nextRestartReading(after: now), state.storage)
+            let (verdict, unreadable, next, healthNext, storage) = state.withLock { state in
+                (
+                    state.model.verdict(at: now), state.unreadable, state.model.nextRestartReading(after: now),
+                    state.model.nextHealthReading(after: now), state.storage
+                )
             }
             if storage != publishedStorage {
                 await publish(storage)
@@ -73,7 +77,7 @@ package final class DeliveryWatchdog: Sendable {
                 await publish(health)
                 published = health
             }
-            let wake = min(next ?? now + Self.checkInterval, now + Self.checkInterval)
+            let wake = [next, healthNext].compactMap { $0 }.reduce(now + Self.checkInterval, min)
             await wait(since: generation, until: wake)
         }
     }

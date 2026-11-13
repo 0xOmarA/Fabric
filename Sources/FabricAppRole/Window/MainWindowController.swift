@@ -107,6 +107,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// Each open account's own photo as its profile names it: the subscription to its picture and the picture once
+    /// decoded, which the rail's own avatar and the account and profile menus show (3.3.4, 3.19).
+    package internal(set) var ownPhotos: [AccountKey: OwnPhotoShown] = [:]
     /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
@@ -189,6 +192,11 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The window or sheet the verification sheet is on, while one shows.
+    var verificationParent: NSWindow?
+    /// What the verification sheet's own close does (its Cancel and close ×), while one shows: it ends the sheet and
+    /// cancels its flow at the other device while the flow is open. A quit closes the sheet through it.
+    var verificationClose: (@MainActor () -> Void)?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
@@ -411,6 +419,9 @@ package final class MainWindowController: NSWindowController {
             self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
+        menuBar.fillTags = { [weak self] menu in
+            self?.fillShownTags(menu)
+        }
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
@@ -423,6 +434,10 @@ package final class MainWindowController: NSWindowController {
         split.layoutChanged = { [weak self] in
             placeCards()
             self?.search?.presenter.followLayout()
+        }
+        let typingFocus = focus
+        window.typing = { event in
+            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -649,6 +664,9 @@ package final class MainWindowController: NSWindowController {
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
         }
+        session.list.rowMenu = { [weak self] row in
+            self?.sidebarMenu(for: row)
+        }
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()
@@ -739,6 +757,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.mentionsTile?.tabCount = 0
         shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()
@@ -1213,6 +1232,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
+    /// Own photos decoded and drawn on the rail (each arrival of one, tests read it).
+    package var ownPhotosShown = 0
     /// Export Logs sheets presented.
     package var exportSheetsPresented = 0
     /// Times Settings was opened.

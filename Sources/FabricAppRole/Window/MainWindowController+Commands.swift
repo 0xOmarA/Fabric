@@ -50,7 +50,7 @@ extension MainWindowController: MenuCommandHandling {
             messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search, .home, .directMessages:
+        case .searchAllRooms, .search, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -126,6 +126,7 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation: findInConversation()
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
+        case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -717,6 +718,19 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
+    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// asking.
+    var lossAtQuit: String? {
+        switch self {
+        case .createRoom: AppCopy.quitLosesNewRoom
+        case .invite: AppCopy.quitLosesInvitations
+        case .report: AppCopy.quitLosesReport
+        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .directory, .spaceExplorer, .roomPreview: nil
+        }
+    }
 
     /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
     /// page asks for (`FormHosting.dialogWindow`).

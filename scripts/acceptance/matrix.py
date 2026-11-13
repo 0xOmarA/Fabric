@@ -95,10 +95,13 @@ class User:
         return list(self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/joined_members").get("joined", {}).keys())
 
     def membership(self, room: str, user_id: str) -> Optional[str]:
+        """`user_id`'s membership in `room` as this user reads its member event; `None` when it reads none. A user who
+        is not in the room reads none: tuwunel answers 404, Synapse refuses the read of the room's state with 403
+        M_FORBIDDEN ("not in room")."""
         try:
             state = self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/state/m.room.member/{quote(user_id)}")
         except MatrixError as error:
-            if error.status == 404:
+            if error.status == 404 or (error.status == 403 and '"M_FORBIDDEN"' in error.body and "not in room" in error.body):
                 return None
             raise
         return state.get("membership")

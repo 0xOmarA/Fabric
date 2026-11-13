@@ -10,6 +10,8 @@ package import FabricUI
 package final class SessionSidebarController: NSViewController {
     /// The room list.
     package let list: RoomListViewController
+    /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
+    package private(set) var replacement: NSViewController?
 
     /// The pane's content over `list`.
     package init(list: RoomListViewController) {
@@ -32,9 +34,30 @@ package final class SessionSidebarController: NSViewController {
         view = container
     }
 
-    /// The list fills the pane.
+    /// The list, or the view in its place, fills the pane.
     package override func viewDidLayout() {
         super.viewDidLayout()
         list.view.frame = view.bounds
+        replacement?.view.frame = view.bounds
+    }
+
+    /// Shows `controller` in the room list's place, or the room list again with nil. The room list keeps its scope,
+    /// filter, selection and scroll position underneath.
+    package func showReplacement(_ controller: NSViewController?) {
+        guard controller !== replacement else {
+            return
+        }
+        if let shown = replacement {
+            shown.view.removeFromSuperview()
+            shown.removeFromParent()
+        }
+        replacement = controller
+        if let controller {
+            addChild(controller)
+            view.addSubview(controller.view)
+            controller.view.frame = view.bounds
+        }
+        list.view.isHidden = controller != nil
+        view.needsLayout = true
     }
 }

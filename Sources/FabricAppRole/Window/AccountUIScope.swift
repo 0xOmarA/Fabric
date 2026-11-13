@@ -421,6 +421,31 @@ package final class AccountUIScope {
         }
     }
 
+    /// The app is about to quit (DESIGN.md 3.30.4; `FabricApplication`): what the account shows on or over the main window
+    /// that loses nothing when it goes (the first-run pages with their wait for another device, the details sheet, an
+    /// informing message, an open menu, a profile card, the composers' suggestions) is taken down, newest first, as the
+    /// departure takes it down; with `everything` also what holds work (a form, a question), once the person chose to
+    /// quit over it or the session ends. The verification sheet is not taken down here: the window closes it through its
+    /// own close first (`MainWindowController.clearForQuit(everything:)`), which cancels its flow at the other device. Its
+    /// windows of their own stay (View Source, galleries, the media viewers, the call surfaces, Settings' panes and the
+    /// profile panel), and the scope stays live, so the quit question
+    /// registers with it and an answer of Cancel leaves the account as it was otherwise.
+    package func closeForQuit(everything: Bool) {
+        let kinds = everything ? Self.losesNothingAtQuit.union(Self.holdsWorkAtQuit) : Self.losesNothingAtQuit
+        let closing = entries.filter { kinds.contains($0.value.kind) }.sorted { $0.key > $1.key }
+        for (number, entry) in closing {
+            entries[number] = nil
+            entry.takeDown()
+        }
+    }
+
+    /// What a quit takes down without asking.
+    private static let losesNothingAtQuit: Set<AccountPresentationKind> = [
+        .firstRun, .detailsSheet, .message, .menu, .profileCard, .composerSuggestions,
+    ]
+    /// What a quit takes down only once the person chose to quit over it, or the session ends.
+    private static let holdsWorkAtQuit: Set<AccountPresentationKind> = [.form, .question]
+
     // MARK: Bookkeeping
 
     /// The next number of an entry or a flight.

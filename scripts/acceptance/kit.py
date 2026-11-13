@@ -1265,6 +1265,32 @@ def windows() -> List[Dict[str, Any]]:
     return [json.loads(line) for line in drive(["windows"], check=True).stdout.splitlines() if line.startswith("{")]
 
 
+# The process that draws macOS's "<app> quit unexpectedly" window, and how long a crashed row looks for a new one.
+PROBLEM_REPORTER = "Problem Reporter"
+PROBLEM_REPORTER_WAIT = 10.0
+
+
+def problem_reporter_windows() -> List[Dict[str, Any]]:
+    """The on-screen windows of macOS's Problem Reporter, by owner name (`axdrive windows`: CGWindowListCopyWindowInfo
+    and the owner's Accessibility titles; nothing is captured), or none when the windows cannot be read now."""
+    try:
+        return [window for window in windows() if window.get("owner") == PROBLEM_REPORTER]
+    except (SetupError, subprocess.SubprocessError, OSError, ValueError):
+        return []
+
+
+def new_problem_reporter_windows(before: List[Dict[str, Any]], wait: float) -> List[Dict[str, Any]]:
+    """The Problem Reporter windows on screen that were not in `before`, looked for over `wait` seconds (macOS opens the
+    window a few seconds after the crash report is written)."""
+    known = {window.get("number") for window in before}
+    deadline = time.monotonic() + wait
+    while True:
+        appeared = [window for window in problem_reporter_windows() if window.get("number") not in known]
+        if appeared or time.monotonic() >= deadline:
+            return appeared
+        time.sleep(0.5)
+
+
 def screen_locked() -> bool:
     """Whether the login session's screen is locked (CGSSessionScreenIsLocked)."""
     return drive(["locked"], check=True).stdout.strip() == "yes"
@@ -1281,8 +1307,12 @@ def check_accessibility() -> None:
 
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
-    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
-    process this object started, through its own Popen, so two servers never share one database."""
+    on the same database (a row's retry part), its log continued; `restart(changes)` does the same with changed
+    configuration; a `start()` while it still runs first ends the process this object started, through its own Popen,
+    so two servers never share one database. `log_text()` is the server's own log."""
+
+    # The file the server writes its log to, in its folder.
+    LOG = "tuwunel.log"
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1300,8 +1330,8 @@ class Server:
         restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
-        config.write_text("\n".join([
-            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+        settings = [
+            'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
             'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
             f'registration_token = "{REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
             "allow_guest_registration = true", "grant_admin_to_first_user = false", "create_admin_room = false",
@@ -1309,7 +1339,8 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ] + self.extra_config) + "\n")
+        ]
+        config.write_text("\n".join(["[global]"] + merged_settings(settings, self.extra_config, self.SEPARATOR)) + "\n")
         # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
         with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
             self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
@@ -1328,12 +1359,31 @@ class Server:
         earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
         starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
         the runner's guard (`stop_processes`), never ended here."""
-        holders = port_listeners(self.port)
-        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
-            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+        alive = self.process is not None and self.process.poll() is None
+        listening = listens(self.process.pid, self.port) if alive and self.process is not None else False
+        if not alive or listening is False:
+            state = "exited" if not alive else f"pid {self.process.pid}, not listening there"
             self.stop()
-            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
-                             f"{holders or 'nothing'}; see {self.folder}")
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: another process holds the "
+                             f"port; see {self.folder}")
+
+    def restart(self, changes: Sequence[str]) -> "Server":
+        """Restarts the server on its own state (database, media, secrets, log continued) with `changes` to its
+        configuration, each a line in the server's own words that replaces the line of the same key or adds one:
+        tuwunel's `key = value` of `[global]` (`access_token_ttl = 40`), Synapse's top-level `key: value` in YAML
+        (`refresh_token_lifetime: 2s`; a nested value in flow style, `presence: {"enabled": false}`). The changes stay
+        for later restarts. The app keeps running and reconnects."""
+        self.extra_config = merged_settings(self.extra_config, changes, self.SEPARATOR)
+        self.stop()
+        return self.start()
+
+    def log_text(self) -> str:
+        """The server's own log as text, all of it since its first start ("" before it wrote one)."""
+        path = self.folder / self.LOG
+        return path.read_text(errors="replace") if path.exists() else ""
+
+    # What separates a configuration line's key from its value.
+    SEPARATOR = "="
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1350,10 +1400,24 @@ class Server:
                 self.process.wait(5)
 
 
-def port_listeners(port: int) -> List[int]:
-    """The pids listening on loopback TCP `port`, as lsof reads them."""
-    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
-    return sorted({int(p) for p in out.split() if p.isdigit()})
+def merged_settings(lines: Sequence[str], changes: Sequence[str], separator: str) -> List[str]:
+    """`lines` with each line of `changes` replacing the line of the same key (the text before `separator`) or added at
+    the end, so a server's configuration never names a key twice (tuwunel refuses a duplicate TOML key)."""
+    def key(line: str) -> str:
+        return line.split(separator, 1)[0].strip()
+    changed = {key(line) for line in changes}
+    return [line for line in lines if key(line) not in changed] + list(changes)
+
+
+def listens(pid: int, port: int) -> Optional[bool]:
+    """Whether `pid` listens on TCP `port`, as lsof reads that one process (`-a -p`, never the whole system, which took
+    over two minutes on the busy Mac; `-b` skips calls that can block); `None` when lsof cannot say in time."""
+    try:
+        out = run(["/usr/sbin/lsof", "-a", "-b", "-w", "-nP", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                  check=False, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    return str(pid) in out.split()
 
 
 class SynapseServer(Server):
@@ -1366,6 +1430,9 @@ class SynapseServer(Server):
     `stop()` then `start()` restarts it with its state: the same database and media store, the same configuration
     and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
     clones the template, and a first start on a folder that already holds a database starts from an empty one."""
+
+    LOG = "synapse.log"
+    SEPARATOR = ":"
 
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
@@ -1381,14 +1448,16 @@ class SynapseServer(Server):
             template = synapse_template(self.folder / "template-build")
             shutil.copytree(template / "db", self.folder / "db")
             self.secret = secrets.token_hex(16)
-            config = write_synapse_config(self.folder, self.port, self.secret)
-            self.configs = ["-c", str(config)]
-            if self.extra_config:
-                extra = self.folder / "extra.yaml"
-                extra.write_text("\n".join(self.extra_config) + "\n")
-                self.configs += ["-c", str(extra)]
+            self.main_config = write_synapse_config(self.folder, self.port, self.secret)
+        # The row's own settings go in a second file, whose top-level keys replace the runner's; written at every start,
+        # so a restart with changes (`restart`) takes them.
+        configs = ["-c", str(self.main_config)]
+        extra = self.folder / "extra.yaml"
+        if self.extra_config:
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
         with open(self.folder / "synapse.log", "a" if restart else "w") as log:
-            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
                                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
@@ -1603,7 +1672,9 @@ class DriverCheck:
 
 
 # The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
-ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "right-click", "drag")
+# The modifiers a real click may hold (`App.click`).
+CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
 ACTION_WINDOW_WAIT = 5.0
 
@@ -1823,9 +1894,58 @@ class App:
         """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
-    def press(self, query: str) -> None:
+    def press(self, query: str, real_click: bool = False) -> None:
+        """Presses the element `query` finds: through Accessibility, or with `real_click` as a person's left click at its
+        middle (`click`)."""
+        if real_click:
+            self.click(query)
+            return
         self.compare_query("press", query)
         self.ax("press", query)
+
+    # Real clicks: mouse-down and mouse-up the outside driver posts to this app's own process, never to the session, at
+    # a point of an element, with the window under it named, so the app's own hit testing decides what is reached. The
+    # real pointer does not move and the frontmost application does not change (scripts/acceptance/click_probe.py).
+    # A test copy is never the active application, and AppKit treats a plain left click (and a double click, and a
+    # drag) on a view that does not take the first click of an inactive window, a table row or text, as the click that
+    # would activate the app, and drops it, as it drops a person's first click there: such a click shows nothing about
+    # the view. A button or any view that takes the first click, a right click, a control-click and a command-click
+    # reach the view. They need the outside
+    # driver: on the in-app one (a locked screen) the row is skipped.
+
+    def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),
+              count: int = 1) -> None:
+        """A real left click on the element `query` finds: at its middle, or at `at` (x, y points from its top-left),
+        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click)."""
+        if count not in (1, 2, 3):
+            raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
+        self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
+
+    def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
+        """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
+        self.post_click("right-click", query, at, modifiers, [])
+
+    def drag(self, query: str, start: Tuple[float, float], end: Tuple[float, float], modifiers: Sequence[str] = ()) -> None:
+        """A real left drag within the element `query` finds, from `start` to `end` (x, y points from its top-left)."""
+        self.post_click("drag", query, start, modifiers, ["--to", self.point(end)])
+
+    def post_click(self, command: str, query: str, at: Optional[Tuple[float, float]], modifiers: Sequence[str],
+                   rest: List[str]) -> None:
+        if self.row.driver == backends.IN_APP:
+            # Real clicks are the outside driver's: a locked screen gives it no windows.
+            raise WindowsUnreachable()
+        unknown = [m for m in modifiers if m not in CLICK_MODIFIERS]
+        if unknown:
+            raise SetupError(f"unknown modifiers {unknown}; any of {', '.join(CLICK_MODIFIERS)}")
+        options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
+        options += ["--modifiers", ",".join(modifiers)] if modifiers else []
+        self.ax(command, query, *options, *rest)
+
+    @staticmethod
+    def point(at: Tuple[float, float]) -> str:
+        if len(at) != 2 or any(not isinstance(v, (int, float)) or v < 0 for v in at):
+            raise SetupError(f"a point is (x, y), points from the element's top-left, not {at!r}")
+        return f"{at[0]:g},{at[1]:g}"
 
     def set(self, query: str, value: str) -> None:
         self.compare_query("set", query)
@@ -1870,31 +1990,199 @@ class App:
         """Lets a frozen app run on (SIGCONT)."""
         self.signal(signal.SIGCONT)
 
+    # The questions the app may ask on the way out, in the order it asks them, each with the button that quits: "Quit
+    # Fabric?" over a box that holds typed work or a choice (DESIGN.md 3.30.4, `FabricApplication`), found by the name
+    # the app gives its sheet; then the notifications dialog, when quitting would stop notifications that arrive while
+    # it is open, found by its button.
+    QUIT_QUESTIONS = (("Quit Fabric?", "Quit"), (None, "Quit Anyway"))
+
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
-        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
+        asks whether to quit (`QUIT_QUESTIONS`), the step answers each question once with its quitting button, keeps
+        the app's words in `asked` (both questions' words, in order, when it asked both) and quotes them in the
+        evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
         deadline = time.monotonic() + timeout
-        answered = False
+        answered: List[str] = []
         while self.alive():
             # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
             # look that meets the end costs a second, not the driver's whole patience (7 s measured).
-            if not answered and self.alive() and self.find(role="AXButton", exact="Quit Anyway", quick=True):
-                tree = self.tree()
-                sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
-                words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
-                         and n.get("value")]
-                self.press("role=AXButton;exact=Quit Anyway")
-                self.asked = ' '.join(words)
-                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
-                answered = True
+            for title, button in self.QUIT_QUESTIONS:
+                if button in answered or not self.alive():
+                    continue
+                if title is not None:
+                    sheet = self.find(role="AXSheet", exact=title, quick=True)
+                    if not sheet:
+                        continue
+                    words = self.sheet_words(sheet["path"])
+                    self.press(f"role=AXButton;exact={button};within={sheet['path']}")
+                else:
+                    found = self.find(role="AXButton", exact=button, quick=True)
+                    if not found:
+                        continue
+                    # The words of the sheet that holds the button: another box may still be open behind it.
+                    tree = self.tree()
+                    holders = [n["path"] for n in tree if n["role"] == "AXSheet" and found["path"].startswith(n["path"] + "/")]
+                    words = self.sheet_words(max(holders, key=len, default="-"), tree)
+                    self.press(f"role=AXButton;exact={button}")
+                answered.append(button)
+                said = ' '.join(words)
+                self.asked = said if self.asked is None else f"{self.asked} {said}"
+                self.row.note(f"Quit {'first ' if len(answered) == 1 else 'then '}asked: \u201c{said}\u201d; answered {button}")
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
             time.sleep(0.2)
         return time.monotonic() - started
+
+    def sheet_words(self, sheet: str, tree: Optional[List[Dict[str, Any]]] = None) -> List[str]:
+        """The texts the sheet at the path `sheet` shows, in the tree's order (read now unless `tree` is given)."""
+        nodes = self.tree() if tree is None else tree
+        return [n["value"] for n in nodes if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText" and n.get("value")]
+
+
+# MARK: Crashes
+
+
+# A test copy's crash file (Sources/FabricCrashFile): `crash-<role>-<pid>.txt` in its data root, written by the handler
+# of a fatal signal, which then ends the process with CRASH_EXIT_BASE plus the signal instead of letting it die of it.
+CRASH_FILE = re.compile(r"^crash-(app|agent)-(\d+)\.txt$")
+CRASH_HEADER = re.compile(r"^fabric test crash: (\w+) \(signal (\d+)\) in the (\w+) role, pid (\d+)")
+CRASH_EXIT_BASE = 96
+# Where macOS writes the crash reports of the user's processes, in case a crash bypasses the handler.
+DIAGNOSTIC_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+# Images whose frames say how the process crashed rather than where Fabric's code was: the handler and the signal
+# trampoline, the Swift runtime's trap, and the C library's abort.
+CRASH_MACHINERY = ("libsystem_platform", "libsystem_kernel", "libsystem_pthread", "libsystem_c", "libswiftCore",
+                   "libdyld", "dyld")
+CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
+# How long a row whose app died waits for macOS's report to appear when no crash file explains the death.
+CRASH_REPORT_WAIT = 10.0
+# The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
+PLANTED_CRASH: Optional[str] = None
+
+
+class Crash:
+    """One crash of a row's process: from the copy's crash file or from a macOS crash report."""
+
+    def __init__(self, source: str, role: str, pid: int, signal_name: str, frames: List[Tuple[str, str]], path: Path):
+        self.source = source
+        self.role = role
+        self.pid = pid
+        self.signal_name = signal_name
+        # (image, symbol) from the crashing frame outwards.
+        self.frames = frames
+        self.path = path
+
+    def top_frames(self, count: int = 3) -> List[str]:
+        """The first `count` frames of the crash that are Fabric's or a framework's code, not the crash machinery."""
+        own = [(image, symbol) for image, symbol in self.frames
+               if not image.startswith(CRASH_MACHINERY) and not symbol.startswith(CRASH_HANDLER_FRAMES)]
+        chosen = (own or self.frames)[:count]
+        return [f"{symbol} ({image})" for image, symbol in chosen]
+
+    def summary(self) -> str:
+        return (f"the app crashed: {self.signal_name} in the {self.role} role (pid {self.pid}); top frames: "
+                + " \u2190 ".join(self.top_frames()) + f" ({self.source} {self.path})")
+
+
+def demangle(symbols: List[str]) -> List[str]:
+    """Swift symbols as `swift-demangle --simplified` prints them; anything else as it was."""
+    if not any(symbol.startswith(("$s", "_$s")) for symbol in symbols):
+        return symbols
+    try:
+        result = subprocess.run(["/usr/bin/xcrun", "swift-demangle", "--simplified"], capture_output=True, text=True,
+                                timeout=60, input="\n".join(symbols) + "\n")
+    except (OSError, subprocess.SubprocessError):
+        return symbols
+    lines = result.stdout.splitlines()
+    return lines if result.returncode == 0 and len(lines) == len(symbols) else symbols
+
+
+def read_crash_file(path: Path) -> Optional[Crash]:
+    """The crash a copy's crash file records, or None when the file holds no account."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return None
+    header = next((CRASH_HEADER.match(line) for line in lines if CRASH_HEADER.match(line)), None)
+    if header is None:
+        return None
+    entries: List[Tuple[str, str, str]] = []
+    loaded: Dict[str, Tuple[str, str]] = {}
+    section = ""
+    for line in lines:
+        # `backtrace_symbols_fd`: "<n> <image> 0x<address> <symbol> + <offset>"; then "image <load address> <path>".
+        # A stack frame's address is a return address, named by the byte before it (the call), as crash tools do; the
+        # interrupted frame's is the faulting instruction itself, and the stack repeats it after the trampoline.
+        parts = line.split()
+        if line in ("crashed at:", "stack:"):
+            section = line
+        elif len(parts) >= 4 and parts[0].isdigit() and parts[2].startswith("0x"):
+            address = parts[2] if section == "crashed at:" else hex(max(int(parts[2], 16) - 1, 0))
+            if section == "stack:" and entries and entries[0][1] == parts[2]:
+                continue
+            entries.append((parts[1], address, " ".join(parts[3:]).rsplit(" + ", 1)[0]))
+        elif len(parts) >= 3 and parts[0] == "image" and parts[1].startswith("0x"):
+            image_path = line.split(" ", 2)[2]
+            loaded[Path(image_path).name] = (parts[1], image_path)
+        elif line == "end of stack":
+            break
+    names = demangle([symbol for _, _, symbol in entries])
+    for image, (base, image_path) in loaded.items():
+        positions = [i for i, (name, _, _) in enumerate(entries) if name == image]
+        if not positions or not Path(image_path).is_file():
+            continue
+        # atos reads the image file only (it attaches to nothing) and names internal symbols too.
+        try:
+            named = subprocess.run(["/usr/bin/atos", "-o", image_path, "-l", base] + [entries[i][1] for i in positions],
+                                   capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        answers = named.stdout.splitlines()
+        if named.returncode == 0 and len(answers) == len(positions):
+            for i, answer in zip(positions, answers):
+                if not answer.startswith("0x"):
+                    names[i] = answer.split(" (in ", 1)[0]
+    frames = [(image, name) for (image, _, _), name in zip(entries, names)]
+    return Crash("crash file", header.group(3), int(header.group(4)), header.group(1), frames, path)
+
+
+def system_crash_reports(since: datetime, identifiers: Sequence[str],
+                         folder: Optional[Path] = None) -> List[Crash]:
+    """macOS's crash reports written since `since` for a process signed under one of `identifiers` (the report names a
+    crashed agent by its signing identifier only), with the crashed thread's frames as the report symbolises them."""
+    folder = folder or DIAGNOSTIC_REPORTS
+    found: List[Crash] = []
+    try:
+        candidates = [p for p in folder.glob("*.ips") if p.stat().st_mtime >= since.timestamp() - 1]
+    except OSError:
+        return found
+    for path in sorted(candidates):
+        try:
+            with open(path, errors="replace") as handle:
+                header = json.loads(handle.readline())
+                body = json.loads(handle.read())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(body, dict) or not ({header.get("bundleID"), body.get("codeSigningID")} & set(identifiers)):
+            continue
+        images = body.get("usedImages") or []
+        threads = body.get("threads") or []
+        index = body.get("faultingThread", 0)
+        thread = threads[index] if isinstance(index, int) and index < len(threads) else {}
+        frames = []
+        for frame in thread.get("frames", []):
+            position = frame.get("imageIndex", -1)
+            image = images[position].get("name", "?") if 0 <= position < len(images) else "?"
+            frames.append((image, frame.get("symbol", hex(frame.get("imageOffset", 0)))))
+        exception = body.get("exception") or {}
+        role = "agent" if "--fabric-role=agent" in json.dumps(body.get("procArgs", "")) or not header.get("bundleID") \
+            else "app"
+        found.append(Crash("macOS crash report", role, int(body.get("pid", 0)),
+                           exception.get("signal") or exception.get("type") or "crash", frames, path))
+    return found
 
 
 # MARK: A row's scope
@@ -1974,6 +2262,23 @@ class Row:
     def note(self, text: str) -> None:
         self.evidence.append(text)
 
+    def crashes(self, passed: bool) -> List[Crash]:
+        """Every crash of the row's processes: the crash files in the row's data roots (a test copy's handler wrote
+        them), then macOS's crash reports since the row began for the row's identity, for a crash that bypassed the
+        handler. When the row did not pass and one of its apps died without a crash file, macOS's report is waited for
+        up to CRASH_REPORT_WAIT seconds, since ReportCrash writes it after the process is gone."""
+        found = [crash for path in sorted(self.folder.glob("root*/crash-*.txt")) if CRASH_FILE.match(path.name)
+                 for crash in [read_crash_file(path)] if crash is not None]
+        explained = {crash.pid for crash in found}
+        died = [app.pid for app in getattr(self, "apps", []) if not alive(app.pid) and app.pid not in explained]
+        deadline = time.monotonic() + (CRASH_REPORT_WAIT if died and not passed else 0)
+        while True:
+            reports = [crash for crash in system_crash_reports(self.wall_start, [self.identity])
+                       if crash.pid not in explained]
+            if reports or time.monotonic() >= deadline:
+                return found + reports
+            time.sleep(0.5)
+
     def check(self, condition: bool, evidence: str) -> None:
         if not condition:
             raise Fail(evidence)
@@ -2031,6 +2336,8 @@ class Row:
                 raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
             env["FABRIC_SUITE_ATTENTION"] = attention
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
+        if PLANTED_CRASH:
+            env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
         return env
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
