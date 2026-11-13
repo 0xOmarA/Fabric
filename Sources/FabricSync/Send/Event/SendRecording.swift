@@ -62,6 +62,8 @@ struct SendRecording {
             return try thumbnailExpired(payload, in: &txn)
         case (.uploadFile, .mediaExpired):
             return try fileExpired(payload, in: &txn)
+        case (.uploadFile, .fileTooLarge):
+            return try fileTooLarge(payload, in: &txn)
         case (.transmit, .sent(let event)):
             try sent(event, payload, in: &txn)
             return .succeeded
@@ -91,6 +93,23 @@ struct SendRecording {
         }
         try OutgoingRows.setPhase(.failed(failure), of: record, in: &txn)
         return .failed(SendCodes.terminal(code))
+    }
+
+    /// The file was refused as too large after its upload started: the item is blocked like one the server's stated
+    /// limit stopped before any byte moved (C91), so it offers no Try Again. The stated limit is named only when the file
+    /// is larger than it: a file within it was refused by something stricter the app cannot know (a proxy's limit), and
+    /// naming the server's figure would be wrong.
+    private func fileTooLarge(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn), case .files(let uploads) = payload.media else {
+            return .failed(.localFault)
+        }
+        let named: Int64 =
+            switch try context.uploadLimit.uploadLimit(in: txn) {
+            case .bytes(let limit) where uploads.file.staged.size > limit: limit
+            case .bytes, .unknown: 0
+            }
+        try OutgoingRows.setPhase(.blocked(.fileTooLarge(limit: named)), of: record, in: &txn)
+        return .failed(SendCodes.terminal(SendCodes.tooLarge))
     }
 
     /// The thumbnail's media ID expired (R181): it gets a new one rather than being skipped, unless its replacement
