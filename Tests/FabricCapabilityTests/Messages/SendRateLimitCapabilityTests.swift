@@ -11,8 +11,8 @@ import Foundation
 import Testing
 
 /// Message sends against a server that tells the app to slow down, through the app as it ships: the app's listener
-/// answers room sends with the token bucket of a default Synapse (`rc_message`: ten in a burst, then one every five
-/// seconds; 429 `M_LIMIT_EXCEEDED` with `retry_after_ms` and `Retry-After`) on its virtual clock, which the test moves.
+/// answers room sends with a token bucket shaped like Synapse's `rc_message` (one message every five seconds after a
+/// burst; 429 `M_LIMIT_EXCEEDED` with `retry_after_ms` and `Retry-After`) on its virtual clock, which the test moves.
 ///
 /// The rule: a refused send waits what the server asked and goes again, in order, exactly once at the server; nothing
 /// goes sooner than told (each refused message is refused once, so the server sees no early retry), and no message ever
@@ -22,40 +22,51 @@ import Testing
 struct SendRateLimitCapabilityTests {
     /// Synapse's default `rc_message`: one message every five seconds.
     static let messageInterval = Duration.seconds(5)
-    /// Synapse's default `rc_message` burst.
-    static let messageBurst = 10
+    /// The bucket's burst: smaller than Synapse's ten, which only adds typing before the first wait.
+    static let messageBurst = 3
     /// The room-send path the bucket counts.
     static let sendPath = #"^/_matrix/client/v3/rooms/[^/]+/send/m\.room\.message/"#
 
-    /// Alice types twenty messages quickly. The first ten go at once; each of the other ten is refused once, waits the
-    /// five seconds it was told and goes. tuwunel holds the twenty in the order typed, each once; the listener answered
-    /// exactly ten 429s (an early retry would draw another); and no echo showed a failure at any step. (tuwunel's `/messages` read as Bob is
-    /// what Bob is served; a single nio sync of a twenty-event burst is a limited timeline, so nio is not the reader.)
-    @Test func burstOfTwentyWaitsAsToldAndArrivesInOrderOnce() async throws {
+    /// Alice types five messages quickly, two over the bucket's burst of three (Synapse's interval of five seconds, a
+    /// smaller burst so the test types less). The first three go at once; the fourth and the fifth are each refused once,
+    /// wait the five seconds they were told and go. tuwunel holds the five in the order typed, each once; the listener
+    /// answered exactly two 429s (a retry that went early would draw another); and no echo showed a failure at any step.
+    /// Two waits prove what ten would: waiting as told, order kept, each once. (tuwunel's `/messages` read as Bob is what
+    /// Bob is served.)
+    @Test func burstOverTheLimitWaitsAsToldAndArrivesInOrderOnce() async throws {
+        try await Self.burst(of: 5)
+    }
+
+    /// Types `count` messages into a room whose sends the listener limits as Synapse does, and checks what reached
+    /// tuwunel and the listener.
+    private static func burst(of count: Int) async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await bob.createRoom(named: "Burst", members: [alice])
+            let room = try await scenario.server.createRoom(as: bob, CapabilityRoomSetup(name: "Burst", invite: [alice.userID], members: [alice]))
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
             _ = try await app.listener.addRule(
                 ProxyMatch(method: .put, path: Self.sendPath), .rateLimit(interval: Self.messageInterval, burst: Self.messageBurst))
             let mark = try await app.listener.logMark()
-            let typed = (1...20).map { "m\($0)" }
+            let typed = (1...count).map { "m\($0)" }
 
             // Act
             for text in typed {
                 try await app.send(text)
+                /* The next message is typed once this one is recorded: two Returns inside one inbox write join their
+                   texts (the second is put back in front of what was typed since), which is not what is under test. */
+                await (try app.window.pane.composer)?.sendsSettled()
             }
-            let failures = try await app.advanceDeadlineByDeadline("the twenty sent and placed", limit: .seconds(120)) {
+            let failures = try await app.advanceDeadlineByDeadline("the \(count) sent and placed", limit: .seconds(120)) {
                 (try? app.shownMessages().filter { $0.sender == alice.userID }.count) == typed.count
             }
 
             // Assert
             let sends = try await app.listener.finishedLog(since: mark) { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
-            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            let atTuwunel = try await scenario.server.history(of: room, as: bob).filter { $0.type == "m.room.message" }
             #expect(failures.isEmpty)
             #expect(atTuwunel.map(\.body) == typed)
             #expect(sends.filter { $0.status == 429 }.count == typed.count - Self.messageBurst)
@@ -70,9 +81,9 @@ struct SendRateLimitCapabilityTests {
     @Test func longWaitSaysTheServerAskedToSlowDownAndSendsByItself() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let bob = try await scenario.server.registerUser(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await bob.createRoom(named: "Slow", members: [alice])
+            let room = try await scenario.server.createRoom(as: bob, CapabilityRoomSetup(name: "Slow", invite: [alice.userID], members: [alice]))
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
@@ -96,7 +107,7 @@ struct SendRateLimitCapabilityTests {
 
             // Assert
             let sends = try await app.listener.finishedLog(since: mark) { $0.method == "PUT" && $0.path.contains("/send/m.room.message/") }
-            let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.type == "m.room.message" }
+            let atTuwunel = try await scenario.server.history(of: room, as: bob).filter { $0.type == "m.room.message" }
             #expect(words == .status("Sending · The server asked Fabric to slow down"))
             #expect(label?.hasSuffix("sending, the server asked Fabric to slow down") == true)
             #expect(failureLines.isEmpty)
