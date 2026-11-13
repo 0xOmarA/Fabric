@@ -712,7 +712,7 @@ package final class SettingsPanes {
         showAgents { $0.confirming = nil }
         switch confirmation {
         case .remove(let client, _):
-            change { parts, _ in await parts.remove(client) } then: { facts in
+            change { parts, accounts in await parts.remove(client, accounts) } then: { facts in
                 if facts.selectedRequest == client {
                     facts.selectedRequest = nil
                 }

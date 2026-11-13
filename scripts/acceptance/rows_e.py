@@ -10,7 +10,7 @@ import steps
 from kit import NOTIFYING, Row, row
 
 
-@row("E2", "App closed: the agent posts within seconds", notifications=True)
+@row("E2", "App closed: the agent posts within seconds", notifications=True, unlocked=True)
 def e2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")

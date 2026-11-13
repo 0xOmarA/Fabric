@@ -14,14 +14,25 @@ package import FabricStore
 package enum AgentAccessModule: SchemaModule {
     /// `agent_access`.
     package static let id = SchemaModuleID.agentAccess
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
+    /// Version 2: version 1 plus the client a `forget_client` request names.
+    package static let currentVersion = SchemaVersion.second
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of 4.3.
-    package static let creation: [StaticString] = [
+    package static let creation: [StaticString] = versionOne + versionTwo
+    /// Version 1 to 2: `access_control.client_key`, the client a `forget_client` request (kind 4, Remove…) names.
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+
+    /// What version 2 adds: the column of the client a `forget_client` request names (kind 4), absent for every other
+    /// kind. It is a `[StaticString]` list literal so lint L11 and the statement-plan scan read it as creation DDL.
+    package static let versionTwo: [StaticString] = [
+        "ALTER TABLE access_control ADD COLUMN client_key BLOB",
+    ]
+
+    /// What version 1 created.
+    package static let versionOne: [StaticString] = [
         """
         CREATE TABLE access_module (
           singleton   INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -53,11 +64,11 @@ package enum AgentAccessModule: SchemaModule {
         """
         CREATE TABLE access_control (
           request_id   BLOB    PRIMARY KEY,      -- 16 random bytes
-          kind         INTEGER NOT NULL,         -- ControlKindCode: 1 step answer, 2 clear_activity_before, 3 forget_all
+          kind         INTEGER NOT NULL,         -- ControlKindCode: 1 step answer, 2 clear_activity_before, 3 forget_all, 4 forget_client
           generation   INTEGER NOT NULL,         -- the module generation the request names
           step_id      BLOB,                     -- the answered step (kind 1)
           answer       INTEGER,                  -- 1 allowed, 2 refused (kind 1)
-          agent_file   BLOB,                     -- agent.sqlite's file id the request names (kinds 2 and 3)
+          agent_file   BLOB,                     -- agent.sqlite's file id the request names (kinds 2, 3 and 4)
           before_seq   INTEGER,                  -- clear the activity rows below this seq (kind 2)
           CHECK (length(request_id) = 16),
           CHECK ((kind = 1) = (step_id IS NOT NULL AND answer IS NOT NULL)),
@@ -75,8 +86,6 @@ package enum AgentAccessModule: SchemaModule {
         """,
         "CREATE INDEX access_control_step ON access_control (step_id) WHERE kind = 1",
     ]
-    /// Version 1 has no earlier version.
-    package static let steps: [MigrationStep] = []
 }
 
 /// The module's identifier, declared with the module.

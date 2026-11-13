@@ -99,7 +99,11 @@ nonisolated package struct AgentActivityReader: Sendable {
         if row.outcome == .historyReset {
             return .reset(id: row.seq)
         }
-        let app = row.client.flatMap { apps[$0] } ?? AgentActivityCopy.removedApp
+        let app: String
+        switch (row.client, row.outcome) {
+        case (.none, .historyCleared), (.none, .appsForgotten): app = AgentActivityCopy.allApps
+        default: app = row.client.flatMap { apps[$0] } ?? AgentActivityCopy.removedApp
+        }
         let account = row.account.map { users[$0] ?? AgentActivityCopy.removedAccount } ?? AgentActivityCopy.noAccount
         var conversation = AgentActivityCopy.noConversation
         if let account = row.account, let room = room(of: row, account: account) {
@@ -151,10 +155,14 @@ nonisolated package struct AgentActivityReader: Sendable {
 /// The activity log's actions and results in Fabric's own words (AA 11): built from the catalog's tool name and the
 /// row's outcome only, never from anything a request carried.
 nonisolated package enum AgentActivityWords {
-    /// What the app did: an approval event's words, or the tool's.
+    /// What the app did, or what the person did to it: an approval event's words with the access it left, a clear's
+    /// or a forget's, or the tool's.
     package static func action(tool: String?, outcome: ActivityOutcome?) -> String {
-        if case .approval(let event) = outcome {
-            return Self.event(event)
+        switch outcome {
+        case .approval(let event, let scope): return Self.event(event, scope: scope)
+        case .historyCleared: return L10n.agentsEventHistoryCleared()
+        case .appsForgotten: return L10n.agentsEventAppsForgotten()
+        default: break
         }
         switch tool {
         case "list_accounts": return L10n.agentsToolListAccounts()
@@ -189,7 +197,7 @@ nonisolated package enum AgentActivityWords {
         case .failed(let code): words = L10n.agentsResultFailed(code: code)
         case .refused(let code): words = refusal(code)
         case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
-        case .approval: words = L10n.agentsResultDone()
+        case .approval, .historyCleared, .appsForgotten: return L10n.agentsResultByYou()
         case .historyReset, .none: words = L10n.agentsEventOther()
         }
         return times > 1 ? L10n.agentsResultRepeated(result: words, count: times) : words
@@ -206,13 +214,19 @@ nonisolated package enum AgentActivityWords {
         }
     }
 
-    /// An approval event's words.
-    static func event(_ event: String) -> String {
-        switch event {
+    /// An approval event's words, naming the access it left when the event carries it.
+    static func event(_ event: String, scope: AccessScope?) -> String {
+        let level = scope.map { $0 == .readAndSend ? AgentsCopy.scopes[1] : AgentsCopy.scopes[0] }
+        switch (event, level) {
+        case ("approved", .some(let level)): return L10n.agentsEventApprovedAt(scope: level)
+        case ("widened", .some(let level)), ("narrowed", .some(let level)): return L10n.agentsEventChangedTo(scope: level)
+        default: break
+        }
+        return switch event {
         case "approved": L10n.agentsEventApproved()
         case "widened": L10n.agentsEventWidened()
         case "narrowed": L10n.agentsEventNarrowed()
-        case "accountsChanged": L10n.agentsEventAccountsChanged()
+        case "accounts_changed": L10n.agentsEventAccountsChanged()
         case "revoked": L10n.agentsEventRevoked()
         case "denied": L10n.agentsEventDenied()
         default: L10n.agentsEventOther()

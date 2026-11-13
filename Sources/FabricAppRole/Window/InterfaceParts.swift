@@ -74,6 +74,9 @@ package struct InterfaceParts {
     /// Where the window's VoiceOver notifications and announcements go (ES 1.8.9): the system's accessibility clients in
     /// production, a recorder in tests, which count what a screen reader would have spoken (DESIGN.md 3.20.7).
     package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, read before each announcement the window makes (DESIGN.md 3.32.6: announcements go out only
+    /// while it runs): the workspace's in production; a test says.
+    package let screenReader: any ScreenReaderStatus
 
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
@@ -81,24 +84,31 @@ package struct InterfaceParts {
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
+    /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
+    /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
+    /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
+    /// so a menu one composition opens is never registered, and never ended, by another composition's window.
+    package let menuTracking: NotificationCenter
 
     /// The helper of the bundle the process runs from.
     package static var bundledAgentHelper: String {
         Bundle.main.bundleURL.appending(path: "Contents/Helpers/fabric-mcp").path(percentEncoded: false)
     }
 
-    /// Parts from their values; the window posts to the system's accessibility clients unless `poster` says otherwise.
+    /// Parts from their values; the window posts to the system's accessibility clients while VoiceOver runs unless `poster`
+    /// and `screenReader` say otherwise.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone,
         conversations: ConversationPreferences = .memory(), appActivity: any AppActivitySource = ApplicationActivity(),
-        poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
-        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default
     ) {
+        self.menuTracking = menuTracking
         self.screen = screen
         self.sounds = sounds
         self.capture = capture
@@ -127,6 +137,7 @@ package struct InterfaceParts {
         self.conversations = conversations
         self.appActivity = appActivity
         self.poster = poster
+        self.screenReader = screenReader
     }
 
     /// Whether call windows and ring panels go on screen.
@@ -177,11 +188,51 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     }
 }
 
+/// A timer for each window (`TimerFrameSource`), whether or not a display shows it: only a suite bundle that asks for it
+/// (`FABRIC_SUITE_FRAMES=timer`, `SuiteFramesChoice`).
+package final class TimerFrames: FrameSourceMaking {
+    /// The clocks the timers run on.
+    private let time: TimeSource
+
+    /// The factory over `time`.
+    package init(time: TimeSource) {
+        self.time = time
+    }
+
+    /// A paused `TimerFrameSource`.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        TimerFrameSource(time: time)
+    }
+}
+
+extension SuiteFramesChoice {
+    /// The frame sources of the choice: the window's display link, or a timer on `time`.
+    package func sources(time: TimeSource) -> any FrameSourceMaking {
+        switch self {
+        case .display: DisplayLinkFrames()
+        case .timer: TimerFrames(time: time)
+        }
+    }
+
+    /// The source's name in the log.
+    package var name: String {
+        switch self {
+        case .display: "the display link"
+        case .timer: "a timer (suite setting)"
+        }
+    }
+}
+
 /// Brings the app forward with `NSApp.activate()` and, when macOS leaves another app frontmost, bounces the Dock tile
 /// once (`requestUserAttention(.informationalRequest)`), the W0-3 fallback order of PN 0.3.
 package final class SystemActivation: ApplicationActivating {
     /// The activator.
     package init() {}
+
+    /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
+    package func requestQuit() {
+        NSApplication.shared.terminate(nil)
+    }
 
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
     package func activateForDestination() {

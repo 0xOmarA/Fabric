@@ -289,6 +289,15 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         }
     }
 
+    /// Takes `child` off the list once its removal from the space is queued (DESIGN.md 3.16.5: Remove from Space clears
+    /// the child's edge at once, with no confirmation).
+    package func removed(_ child: RoomId) {
+        move(
+            to: SpaceExplorerState(
+                children: state.children.filter { $0.id != child }, hasMore: state.hasMore, joined: state.joined, knocked: state.knocked,
+                activity: state.activity, notice: state.notice))
+    }
+
     /// The children Join All joins: those not entered yet whose row offers Join.
     package var joinable: [SpaceChild] {
         state.children.filter { !entered($0) && $0.offer(in: space) == .join }
