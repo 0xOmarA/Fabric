@@ -271,7 +271,7 @@ struct EncryptedSendTests {
         switch phase {
         case .waiting(.custodyMirrorWritable), .waiting(.keyShares), .sending, .sent, .none: true
         case .waiting(.ownJoinObserved), .waiting(.encryptionKnown), .waiting(.completeMembership), .waiting(.targetSent), .queued, .uploading,
-            .blocked, .failed:
+            .blocked, .failed, .withdrawn:
             false
         }
     }
