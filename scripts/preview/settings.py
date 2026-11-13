@@ -8,9 +8,12 @@ new one is found the day it is added. Each is classified by where the code uses 
 - gated: every use lies on the suite path, code a bundle reaches only after its Info.plist named a test suite. That
   path starts at the gates (`GATES`): the readers whose first statement returns the production options for a bundle
   without the suite mark, and the one place that hands a marked bundle to `SuiteIsolation.check`. Every function whose
-  every caller lies on the suite path is on it too, found by following the callers;
+  every caller lies on the suite path is on it too, found by following the callers, and so is every `case .x` branch of
+  a switch whose case `.x` is built only on the suite path (`AgentJobChoice.launchdJob`, which only the gated
+  `AgentJobChoice.suite` builds);
 - forwarded: used only to copy the setting to a child process of the same bundle (`FORWARDERS`), which reads it behind
-  its own gate;
+  its own gate. A setting named in a constant, one line or a list over several (`forwardedVariables`), is used where
+  the constant is;
 - always honoured: read in every build, for a stated reason (`ALWAYS`); a launch from the Finder, the Dock or launchd
   passes no such variable;
 - unclassified: anything else. check.py fails by name, with the uses that are off the suite path.
@@ -25,7 +28,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 # The gates: (file, what it is, pattern that must match, how the gated part is found). "body" puts the body of the named
 # function on the suite path; "line" puts the matched line itself there (a call made only in the suite case).
@@ -62,6 +65,10 @@ SETTING = re.compile(r'"(FABRIC_[A-Z][A-Z0-9_]*|--[a-z][a-z0-9-]*)=?"')
 TYPE_DECL = re.compile(r"\b(?:enum|struct|class|actor|extension|protocol)\s+([A-Za-z_][\w.]*)")
 FUNC_DECL = re.compile(r"\b(?:func\s+([A-Za-z_]\w*)\s*(?:<[^>()]*>)?\s*\(|(init)\??\s*(?:<[^>()]*>)?\s*\()")
 CONSTANT = re.compile(r"\bstatic\s+let\s+([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*(.*)$")
+# The start of a constant's definition, whose value may run over several lines (a list or a call).
+CONSTANT_START = re.compile(r"\bstatic\s+let\s+([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*")
+# A switch branch: `case .x`, `case .x(let ...)`, `case let .x(...)`, `case .x, .y:`; the cases are read up to the colon.
+CASE_LABEL = re.compile(r"^\s*case\s+(?:let\s+)?\.([A-Za-z_]\w*)\b([^:]*)")
 
 
 # A string literal on one line, or a `//` comment (documentation included): what the two passes below tell apart.
@@ -164,10 +171,26 @@ def first_label(parameters: str) -> Tuple[Optional[str], int]:
     return (None if label == "_" else label), len(parts)
 
 
+def brace_pairs(blank: str) -> Dict[int, int]:
+    """The offset of the brace that closes each opening brace of `blank`, in one pass (an unclosed one closes at the
+    end)."""
+    pairs: Dict[int, int] = {}
+    stack: List[int] = []
+    for match in re.finditer(r"[{}]", blank):
+        if match.group(0) == "{":
+            stack.append(match.start())
+        elif stack:
+            pairs[stack.pop()] = match.start()
+    for opening in stack:
+        pairs[opening] = len(blank)
+    return pairs
+
+
 def parse(path: str, raw: str) -> SourceFile:
     text = strip_comments(raw)
     blank = blank_strings(text)
     source = SourceFile(path=path, text=text, blank=blank)
+    pairs = brace_pairs(blank)
     offset = 0
     for line in text.split("\n"):
         source.lines.append(offset)
@@ -179,7 +202,7 @@ def parse(path: str, raw: str) -> SourceFile:
         between = blank[match.end():opening]
         if "\n\n" in between or ";" in between:
             continue
-        source.types.append((match.group(1).split(".")[-1], opening, matching_brace(blank, opening)))
+        source.types.append((match.group(1).split(".")[-1], opening, pairs.get(opening, len(blank))))
     for match in FUNC_DECL.finditer(blank):
         name = match.group(1) or "init"
         open_paren = match.end() - 1
@@ -202,7 +225,7 @@ def parse(path: str, raw: str) -> SourceFile:
         opening = index + 1 + brace
         label, arity = first_label(parameters)
         source.functions.append(Function(path, name, label, arity, source.owner_at(match.start()), match.start(), opening,
-                                         matching_brace(blank, opening)))
+                                         pairs.get(opening, len(blank))))
     return source
 
 
@@ -272,6 +295,7 @@ class Scan:
         self.gated_spans: Dict[str, List[Tuple[int, int]]] = {}
         self._gated_functions: Dict[Tuple[str, int], bool] = {}
         self._callers: Dict[Tuple[str, int], List[Tuple[str, int]]] = {}
+        self._gated_cases: Dict[Tuple[str, str], bool] = {}
         self._find_gates()
         self.settings: Dict[str, Setting] = {}
         self._find_settings()
@@ -284,17 +308,18 @@ class Scan:
             if source is None:
                 self.gate_problems.append(f"{what}: Sources/{file} is not among the compiled modules' files")
                 continue
-            if not re.search(pattern, source.text):
+            gate = re.search(pattern, source.text)
+            if not gate:
                 self.gate_problems.append(f"{what}: Sources/{file} no longer returns the production options first for a "
                                           f"bundle without the suite mark (the gate's pattern does not match)")
                 continue
             if kind == "body":
-                bodies = [f for f in source.functions if f.name == target and re.search(
-                    pattern, source.text[max(0, f.start - 600):f.end])]
+                # The suite path is the rest of the function after the guard; the guard's own branch is production.
+                bodies = [f for f in source.functions if f.name == target and f.start <= gate.end() <= f.end]
                 if not bodies:
                     self.gate_problems.append(f"{what}: the gated function {target} was not found in Sources/{file}")
                 for body in bodies:
-                    self.gated_spans.setdefault(file, []).append((body.start, body.end))
+                    self.gated_spans.setdefault(file, []).append((gate.end(), body.end))
             else:
                 for match in re.finditer(target, source.text):
                     start = source.lines[source.line_of(match.start()) - 1]
@@ -321,13 +346,22 @@ class Scan:
             arguments = r"\((?!\s*[A-Za-z_]\w*\s*:)(?!\s*\))"
         patterns = [re.compile(r"\b" + re.escape(name) + arguments) for name in names]
         found = []
+        # The call's own text first (`name(`, `.init(`), a literal far rarer than the bare name.
+        needles = [("." if name == "init" else "") + name + "(" for name in names]
         for path, text in self.files.raw.items():
-            if not any(name in text and pattern.search(text) for name, pattern in zip(names, patterns)):
+            if not any(needle in text and pattern.search(text) for needle, pattern in zip(needles, patterns)):
                 continue
             source = self.files[path]
             for match in (m for pattern in patterns for m in pattern.finditer(source.text)):
-                if function.name == "init" and match.group(0).startswith("init") and source.text[match.start() - 1] != ".":
-                    continue  # `init(` without a dot is a declaration, not a call
+                if function.name == "init" and match.group(0).startswith("init"):
+                    if source.text[match.start() - 1] != ".":
+                        continue  # `init(` without a dot is a declaration, not a call
+                    receiver = re.search(r"([A-Za-z_]\w*)\.$", source.text[max(0, match.start() - 80):match.start()])
+                    if receiver and receiver.group(1) in ("self", "Self", "super"):
+                        if source.owner_at(match.start()) != function.owner:
+                            continue  # another type's own initialiser
+                    elif receiver and receiver.group(1) != function.owner:
+                        continue  # another type's initialiser; a bare `.init(` (implicit type) still counts
                 if path == function.file and function.declared <= match.start() < function.start:
                     continue  # the declaration itself
                 if path == function.file and function.start <= match.start() <= function.end:
@@ -336,9 +370,74 @@ class Scan:
         self._callers[key] = found
         return found
 
+    def case_at(self, file: str, offset: int) -> Optional[List[str]]:
+        """The enum cases of the switch branch `offset` lies in (`case .x`, `case .x(let ...)`, `case .x, .y`), if any:
+        the nearest case label before it at the same brace depth, inside the same block."""
+        source = self.files[file]
+        line = source.line_of(offset)
+        depth = 0
+        segment = source.blank[source.lines[line - 1]:offset]
+        while True:
+            depth += segment.count("}") - segment.count("{")
+            if depth < 0:
+                return None
+            if depth == 0:
+                label = CASE_LABEL.match(segment)
+                if label:
+                    rest = re.sub(r"\([^()]*\)", "", label.group(2))
+                    return [label.group(1)] + re.findall(r"(?:^|,)\s*(?:let\s+)?\.([A-Za-z_]\w*)", rest)
+                if re.match(r"^\s*default\s*:", segment):
+                    return None
+            line -= 1
+            if line < 1:
+                return None
+            start = source.lines[line - 1]
+            segment = source.blank[start:source.blank.find("\n", start)]
+
+    def builds(self, case: str) -> Iterator[Tuple[str, int]]:
+        """Every place that builds the enum case `case` (`.x(...)`, `Type.x(...)`, `x(...)`), not counting patterns that
+        match it (`case .x`, `if case .x`) or its declaration."""
+        pattern = re.compile(rf"\.?\b{re.escape(case)}\b(?!\s*:)")
+        quick = re.compile(rf"\b{re.escape(case)}\b")
+        for path, text in self.files.raw.items():
+            if case not in text or not quick.search(text):
+                continue
+            source = self.files[path]
+            for match in pattern.finditer(source.text):
+                line_start = source.lines[source.line_of(match.start()) - 1]
+                before = source.text[line_start:match.start()]
+                after = source.text[match.end():match.end() + 1]
+                if re.search(r"\bcase\s+(?:let\s+)?$|\bfunc\s+$|\bvar\s+$|\blet\s+$", before):
+                    continue  # a pattern, the declaration (`case x(`), or a member of that name
+                if not match.group(0).startswith(".") and after != "(":
+                    continue  # a bare word that builds nothing
+                if source.blank[match.start()] != source.text[match.start()]:
+                    continue  # inside a string
+                yield path, match.start()
+
+    def _case_gated(self, case: str, seen: Optional[Set[Tuple[str, int]]]) -> bool:
+        """Whether every place that builds the enum case `case` lies on the suite path; decided at the first one that
+        does not, so a common case (`.some`) costs little."""
+        key = ("case", case)
+        if key not in self._gated_cases:
+            self._gated_cases[key] = False  # while it is decided, a cycle back to it decides nothing
+            any_built = False
+            gated = True
+            for path, at in self.builds(case):
+                any_built = True
+                if not self.on_suite_path(path, at, seen):
+                    gated = False
+                    break
+            self._gated_cases[key] = any_built and gated
+        return self._gated_cases[key]
+
     def on_suite_path(self, file: str, offset: int, seen: Optional[Set[Tuple[str, int]]] = None) -> bool:
-        """Whether code at `offset` of `file` runs only on the suite path."""
+        """Whether code at `offset` of `file` runs only on the suite path: in a gate's suite part, in a switch branch
+        whose every case is built only on the suite path, or in a function whose every caller lies on it."""
         if self._in_gated_span(file, offset):
+            return True
+        cases = self.case_at(file, offset)
+        if cases and all(self._case_gated(case, seen) for case in cases):
             return True
         function = self.files[file].function_at(offset)
         if function is None:
@@ -370,13 +469,11 @@ class Scan:
         for path, source in ((path, self.files[path]) for path in candidates):
             for match in SETTING.finditer(source.text):
                 name = match.group(1)
-                line_start = source.lines[source.line_of(match.start()) - 1]
-                line = source.text[line_start:source.text.find("\n", match.start())]
-                constant = CONSTANT.search(line)
+                constant = self._constant_at(source, match.start())
                 self.settings.setdefault(name, Setting(name))
                 if constant:
                     owner = source.owner_at(match.start())
-                    accessors.append((name, owner, constant.group(1), path))
+                    accessors.append((name, owner, constant, path))
                     self.settings[name].defined.append(f"Sources/{path}:{source.line_of(match.start())}")
                 else:
                     direct.append((name, path, match.start()))
@@ -409,10 +506,29 @@ class Scan:
 
     @staticmethod
     def _constant_at(source: SourceFile, offset: int) -> Optional[str]:
-        """The constant whose definition holds `offset`, if its line is one (`static let x = ...`)."""
-        line_start = source.lines[source.line_of(offset) - 1]
-        found = CONSTANT.search(source.text[line_start:source.text.find("\n", offset)])
-        return found.group(1) if found and line_start + found.start(2) <= offset else None
+        """The constant whose definition's value holds `offset` (`static let x = ...`, a list or call over several lines
+        included), if any."""
+        found = None
+        for match in CONSTANT_START.finditer(source.blank, 0, offset + 1):
+            start = match.end()
+            if start > offset:
+                break
+            if start < len(source.blank) and source.blank[start] in "[(":
+                closing = {"[": "]", "(": ")"}[source.blank[start]]
+                depth, end = 0, len(source.blank)
+                for index in range(start, len(source.blank)):
+                    if source.blank[index] == source.blank[start]:
+                        depth += 1
+                    elif source.blank[index] == closing:
+                        depth -= 1
+                        if depth == 0:
+                            end = index
+                            break
+            else:
+                end = source.blank.find("\n", start)
+            if start <= offset <= end:
+                found = match.group(1)
+        return found
 
     @staticmethod
     def _defines(source: SourceFile, offset: int, constant: str) -> bool:
