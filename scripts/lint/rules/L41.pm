@@ -26,6 +26,18 @@
 # - real notifications, whose sounds the system plays, and System Settings: `UNUserNotificationCenter`,
 #   `UserNotificationPresenter(`, `WorkspaceSettingsOpener(`.
 #
+# The scripts and the tests' tools capture nothing either (2026-11-13: a Screen Recording prompt naming the terminal
+# stood open on the owner's screen for hours). The rule reads every Swift, shell, Python, C and Objective-C file of
+# scripts/ (outside scripts/lint/ and scripts/allow/, which name these APIs on purpose), the Python of Tests/ (the
+# peers among it) and the shell, C and Objective-C of Tests/ itself, without their comments, and finds the screen
+# captures and the prompt there: `screencapture` run as a command (a quoted program name, a path ending in it, or a
+# shell command),
+# `SCShareableContent`, `SCScreenshotManager`, `SCStream(`, `CGWindowListCreateImage`, `CGDisplayCreateImage`,
+# `CGDisplayStream`, `CGRequestScreenCaptureAccess`, `AVCaptureScreenInput`, and Python's `ImageGrab`, `pyautogui` and
+# `mss`. Each finding's symbol is the Python function it lies in (the nearest `def` above it), or none. A capture that
+# runs only after `CGPreflightScreenCaptureAccess` said yes, which never prompts, is listed with the tag `preflighted:`,
+# accepted only in a file that reads the preflight itself or through `axdrive capturable`.
+#
 # In production code (Sources/ outside the test code above) every beep Fabric makes goes through its alert-sounds part
 # (`InterfaceParts.sounds`, `AlertSounding`), which a test records: `NSBeep(`, `NSSound.beep(` and
 # `AudioServicesPlay...Sound` appear only in the one allowlisted function, SystemAlertSounds' own output behind
@@ -54,11 +66,13 @@ package Lint::Rule::L41;
 
 use strict;
 use warnings;
+use File::Find ();
 use Lint::SwiftText;
 use Lint::Tags;
+use Lint::Views;
 
 # The tags of allowlist reasons (Lint::Tags); none takes a value.
-my %TAGS = map { $_ => 1 } qw(witness stand-in approved shipping);
+my %TAGS = map { $_ => 1 } qw(witness stand-in approved shipping preflighted);
 
 # The opt-in code an `approved:` entry may name: the platform and gui automation and the GUI test driver, which only
 # `scripts/test.sh platform --opt-in` and `gui --opt-in` start.
@@ -78,6 +92,14 @@ my $WHY = 'a test never makes a sound or opens a real device';
 # The production target of the test host, scanned besides the test code of Lint::SwiftText.
 my $HOST_KIT = 'Sources/FabricHostKit/';
 
+# The files the rule reads itself (the engine walks the Swift files of Sources/ and Tests/ and the Python of Tests/):
+# by top folder, the kinds read, and the folders under it left out.
+my %OWN_KINDS = (scripts => { map { $_ => 1 } qw(swift sh py m c) }, Tests => { map { $_ => 1 } qw(sh m c) });
+my @OWN_SKIP = ('scripts/lint/', 'scripts/allow/');
+
+# What makes a `preflighted:` entry's file safe: it reads the grant without a prompt first.
+my $PREFLIGHT = qr/CGPreflightScreenCaptureAccess|\bcapturable\b/a;
+
 # The fixes.
 my $CONFIGURATION = 'the shipping app\'s choice opens the Mac\'s speakers, microphone, cameras and screens; a test takes the silent one (.automated, .silent, SilentAlertSounds)';
 my $FACTORY = 'a WebRTC factory of its own plays and records through the Mac\'s speakers and microphone; take a test engine\'s factory';
@@ -87,6 +109,7 @@ my $NOTIFY = 'posts real notifications, whose sounds the system plays; use Recor
 my $VIEWER = 'a media viewer on screen plays through the Mac\'s speakers and shows a window; pass .offscreen(SurfaceRecorder())';
 my $PROMPT = 'raises a system permission prompt or drives the real screen; only the owner\'s setup command asks, and the driver\'s tests stand in for ScreenCaptureKit';
 my $SETTINGS = 'opens System Settings on the Mac; pass a recording opener';
+my $SCREEN = 'captures the screen or a window, which raises the Screen Recording prompt (naming the terminal) where this Mac has not granted it; capture only after CGPreflightScreenCaptureAccess said yes (axdrive capturable), which never prompts, and list it as preflighted:';
 my $BEEP = 'beeps outside the alert-sounds part; every beep Fabric makes goes through InterfaceParts.sounds (AlertSounding), which a test records';
 
 # The names: pattern (its first group locates the finding and fills the `%s` of the name a finding gives it), the name,
@@ -119,11 +142,73 @@ my @CHECKS = (
     [qr/(?<![A-Za-z0-9_])(WorkspaceSettingsOpener)\s*\(/a, '%s', $SETTINGS],
 );
 
+# The screen captures and the prompt in scripts and the tests' tools: pattern (its first group names the finding).
+my @SCRIPT_CHECKS = (
+    [qr/(?:["'\/])(screencapture)(?=["'\s])/a, '%s'],
+    [qr/(?<![A-Za-z0-9_])(SCShareableContent|SCScreenshotManager|CGWindowListCreateImage[A-Za-z]*|CGDisplayCreateImage[A-Za-z]*|CGDisplayStream[A-Za-z]*|CGRequestScreenCaptureAccess|AVCaptureScreenInput|ImageGrab|pyautogui|mss)(?![A-Za-z0-9_])/a, '%s'],
+    [qr/(?<![A-Za-z0-9_])(SCStream)\s*\(/a, '%s'],
+);
+
 # The beeps production code makes only through the alert-sounds part.
 my @PRODUCTION_CHECKS = (
     [qr/(?<![A-Za-z0-9_])(NSBeep|AudioServicesPlaySystemSound|AudioServicesPlayAlertSound)\s*\(/a, '%s', $BEEP],
     [qr/(?<![A-Za-z0-9_])(NSSound)\s*\.\s*beep\s*\(/a, '%s.beep()', $BEEP],
 );
+
+# script_findings($rel, $kind, \@lines): the screen captures of one script or tool file, as findings with the Python
+# function each lies in.
+sub script_findings {
+    my ($rel, $kind, $lines) = @_;
+    my $view = $kind eq 'sh' || $kind eq 'py' ? Lint::Views::python_lines($lines) : Lint::Views::code_lines($lines);
+    my @findings;
+    my @checks = @SCRIPT_CHECKS;
+    # In a shell script the program runs bare at the start of a command.
+    push @checks, [qr/(?:^|[;&|(]|\$\(|(?<![A-Za-z0-9_])(?:then|do|else|exec|sudo))\s*(screencapture)(?![A-Za-z0-9_\-.])/a, '%s']
+        if $kind eq 'sh';
+    for my $index (0 .. $#$view) {
+        for my $check (@checks) {
+            my ($pattern, $label) = @$check;
+            while ($view->[$index] =~ /$pattern/g) {
+                my $name = sprintf($label, $1);
+                my $function;
+                if ($kind eq 'py') {
+                    for (my $up = $index; $up >= 0; $up--) {
+                        if ($lines->[$up] =~ /^\s*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)/a) { $function = $1; last }
+                    }
+                }
+                my $where = defined $function ? " in $function" : '';
+                push @findings, {
+                    path => $rel, symbol => $function, line => $index + 1,
+                    text => Lint::finding('L41', $rel, $index + 1, "$name$where: $SCREEN"),
+                };
+            }
+        }
+    }
+    return @findings;
+}
+
+# own_files($root, $changed): the files the rule reads itself, as [rel, kind], sorted.
+sub own_files {
+    my ($root, $changed) = @_;
+    my @files;
+    for my $top (sort keys %OWN_KINDS) {
+        next unless -d "$root/$top";
+        my $kinds = $OWN_KINDS{$top};
+        File::Find::find({
+            no_chdir => 1,
+            preprocess => sub { return grep { $_ ne 'Fixtures' && $_ ne '__pycache__' } @_ },
+            wanted => sub {
+                my $path = $File::Find::name;
+                return unless -f $path && $path =~ /\.([A-Za-z]+)\z/a && $kinds->{$1};
+                my ($kind, $rel) = ($1, substr($path, length($root) + 1));
+                return if grep { substr($rel, 0, length $_) eq $_ } @OWN_SKIP;
+                return if $changed && !$changed->{$rel};
+                push @files, [$rel, $kind];
+            },
+        }, "$root/$top");
+    }
+    return sort { $a->[0] cmp $b->[0] } @files;
+}
 
 # The test code the device checks apply to: Lint::SwiftText's test code and the test host's kit.
 sub is_test_side {
@@ -155,11 +240,16 @@ return {
     lists => { allow => 1, debt => 0, folders => 0 },
     wants => sub {
         my ($rel, $kind) = @_;
-        return $kind eq 'swift' && (is_test_side($rel) || $rel =~ m{^Sources/});
+        return ($kind eq 'swift' && (is_test_side($rel) || $rel =~ m{^Sources/})) || ($kind eq 'py' && $rel =~ m{^Tests/});
     },
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
+        if ($file->kind eq 'py') {
+            my @found = script_findings($rel, 'py', $file->lines);
+            delete $_->{line} for @found;
+            return (\@found);
+        }
         my $text = Lint::SwiftText::text($file);
         my $string = $text->{text};
         my @findings;
@@ -183,11 +273,30 @@ return {
     finish => sub {
         my ($context) = @_;
         my $changed = $context->{changed};
-        return [] if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$DECISIONS};
+        my @own;
+        for my $file (own_files($context->{root}, $changed)) {
+            my ($rel, $kind) = @$file;
+            my $content = Lint::slurp("$context->{root}/$rel");
+            if (!defined $content) {
+                $context->{error}->("L41 cannot read $rel: $!");
+                next;
+            }
+            my @lines = split /\n/, $content, -1;
+            pop @lines if @lines && $lines[-1] eq '';
+            push @own, script_findings($rel, $kind, \@lines);
+        }
+        delete $_->{line} for @own;
+        return \@own if $changed && !$changed->{'scripts/allow/L41.txt'} && !$changed->{$DECISIONS};
         my $section;
-        return [Lint::Tags::check($context, 'L41', \%TAGS, sub {
+        return [@own, Lint::Tags::check($context, 'L41', \%TAGS, sub {
             my ($entry, $word, $value, $add) = @_;
             my $path = $entry->{path};
+            if ($word eq 'preflighted') {
+                my $content = Lint::slurp("$context->{root}/$path") // '';
+                $add->($entry, "allowlist entry $entry->{key} is preflighted: but $path never reads the grant first; check CGPreflightScreenCaptureAccess (or axdrive capturable) before the capture")
+                    unless $content =~ $PREFLIGHT;
+                return;
+            }
             if ($word eq 'shipping') {
                 $add->($entry, "allowlist entry $entry->{key} is shipping: in test code; only production code's one beep is shipping:")
                     if is_test_side($path) || $path !~ m{^Sources/};
