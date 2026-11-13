@@ -76,6 +76,29 @@ struct WindowHealthTests {
     /// A notifications permission problem is the banner along the window's foot (Slack's permission banner,
     /// `states/038`), never a footer line: the banner carries the fact its ✕ dismisses and the fix its link carries out,
     /// and the other lines stay; while the account is locked it is still the banner.
+    /// A server too slow to send the rooms' details (the bootstrap's `serverSlow`) is a tier-1 footer line naming the
+    /// server; while the snapshots are fetched as usual, and while the account is locked, there is none.
+    @Test func slowSnapshotsAreAFooterLineNamingTheServer() {
+        // Arrange
+        let healthy = Self.tiers()
+        let locked = Self.tiers(session: .restricted(.locked))
+
+        // Act
+        let slow = WindowHealth.drawn(
+            tiers: healthy, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording, bootstrap: .serverSlow)
+        let fetching = WindowHealth.drawn(
+            tiers: healthy, restriction: .unrestricted, notices: [], dismissedNotices: [], migration: .none, wording: Self.wording, bootstrap: .fetching)
+        let whileLocked = WindowHealth.drawn(
+            tiers: locked, restriction: .restricted(.locked, reason: nil), notices: [], dismissedNotices: [], migration: .none, wording: Self.wording,
+            bootstrap: .serverSlow)
+
+        // Assert
+        #expect(slow.lines.map(\.text) == ["example.org is slow to send room details · Fabric will try again later"])
+        #expect(slow.card == nil)
+        #expect(fetching.lines.isEmpty)
+        #expect(!whileLocked.lines.contains(HealthLine.snapshotsSlow(Self.wording)))
+    }
+
     @Test func notificationsPermissionIsTheFootBanner() {
         // Arrange
         let problem = DeliveryProblem.notificationsNotAuthorized(.denied)

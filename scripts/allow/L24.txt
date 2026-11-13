@@ -20,6 +20,8 @@ Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only sys
 Tests/FabricAgentAccessTests/FreeTextEncoderCompilerTests.swift:typecheck  # oracle: the real compiler type-checks AA-T20's compile fixtures against the test build's modules
 Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
+Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift:command  # real-process: the first-sync report reads processor time and resident size with ps and the account store with sqlite3 -readonly from outside the app, as FirstSyncLargeAccountReportTests does (report suite)
+Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift:measure  # own-server: the first-sync report signs in to a seeded large account on a Synapse and a tuwunel started from its prebuilt database, which the farm cannot share (report suite)
 Tests/FabricCoreTests/WrapperCompilerTests.swift:everyCoreWrapperFailsToCompileInALogger  # tooling: runs scripts/check-unloggable.sh against the real compiler
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:run  # real-process: AppKit reads the layout and writing direction once per process at launch, so the right-to-left render runs in a child that takes it first
 Tests/FabricDesignTests/Support/LocaleChild.swift:run  # real-process: a locale (region, languages, layout direction and the app bundle's strings) is read once per process at launch, so each locale of set G renders in a child that takes it first
