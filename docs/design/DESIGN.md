@@ -15007,7 +15007,14 @@ bottom, each present only where its page says.
   (`states/030`): an `inputErrorEdge` edge with a 4 pt halo of it at 52 percent. The placeholder is the field's label and its accessibility label, as on Slack's and
   Apple's sign-in pages. Fields are 12 pt apart. A field with a suffix (Create Account's ":example.org") draws it in
   18 pt Bold `nameText` straight after the placeholder or what was typed, in the same line, so it moves as the user
-  types, as Slack's ".slack.com" (`states/004`).
+  types, as Slack's ".slack.com" (`states/004`). The text sits where Slack's does (`states/002` at 2x: the capitals'
+  top 16.5 pt under the top edge, the baseline 16.0 pt over the bottom edge) at rest, while being edited and where the
+  insertion point stands alike: the field is as tall as the field editor's line and its cell draws the resting text
+  and placeholder with the field editor's line layout (AppKit's single-line cell sets Lato's line 5 pt higher than the
+  field editor does), and the box centres the point midway between that line's centre and its capitals' centre. A
+  secure field's bullets are the system font's at 16 pt (Lato's sit off the line's centre), on the line's centre with
+  the insertion point. Every field, its placeholder, its text and bullets and its insertion point are pinned within
+  0.5 pt of the box's centre by `SetupFieldCentringTests`.
 - Region pop-up: Slack's select (`preferences/007`, `preferences/010`): a field's box (46 pt, the column's width,
   radius 12, the field's edge and focus) holding a borderless `NSPopUpButton` with no arrows, the region's name in
   18 pt `nameText` where a field's text starts, and a `chevron.down` in `nameText` whose ink ends 10.5 pt in from the
@@ -16386,7 +16393,9 @@ alert.
   talk to." (`device_management.md`, security considerations), Cancel and Save (`primaryGreen`); Save sends
   `updateDevice`. A guest renames this Mac here.
 - Legacy server: Sign Out… asks first with the [C68] alert Sign Out "Ava's iPhone"?, with Sign Out (destructive) and
-  Cancel (default), and the UIA sheet follows (MAP §22).
+  Cancel (default), and the UIA sheet follows (MAP §22). The sign-out is sent once: when the server accepted it but
+  its `/devices` still lists the device, it is not sent again (the operation ends `notConfirmed`) and the pane says
+  "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
 - OAuth with an account page: the list, Last seen and Rename… stay as above. With another device selected, its button
   opens `account_management_uri` in the default browser with the first listed of these actions, and carries
   `arrow.up.forward.app` trailing, which says the button leaves Fabric for the server's website:

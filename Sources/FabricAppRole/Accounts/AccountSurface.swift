@@ -1,5 +1,6 @@
 package import FabricAccount
 internal import FabricAPI
+internal import FabricMedia
 package import FabricCore
 internal import FabricE2EE
 internal import FabricNet
@@ -201,6 +202,17 @@ nonisolated package struct AccountSurface: Sendable {
     /// helpers stopped; its echoes then read only the submissions and the store.
     package func close() async {
         await closing.close()
+        releaseMediaFiles()
+    }
+
+    /// Deletes every decrypted or rewritten file the account's media made that is still in the temporary area: the
+    /// copies its viewers, decodes and saves still hold (ES 1.5.6). The account leaving (sign-out, removal) and the app's
+    /// quit call it; a copy the user saved with Save to File… is elsewhere and stays.
+    package func releaseMediaFiles() {
+        let removed = media.temporary.removeAll()
+        if removed > 0 {
+            Log.media.notice("removed \(removed, privacy: .public) temporary plaintext files of an account's media")
+        }
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
