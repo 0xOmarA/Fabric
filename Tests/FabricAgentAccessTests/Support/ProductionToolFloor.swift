@@ -13,8 +13,9 @@ enum ProductionToolFloor {
 
     /// The message of a floor that is not met.
     static func missing(_ kind: String, found: Int, floor: Int) -> Comment {
-        "the production catalog holds \(found) \(kind), fewer than \(floor): a tool file of Sources/FabricAgentAccess/Tools went "
-            + "missing or changed kind; if that was on purpose, lower ProductionToolFloor in Tests/FabricAgentAccessTests/Support"
+        let text = "the production catalog holds \(found) \(kind), fewer than \(floor): a tool file of Sources/FabricAgentAccess/Tools "
+            + "went missing or changed kind; if that was on purpose, lower ProductionToolFloor in Tests/FabricAgentAccessTests/Support"
+        return Comment(rawValue: text)
     }
 }
 
