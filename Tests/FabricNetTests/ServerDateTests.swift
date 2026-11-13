@@ -14,7 +14,8 @@ struct ServerDateTests {
     static let second = ServerInstant(milliseconds: 784_111_778_000)
 
     /// One date reads as it always did; two or three joined dates of any of the three formats read as the newest of
-    /// them, in either order; a list with any part that is not a date, and an empty value, read as no date.
+    /// them, in either order; a list keeps the dates it holds when one of its parts is no date; an empty value and a
+    /// value with no date read as no date.
     @Test func dateFieldReadsOneDateOrTheNewestOfSeveral() {
         // Arrange
         let values = [
@@ -24,13 +25,14 @@ struct ServerDateTests {
             "Sunday, 06-Nov-94 08:49:37 GMT, Sun Nov  6 08:49:38 1994, Sun, 06 Nov 1994 08:49:37 GMT",
             "Sun, 06 Nov 1994 08:49:37 GMT, yesterday",
             "",
+            "yesterday, today",
         ]
 
         // Act
         let read = values.map { HTTPDate.serverDate(in: ResponseHeaders(fields: [ResponseHeaders.Field(name: "Date", value: $0)])) }
 
         // Assert
-        #expect(read == [Self.first, Self.second, Self.second, Self.second, nil, nil])
+        #expect(read == [Self.first, Self.second, Self.second, Self.second, Self.first, nil, nil])
     }
 
     /// An answer whose `Date` came twice, as URLSession hands it over, dates the answer; before, it read as an answer
