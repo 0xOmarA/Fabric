@@ -115,11 +115,18 @@ struct UnignoreMembershipTests {
 
     /// The route follows v1.19 or the stable-path flag; the unstable-path flag alone, a false flag or neither is not served.
     @Test func theRouteFollowsTheVersionOrTheStableFlag() throws {
-        #expect(MutualRoomsRoute(SupportedVersions(versions: ["v1.19"])) == .served)
-        #expect(MutualRoomsRoute(Self.versions(["v1.12"], flags: [MutualRoomsRoute.stableFlag.rawValue: true])) == .served)
-        #expect(MutualRoomsRoute(Self.versions(["v1.12"], flags: [MutualRoomsRoute.stableFlag.rawValue: false])) == .notServed)
-        #expect(MutualRoomsRoute(Self.versions(["v1.12"], flags: ["uk.half-shot.msc2666.query_mutual_rooms": true])) == .notServed)
-        #expect(MutualRoomsRoute(SupportedVersions(versions: ["v1.18"])) == .notServed)
+        // Arrange
+        let stable = MutualRoomsRoute.stableFlag.rawValue
+        let offers = [
+            SupportedVersions(versions: ["v1.19"]), Self.versions(["v1.12"], flags: [stable: true]), Self.versions(["v1.12"], flags: [stable: false]),
+            Self.versions(["v1.12"], flags: ["uk.half-shot.msc2666.query_mutual_rooms": true]), SupportedVersions(versions: ["v1.18"]),
+        ]
+
+        // Act
+        let routes = offers.map(MutualRoomsRoute.init)
+
+        // Assert
+        #expect(routes == [.served, .served, .notServed, .notServed, .notServed])
     }
 
     /// `versions` with `flags` as `unstable_features`.
