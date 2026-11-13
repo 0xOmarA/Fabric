@@ -58,7 +58,7 @@ runs the rows that are not marked as one batch.
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet: the suite bundle has no way to choose a file without the real open panel; `scripts/acceptance.sh --only C1` (rows_c1.py) is written against a suite-only setting `FABRIC_SUITE_FILE_PANEL` and runs once the app has it; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
+| C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet: the suite bundle has no way to choose a file without the real open panel; `scripts/acceptance.sh --only C1` (rows_c1.py) runs the parts that need no file (the Add menu; a send while the server is stopped) and runs the rest once the file-panel stand-in is in the app and its setting's name is filled in (`PANEL_SETTING`); needs an unlocked screen (a locked session gives an outside process no windows) |
 | C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
 | C3 | Encrypted attachments both ways. | not automated yet |
 | C4 | Link previews. | not automated yet |
