@@ -73,6 +73,15 @@ A swap is done on its own branch, behind the wrapping module, and merges only wh
 
 Test and script tools: tuwunel (homeserver), matrix-nio, vodozemac bindings, aiortc and the MCP Python SDK, all under `.tools/` and never shipped.
 
+Test data, checked in and never shipped, read only by `ParserConformanceTests` (FabricRichTextTests):
+
+| Corpus | Pinned at | From | Licence | Evidence, checked 2026-11-13 | Where |
+|---|---|---|---|---|---|
+| html5lib-tests, tokenizer tests | commit `c5495c539ca8a79c3c5107f5f14010bcff9a35d5` | [html5lib organisation](https://github.com/html5lib/html5lib-tests) | MIT | Organisation-owned; maintained by people from browser and standards work (top contributors hsivonen, annevk, jgraham, gsnedders, zcorpan); in use since 2013; last commit 2026-11-05. JSON data only: nothing runs, no build step, no dependencies. | `Tests/FabricRichTextTests/Fixtures/html5lib-tokenizer` |
+| web-platform-tests, HTML tree construction (`.dat`) | commit `4aa56d3beafc5655fa55491169eb14845b44eab3` | [web-platform-tests organisation](https://github.com/web-platform-tests/wpt/tree/master/html/syntax/parsing/resources) | 3-clause BSD | Organisation-owned cross-browser test suite; html5lib-tests moved its tree construction tests here in June 2026 (its README says so); last change to these files 2026-10-16. Text data only. | `Tests/FabricRichTextTests/Fixtures/wpt-tree-construction` |
+
+Each file's git blob hash was checked against the repository's listing when it was fetched, its SHA-256 is in the folder's `SOURCE.md`, and the test checks it, so the corpus cannot change unnoticed. No advisory database covers test data; neither corpus is code.
+
 ## Considered and refused
 
 Every candidate that fails a gate is recorded here with the gate it failed, so nobody evaluates it twice. Evidence is from the primary sources named, checked on the date given; advisories from [OSV](https://osv.dev) (ecosystem SwiftURL) and [GitHub's advisory database](https://github.com/advisories) (ecosystem swift).
