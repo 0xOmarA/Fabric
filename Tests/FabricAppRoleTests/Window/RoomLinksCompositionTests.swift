@@ -76,44 +76,47 @@ struct RoomLinksCompositionTests {
         #expect(pasted == "https://matrix.to/#/!OpaqueVersion12RoomIdentifier/$opaque-message:fabric.test?via=a.example&via=b.example&via=fabric.test")
     }
 
-    /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: declined, nothing is
-    /// queued or sent; agreed, the join is queued, sent to `POST /join/{roomId}` with the link's server as `via` (the server
-    /// advertises v1.12, `JoinRouting`) and applied
-    /// to the store once the server answered, and the window shows the room. The process runs on the scene's clock,
-    /// which the test never advances, so no sync, retry or backoff runs on its own; each wait ends when the window's
-    /// join ended, either way.
-    @Test func unjoinedRoomLinkAsksThenJoinsThroughItsViaAndShowsTheRoom() async throws {
+    /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, opens the room's preview with no
+    /// question (DESIGN.md 3.15.4) and joins nothing; the preview's Join queues the join, sent to `POST /join/{roomId}`
+    /// with the link's server as `via` (the server advertises v1.15, `JoinRouting`) and applied to the store once the
+    /// server answered, and the window shows the room. The process runs on the scene's clock, which the test never
+    /// advances, so no sync, retry or backoff runs on its own.
+    @Test func unjoinedRoomLinkOpensItsPreviewThenJoinsThroughItsViaAndShowsTheRoom() async throws {
         // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         let clock = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 1, time: clock, syncJitter: .none) { scene, account in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
-            try await scene.recordFacts(versions: ["v1.12"], of: account.key)
+            scene.transport.answer(
+                .get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200,
+                body: #"{"room_id":"!elsewhere:a.example","name":"Elsewhere","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
         }
         await open.waitUntilOwned()
-        open.scene.prompts.confirmation = .cancelled
-        let declined = LinkMark(open)
+        let first = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settleJoin(open, of: room, since: declined)
-        let intentsAfterDecline = try await open.scene.intentKinds(of: open.account.key)
-        let joinsAfterDecline = open.scene.transport.count(.post, joinPath)
-        open.scene.prompts.confirmation = .confirmed
+        await Self.settle(open, since: first, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        let intentsAfterPreview = try await open.scene.intentKinds(of: open.account.key)
+        let joinsAfterPreview = open.scene.transport.count(.post, joinPath)
+        let second = LinkMark(open)
+        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
+        await Self.settle(open, since: second, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        let preview = Self.preview(in: open)
         let agreed = LinkMark(open)
 
         // Act
-        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settleJoin(open, of: room, since: agreed)
+        preview?.actionButton.performClick(nil)
+        await open.scene.settle { open.session.shownRoom == room || open.scene.prompts.informations.count > agreed.notices }
         let shown = open.session.shownRoom
-        let answers = open.window.statistics.linkJoinAnswers
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
-        #expect(!intentsAfterDecline.contains("sync.membership"))
-        #expect(joinsAfterDecline == 0)
-        #expect(answers == [.declined, .agreed(.joined)])
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(preview?.shownLines.first == "Elsewhere")
+        #expect(!intentsAfterPreview.contains("sync.membership"))
+        #expect(joinsAfterPreview == 0)
         #expect(joins.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["b.example"]])
         #expect(shown == room)
         #expect(open.scene.milestones.milestones.dropFirst(agreed.milestones).contains(.navigated(.room(open.account.key, room))))
@@ -205,7 +208,7 @@ struct RoomLinksCompositionTests {
 
     /// Pill regions of a message open what they name (`mentions.md`: "navigate the user to the appropriate user or room
     /// information"): a user's profile, a room by alias once the server resolved it, an event of a joined room, and the
-    /// join question for a room ID with `via` the account is not in.
+    /// preview of a room ID with `via` the account is not in, with no question (DESIGN.md 3.15.4).
     @Test func mentionPillActivationNavigates() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
@@ -233,14 +236,21 @@ struct RoomLinksCompositionTests {
         }
         let joinMark = LinkMark(open)
         open.window.pane.open(.mention(.room(.id(try RoomId("!elsewhere:a.example")), via: [try ServerName("b.example")])), in: key)
-        await Self.settle(open, since: joinMark, expecting: nil) { false }
+        await Self.settle(open, since: joinMark, expecting: nil) { Self.preview(in: open) != nil }
+        let previewed = Self.preview(in: open) != nil
         await open.close()
 
         // Assert
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(shownByAlias == open.rooms[1])
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(previewed)
+    }
+
+    /// The room preview sheet the window shows, if any.
+    static func preview(in open: OpenWindow) -> RoomPreviewPageController? {
+        open.window.form?.window.contentViewController as? RoomPreviewPageController
     }
 
     /// `matrix:u/…?action=chat` with nobody to reuse asks before starting a chat: cancelled, nothing is queued; agreed, the
