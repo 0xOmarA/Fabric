@@ -35,7 +35,9 @@ struct CallsLaunchRingCapabilityTests {
 
     /// Bob calls while the app is quit and the agent rings; the app launches while the invite is still valid: after its
     /// first sync the ring mirror shows the call, Join answers it (tuwunel holds Alice's `m.call.answer`), and the Mac's
-    /// notification centre holds one ring for it, the agent's.
+    /// notification centre holds one ring for it, the agent's. The relaunched app takes the store over from the agent
+    /// meanwhile, and the answer waits for that hand-over, which escalates after 2 s, longer than a settle's patience, so
+    /// the clock is moved 3 s after Join.
     @Test func inviteStillValidAtLaunchRingsOnceAndIsAnswerable() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -46,8 +48,6 @@ struct CallsLaunchRingCapabilityTests {
             let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: media)
             try await app.settle("Alice's account shown again") { (try? app.session) != nil }
             try await app.pressInRing(.answer, of: quit.room)
-            // The relaunched app takes the store over from the agent meanwhile; the answer waits for the hand-over, which
-            // escalates after 2 s, longer than a settle's patience.
             try await scenario.server.timeline.advance(by: .seconds(3))
             _ = try await app.settleCall(in: quit.room, "Alice's answer sent") { phase in
                 if case .connecting = phase { true } else { false }
@@ -75,6 +75,7 @@ struct CallsLaunchRingCapabilityTests {
             try await app.settle("Alice's account shown again") { (try? app.session) != nil }
             let calls = try app.calls
             try await app.settle("Bob's call in the ring mirror") { calls.coordinator.ringPanel(for: quit.room) != nil }
+            let ringing = try #require(calls.live[quit.room]?.call)
 
             // Act
             try await scenario.server.timeline.advance(by: .seconds(52))
@@ -82,8 +83,7 @@ struct CallsLaunchRingCapabilityTests {
             try await app.settle("the missed call of the ended ring") {
                 (try? quit.mac.notifications.state().adds.contains { $0.request.category == .missedCall }) == true
             }
-
-            let outcome = await calls.registry.outcome(of: CallKey(room: quit.room, call: try CallID(Self.bobCall)))
+            let outcome = await calls.registry.outcome(of: ringing)
 
             // Assert
             #expect(calls.coordinator.ringPanel(for: quit.room) == nil)

@@ -13,7 +13,7 @@ import Testing
 @Suite
 struct CallSurfaceOrderingTests {
     /// A test copy's call window, presented and brought back, is ordered among its own windows only, at the normal level.
-    @Test func testCopyCallWindowIsNeverOrderedInFrontOfOtherApps() {
+    @Test func callWindowOfATestCopyIsNeverOrderedInFrontOfOtherApps() {
         // Arrange
         let (controller, panel) = Self.callWindow()
 

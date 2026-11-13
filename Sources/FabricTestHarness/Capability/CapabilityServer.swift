@@ -132,7 +132,7 @@ package final class CapabilityServer: Sendable {
         let answer = try await tenant.request(RawAdminRequest(method: .put, path: path, body: content), as: account).requiring(status: 200..<300, path: path)
         let document = try answer.document()
         return try Self.decoded("the event ID of a send") { () throws(JSONDecodingError) in
-            try EventId(json: try document.root.member("event_id"))
+            try document.root.decode(EventId.self, at: "event_id")
         }
     }
 
