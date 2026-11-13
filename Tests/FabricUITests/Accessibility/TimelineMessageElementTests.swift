@@ -55,7 +55,7 @@ struct TimelineMessageElementTests {
         try await store.sync([
             Self.event(
                 "$linked",
-                content: #"{"msgtype":"m.text","body":"see site link","format":"org.matrix.custom.html","formatted_body":"see <a href=\"https://example.org/x\">site link</a>"}"#,
+                content: #"{"msgtype":"m.text","body":"see site link","format":"org.matrix.custom.html","formatted_body":"see <a href='https:\/\/example.org\/x'>site link</a>"}"#,
                 at: 1),
             Self.event("$like", from: ListsStore.me, type: "m.reaction", content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$linked","key":"👍"}}"#, at: 2),
             Self.event("$root", content: #"{"msgtype":"m.text","body":"thread root"}"#, at: 3),

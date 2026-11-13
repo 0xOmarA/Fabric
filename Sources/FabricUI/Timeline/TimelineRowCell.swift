@@ -94,8 +94,10 @@ package final class TimelineMessageElement: NSView {
     /// Accessibility server then reports the action as failed (AXError -25200) although it acted, which every assistive
     /// application reads as broken.
     package static func afterAnswering(_ work: @escaping @MainActor () -> Void) {
-        Task { @MainActor in
-            work()
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                work()
+            }
         }
     }
 
