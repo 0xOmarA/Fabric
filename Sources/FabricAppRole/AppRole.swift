@@ -109,6 +109,7 @@ package enum AppRole {
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
+        TooltipDelay.register(in: .standard)
         let presenter: UserNotificationPresenter
         do {
             presenter = try UserNotificationPresenter(bundle: .main, time: time)
