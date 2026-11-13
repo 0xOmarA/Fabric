@@ -28,7 +28,7 @@ struct AgentLogExportTests {
         let system = try TestAgentSystem.make(named: "log-export", starts: StartCount(), clock: clock, platformSignals: bus.end("agent"), logs: agentLogs)
         let process = try await AgentProcess.compose(system: system)
         let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: system.launcher, time: clock.timeSource)
-        let companions = AgentMain.companions(process: process, system: system, relay: relay, activations: ActivationFeed(), events: AgentEventFeed())
+        let companions = AgentMain.companions(process: process, system: system, relay: relay, events: AgentEventFeed())
         let companion = try #require(companions.first { $0.label == "agent.logExport" })
         let export = AppLogExport(folder: LogExportFolder(paths: process.paths), source: appLogs, signals: bus.end("app"), time: clock.timeSource)
         let destination = process.paths.root.appending(path: "fabric-logs.txt")

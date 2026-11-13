@@ -5,6 +5,7 @@ internal import FabricRichText
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
+internal import os
 
 /// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
 /// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
@@ -33,12 +34,16 @@ package final class RoomPaneController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "")
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
-    /// the lock holds stays out of sight, and the pane never hides it itself.
-    package let body = NSView()
+    /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
+    /// shown room's message box (`ConversationDropView`).
+    package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
     package private(set) var standing = PaneStanding.composer
+    /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
+    /// or nil while the Messages tab shows the transcript and the composer.
+    package private(set) var tabContent: NSViewController?
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -62,6 +67,8 @@ package final class RoomPaneController: NSViewController {
     package var editPins: (EventId, PinChoice, TimelineKey) -> Void = { _, _, _ in }
     /// Shows an event's source (the window reads it from the store and opens it in a window).
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Report… on a row: the window's report form for the event.
+    package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
@@ -94,6 +101,8 @@ package final class RoomPaneController: NSViewController {
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
+    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.remedy`).
+    package var openEncryptionSettings: () -> Void = {}
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
@@ -157,6 +166,7 @@ package final class RoomPaneController: NSViewController {
         }
         body.addSubview(composerSurface)
         composerSurface.overlayHost = body
+        body.dropSurface = composerSurface
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
@@ -180,6 +190,7 @@ package final class RoomPaneController: NSViewController {
         }
         switch content {
         case .room:
+            tabContent?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
@@ -232,8 +243,37 @@ package final class RoomPaneController: NSViewController {
 
     /// Shows `text` instead of a room.
     package func showStatus(_ text: String) {
+        showTabContent(nil)
         timeline.hide()
         apply(.status(text))
+    }
+
+    /// Shows `controller` in place of the message list and the composer (a header tab other than Messages, DESIGN.md
+    /// 3.7.3), or, with nil, the message list and the composer again. The transcript keeps its model, rows and scroll
+    /// position and the composer its draft; while covered, the transcript reports no visible row, so nothing under the
+    /// tab is marked read.
+    package func showTabContent(_ controller: NSViewController?) {
+        guard controller !== tabContent else {
+            return
+        }
+        if let shown = tabContent {
+            shown.view.removeFromSuperview()
+            shown.removeFromParent()
+        }
+        tabContent = controller
+        if let controller {
+            addChild(controller)
+            body.addSubview(controller.view)
+        }
+        timeline.setAttention(controller == nil ? .reported : .setAside)
+        guard isViewLoaded else {
+            return
+        }
+        if case .room = content {
+            timeline.view.isHidden = controller != nil
+            composerSurface.isHidden = controller != nil
+        }
+        view.needsLayout = true
     }
 
     /// Shows `view` as the banner above the timeline, or removes the banner.
@@ -259,8 +299,8 @@ package final class RoomPaneController: NSViewController {
         case .room(let composer):
             composerSurface.bind(composer)
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
-            timeline.view.isHidden = false
-            composerSurface.isHidden = false
+            timeline.view.isHidden = tabContent != nil
+            composerSurface.isHidden = tabContent != nil
             status.isHidden = true
         case .status(let text):
             standingBar?.removeFromSuperview()
@@ -312,13 +352,16 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         switch action {
-        case .loadMissing:
-            self.timeline.perform(.loadMissing, on: item)
+        case .loadMissing, .showMessage:
+            self.timeline.perform(action, on: item)
+            return
+        case .openEncryptionSettings:
+            openEncryptionSettings()
             return
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -326,12 +369,16 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .open:
+            openRow(item, in: timeline)
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
+                Log.ui.notice("Cancel Upload chosen")
                 discardOutgoing(echo.transaction, timeline)
             }
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -368,7 +415,10 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
+        case .report:
+            reportEvent(event, timeline)
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+            .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
     }
@@ -384,7 +434,8 @@ extension RoomPaneController: TimelineActionHandling {
         switch action {
         case .tryAgain:
             retryOutgoing(echo.transaction, timeline)
-        case .deleteUnsent:
+        case .deleteUnsent, .dismissNotice:
+            // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
         case .sendAsFile:
             guard let bytes = SendingFixes.fileBytes(of: echo) else {
@@ -403,7 +454,8 @@ extension RoomPaneController: TimelineActionHandling {
             reviewDevices(echo.transaction, timeline)
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .saveToFile, .cancelUpload:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             break
         }
     }
@@ -629,9 +681,14 @@ extension RoomPaneController: ComposerPrompting {
         ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
     }
 
-    /// The address of a link for the selection: cancelled until this window offers the link sheet.
-    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        answer(.cancelled)
+    /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
+    /// and its address; cancelled when the pane is not in a window or shows no account.
+    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        guard let window = hostWindow, let ui = accountUI() else {
+            answer(.cancelled)
+            return
+        }
+        ui.askForLink(text: text, on: window, answer: answer)
     }
 
     /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the

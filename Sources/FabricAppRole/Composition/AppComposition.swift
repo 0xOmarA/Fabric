@@ -13,6 +13,7 @@ internal import FabricTextLayout
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
+internal import Synchronization
 internal import os
 
 /// The app role's composition root (backbone 10.3; ES 1.9; PN 1.8.7, 1.13): the runtime in role `.app` plus the UI.
@@ -184,7 +185,7 @@ package final class AppComposition {
         do {
             process = try await AppProcess.open(system)
         } catch {
-            Log.launch.fault("the app role could not be composed: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the app role could not be composed: \(cases: error)")
             await deferred.fail()
             window.showStatus(AppCopy.startupFailed)
             let quitting = phase == .quitting
@@ -233,11 +234,13 @@ package final class AppComposition {
     /// starts (after the first frame, so no permission prompt precedes it, C83); without that the launch's activation,
     /// usually the only one, would never ask for a permission that is still `notDetermined`. While the window says the
     /// list of accounts cannot be read, or the last read of the registry after a change failed (a departure it would
-    /// have seen is still to be followed), the registry is read again, as at its next change.
+    /// have seen is still to be followed), the registry is read again, as at its next change. Each open account reads its
+    /// own profile again, at most once per `OwnProfileReads.activationSpacing` (`AccountSession.activated()`).
     package func activated() async {
         switch phase {
         case .running:
             await process?.runtime.activated()
+            sessions.values.forEach { $0.activated() }
             if awaitingAccounts != nil || accountReads.needsReading, let process {
                 await accountsChanged(process)
             }
@@ -253,7 +256,7 @@ package final class AppComposition {
     /// terminates at once instead of waiting for a run that does not exist. The notification router's accounts are
     /// failed by the caller (`DeferredAccounts.fail()`), which answers waiting responses `unavailable`.
     package func failBeforeComposing(_ failure: AppCompositionFailure) {
-        Log.launch.fault("the app role could not be composed: \(String(describing: failure), privacy: .public)")
+        Log.launch.fault("the app role could not be composed: \(cases: failure)")
         prepareWindow().showStatus(AppCopy.startupFailed)
         phase = .failed
     }
@@ -301,7 +304,7 @@ package final class AppComposition {
             accounts = try await process.signedInAccounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.launch.error("the registry could not be read at launch: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the registry could not be read at launch: \(cases: error)")
             showAccountsUnreadable(awaiting: .launchContent, in: window)
             return
         }
@@ -324,7 +327,7 @@ package final class AppComposition {
         do {
             selection = try await SelectionStore(database: process.uiState.database).selection()
         } catch {
-            Log.launch.error("the last selection could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the last selection could not be read: \(cases: error)")
             selection = .none
         }
         let selectedAccount: AccountKey? =
@@ -407,7 +410,7 @@ package final class AppComposition {
             registered = try await process.registry.accounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.ui.error("the registry could not be read after a sign-in: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read after a sign-in: \(cases: error)")
             showAccountsUnreadable(awaiting: .account(account), in: window)
             return
         }
@@ -420,6 +423,9 @@ package final class AppComposition {
         guard let session = await show(account, of: rows, in: window, awaiting: .account(account)) else {
             return
         }
+        let firstRun = FirstRunCoordinator(window: window, session: session)
+        window.firstRun = firstRun
+        firstRun.start()
         parts.recording.record(.signedIn(account, session.surface.account.deviceId))
     }
 
@@ -561,7 +567,7 @@ package final class AppComposition {
             rows = try await process.signedInAccounts()
         } catch {
             unreadableRegistryReads += 1
-            Log.ui.error("the registry could not be read to open an account: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read to open an account: \(cases: error)")
             return .unreadable
         }
         await accountListed(account)
@@ -683,7 +689,7 @@ package final class AppComposition {
         do throws(StoreFailure) {
             board.seed(try await StoredStream.read(from: surface.readers), for: surface.key)
         } catch {
-            Log.launch.error("the stored stream could not be read for the freshness board: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the stored stream could not be read for the freshness board: \(cases: error)")
         }
     }
 
@@ -705,7 +711,7 @@ package final class AppComposition {
                 _ = commits.drain()
             }
             let outcome = await calls.start(.voice, in: room)
-            Log.voip.notice("the suite's call: \(String(describing: outcome), privacy: .public)")
+            Log.voip.notice("the suite's call: \(cases: outcome)")
         }
     }
 
@@ -759,6 +765,7 @@ package final class AppComposition {
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
         let activity = process.environment.time.activity
+        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity) }
         await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
             group.addTask("app.runtime") {
                 await process.runtime.run()
@@ -786,10 +793,10 @@ package final class AppComposition {
                     case .activationRequested:
                         await queue.checkRequests()
                     case .accountsChanged:
-                        await registrar?.reconcileLogging()
+                        registrations?.request()
                         await self.accountsChanged(process)
                     case .agentStatusChanged:
-                        await registrar?.reconcileLogging()
+                        registrations?.request()
                         await self.agentStatusChanged()
                     case .quitRequested:
                         await self.quitPassedOn()
@@ -808,16 +815,14 @@ package final class AppComposition {
                     }
                     return .helper
                 }
-                group.addTask("app.agentReconcile") {
-                    await registrar.reconcileLogging()
-                    return .helper
-                }
+                registrations?.request()
             }
             while let child = await group.next() {
                 if case .runtime = child {
                     break
                 }
             }
+            registrations?.stopAll()
             helperStarts.finish()
             group.cancelAll()
         }
@@ -858,7 +863,7 @@ package final class AppComposition {
         } catch {
             unreadableRegistryReads += 1
             accountReads.failed(read)
-            Log.ui.error("the registry could not be read after it changed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read after it changed: \(cases: error)")
             return .unreadable
         }
         await accountsRead()
@@ -1160,17 +1165,86 @@ nonisolated private enum RuntimeChild: Sendable {
     case helper
 }
 
+/// The agent registrar's passes the app asks for (PN 1.2.3): at the runtime's start and at each `accountsChanged` and
+/// `agentStatusChanged`. Each is a tracked task of the process's activity of its own, outside the runtime's task group,
+/// so the quit never waits on one: `stopAll()` cancels them and asks for no more, and a launchd or Service Management
+/// call in flight at that moment (a removal launchd answers only once the agent exited, up to 20 s) goes on in launchd's
+/// hands while the app ends. The registrar runs them one at a time and answers each request with a pass that started
+/// after it, so requests made together cost one more pass. The next launch's first pass reconciles whatever a cut call
+/// left: an item still registered that is not wanted is removed, one that is wanted and missing is registered.
+nonisolated final class RegistrationRuns: Sendable {
+    /// The registrar.
+    private let registrar: AgentRegistrar
+    /// Where the passes run.
+    private let activity: Activity
+    /// The passes not yet ended, and whether the app stopped asking.
+    private let state = Mutex(RegistrationRunsState())
+
+    /// Passes of `registrar` as tasks of `activity`.
+    init(registrar: AgentRegistrar, activity: Activity) {
+        self.registrar = registrar
+        self.activity = activity
+    }
+
+    /// Asks for one more pass, unless the app is quitting.
+    func request() {
+        let registrar = registrar
+        let activity = activity
+        state.withLock { runs in
+            guard !runs.stopped else {
+                return
+            }
+            runs.last &+= 1
+            let number = runs.last
+            runs.tasks[number] = activity.root("app.agentReconcile") { [self] in
+                await registrar.reconcileLogging()
+                ended(number)
+            }
+        }
+    }
+
+    /// The pass `number` ended.
+    private func ended(_ number: UInt64) {
+        state.withLock { _ = $0.tasks.removeValue(forKey: number) }
+    }
+
+    /// The app quits: every pass is cancelled and none is waited for; no pass starts after this.
+    func stopAll() {
+        let running = state.withLock { runs -> [Task<Void, Never>] in
+            runs.stopped = true
+            defer { runs.tasks = [:] }
+            return Array(runs.tasks.values)
+        }
+        running.forEach { $0.cancel() }
+    }
+
+    /// The passes not yet ended (tests and diagnostics).
+    var running: Int {
+        state.withLock { $0.tasks.count }
+    }
+}
+
+/// What `RegistrationRuns` keeps.
+nonisolated private struct RegistrationRunsState {
+    /// The passes not yet ended, by number.
+    var tasks: [UInt64: Task<Void, Never>] = [:]
+    /// The last number given.
+    var last: UInt64 = 0
+    /// Whether the app stopped asking.
+    var stopped = false
+}
+
 /// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.
 extension AgentRegistrar {
     /// Reconciles once, logging the state reached or the failure (PN 1.2.3; its banner is the registrar's state).
     func reconcileLogging() async {
         do {
             let state = try await reconcile()
-            Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+            Log.platform.notice("agent registration: \(cases: state)")
         } catch .cancelled {
             Log.platform.notice("agent registration stopped with its task; the background item stays as it was")
         } catch {
-            Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
+            Log.platform.error("agent registration failed: \(cases: error)")
         }
     }
 }

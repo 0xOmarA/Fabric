@@ -142,7 +142,7 @@ package enum ComposerPasteboard {
     }
 
     /// Image data on the pasteboard, PNG preferred.
-    private static func image(on pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> ComposerAttachment? {
+    static func image(on pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> ComposerAttachment? {
         for type in [NSPasteboard.PasteboardType.png, .tiff] where types.contains(type) {
             if let data = pasteboard.data(forType: type) {
                 return .image(data, typeIdentifier: type.rawValue)

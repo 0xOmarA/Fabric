@@ -198,8 +198,14 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     t.check(not steps.shows(app, vault_body), f"before the link is pressed the window does not show “{vault_body}”")
 
     def link_element() -> Optional[dict]:
+        # The message is the element inside the transcript's table ("Messages") whose label holds the words; the
+        # sidebar's cell of the room quotes the same words as its preview and comes first in the tree.
         tree = app.tree()
-        cell = next((n for n in tree if words in n.get("description", "") and n["role"] != "AXRow"), None)
+        table = next((n for n in tree if n["role"] == "AXTable" and n.get("description") == "Messages"), None)
+        if table is None:
+            return None
+        cell = next((n for n in tree if n["path"].startswith(table["path"] + "/") and words in n.get("description", "")
+                     and n["role"] != "AXRow"), None)
         if cell is None:
             return None
         return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)

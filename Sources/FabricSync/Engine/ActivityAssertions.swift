@@ -1,6 +1,6 @@
 /// The App Nap rule of the headless role (PN 1.2.4): the agent holds no activity assertion while idle, and each sync
-/// batch and each reconciler pass runs between a begin and an end, so a process at activation policy `.prohibited`
-/// with no window is not napped in the middle of one.
+/// batch and each reconciler pass runs between a begin and an end, so a process that is no application and has no
+/// window is not napped in the middle of one.
 ///
 /// The sync engine and the presentation reconciler take it from their parts; the runtime passes its environment's
 /// (`ProcessInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason:)` in the agent, nothing in the

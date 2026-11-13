@@ -31,10 +31,11 @@ struct AdapterOperations: ProbeOperations {
     /// The adapters of the running bundle, whose identifier is `bundleIdentifier`; throws outside an application
     /// bundle, where UserNotifications is unavailable.
     init(bundleIdentifier: String) throws(PresenterSetupError) {
-        presenter = try UserNotificationPresenter()
+        let time = TimeSource.system
+        presenter = try UserNotificationPresenter(time: time)
         registration = ServiceManagementRegistration(bundleIdentifier: bundleIdentifier)
         processes = RunningProcessProbe()
-        launcher = ApplicationLauncher(time: .system, environment: ProbeWindowScreen.environment())
+        launcher = ApplicationLauncher(time: time, environment: ProbeWindowScreen.environment())
         signals = DistributedProcessSignals(namespace: bundleIdentifier)
     }
 

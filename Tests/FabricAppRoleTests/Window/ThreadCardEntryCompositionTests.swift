@@ -97,15 +97,16 @@ struct ThreadCardEntryCompositionTests {
         #expect(conversationFocus == EventFocus.none)
     }
 
-    /// View › Threads lists the room's thread; choosing it opens the thread card in the list's place, beside the
-    /// conversation, which keeps showing the room's main timeline.
+    /// View › Threads lists the room's thread in the Threads tab; choosing it opens the thread card beside the
+    /// conversation card, whose transcript keeps the room's main timeline.
     @Test func threadsListRowOpensTheThreadCard() async throws {
         // Arrange
         let open = try await Self.launch(reply: Self.textReply)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
         window.perform(.threads)
-        let list = try #require(window.inspector.shown as? ThreadListViewController)
+        let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
         let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
 

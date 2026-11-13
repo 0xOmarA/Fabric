@@ -256,8 +256,12 @@ struct SettingsPaneListLookTests {
         let afterReturn = added
         table.keyDown(with: try Self.key(" ", code: 49))
         let afterSpace = added
-        let row = (table.accessibilityChildren() ?? []).compactMap { $0 as? NSView }.first { $0.accessibilityLabel() == "Add Account…" }
+        var answered: [@MainActor () -> Void] = []
+        table.afterAnswering = { answered.append($0) }
+        let row = hosted.elements.first { $0.accessibilityLabel() == "Add Account…" }
         let pressed = row?.accessibilityPerformPress()
+        let beforeAnswer = added
+        answered.forEach { $0() }
 
         // Assert
         #expect(beforeResting == 0)
@@ -266,6 +270,8 @@ struct SettingsPaneListLookTests {
         #expect(afterReturn == 1)
         #expect(afterSpace == 2)
         #expect(pressed == true)
+        #expect(row?.accessibilityRole() == .button)
+        #expect(beforeAnswer == 2)
         #expect(added == 3)
         #expect(model.pane.row == .account(ava.key))
     }
@@ -369,7 +375,7 @@ struct SettingsPaneListLookTests {
             Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
                 .map { field in (field.stringValue, field.attributedStringValue.size().width <= field.frame.width) }
         }
-        let labels = (table.accessibilityChildren() ?? []).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+        let labels = hosted.elements.compactMap { $0.accessibilityLabel() }
 
         // Assert
         #expect(texts[0].map(\.0) == ["Noor Haddad"])
@@ -443,12 +449,21 @@ struct SettingsPaneListLookTests {
         let hosted = Hosted(model: model, appearance: .light) { added += 1 }
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
+        var answered: [@MainActor () -> Void] = []
+        table.afterAnswering = { answered.append($0) }
 
         // Act
-        let rows = (table.accessibilityChildren() ?? []).compactMap { $0 as? NSView }
+        let rows = hosted.elements
         let labels = rows.map { $0.accessibilityLabel() ?? "" }
+        let roles = rows.map { $0.accessibilityRole() }
         let selected = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
         let pressed = rows.first { $0.accessibilityLabel() == "Add Account…" }?.accessibilityPerformPress()
+        answered.forEach { $0() }
+        answered = []
+        let chose = rows.first { $0.accessibilityLabel() == "Calls" }?.accessibilityPerformPress()
+        let paneBeforeAnswer = model.pane
+        answered.forEach { $0() }
+        let selectedAfter = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
 
         // Assert
         #expect(table.accessibilityLabel() == "Settings sections")
@@ -458,11 +473,14 @@ struct SettingsPaneListLookTests {
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
                 "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
             ])
-        #expect(rows.allSatisfy { $0.accessibilityRole() == .row })
+        #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: 8))
         #expect(selected == ["Agents, 1 request waiting"])
         #expect(pressed == true)
         #expect(added == 1)
-        #expect(model.pane == .agents(request: nil))
+        #expect(chose == true)
+        #expect(paneBeforeAnswer == .agents(request: nil))
+        #expect(model.pane == .calls)
+        #expect(selectedAfter == ["Calls"])
     }
 
     /// A model showing `accounts` with `pane` chosen.
@@ -530,6 +548,13 @@ private struct Hosted {
         window.layoutIfNeeded()
         columns.list.refresh()
         columns.view.layoutSubtreeIfNeeded()
+    }
+
+    /// The elements an assistive application reads inside AppKit's row elements, in row order: one per row that says
+    /// something, never the hairline.
+    var elements: [NSView] {
+        let table = columns.list.table
+        return (0..<table.numberOfRows).compactMap { table.element(ofRow: $0) }.filter { $0.isAccessibilityElement() }
     }
 
     /// The index of `row` in the list.

@@ -83,8 +83,8 @@ the backbone are not repeated.
 Fabric is one bundle with one executable, `Contents/MacOS/Fabric`, started in
 one of two roles (PN 1.2, EI K12): the UI role (no role argument; Finder,
 LaunchServices, a notification activation) and the headless agent role (the
-`SMAppService` launchd job passes the role argument; activation policy
-`.prohibited`). Both roles share one bundle identifier, one code signature and
+`SMAppService` launchd job passes the role argument; no `NSApplication`, PN
+1.2.4). Both roles share one bundle identifier, one code signature and
 one notification permission. The agent role must still run only what it needs
 to sync, decrypt, evaluate and post (C80), and one binary no longer gives that
 by linking alone, so it is enforced in three layers:
@@ -102,8 +102,8 @@ by linking alone, so it is enforced in three layers:
    effects or registers itself at load; every component is constructed by a
    composition root. The agent role never runs the app's composition root, so
    no window, view model, media repository, decoder, text layout engine or
-   WebRTC factory is ever constructed in it, and `NSApplication` there never
-   loads a nib, menu or SwiftUI scene.
+   WebRTC factory is ever constructed in it, and it creates no `NSApplication`
+   at all (PN 1.2.4), so no nib, menu or SwiftUI scene is ever loaded.
 3. Measurement. The dynamic loader maps `WebRTC.framework` in both roles
    because the executable links it; that costs the framework's dirty data
    pages and nothing else (no WebRTC object, thread or audio device exists
@@ -113,8 +113,8 @@ by linking alone, so it is enforced in three layers:
    WebRTC, AV, SwiftUI or window object and no media or render thread exists in
    that process idle and after a catch-up
    (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`),
-   and that it owns no window under policy `.prohibited`
-   (`AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited`); its
+   and that it owns no window and is no application LaunchServices knows
+   (`AgentBundleGuiTests/headlessRoleOwnsNoWindowAndIsNoApplication`); its
    footprint (target under 25 MB idle) and the dirty memory attributed to
    WebRTC and the UI frameworks (target under 3 MB) are figures of the release
    report (`AgentBundleGuiReportTests/headlessRoleFootprintReport`), never a
@@ -2359,11 +2359,49 @@ package enum PreparedThumbnail: Sendable, Equatable {
 
 Preparation (`@concurrent`, off-main, before the command is submitted): sniff
 the type and compute post-orientation dimensions from the user's source file;
-strip GPS metadata from still images with a lossless metadata rewrite
-(`CGImageDestinationCopyImageSource`, `kCGImageMetadataShouldExcludeGPS`) into
-memory (up to 64 MiB) or a 0600 file under `TMPDIR/Fabric-<pid>/` deleted when
-the next stage finishes; keep original bytes for animated formats (MEDIA-11);
-generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
+remove the location from every picture, video and recording, and send nothing
+that keeps one (ES 1.5.7, as built in `picture-location` and `media-tracks`):
+- A location is coordinates (GPS in EXIF, any XMP name that starts with "gps" or
+  holds "latitude" or "longitude", QuickTime `©xyz` and location keys, 3GPP
+  `loci`) or a place's name (IPTC and XMP city, region, country, sublocation,
+  location, the creator's address); FabricAPI's `LocationNames` is the one list.
+- A still picture is written in turn by ImageIO's lossless copy with every
+  location property removed from its metadata, by a hand rewrite of its
+  container that keeps only image chunks (`ContainerStrip`: PNG, GIF, WebP;
+  the image data byte for byte, the orientation in a one-field EXIF block), by
+  a re-encode keeping its other metadata, and by a re-encode with only its
+  orientation. A picture of several frames (an animation, a multi-page TIFF) is
+  sent as it is when it carries no location (MEDIA-11), else rewritten by
+  `ContainerStrip`, else every frame re-encoded with its delay and the loop
+  count, so it stays an animation.
+- A video or recording is staged as it is when it carries no location, else
+  exported by AVFoundation with its sharing filter
+  (`AVMetadataItemFilter.forSharing()`), passthrough into its own container,
+  then for a video into a QuickTime movie, and for a recording re-encoded as an
+  AAC `.m4a`.
+- Every result is staged and then checked by `LocationGate`, which alone turns
+  `StagedCiphertext` into the `CheckedCiphertext` a `StagedUpload` is built
+  from, so no staged file reaches a send unchecked. The gate decrypts the
+  file's first 32 bytes alone to read its signature; a picture or media is
+  then read back whole through its key, its hash checked first, while a plain
+  file is read no further. It picks its check by the file's bytes, not by what
+  the caller calls it: `LocationCheck` for a picture's signature (every TIFF
+  structure, XML name, IPTC record, PNG text chunk inflated, JPEG extended XMP,
+  HEIF metadata item, and the bytes a TIFF file does not reference),
+  `MediaLocationCheck` for a movie's or sound's (the box tree with every track's
+  kind read from the file's own track table: picture, sound, timecode and
+  Apple's metadata pass, subtitles, captions, text and chapter tracks do not;
+  WAVE, AIFF and MPEG audio pass only without metadata chunks or tags; Matroska,
+  WebM, Ogg, FLAC, AVI, Core Audio and AMR are not read). Metadata the check
+  cannot read counts as a location. A result that keeps one is deleted and the
+  next way tried; when none is clean nothing is uploaded and the composer
+  says why ("Fabric couldn't remove where this picture was taken, so it wasn't
+  sent.", or "Fabric can't check this kind of picture for location details yet,
+  so it wasn't sent.", with video, recording or file in place of picture).
+- A plain file whose bytes match no picture or media signature is sent as it
+  is.
+
+Generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
 (video) at most 800 × 600, JPEG quality 0.8, in memory, skipped when not
 smaller than the original; then stream each result through EI's
 `AttachmentCipher` (fresh key and IV per file) into `staging/` under a
@@ -2397,7 +2435,10 @@ that is deleted when the upload step ends (the bytes become public on the
 server anyway, and the launch sweep removes a file left by a kill). The
 decision is the event's one decision (C94); the preparer never makes it. The
 intent survives restarts and handovers, is ordered in the room lane, and is
-cancellable at every stage (cancel removes the echo and aborts the transfer).
+cancellable at every stage (cancel removes the echo and closes the transfer
+at once, DC 12.7; a cancel after a file reached the server keeps the echo as
+the notice that says so, since the server keeps it and no client may delete
+media).
 Progress comes from `TransferProgressBoard` by the item's transaction ID
 (`TransferID.outgoing`): the window's `TimelineModel` follows the uploading
 echo's files there and shows the live figure in the echo's phase, which the
@@ -4081,7 +4122,7 @@ Last Message), and every Fabric item without a registered responder disabled.
   0; tested by PN-T8), applied at most once a second. ES states no formula and
   computes the number nowhere else (attack R2-NOTIFICATIONS-14). The dock menu
   lists rooms with highlights, opening `Destination.room` (DESKTOP-09). The
-  headless role has no Dock tile (activation policy `.prohibited`); the badge
+  headless role has no Dock tile (it is no application, PN 1.2.4); the badge
   reappears when the UI role launches, from the store.
 - The UI role is a single instance (backbone 3.3 `app.lock`); a second launch
   behaves as the activator of PN 1.8.7: it yields activation to the running UI,
@@ -4277,9 +4318,11 @@ PN owns the startup state machine; ES guarantees the UI side:
    that disagree fail at the first launchd start instead of starting a UI
    (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05). ES names neither the
    argument's spelling nor the parser's type; both are the backbone's. The
-   agent role runs with activation policy `.prohibited` set before
-   `finishLaunching` (PN 1.2.4) and nothing below runs. In the UI role,
-   `AppRole.run()`: `NSApplication.shared` with activation policy `.accessory`
+   agent role creates no `NSApplication` (PN 1.2.4) and nothing below runs. In the UI role,
+   `AppRole.run()`: `FabricApplication.shared`, Fabric's `NSApplication`
+   subclass, named before anything else touches the shared application so that
+   AppKit's `terminate:` and the quit Apple event are its own and Quit is
+   answered while a sheet is open (backbone 3.3, App quits), with activation policy `.accessory`
    (no Dock tile, menu bar or switcher entry, but able to be active and to
    yield activation), installs PN's `NotificationResponseRouter` as the
    `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
@@ -4628,8 +4671,8 @@ App `Info.plist` keys:
 |-----|-------|-----|
 | `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
-| `NSPrincipalClass` | `NSApplication` | |
-| `LSUIElement` | absent | the UI role is a regular application; the agent role sets `.prohibited` before `finishLaunching` and selects its role before `NSApplication` exists, so it never shows a Dock tile, menu bar or switcher entry; PN 0.3 W0-8 confirms this with the owner present and names the branch if it does not hold |
+| `NSPrincipalClass` | `NSApplication` | AppKit reads it only when it starts the app itself; Fabric's `main` names `FabricApplication.shared` first, so the shared application is Fabric's subclass (`AppRole.run()` above) |
+| `LSUIElement` | absent | the UI role is a regular application; the agent role selects its role before anything else and never creates `NSApplication`, so LaunchServices does not know it and it never shows a Dock tile, menu bar or switcher entry (PN 1.2.4, row A14) |
 | `FabricBuildID` | 32 hex digits per assembly (PN 1.2.2) | the registration stamp; one value, because there is one bundle |
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
@@ -6245,7 +6288,7 @@ fails no test (CR-W13-26).
 | MEDIA-08 URL previews | `PreviewPolicy` | I `encryptedRoomMakesNoPreviewRequests`; I `previewFailureLeavesMessageRendered` |
 | MEDIA-09 galleries inconsistent | DC query plus durable redaction eviction marks | I `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` |
 | MEDIA-10 local echo re-downloaded | Staged-file import into the cache | I `sentImageIsNotDownloadedAgainAfterRoomSwitch` |
-| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
+| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send when they carry no location (else the container rewritten without its metadata, frames and timing kept) | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
 | MEDIA-12 avatars | Avatar pool offline; DC's avatar derivation | S `offlineLaunchRendersAllRoomListAvatarsFromCache` |
 | RENDER-03 Markdown surprises | Receiver never interprets `body`; visible shortcuts; no `formatted_body` for plain messages | U golden composer corpus |
 | RENDER-04 edits lose formatting | Lossless round trip of the subset | U round-trip property test |
@@ -6493,7 +6536,7 @@ from the specification (weaker oracle).
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `AppGuiReportTests` runs the `app.*` scenarios of ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14, ES-B18 and ES-B20 on the bench bundle and writes their figures into the release report beside 1.10's targets. It is a report suite (`.reportRun`, CR-W13-26): a test fails only on its scenario's functional check (the cold launch shows the first 60 rooms, every scenario returns its samples, the media scroll reaches both ends and holds media interest for at most five screens of rows, the thread open opens every thread, the first sync shows 60 rooms), never on a number; the suite is skipped while the run asks for the built-in display (`.skippedUnderTheScreenRequest`). `app.idleCPU` brings the app forward, floats a window over it and sends it to the Dock, so it runs only with the owner at the Mac: its test needs `FABRIC_OWNER_AT_THE_MAC=1` set by hand outside the machine queue (`OwnerAtTheMac`), and the bundle refuses it on screen unless its launch carries `--perf-owner-present` (CR-W13-175); the gating counts are 1.10's "Protected by" tests in the normal suites. `scripts/test.sh report --opt-in` runs it, the owner at the Mac: the report dispatch (1.13.6, CR-W13-153) sets `FABRIC_REPORT`, `FABRIC_REPORT_DIR` and `FABRIC_OPT_IN_SUITE=gui` and hands the figures to `scripts/bench.sh --report --include` |
 | ES-S5 | `calls-mic`: a voice call from the suite bundle to the aiortc peer, its microphone the silent audio device's tone (no device opens, nothing plays and nothing asks for access, E5), connects and delivers audio energy to aiortc (`AppRoleGuiTests/voiceCallFromTheBundleConnectsToTheAiortcPeer`); the Mac's real microphone is the shipping app's only |
-| ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
+| ES-S6 | PN-P7 (`AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndIsNoApplication` and the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`) and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel (`AgentBundleGuiTests`). They gate on the class and thread censuses of the agent (`heap` and `sample` find no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no WebRTC, media or Core Animation render thread) idle and after a 10,000-event catch-up (PN-P7) and under 60 messages of nio traffic, each awaited in the agent's store (BB-A28); ES adds that the agent owns no window and its activation policy reads `.prohibited`. The censuses run on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and their `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88). The footprint (25 MB idle, 40 MB after the catch-up, under traffic and while a data job runs) and the dirty memory attributed to WebRTC and the UI frameworks (3 MB, 1.1, 1.12.1) are figures of the report run on the production signature (`AgentBundleGuiReportTests`, `scripts/test.sh report` with `gui --opt-in`; `footprint` reads a hardened process), never a gate (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-134, CR-W13-136); no suite carries a time limit |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
 | ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it through an `AVAudioEngine` in offline manual rendering mode, which no audio device backs, every frame rendered and the render's loudest sample above zero (a silent render, from a player that never played or a file never scheduled, fails it); the voice call of ES-S5 connects and the peer hears Fabric's audio |
 

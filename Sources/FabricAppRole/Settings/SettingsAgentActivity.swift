@@ -81,21 +81,38 @@ nonisolated package struct AgentActivityReader: Sendable {
         do throws(StoreFailure) {
             rows = try await agentStore.activity(before: request.before, client: client, limit: Self.pageSize + 1)
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             return nil
         }
         let names = await appNames(accounts: accounts)
         let users = AgentAppsReader.names(of: accounts)
+        let titles = await toolTitles()
         var entries: [AgentActivityEntry] = []
         for row in rows.prefix(Self.pageSize) {
-            entries.append(await entry(of: row, apps: names.all, users: users))
+            entries.append(await entry(of: row, apps: names.all, users: users, titles: titles))
         }
         let apps = names.decided.map { AgentActivityApp(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         return AgentActivityPage(entries: entries, more: rows.count > Self.pageSize, apps: apps)
     }
 
+    /// Each tool's title by its wire name, from the catalog summary the running agent published; none before an agent
+    /// of this build published one or when it cannot be read.
+    func toolTitles() async -> [String: String] {
+        do throws(StoreFailure) {
+            guard case .published(let summary) = try await agentStore.catalogSummary() else {
+                return [:]
+            }
+            return Dictionary(summary.tools.map { ($0.name, $0.title) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            Log.ui.error("the agent catalog summary could not be read for the activity log: \(cases: error)")
+            return [:]
+        }
+    }
+
     /// One row in words.
-    func entry(of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String]) async -> AgentActivityEntry {
+    func entry(
+        of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String], titles: [String: String]
+    ) async -> AgentActivityEntry {
         if row.outcome == .historyReset {
             return .reset(id: row.seq)
         }
@@ -110,7 +127,7 @@ nonisolated package struct AgentActivityReader: Sendable {
             conversation = await conversationName(account, room) ?? AgentActivityCopy.noConversation
         }
         return AgentActivityEntry(
-            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome),
+            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome, titles: titles),
             conversation: conversation, result: AgentActivityWords.result(row.outcome, count: row.count))
     }
 
@@ -153,11 +170,13 @@ nonisolated package struct AgentActivityReader: Sendable {
 }
 
 /// The activity log's actions and results in Fabric's own words (AA 11): built from the catalog's tool name and the
-/// row's outcome only, never from anything a request carried.
+/// row's outcome only, never from anything a request carried. A tool's action is the title its own definition gives it,
+/// read from the catalog summary the agent publishes (agent access 4.3, 5.8), so a new tool reads correctly with no
+/// edit to the app; a name the summary does not hold (a tool of an older build, no summary yet) reads "Use <name>".
 nonisolated package enum AgentActivityWords {
     /// What the app did, or what the person did to it: an approval event's words with the access it left, a clear's
-    /// or a forget's, or the tool's.
-    package static func action(tool: String?, outcome: ActivityOutcome?) -> String {
+    /// or a forget's, the framework's pushes, or the tool's title from `titles` (wire name to title).
+    package static func action(tool: String?, outcome: ActivityOutcome?, titles: [String: String]) -> String {
         switch outcome {
         case .approval(let event, let scope): return Self.event(event, scope: scope)
         case .historyCleared: return L10n.agentsEventHistoryCleared()
@@ -165,24 +184,8 @@ nonisolated package enum AgentActivityWords {
         default: break
         }
         switch tool {
-        case "list_accounts": return L10n.agentsToolListAccounts()
-        case "list_conversations": return L10n.agentsToolListConversations()
-        case "get_conversation": return L10n.agentsToolGetConversation()
-        case "read_messages": return L10n.agentsToolReadMessages()
-        case "wait_for_events": return L10n.agentsToolWaitForEvents()
-        case "send_message": return L10n.agentsToolSendMessage()
-        case "search_people": return L10n.agentsToolSearchPeople()
-        case "message_person": return L10n.agentsToolMessagePerson()
-        case "search_public_rooms": return L10n.agentsToolSearchPublicRooms()
-        case "join_conversation": return L10n.agentsToolJoinConversation()
-        case "respond_to_invite": return L10n.agentsToolRespondToInvite()
-        case "get_my_profile": return L10n.agentsToolGetMyProfile()
-        case "set_display_name": return L10n.agentsToolSetDisplayName()
-        case "rename_conversation": return L10n.agentsToolRenameConversation()
-        case "get_operation": return L10n.agentsToolGetOperation()
-        case "cancel_operation": return L10n.agentsToolCancelOperation()
         case "push": return L10n.agentsToolPush()
-        case .some(let other): return L10n.agentsToolOther(tool: other)
+        case .some(let name): return titles[name] ?? L10n.agentsToolOther(tool: name)
         case .none: return L10n.agentsEventOther()
         }
     }

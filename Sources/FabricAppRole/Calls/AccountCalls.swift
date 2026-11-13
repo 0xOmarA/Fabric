@@ -47,6 +47,8 @@ package final class AccountCalls {
     package let signals: RoomCallSignals
     /// The call event intake.
     package let intake: CallIntake
+    /// The rings still open at launch (`LaunchRings`).
+    private let launchRings: LaunchRings
     /// What the call window's controls ask of the registry.
     package let actions: RegistryCallActions
     /// The call window and ring mirror.
@@ -130,13 +132,14 @@ package final class AccountCalls {
         intake = CallIntake(
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
+        launchRings = LaunchRings(readers: surface.readers, feed: surface.feed, registry: registry, intake: intake, start: start)
         let placer = CallBackPlacer()
         actions = RegistryCallActions(
             registry: registry, devices: devices, startSharing: { room in await placer.shareFromPicker(in: room) },
             placeCall: { room in await placer.place(room) })
         let frames: any CallWindowFrames =
             switch display {
-            case .onScreen: DefaultsCallWindowFrames()
+            case .onScreen, .amongOwnWindows: DefaultsCallWindowFrames()
             case .held: MemoryCallWindowFrames()
             }
         coordinator = CallSurfaceCoordinator(
@@ -156,9 +159,9 @@ package final class AccountCalls {
         }
     }
 
-    /// What runs after the first frame: the registry's own work, the intake and the signalling follower.
+    /// What runs after the first frame: the registry's own work, the intake, the launch rings and the signalling follower.
     package var runner: AccountCallRunner {
-        AccountCallRunner(registry: registry, intake: intake, signals: signals)
+        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals)
     }
 
     /// Whether a call is placed, answered or held anywhere on the account (only one can be, ES 1.6.4).
@@ -178,7 +181,7 @@ package final class AccountCalls {
                 return .user(other)
             }.value
         } catch {
-            Log.voip.error("a room's members could not be read for a call: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a room's members could not be read for a call: \(cases: error)")
             return .notOneToOne
         }
     }
@@ -198,7 +201,7 @@ package final class AccountCalls {
                 try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot) != .refused(.belowSendLevel)
             }.value
         } catch {
-            Log.voip.error("a room's power levels could not be read for a call: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a room's power levels could not be read for a call: \(cases: error)")
             return true
         }
     }
@@ -234,7 +237,7 @@ package final class AccountCalls {
             coordinator.reopen(room)
             return .placed(call)
         } catch {
-            Log.voip.notice("a call was not started: \(String(describing: error), privacy: .public)")
+            Log.voip.notice("a call was not started: \(cases: error)")
             return .refused(error)
         }
     }
@@ -343,7 +346,7 @@ package final class AccountCalls {
         }
         let outcome = await registry.change(change, in: room)
         if case .failed(let failure) = outcome {
-            Log.voip.notice("a call change was undone: \(String(describing: failure), privacy: .public)")
+            Log.voip.notice("a call change was undone: \(cases: failure)")
         }
         return outcome
     }
@@ -562,7 +565,7 @@ nonisolated struct RoomFactsSource: Sendable {
                 return CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account)
             }.value
         } catch {
-            Log.voip.error("a call room's facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a call room's facts could not be read: \(cases: error)")
             return CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil)
         }
     }
@@ -599,7 +602,7 @@ package struct ScreenSharePlacement {
         do {
             call = try await registry.startCall(in: room, target: .user(other), media: .video, capture: plan)
         } catch {
-            Log.voip.notice("a screen-share call was not started: \(String(describing: error), privacy: .public)")
+            Log.voip.notice("a screen-share call was not started: \(cases: error)")
             return .refused(error)
         }
         if case .mediaFailed(let failure) = await registry.outcome(of: call) {
@@ -616,7 +619,7 @@ package struct ScreenSharePlacement {
         }
         let outcome = await registry.shareScreen(selection, in: room)
         if case .refused(let failure) = outcome {
-            Log.voip.notice("the screen was not shared again: \(String(describing: failure), privacy: .public)")
+            Log.voip.notice("the screen was not shared again: \(cases: failure)")
         }
         return outcome
     }
@@ -628,17 +631,21 @@ nonisolated package struct AccountCallRunner: Sendable {
     let registry: CallSessionRegistry
     /// The intake.
     let intake: CallIntake
+    /// The rings still open at launch.
+    let launchRings: LaunchRings
     /// The signalling follower.
     let signals: RoomCallSignals
 
-    /// Runs the three until the calling task is cancelled.
+    /// Runs the four until the calling task is cancelled.
     package func run() async {
         let registry = registry
         let intake = intake
+        let launchRings = launchRings
         let signals = signals
         await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
             group.addTask("calls.registry") { await registry.run() }
             group.addTask("calls.intake") { await intake.run() }
+            group.addTask("calls.launchRings") { await launchRings.run() }
             group.addTask("calls.signals") { await signals.run() }
             await group.waitForAll()
         }

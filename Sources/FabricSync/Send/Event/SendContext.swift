@@ -131,7 +131,16 @@ package enum UploadLimit: Sendable, Hashable {
 }
 
 /// The folder whose `Fabric-<pid>/` subfolder holds decrypt-for-upload's temporary plaintext (DC 12.5): the
-/// process's temporary folder in production, a scratch folder in tests (lint L16).
+/// process's temporary folder in production (`TMPDIR`, the user's own `0700` folder under `/var/folders`), a scratch
+/// folder in tests (lint L16).
+///
+/// Each plaintext lives in a `0700` folder as a `0600` file with a random name, readable only by the user's own processes
+/// and the administrator, and only while its upload runs: the upload step deletes it when it returns, whether it
+/// succeeded, failed or was cancelled, a quit's teardown included, which cancels the step (`MediaTransfer.upload`). When
+/// a process runtime's run starts it deletes the folders of processes that no longer run (a crash or a kill), so nothing
+/// a dead process decrypted outlives the next launch of the app or the agent (`ProcessRuntime.run`). The folder of a
+/// running process is never deleted whole: one process can hold several runtimes (an agent's episodes, a test process),
+/// and another may be uploading from it.
 package struct TemporaryPlaintextRoot: Sendable, Hashable {
     /// The folder.
     package let url: URL
@@ -148,6 +157,36 @@ package struct TemporaryPlaintextRoot: Sendable, Hashable {
 
     /// `Fabric-<pid>/` inside the root, which the launch sweep empties.
     var processFolder: URL {
-        url.appending(path: "Fabric-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        folder(of: ProcessInfo.processInfo.processIdentifier)
+    }
+
+    /// The folder of process `pid`.
+    func folder(of pid: Int32) -> URL {
+        url.appending(path: "\(Self.prefix)\(pid)", directoryHint: .isDirectory)
+    }
+
+    /// The prefix of every process's folder.
+    static let prefix = "Fabric-"
+
+    /// Deletes the folders of the processes `isRunning` says no longer run (a crash or a kill left them), never this
+    /// process's; how many it deleted.
+    @discardableResult
+    package func sweepEnded(isRunning: (Int32) -> Bool = TemporaryPlaintextRoot.isRunning) -> Int {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []
+        let ended = names.compactMap { name -> Int32? in
+            guard name.hasPrefix(Self.prefix), let pid = Int32(name.dropFirst(Self.prefix.count)), pid > 0, pid != own, !isRunning(pid) else {
+                return nil
+            }
+            return pid
+        }
+        ended.forEach { try? FileManager.default.removeItem(at: folder(of: $0)) }
+        return ended.count
+    }
+
+    /// Whether process `pid` runs, by `kill(pid, 0)`: only `ESRCH` proves it gone, so a process of another user, or one
+    /// the call may not signal, counts as running and keeps its folder.
+    package static func isRunning(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno != ESRCH
     }
 }

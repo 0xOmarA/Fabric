@@ -375,6 +375,20 @@ package struct PendingSecrets: Sendable, Equatable {
     var missing: Set<SecretName> {
         Set(requested).subtracting(received)
     }
+
+    /// The missing secrets the flow waits for: the cross-signing keys. The backup key is asked for and kept when it comes,
+    /// even after the flow ended (`SecretReceipt` answers outstanding requests, not the flow), but never waited for: a
+    /// device that does not hold it never sends it (Element's often does not), and this Mac is verified without it.
+    var awaitedMissing: Set<SecretName> {
+        missing.subtracting([.megolmBackupV1])
+    }
+
+    /// How the flow ends once this device's signature is confirmed and nothing awaited is missing: verified, or, while
+    /// the backup key asked for has not come, verified without it, so the sheet can say the recovery key restores the
+    /// older messages.
+    var finished: VerificationResult {
+        missing.isEmpty ? .verified(subjects) : .verifiedWithoutSecrets(missing: missing)
+    }
 }
 
 /// This device's self-signature during self-verification.

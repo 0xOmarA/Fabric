@@ -48,6 +48,9 @@ package enum CallUserAction: Sendable, Equatable {
     /// Sends one keypad tone as DTMF in a connected call's audio (spec "DTMF"); ignored in every other phase and
     /// while the engine reports that the audio cannot carry tones.
     case sendTone(DialTone)
+    /// The system's ring of this presented invite ended (the notification ledger ended it at its deadline): the invite
+    /// stops being presented and ends as expired, sending nothing (spec "Ignore the call"); ignored in every other phase.
+    case stopRinging
 }
 
 /// A change of a connected call that renegotiates it through `m.call.negotiate` (CR-W14-17 (1) to (3), decision 4).
@@ -201,7 +204,7 @@ enum CallSessionEffect: Sendable, Equatable {
 }
 
 /// The handle of one signalling send within a session.
-package struct SignalTicket: Sendable, Hashable, CustomStringConvertible {
+package struct SignalTicket: Sendable, Hashable, PublicLogValue {
     /// The session-local number.
     package let value: UInt64
 

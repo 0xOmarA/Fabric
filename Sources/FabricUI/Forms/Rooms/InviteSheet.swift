@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricStrings
 
 /// What Add People's title names (DESIGN.md 3.17.3): the room's name with its join-rule glyph, or a space's name with
 /// none.
@@ -119,6 +120,7 @@ package final class InviteSheetController: FormSheetController {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
         let picker = PeoplePicker(box: box, people: model.suggestions, server: server)
+        picker.acceptsEmail = { [weak self] in self?.model.addresses != nil }
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.add() }
         self.picker = picker
@@ -143,10 +145,12 @@ package final class InviteSheetController: FormSheetController {
         picker = nil
         box = nil
         var rows: [NSView] = results.map { result in
-            InviteResultRow(result, name: name(of: result.user), hint: model.hints.hint(for: result.user), target: self, retry: #selector(retryPressed))
+            InviteResultRow(
+                result, name: result.invitee.user.flatMap(name(of:)), hint: result.invitee.user.map(model.hints.hint(for:)) ?? .none, target: self,
+                retry: #selector(retryPressed))
         }
-        for user in model.invitees.dropFirst(results.count).prefix(remaining) {
-            rows.append(InviteResultRow(pending: user, name: name(of: user)))
+        for invitee in model.invitees.dropFirst(results.count).prefix(remaining) {
+            rows.append(InviteResultRow(pending: invitee, name: invitee.user.flatMap(name(of:))))
         }
         let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
@@ -167,7 +171,7 @@ package final class InviteSheetController: FormSheetController {
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
     private func chosenChanged(_ tokens: [PersonToken]) {
         chosen = tokens
-        addButton?.isEnabled = tokens.contains { $0.user != nil }
+        addButton?.isEnabled = tokens.contains { $0.user != nil || $0.email != nil }
         guard let hints else {
             return
         }
@@ -185,7 +189,7 @@ package final class InviteSheetController: FormSheetController {
         guard chosen.contains(where: { !$0.isUnknown }) else {
             return
         }
-        model.invite(chosen.map { $0.user?.rawValue ?? $0.name }.joined(separator: ", "))
+        model.invite(chosen.map { $0.user?.rawValue ?? $0.email ?? $0.name }.joined(separator: ", "))
     }
 
     /// Shows `tokens` chosen and `typing` typed with `suggestions` open: what a person sees mid-choice.
@@ -226,6 +230,16 @@ private final class InviteResultRow: NSView {
         switch result.outcome {
         case .invited?:
             trailing = [FormKit.symbol(.checkmark, size: 11, weight: .bold, ink: .primaryGreen), FormKit.label(FormsCopy.invited, font: FormKit.metaFont, ink: .metaText)]
+        case .invitedByEmail?:
+            trailing = [
+                FormKit.symbol(.checkmark, size: 11, weight: .bold, ink: .primaryGreen),
+                FormKit.label(L10n.inviteSentByEmail(), font: FormKit.metaFont, ink: .metaText),
+            ]
+        case .notInvitedByEmail(let refusal)?:
+            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            button.target = target
+            button.action = retry
+            trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
         case .alreadyMember?:
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
         case .failed(let failure)?:
@@ -239,18 +253,18 @@ private final class InviteResultRow: NSView {
             button.action = retry
             trailing = [FormKit.label(FormsCopy.noAnswer, font: FormKit.metaFont, ink: .metaText), button]
         }
-        build(user: result.user, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil)
+        build(invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil)
     }
 
     /// A row for a person still being invited.
-    init(pending user: UserId, name: String?) {
+    init(pending invitee: Invitee, name: String?) {
         super.init(frame: .zero)
         let spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isIndeterminate = true
         spinner.translatesAutoresizingMaskIntoConstraints = false
-        build(user: user, name: name, trailing: [spinner], hint: nil)
+        build(invitee: invitee, name: name, trailing: [spinner], hint: nil)
     }
 
     /// Rows are never decoded from archives.
@@ -259,12 +273,19 @@ private final class InviteResultRow: NSView {
     }
 
     /// Lays the row out.
-    private func build(user: UserId, name: String?, trailing: [NSView], hint: String?) {
+    private func build(invitee: Invitee, name: String?, trailing: [NSView], hint: String?) {
         translatesAutoresizingMaskIntoConstraints = false
-        let avatar = AvatarView(side: 28, surface: .card)
-        avatar.show(.defaultAvatar(userID: user.rawValue))
+        let avatar: NSView
+        switch invitee {
+        case .user(let user):
+            let view = AvatarView(side: 28, surface: .card)
+            view.show(.defaultAvatar(userID: user.rawValue))
+            avatar = view
+        case .email:
+            avatar = FormKit.symbol(.envelope, size: 16, weight: .regular, ink: .metaText)
+        }
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        let title = FormKit.label(name ?? user.rawValue, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
+        let title = FormKit.label(name ?? invitee.text, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let text = FormKit.column([title] + [hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 }, spacing: 2)
         let end = FormKit.row(trailing, spacing: 4)
         if trailing.count == 2, trailing[1] is FormButton {
@@ -289,6 +310,6 @@ private final class InviteResultRow: NSView {
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(name ?? user.rawValue)
+        setAccessibilityLabel(name ?? invitee.text)
     }
 }

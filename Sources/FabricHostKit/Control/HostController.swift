@@ -179,7 +179,8 @@ struct HostController: Sendable {
         ]
     }
 
-    /// Arms the crash-point rules of `rule` (the `FABRIC_CRASH_POINTS` format) in this process.
+    /// Arms the crash-point rules of `rule` (the `FABRIC_CRASH_POINTS` format) in this process; a release build has no
+    /// arming, so it refuses the request.
     private func crashAt(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "rule", of: "crashAt")
         let rules: [CrashPointRule]
@@ -188,16 +189,25 @@ struct HostController: Sendable {
         } catch {
             throw .badRequest("crashAt has a malformed rule: \(text)")
         }
-        for rule in rules {
-            CrashPoints.arm(rule)
-        }
-        return ["armed": .number(JSONNumber(rules.count))]
+        #if DEBUG
+            for rule in rules {
+                CrashPoints.arm(rule)
+            }
+            return ["armed": .number(JSONNumber(rules.count))]
+        #else
+            throw .badRequest("crashAt needs a debug build: a release build has no crash-point arming (\(rules.count) rules refused)")
+        #endif
     }
 
-    /// Disarms every crash-point rule named `name`.
+    /// Disarms every crash-point rule named `name`; a release build has no arming, so it refuses the request.
     private func disarm(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
-        CrashPoints.disarm(name: try arguments.required(String.self, "name", of: "disarm"))
-        return [:]
+        let name = try arguments.required(String.self, "name", of: "disarm")
+        #if DEBUG
+            CrashPoints.disarm(name: name)
+            return [:]
+        #else
+            throw .badRequest("disarm needs a debug build: a release build has no crash-point arming (\(name))")
+        #endif
     }
 
     /// Asks this host's owner of `account` to yield, as the agent does on `yieldRequested`.

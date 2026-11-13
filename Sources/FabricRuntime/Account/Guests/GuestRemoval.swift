@@ -72,7 +72,7 @@ package struct GuestRemoval: Sendable {
             let row = try await journal.beginGuestLogout(guest, consent: consent, leaves: leaves)
             return .removalStarted(row)
         } catch {
-            Log.identity.error("a guest's removal could not start: \(String(describing: error), privacy: .public)")
+            Log.identity.error("a guest's removal could not start: \(cases: error)")
             return .failed(error)
         }
     }

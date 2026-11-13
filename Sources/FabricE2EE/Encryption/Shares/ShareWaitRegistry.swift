@@ -39,6 +39,20 @@ final class ShareWaitRegistry: Sendable {
         }
     }
 
+    /// How long `send` has waited in `phase` in time online: `online` is the process's time online so far (it does not
+    /// move while the Mac has no network path), or nil where nobody follows the path, when all time counts. The first
+    /// call starts the wait.
+    func onlineElapsed(_ phase: WaitPhase, of send: IntentID, online: Duration?) -> Duration {
+        guard let online else {
+            return elapsed(phase, of: send)
+        }
+        return state.withLock { state in
+            let start = state.sends[send, default: SendWaits()].onlineStarts[phase] ?? online
+            state.sends[send, default: SendWaits()].onlineStarts[phase] = start
+            return online - start
+        }
+    }
+
     /// The claims `send` issued.
     func claims(of send: IntentID) -> SendClaims {
         state.withLock { $0.sends[send]?.claims ?? .notIssued }
@@ -99,6 +113,10 @@ enum WaitPhase: Sendable, Hashable {
     case deviceLists
     /// Waiting for Olm sessions.
     case olmSessions
+    /// Waiting for any answer of the server, which tells its time.
+    case serverTime
+    /// Waiting for the identity gate.
+    case identityGate
 }
 
 /// Whether a send issued its claims.
@@ -113,6 +131,8 @@ enum SendClaims: Sendable, Equatable {
 private struct SendWaits: Sendable {
     /// When each phase started, on the registry's elapsed clock.
     var starts: [WaitPhase: Duration] = [:]
+    /// When each phase that counts only time online started, on the process's online time.
+    var onlineStarts: [WaitPhase: Duration] = [:]
     /// The claims the send issued.
     var claims = SendClaims.notIssued
 }

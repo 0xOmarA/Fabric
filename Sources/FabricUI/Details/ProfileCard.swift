@@ -124,7 +124,8 @@ package final class ProfileCardController: NSViewController {
             case .away?: [L10n.detailsAway()]
             case nil: []
             }
-        return ([L10n.detailsProfileCard(name: UserText(content.name))] + you + presence).joined(separator: ", ")
+        let verified = content.isVerified ? [L10n.detailsVerified()] : []
+        return ([L10n.detailsProfileCard(name: UserText(content.name))] + you + verified + presence).joined(separator: ", ")
     }
 
     /// The photo shown: the person's once it arrived, else the default avatar.

@@ -9,7 +9,8 @@ internal import os
 /// device, fulfilled when a copy arrives from any source, and cancelled on the wire once sent.
 ///
 /// A UTD with reason `keyNotYetReceived`, `sentBeforeThisDevice` or `ratchetedPastIndex` gets one request per
-/// session when no trusted backup can deliver it (the decryption service decides). The `e2ee.requestKey` intent
+/// session when no trusted backup can deliver it (the decryption service decides) and another own cross-signed device
+/// exists to ask; with none, no request is opened. The `e2ee.requestKey` intent
 /// waits 10 s for the key to arrive by itself, then asks only the own devices cross-signed by the current
 /// self-signing key (spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
 /// the key arrives after the request went out, a `request_cancellation` goes to every own device.
@@ -41,6 +42,14 @@ struct KeyRequests: Sendable {
         if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
             return
         }
+        // Only another own device cross-signed by the current self-signing key is ever asked. With none, a request could
+        // only be cancelled unsent, and as a cancelled request does not stand, every further undecryptable event of the
+        // session would open and cancel one again: on a first device with a long encrypted history, an intent and a
+        // line per event and nothing sent. The intent still checks its targets when it freezes, for a device that
+        // leaves in between.
+        guard try !OwnTrustedDevices.others(of: device, in: txn).isEmpty else {
+            return
+        }
         let id = IntentID.random()
         let requestID = id.description
         let trace = TraceID.random()
@@ -55,7 +64,7 @@ struct KeyRequests: Sendable {
             case .inserted(let inserted), .alreadyPresent(let inserted), .alreadyLive(let inserted): inserted
             }
         try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
-        Log.crypto.info("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
+        Log.crypto.debug("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
     }
 
     /// Ends the outstanding request for `session`: a pending one simply ends (its intent observes it and sends

@@ -26,6 +26,7 @@ package final class ExportLogsSheet: NSViewController {
         self.chooser = chooser
         self.close = close
         super.init(nibName: nil, bundle: nil)
+        title = LogExportCopy.title
     }
 
     /// Controllers are built in code only.

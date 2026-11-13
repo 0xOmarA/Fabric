@@ -31,13 +31,13 @@ package struct AccountSearchDamage: SearchDamageSink {
     package func damaged(_ target: SearchRebuildTarget) async {
         switch await record(target) {
         case .requested:
-            Log.search.error("a search query found damaged search tables; their rebuild is requested: \(String(describing: target), privacy: .public)")
+            Log.search.error("a search query found damaged search tables; their rebuild is requested: \(cases: target)")
         case .notOwnedHere:
             Log.search.fault(
-                "a search query found damaged search tables while another process owns the account: \(String(describing: target), privacy: .public)")
+                "a search query found damaged search tables while another process owns the account: \(cases: target)")
         case .failed(let failure):
             Log.search.fault(
-                "the rebuild of damaged search tables could not be requested: \(String(describing: target), privacy: .public), \(String(describing: failure), privacy: .public)"
+                "the rebuild of damaged search tables could not be requested: \(cases: target), \(cases: failure)"
             )
         }
     }

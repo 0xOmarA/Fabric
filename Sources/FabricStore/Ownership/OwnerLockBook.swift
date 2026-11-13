@@ -16,9 +16,29 @@ internal import Synchronization
 /// let blocked = OwnerLockBook.process.waits(of: member.identity)
 /// let onlyOthersEndThem = blocked.allSatisfy { if case .other = $0.holder { true } else { false } }
 /// ```
+///
+/// Only a debug build keeps it (`kept`): the shipped app runs one identity per process, nothing in it reads the book, so
+/// a release build books no lock and lists no wait.
 package final class OwnerLockBook: Sendable {
     /// The book of this process.
     package static let process = OwnerLockBook()
+
+    /// The book this build keeps: the process's in a debug build (tests, the in-process rig), none in a release build.
+    package static var kept: OwnerLockBook? {
+        #if DEBUG
+            kept(in: .debug)
+        #else
+            kept(in: .release)
+        #endif
+    }
+
+    /// The book a build of `configuration` keeps: the process's in a debug build, none in a release build.
+    package static func kept(in configuration: CrashPointBuild) -> OwnerLockBook? {
+        switch configuration {
+        case .debug: process
+        case .release: nil
+        }
+    }
 
     /// The holders and the blocked waits.
     private let state = Mutex(OwnerLockBookState())

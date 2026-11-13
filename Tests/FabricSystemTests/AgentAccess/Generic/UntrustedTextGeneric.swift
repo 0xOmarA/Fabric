@@ -41,7 +41,10 @@ enum UntrustedTextGeneric {
             // Assert
             #expect(reading.findings == [])
             #expect(!reading.readNoMarker, "the answer lists untrusted text, yet no marker reached it")
-            return reading.findings.isEmpty && !reading.readNoMarker
+            // A command may overwrite the world's marked state (`set_display_name` replaces alice's marked name), which
+            // a later case's read must still find, so its world is retired rather than leased again.
+            let changesState = try OperationStatusCases.submitsACommand(toolCase.tool)
+            return reading.findings.isEmpty && !reading.readNoMarker && !changesState
         }
     }
 }

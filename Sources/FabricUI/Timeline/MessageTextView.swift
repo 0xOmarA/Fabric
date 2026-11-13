@@ -41,6 +41,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
+    /// The accessibility elements of the shown text's links and pills, kept while it shows (`regionElements`).
+    private var regions: (text: PreparedText, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
     private var selection = TextSelection.none
     /// The spoilers revealed in this message.
@@ -75,6 +77,58 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// Text coordinates grow downwards, as the prepared lines' are.
     package override var isFlipped: Bool {
         true
+    }
+
+    /// The pointer's shape over the text: the pointing hand over a link or pill, as Slack shows it.
+    package let pointerCursor = PointerCursor()
+    /// The tracking area that follows the pointer for its shape.
+    private var cursorTracking: NSTrackingArea?
+
+    /// Tracks the pointer for its shape over links and pills.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let cursorTracking {
+            removeTrackingArea(cursorTracking)
+        }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        cursorTracking = area
+    }
+
+    /// The shape for the pointer at `point` (window coordinates): the pointing hand over a link, a mention pill or a
+    /// room pill where a click would reach it (not over a spoiler already revealed, whose click selects, nor under
+    /// something lying over the text), the arrow elsewhere. The window's hit test runs only over a region.
+    package func cursor(at point: CGPoint) -> PointerShape {
+        let local = convert(point, from: nil)
+        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y)), !isRevealedSpoilerRegion(region),
+            receivesClick(at: point)
+        else {
+            return .arrow
+        }
+        return .pointingHand
+    }
+
+    /// The pointer came over the text: its shape follows.
+    package override func cursorUpdate(with event: NSEvent) {
+        pointerCursor.follow(cursor(at: event.locationInWindow))
+    }
+
+    /// The pointer moved over the text, onto or off a link.
+    package override func mouseMoved(with event: NSEvent) {
+        pointerCursor.follow(cursor(at: event.locationInWindow))
+    }
+
+    /// The pointer left the text.
+    package override func mouseExited(with event: NSEvent) {
+        pointerCursor.leave()
+    }
+
+    /// Each link's and pill's rectangles in the view's coordinates, with what activating it does (tests read them).
+    package var regionFrames: [(target: RegionTarget, rects: [CGRect])] {
+        (prepared?.interactiveRegions ?? []).map { region in
+            (region.target, region.rects.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) })
+        }
     }
 
     /// The view takes key status to copy its selection.
@@ -536,22 +590,33 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         false
     }
 
-    /// Accessibility elements for the message's links and pills, children of `parent` (the row) and framed in it.
+    /// Accessibility elements for the message's links and pills, children of `parent` (the message's element) and
+    /// framed in it. The same elements come back for as long as the text shows: an assistive application in another
+    /// process asks for their role, label and frame after this call returned, and an element made anew on each call
+    /// would be gone by then (it reads as an element with no role and no name).
     package func regionElements(parent: NSView) -> [NSAccessibilityElement] {
         guard let prepared else {
+            regions = nil
             return []
         }
-        return prepared.interactiveRegions.compactMap { region -> NSAccessibilityElement? in
-            switch region.target {
-            case .link, .mention:
-                let label = prepared.text(in: region.range)
-                let bounds = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
-                let frame = convert(bounds, to: parent)
-                return TextRegionElement(label: label, target: region.target, frame: frame, parent: parent, view: self)
-            case .spoiler, .disclosure:
-                return nil
+        if regions?.text !== prepared {
+            let made = prepared.interactiveRegions.compactMap { region -> (InteractiveRegion, TextRegionElement)? in
+                switch region.target {
+                case .link, .mention:
+                    return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, view: self))
+                case .spoiler, .disclosure:
+                    return nil
+                }
             }
+            regions = (prepared, made)
         }
+        let elements = regions?.elements ?? []
+        for (region, element) in elements {
+            let bounds = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+            element.setAccessibilityParent(parent)
+            element.setAccessibilityFrameInParentSpace(convert(bounds, to: parent))
+        }
+        return elements.map(\.1)
     }
 
     /// Writes the plain text and RTF of `range` to `pasteboard`.
@@ -591,16 +656,14 @@ package nonisolated final class TextRegionElement: NSAccessibilityElement {
     /// The view that activates it.
     private weak var view: MessageTextView?
 
-    /// An element for `target` showing `label`, framed at `frame` in `parent` (the row).
-    init(label: String, target: RegionTarget, frame: NSRect, parent: NSView, view: MessageTextView) {
+    /// An element for `target` showing `label`; `regionElements` gives it its parent and frame.
+    init(label: String, target: RegionTarget, view: MessageTextView) {
         self.target = target
         self.view = view
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
         setAccessibilityLabel(label)
-        setAccessibilityFrameInParentSpace(frame)
-        setAccessibilityParent(parent)
     }
 
     /// Activates the link or pill.

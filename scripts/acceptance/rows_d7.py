@@ -39,7 +39,7 @@ PEERS = kit.REPO / "Tests" / "Peers"
 EI = PEERS / "EI"
 PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
-UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
+UNREADABLE = steps.UNREADABLE_WORDS
 RECOVERY_KEY = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{4}( [1-9A-HJ-NP-Za-km-z]{4}){11}$")
 
 # MARK: Independent processes (JSON lines over stdin/stdout, stopped with the row)
@@ -453,6 +453,13 @@ def act(t: Row, app: kit.App, verb: str, find: Callable[[], Optional[Dict[str, A
 PRIVACY_ROW = 7
 
 
+def row_name(nodes: List[Dict[str, Any]], row: Dict[str, Any]) -> str:
+    """What a Settings sections row says: the first named element inside its cell (where the app puts the name, and
+    what VoiceOver reads for a list row, as row K6S reads it), else the row's own name."""
+    named = next((n for n in nodes if n["path"].startswith(row["path"] + "/") and words(n)), None)
+    return words(named) if named else words(row)
+
+
 def open_privacy(t: Row, app: kit.App, problems: Optional["Problems"] = None) -> None:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     if not settings_window(app):
@@ -461,11 +468,11 @@ def open_privacy(t: Row, app: kit.App, problems: Optional["Problems"] = None) ->
     nodes = app.tree()
     listing = next(n for n in inside(nodes, window) if n["role"] == "AXList" and n.get("description") == "Settings sections")
     rows = [n for n in nodes if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
-    labelled = next((r for r in rows if "Privacy" in words(r)), None)
+    labelled = next((r for r in rows if "Privacy" in row_name(nodes, r)), None)
     if problems is not None:
         problems.check(labelled is not None or not rows,
                        f"the Settings sections list names its rows through Accessibility (its {len(rows)} rows read "
-                       f"{[words(r) for r in rows][:4]}…)")
+                       f"{[row_name(nodes, r) for r in rows][:4]}…)")
     target = labelled or (rows[PRIVACY_ROW] if len(rows) > PRIVACY_ROW else None)
     if target is None:
         raise Fail(f"the Settings sections list has {len(rows)} rows; no Privacy & security row to choose")
@@ -684,14 +691,15 @@ def d7(t: Row) -> None:
 
     # 2. Fabric signs in on an empty data folder. Neither nio device syncs again, so only the backup can give keys.
     app = t.launch(agent=False)
-    mac = steps.sign_in(t, app, server, alice)
+    mac = steps.sign_in(t, app, server, alice, keep_first_run=True)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
-    app.wait_for("the main window after signing in", 60, role="AXRadioButton", label="Home")
-    prompted = [s for s in app.texts() if s in ("Verify this Mac", "Use Recovery Key", "Enter Recovery Key…",
-                                                "Verify This Mac…")]
-    problems.check(bool(prompted),
+    t.wait("the first-run pages after signing in", lambda: steps.first_run_page(app), 60)
+    prompted = [s for s in app.texts() if s in ("Verify this Mac", "Use Another Device", "Use Recovery Key")]
+    problems.check("Verify this Mac" in prompted and "Use Recovery Key" in prompted,
                    "right after signing in to an account that has a key backup, the window offers to verify this Mac "
                    f"or to enter the recovery key (found: {prompted or 'nothing'})")
+    steps.skip_first_run(t, app)
+    app.wait_for("the main window after signing in", 60, role="AXRadioButton", label="Home")
     open_room(t, app, before_name)
     locked = t.wait(f"the old messages of “{before_name}” to show as unreadable",
                     lambda: unreadable(timeline_rows(app)), 90)

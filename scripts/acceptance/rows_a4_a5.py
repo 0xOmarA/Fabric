@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import secrets
-import subprocess
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -195,23 +195,36 @@ def last_seen(user: matrix.User, device: str) -> int:
     return next((d.get("last_seen_ts") or 0 for d in user.devices() if d["device_id"] == device), 0)
 
 
-def reconfigure(server: kit.Server, lines: List[str]) -> None:
-    """Restarts the row's tuwunel on the same database with `lines` replacing (or adding) those keys of its config:
-    a token lifetime, say. The app keeps running and reconnects."""
-    server.stop()
-    config = server.folder / "tuwunel.toml"
-    keys = {line.split("=", 1)[0].strip() for line in lines}
-    kept = [line for line in config.read_text().splitlines() if line.split("=", 1)[0].strip() not in keys]
-    config.write_text("\n".join(kept + lines) + "\n")
-    log = open(server.folder / "tuwunel.log", "a")
-    server.process = subprocess.Popen([str(kit.TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
-                                      stdin=subprocess.DEVNULL, start_new_session=True)
-    matrix.wait_until_up(server.url, 60)
+def token_lifetimes(server: kit.Server, access: str, refresh: str) -> None:
+    """Restarts the row's server on its own state with access tokens living `access` and refresh tokens `refresh`
+    (`"40s"`, `"1d"`), each backend in its own words; tuwunel is told an expired refresh token is a soft logout, which
+    Synapse never says (below). The app keeps running and reconnects."""
+    seconds = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    if isinstance(server, kit.SynapseServer):
+        server.restart([f"refreshable_access_token_lifetime: {access}", f"refresh_token_lifetime: {refresh}"])
+    else:
+        ttl = {name: int(value[:-1]) * seconds[value[-1]] for name, value in (("access", access), ("refresh", refresh))}
+        server.restart([f"access_token_ttl = {ttl['access']}", f"refresh_token_ttl = {ttl['refresh']}",
+                        "refresh_token_hard_logout = false"])
 
 
-def refresh_refused(server: kit.Server) -> bool:
-    log = server.folder / "tuwunel.log"
-    return log.exists() and "uri=/_matrix/client/v3/refresh status=401" in log.read_text(errors="replace")
+# The server's log line of a refused refresh: tuwunel answers an expired refresh token 401 M_UNKNOWN_TOKEN with
+# soft_logout true; Synapse 1.165 answers 403 M_FORBIDDEN ("The supplied refresh token has expired") without it.
+REFRESH_REFUSED = {
+    "tuwunel": re.compile(r"uri=/_matrix/client/v3/refresh status=401"),
+    "synapse": re.compile(r'Processed request: .* (401|403) "POST /_matrix/client/[^ "]*/refresh HTTP'),
+}
+
+
+def refusals(server: kit.Server) -> List[str]:
+    """The server's log lines refusing the app's refresh token, oldest first."""
+    pattern = REFRESH_REFUSED["synapse" if isinstance(server, kit.SynapseServer) else "tuwunel"]
+    return [line for line in server.log_text().splitlines() if pattern.search(line)]
+
+
+def refresh_refused(server: kit.Server) -> Optional[str]:
+    """The server's first log line refusing the app's refresh token, once there is one."""
+    return next(iter(refusals(server)), None)
 
 
 # MARK: A4
@@ -257,6 +270,7 @@ def a4(t: Row) -> None:
                      lambda: [d for d in probe.devices() if d["device_id"] != "RUNNER"], 60)
     t.note(f"the server signs {user_id} in with the typed password; it lists the app's device "
            f"{devices[0]['device_id']} ({devices[0].get('display_name')})")
+    steps.skip_first_run(t, app)
     app.wait_for("the main window of the new account", 60, role="AXRadioButton", label="Home")
     keys = t.wait("the new account's store in the data root", lambda: account_keys(t), 30)
     t.check(any(s.endswith(".account") for s in keychain_services(t, keys[0])),
@@ -312,18 +326,24 @@ def a5(t: Row) -> None:
 
     # A soft logout keeps the data: refresh tokens that outlive nothing make the server answer soft_logout.
     app.wait_for("the sign-in page after signing out of all devices", 60, label="Sign in to Matrix")
-    reconfigure(server, ["access_token_ttl = 40", "refresh_token_ttl = 2", "refresh_token_hard_logout = false"])
+    token_lifetimes(server, "40s", "2s")
     device, account = signed_in_account(t, app, server, bob)
     store = t.root / "accounts" / account / "store.sqlite"
     inode = store.stat().st_ino
-    t.wait("the server to refuse the app's expired refresh token with soft_logout", lambda: refresh_refused(server), 120)
-    t.note("tuwunel refused the app's refresh token (401 M_UNKNOWN_TOKEN, soft_logout true)")
+    refused = t.wait("the server to refuse the app's expired refresh token", lambda: refresh_refused(server), 120)
+    t.note(f"the server refused the app's refresh token: {refused.strip()[:23]} … {refused.strip()[-100:]}")
     app.wait_for("the soft logout banner", 60, label="Your session ended")
+    # Nothing loops: once the session ended, the app stops offering the refused refresh token.
+    shown, settled = len(refusals(server)), time.monotonic()
+    t.wait("30 s after the banner", lambda: time.monotonic() - settled > 30, 40, interval=5)
+    again = len(refusals(server)) - shown
+    t.check(again == 0, f"no loop: in the 30 s after “Your session ended” the server refused a refresh {again} more "
+                        f"time(s) ({shown} before the banner)")
     t.check(store.exists() and store.stat().st_ino == inode and keychain_services(t, account)
             and device in [d["device_id"] for d in bob.devices()],
             f"soft logout: the window shows “Your session ended…”; the account's store (same file) and its keychain "
             f"items stay, and the server still lists device {device}")
-    reconfigure(server, ["access_token_ttl = 86400", "refresh_token_ttl = 86400"])
+    token_lifetimes(server, "1d", "1d")
     press_text(t, app, "Sign In Again")
     app.wait_for("the Sign in again sheet", 60, label="Sign in again")
     asked_at = int(time.time() * 1000)

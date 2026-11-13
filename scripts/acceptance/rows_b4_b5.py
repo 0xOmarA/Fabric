@@ -118,7 +118,7 @@ def redacted(reader: matrix.User, room: str, event_id: str) -> bool:
 def setup(t: Row, name: str):
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     steps.open_room(t, app, alice, bob, f"{name} {tag()}")
     return server, alice, bob, app
@@ -203,6 +203,8 @@ def b4(t: Row) -> None:
             raise Fail(f"the server holds formatted_body “{html}” and body “{found['content'].get('body')}”, no link to {url}")
         return f"Add Link with {url}: the server holds formatted_body “{html}”"
 
+    t.note("the link part is a known defect with its own owner (Add Link sends no link: an empty formatted_body); "
+           "the rest of the row stands on its own")
     parts.run("link", link)
 
     def emote() -> str:
@@ -253,10 +255,16 @@ def b4(t: Row) -> None:
             compose(t, app, "")
             app.press("role=AXButton;exact=Mention someone")
             t.wait("the composer to read “@”", lambda: composer_value(app) == "@", 10)
-            # The suggestion list is a panel of its own: any element outside the main window that names `display`.
-            suggestion = t.wait(f"the suggestion list to offer “{display}”", lambda: next(
-                (n for n in app.tree() if not n["path"].startswith("w0/") and n["path"] != "w0"
-                 and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None), 15)
+            # The suggestion list is a panel of its own, the one window with no title (the main window is titled by the
+            # room, and the panel may be listed before it while it shows): the element in it that names `display` and
+            # can be pressed.
+            def offered() -> Optional[Dict[str, Any]]:
+                nodes = app.tree()
+                panels = {n["path"] for n in nodes if "/" not in n["path"] and not n.get("title")}
+                return next((n for n in nodes if n["path"].split("/")[0] in panels and n["path"] not in panels
+                             and "AXPress" in (n.get("actions") or [])
+                             and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None)
+            suggestion = t.wait(f"the suggestion list to offer “{display}”", offered, 15)
             app.press(f"path={suggestion['path']}")
             t.wait("a pill in the composer", lambda: composer_value(app) not in ("@", None), 10)
             press_send(t, app)
@@ -270,6 +278,15 @@ def b4(t: Row) -> None:
 
     parts.run("mention of a person", mention(
         "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []), f"user_ids [{bob.user_id}]"))
+    # Fabric offers @room only to someone whose mention would notify the room (`notifications.room`, 50 unless the room
+    # says otherwise), and Alice joined Bob's room at 0: Bob, its creator, gives her that power first.
+    levels_path = f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/state/m.room.power_levels/"
+    levels = bob.call("GET", levels_path)
+    needed = int((levels.get("notifications") or {}).get("room", 50))
+    users = levels.setdefault("users", {})
+    users[alice.user_id] = max(needed, int(users.get(alice.user_id, 0)))
+    bob.call("PUT", levels_path, levels)
+    t.note(f"Bob gave Alice power {users[alice.user_id]} in the room, which notifications.room ({needed}) asks for @room")
     parts.run("mention of the room", mention(
         "room", lambda c: (c.get("m.mentions") or {}).get("room") is True, "room: true"))
 

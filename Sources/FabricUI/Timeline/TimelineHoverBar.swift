@@ -123,26 +123,29 @@ package final class TimelineHoverBar: NSView {
         return [firstAction]
     }
 
-    /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them).
+    /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them). The
+    /// cell buttons are built again only when the cells or the disabled ones change; which emoji draw pressed is set on
+    /// every show, as the next message's bar usually has the same cells and its own reactions.
     package func show(_ cells: [Cell], disabled: Set<Cell>, selected: Set<String> = []) {
-        guard cells != self.cells || disabled != self.disabled else {
-            return
+        if cells != self.cells || disabled != self.disabled {
+            self.cells = cells
+            self.disabled = disabled
+            buttons.forEach { $0.removeFromSuperview() }
+            buttons = cells.map { cell in
+                let button = HoverCellButton(cell: cell)
+                button.target = self
+                button.action = #selector(pressed(_:))
+                button.isEnabled = !disabled.contains(cell)
+                content.addSubview(button)
+                return button
+            }
+            needsLayout = true
         }
-        self.cells = cells
-        self.disabled = disabled
-        buttons.forEach { $0.removeFromSuperview() }
-        buttons = cells.map { cell in
-            let button = HoverCellButton(cell: cell)
-            button.target = self
-            button.action = #selector(pressed(_:))
-            button.isEnabled = !disabled.contains(cell)
-            if case .emoji(let key) = cell {
+        for button in buttons {
+            if case .emoji(let key) = button.barCell {
                 button.isPressedLook = selected.contains(key)
             }
-            content.addSubview(button)
-            return button
         }
-        needsLayout = true
     }
 
     /// Lays the cells and separators out in the capsule.
@@ -174,6 +177,21 @@ package final class TimelineHoverBar: NSView {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+    }
+
+    /// The pointer is at `point` (window coordinates), or nowhere over the bar with nil: each cell draws its hover fill
+    /// only where the pointer is over it and a click would reach it, so a cell the bar moved away from under a still
+    /// pointer drops its fill, which its tracking area would only do at the pointer's next move. One hit test for all the
+    /// cells.
+    package func pointerIsAt(_ point: CGPoint?) {
+        let hit: NSView? =
+            switch point.map(windowHit(at:)) {
+            case .view(let view)?: view
+            default: nil
+            }
+        for button in buttons {
+            button.setPointerOver(hit.map { $0.isDescendant(of: button) } ?? false)
+        }
     }
 
     /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
@@ -234,7 +252,7 @@ final class HoverCellButton: KeyStopButton {
         didSet { needsDisplay = true }
     }
     /// Whether the pointer is over the cell.
-    private var hovering = false
+    private(set) var hovering = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
 
@@ -307,6 +325,16 @@ final class HoverCellButton: KeyStopButton {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+    }
+
+    /// Draws the hover fill or not, as the pointer is over the cell or not; nothing redraws when that did not change.
+    func setPointerOver(_ over: Bool) {
+        guard over != hovering else {
+            return
+        }
+        hovering = over
+        HoverWork.lookChanges += 1
+        needsDisplay = true
     }
 
     /// The pointer entered.

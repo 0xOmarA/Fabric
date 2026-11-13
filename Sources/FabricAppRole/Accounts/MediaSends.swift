@@ -79,7 +79,7 @@ nonisolated package struct MediaSends: Sendable {
                 file = try temporary.create()
                 try data.write(to: file.url)
             } catch {
-                Log.media.error("pasted bytes could not be written for staging: \(String(describing: error), privacy: .public)")
+                Log.media.error("pasted bytes could not be written for staging: \(cases: error)")
                 return .notPrepared(.unreadable)
             }
             let made = await prepare(file.url, name: name)
@@ -106,7 +106,7 @@ nonisolated package struct MediaSends: Sendable {
             _ = try await sends.submit(command, origin: .ui)
             return .sent
         } catch {
-            Log.media.error("a media send could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.media.error("a media send could not be recorded: \(cases: error)")
             return .notRecorded(StoreUnavailability(error))
         }
     }
@@ -140,7 +140,7 @@ nonisolated package struct MediaSends: Sendable {
             do {
                 return .success(try await preparers.attachments.prepareFile(.file(url), name: name))
             } catch {
-                return .failure(MediaPreparationFailure(error))
+                return .failure(MediaPreparationFailure(error, of: .file))
             }
         }
     }
@@ -175,11 +175,13 @@ package typealias MediaCaption = AttachmentCaption
 /// outcome type stays one (`MediaSendOutcome.notPrepared`).
 nonisolated extension MediaPreparationFailure {
     /// The interface's failure of a core preparation failure: the composer shows the same reasons whichever half refused
-    /// the file. The interface budget re-encodes any image, so `locationNotRemovable` reaches it only if that changed, and
-    /// it reads as an unreadable file.
-    package init(_ failure: AttachmentPreparationFailure) {
+    /// the file, and a refusal for a location names what was refused (`of`: a picture from the image branch, a file from
+    /// the file branch).
+    package init(_ failure: AttachmentPreparationFailure, of located: LocatedMedia = .picture) {
         switch failure {
-        case .unreadable, .locationNotRemovable: self = .unreadable
+        case .unreadable: self = .unreadable
+        case .locationNotRemovable: self = .locationNotRemovable(located)
+        case .locationNotCheckable: self = .locationNotCheckable(located)
         case .tooLarge(let limit): self = .tooLarge(limit: limit)
         case .full: self = .storage(.full)
         case .io: self = .storage(.io)

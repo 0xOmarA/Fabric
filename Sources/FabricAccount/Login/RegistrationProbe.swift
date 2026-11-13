@@ -28,10 +28,10 @@ package enum RegistrationProbeAnswer: Sendable, Equatable {
             self = challenge.flows.isEmpty ? .notOffered : .offered(RegistrationOffer(flows: challenge.flows))
         case .rejected(let kind, let status):
             Log.identity.info(
-                "registration probe refused: \(String(describing: kind), privacy: .public) with status \(status, privacy: .public)")
+                "registration probe refused: \(cases: kind) with status \(status, privacy: .public)")
             self = .notOffered
         case .localFault(let fault):
-            Log.identity.fault("registration probe not sent: \(String(describing: fault), privacy: .public)")
+            Log.identity.fault("registration probe not sent: \(cases: fault)")
             self = .notOffered
         case .authentication, .protocolViolation, .rateLimited, .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
             self = .notOffered

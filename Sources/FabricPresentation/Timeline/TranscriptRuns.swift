@@ -119,7 +119,7 @@ nonisolated private struct RunMember {
             sender = .own
             timestamp = echo.stamp?.instant
             startsRun = false
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .unsupported:
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice:
             guard let header = TimelineBuilder.header(of: item.content) else {
                 return nil
             }

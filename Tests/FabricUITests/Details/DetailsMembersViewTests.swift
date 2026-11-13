@@ -8,6 +8,12 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct DetailsMembersViewTests {
+    /// What VoiceOver reads for the row whose cell is `cell`: its target's name (the cell itself reads nothing, as AppKit
+    /// serves it as the row's cell).
+    static func spoken(_ cell: NSView) -> String? {
+        cell.subviews.compactMap { $0 as? RowPressTarget }.first?.accessibilityLabel()
+    }
+
     /// Members named "Member n", joined.
     static func content(members count: Int, invited: Int = 0, more: Bool = false) throws -> DetailsMembersContent {
         let members = try (0..<count).map { index in
@@ -146,7 +152,7 @@ struct DetailsMembersViewTests {
         let hoveredCell = after[3]
         hoveredCell?.layoutSubtreeIfNeeded()
         let more = hoveredCell?.subviews.compactMap { $0 as? DetailsPillButton }.first
-        let changed = after[5]?.accessibilityLabel()
+        let changed = after[5].flatMap(Self.spoken)
         let newcomer = DetailsMember(id: try UserId("@new:example.org"), name: "Newcomer", avatar: .defaultAvatar(userID: "@new:example.org"))
         view.show(
             DetailsMembersContent(
@@ -184,7 +190,8 @@ struct DetailsMembersViewTests {
         #expect(!shown.contains { $0.stringValue.contains("In a meeting") })
         #expect(abs(name.frame.midY - cell.bounds.midY) <= 1, "\(name.frame) in \(cell.bounds)")
         #expect(cell.toolTip == "In a meeting")
-        #expect(cell.accessibilityLabel() == "Ava, Online, In a meeting")
+        #expect(Self.spoken(cell) == "Ava, Online, In a meeting")
+        #expect(!cell.isAccessibilityElement() && cell.accessibilityLabel() == nil)
     }
 
     /// A list of 100 loaded members with more to come asks for the next page once, when a row within the paging margin

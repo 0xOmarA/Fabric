@@ -6,7 +6,7 @@ internal import FabricE2EE
 internal import FabricJSON
 internal import FabricMedia
 package import FabricNotify
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricProtocol
 package import FabricStore
 internal import FabricStrings
@@ -25,7 +25,7 @@ package final class WindowDetails {
     /// The details sheet, while open.
     package internal(set) var sheet: DetailsSheetController?
     /// The sheet's window: attached to the main window on screen, kept for renders off screen.
-    package internal(set) var sheetWindow: NSWindow?
+    package internal(set) var sheetWindow: SheetWindow?
     /// The Members tab's feed.
     package internal(set) var feed: DetailsMembersFeed?
     /// The profile panel, while open.
@@ -68,6 +68,9 @@ package final class WindowDetails {
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
     /// The Shared Conversations page's list, while the page is pushed.
     var shared: SharedConversationsFeed?
+    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
+    /// follow.
+    var memberships: [UserId: Membership] = [:]
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
@@ -80,6 +83,8 @@ package final class WindowDetails {
     var timeZones: [UserId: SharedTimeZone] = [:]
     /// The minute tick that keeps a shown Local Time line current, while a profile shows one (3.13.13).
     var localTimeTick: ModelTasks?
+    /// Follows the person of the open panel or pushed person page: their name, photo and time zone changed on any device.
+    package internal(set) var personWatch: PersonProfileWatch?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -230,6 +235,10 @@ extension MainWindowController {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            if let settingsTab = settings?.controller as? RoomSettingsTabController {
+                settingsTab.roomRules = facts.capabilities
+                self.loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
             if let command, self.details.sheet != nil {
                 self.handleDetails(command, room: room)
             }
@@ -323,6 +332,10 @@ extension MainWindowController {
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
             sheet.members.onFind = { [weak feed] text in feed?.find(text) }
             feed.presence = Self.memberPresence(in: session)
+            feed.verified = { [weak self] in
+                let trust = self?.peopleTrust
+                return { user in trust?.trust(of: user).isVerified ?? false }
+            }
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {
@@ -416,7 +429,13 @@ extension MainWindowController {
         return DetailsPlan.profile(
             of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
-            call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer))
+            call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer),
+            trust: trust(of: peer))
+    }
+
+    /// The trust of `person` as the window last read it from EI (3.14.5): unverified until read.
+    func trust(of person: UserId) -> PersonTrust {
+        peopleTrust?.trust(of: person) ?? .unverified
     }
 
     /// The panel's call split button state: the header's, whose call facts are the shown conversation's; none for
@@ -453,8 +472,17 @@ extension MainWindowController {
         guard let session, details.room == room else {
             return
         }
+        let rulesBefore = details.facts?.capabilities
         details.facts = facts
         redrawDetails(in: session)
+        // The Settings tab's controls follow the room's rules: a power-level change while it is open redraws them, and
+        // the Permissions, Roles, Addresses and Upgrade cards are read again.
+        if let settingsTab = details.sheet?.settings as? RoomSettingsTabController {
+            settingsTab.roomRules = facts.capabilities
+            if rulesBefore != facts.capabilities {
+                loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
+        }
         if details.sheet != nil {
             details.feed?.facts = memberFacts(facts, in: session)
             requestRoomPhoto(facts, in: session)
@@ -559,6 +587,8 @@ extension MainWindowController {
         details.panelPresence = nil
         details.timeZones = [:]
         details.localTimeTick = nil
+        details.personWatch = nil
+        details.owner?.personActivated = nil
         details.room = nil
         details.account = nil
         details.panelPerson = nil
@@ -654,10 +684,11 @@ extension MainWindowController {
                     notifications: try NotificationRulesReading.room(room, of: user, in: snapshot), avatar: try? MxcUri(avatar), peer: peer, name: name,
                     directness: directness, accountSendsReceipts: try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt,
                     keySharing: DetailsKeySharingState(try SharingPolicyStore.settings(of: room, in: snapshot)),
-                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)))
+                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
+                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room)
             }.value
         } catch {
-            Log.ui.error("a conversation's details could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a conversation's details could not be read: \(cases: error)")
             return nil
         }
     }
@@ -735,6 +766,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     package let keySharing: DetailsKeySharingState
     /// The people the account blocks (`m.ignored_user_list`), whose overflow item reads Unblock.
     package let ignored: Set<UserId>
+    /// The conversation this one replaced (its `m.room.create` names it as `predecessor`), when it continues an earlier
+    /// one: the About tab says so and offers Go to Earlier Conversation.
+    package let earlier: RoomId?
 
     /// Facts as read.
     package init(
@@ -742,8 +776,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = []
+        ignored: Set<UserId> = [], earlier: RoomId? = nil
     ) {
+        self.earlier = earlier
         self.topic = topic
         self.topicEmphasis = topicEmphasis
         self.alias = alias
@@ -1105,6 +1140,13 @@ package enum DetailsPlan {
         if !about.isEmpty {
             cards.append(DetailsCard(rows: about))
         }
+        if facts.earlier != nil {
+            cards.append(
+                DetailsCard(rows: [
+                    .note(L10n.detailsContinuesEarlier()),
+                    .action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation),
+                ]))
+        }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))
         }
@@ -1214,11 +1256,12 @@ package enum DetailsPlan {
 
     /// The profile panel of the one-to-one conversation with `peer` named `name` (3.13.3, the Person kind), the
     /// conversation named `conversation` in its context row, their full `photo` once it arrived. Its call split button
-    /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none.
+    /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none. The seal
+    /// follows the name, and Verified stands where Verify… was, while `trust` says the account verified them (3.14.5).
     package static func profile(
         of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
         switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil,
-        localTime: ProfileLocalTime? = nil
+        localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified
     ) -> ProfileContent {
         let joined = facts.membership == .joined
         var conversationRows: [DetailsRow] = []
@@ -1236,7 +1279,7 @@ package enum DetailsPlan {
         if !conversationRows.isEmpty {
             cards.append(DetailsCard(caption: L10n.detailsThisConversation(), rows: conversationRows))
         }
-        cards += personCards(name: name, account: account)
+        cards += personCards(name: name, account: account, trust: trust)
         if joined {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsLeave(), symbol: nil, isDestructive: true, command: .leave)]))
         } else if facts.membership == .held, account.availability(of: .forget) == .offered {
@@ -1249,13 +1292,16 @@ package enum DetailsPlan {
         buttons.append(.overflow)
         return ProfileContent(
             context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue), name: name,
-            userID: peer.rawValue, isVerified: false, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
+            userID: peer.rawValue, isVerified: trust.isVerified, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
     }
 
-    /// The person rows every profile of another person holds: Verify and Shared Conversations.
-    static func personCards(name: String, account: AccountCapabilities) -> [DetailsCard] {
+    /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
+    /// static Verified row with the seal once it has (no second verification is offered), and Shared Conversations.
+    static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
         var rows: [DetailsRow] = []
-        if account.availability(of: .verifyOtherDevice) == .offered {
+        if trust.isVerified {
+            rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
+        } else if account.availability(of: .verifyOtherDevice) == .offered {
             rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
         }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
@@ -1269,13 +1315,13 @@ package enum DetailsPlan {
     /// `offersMessage`; the user's own page holds the identity alone.
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
-        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil
+        presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified
     ) -> ProfileContent {
         let isOwn = user == own
         return ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user.rawValue), name: name, userID: user.rawValue,
-            isVerified: false, presence: presence, status: status, localTime: localTime, buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
-            cards: isOwn ? [] : personCards(name: name, account: account))
+            isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow], cards: isOwn ? [] : personCards(name: name, account: account, trust: trust))
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the

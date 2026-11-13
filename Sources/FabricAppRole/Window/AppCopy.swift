@@ -13,6 +13,29 @@ internal import FabricUI
 nonisolated package enum AppCopy {
     /// The window title.
     package static let windowTitle = "Fabric"
+    /// The question Quit asks, attached on top of a sheet that holds work, before AppKit may terminate
+    /// (`FabricApplication`, DESIGN.md 3.30.4).
+    package static let quitWithSheetTitle = "Quit Fabric?"
+    /// The button of that question that quits.
+    package static let quitWithSheetQuit = "Quit"
+
+    /// What that question says about New Room's sheet.
+    package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
+    /// What that question says about Invite People's sheet.
+    package static let quitLosesInvitations = "The people you chose have not been invited yet. If you quit, no invitation is sent."
+    /// What that question says about a report's sheet.
+    package static let quitLosesReport = "Your report has not been sent. If you quit, it is lost."
+    /// What that question says about a sheet waiting for the person's password.
+    package static let quitCancelsAuthentication = "The action waiting for your password has not been carried out. If you quit, it is cancelled."
+
+    /// What that question says about the open sheet, by its title when it has one.
+    package static func quitWithSheet(named title: String) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            return "A sheet is still open in Fabric. If you quit, what you entered there is lost."
+        }
+        return "\u{201C}\(name)\u{201D} is still open. If you quit, what you entered there is lost."
+    }
     /// The conversation card while the shown account has no conversation selected (DESIGN.md 3.3.5).
     package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
@@ -187,6 +210,14 @@ nonisolated package enum AppCopy {
         case .tooLarge(let limit): "This file is larger than your server accepts (\(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)))."
         case .storage: "Fabric couldn't prepare this file because there isn't enough space."
         case .cipher: "Fabric couldn't encrypt this file."
+        case .locationNotRemovable(.picture): "Fabric couldn't remove where this picture was taken, so it wasn't sent."
+        case .locationNotRemovable(.video): "Fabric couldn't remove where this video was recorded, so it wasn't sent."
+        case .locationNotRemovable(.recording): "Fabric couldn't remove where this recording was made, so it wasn't sent."
+        case .locationNotCheckable(.picture): "Fabric can't check this kind of picture for location details yet, so it wasn't sent."
+        case .locationNotCheckable(.video): "Fabric can't check this kind of video for location details yet, so it wasn't sent."
+        case .locationNotCheckable(.recording): "Fabric can't check this kind of recording for location details yet, so it wasn't sent."
+        case .locationNotRemovable(.file): "Fabric couldn't remove where this file was made, so it wasn't sent."
+        case .locationNotCheckable(.file): "Fabric can't check this kind of file for location details yet, so it wasn't sent."
         }
     }
 

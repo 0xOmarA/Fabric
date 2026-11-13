@@ -206,7 +206,7 @@ class Connections:
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
-        return [p for p in kit.processes_under(self.t.folder) if kit.executable(p).startswith(prefix)]
+        return [p for p in kit.processes_under(self.t.app_folder) if kit.executable(p).startswith(prefix)]
 
     def _poll(self) -> None:
         pids: List[int] = []
@@ -572,12 +572,25 @@ def flatten(value: Any, path: Tuple[str, ...] = ()) -> Dict[Tuple[str, ...], Any
 
 
 def diff(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every leaf that differs. An empty map that gains its first entries (or loses its last) is not a difference of its
+    own: `flatten` writes an empty map as a leaf `{}`, which its entries replace, and each entry is judged by itself."""
     old, new = flatten(before), flatten(after)
     changes = []
     for path in sorted(set(old) | set(new)):
-        if old.get(path, "<absent>") != new.get(path, "<absent>"):
-            changes.append({"path": path, "before": old.get(path, "<absent>"), "after": new.get(path, "<absent>")})
+        was, now = old.get(path, "<absent>"), new.get(path, "<absent>")
+        if was == now or emptied_or_filled(path, was, now, old, new):
+            continue
+        changes.append({"path": path, "before": was, "after": now})
     return changes
+
+
+def emptied_or_filled(path: Tuple[str, ...], was: Any, now: Any, old: Dict[Tuple[str, ...], Any],
+                      new: Dict[Tuple[str, ...], Any]) -> bool:
+    """Whether `path` is an empty map that has entries on the other side: its `{}` leaf stands for no entries, and the
+    entries that came or went are differences of their own."""
+    def has_entries(leaves: Dict[Tuple[str, ...], Any]) -> bool:
+        return any(len(p) > len(path) and p[:len(path)] == path for p in leaves)
+    return (was == {} and now == "<absent>" and has_entries(new)) or (now == {} and was == "<absent>" and has_entries(old))
 
 
 # MARK: Judgement
@@ -590,6 +603,9 @@ class Context:
         self.a = a
         self.device = ""
         self.opened: List[str] = []
+        # The account's devices as the server lists them after the stage (the snapshot's), so a rollback marker of a
+        # device that no longer exists may go.
+        self.live_devices: set = set()
         self.names = {room: name for name, room in a.rooms.items()}
 
 
@@ -625,16 +641,36 @@ def opened_room(request: Dict[str, Any], c: Context) -> bool:
     return request["stage"] == "rooms" and bool(match) and match.group(1) in c.opened
 
 
-# The app's own account-data types allowed on the account: none yet. The per-device rollback marker
-# (`app.fabric.rollback_marker.<device_id>`) is refused by the lead: one permanent entry per sign-in. When branch
-# `first-contact-fixes` lands a single entry for the app (a map by device, this device's key removed at sign-out), its
-# one type goes here; every other new account-data type keeps failing.
-APP_ACCOUNT_DATA: Tuple[str, ...] = ()
+# The app's own account-data types allowed on the account: the one rollback-marker entry, a map from device ID to
+# marker (`{"devices": {...}}`), allowed by the lead in place of the per-device `app.fabric.rollback_marker.<id>` that left
+# one permanent entry per sign-in. Its differences are judged key by key (`marker_change`): this Mac's key may come or
+# change, the key of a device the server no longer lists may go, nothing else. Every other new type keeps failing.
+APP_ACCOUNT_DATA: Tuple[str, ...] = ("app.fabric.rollback_markers",)
+# The per-device markers of older builds, which the app empties to `{}` (the nearest the spec has to deleting) when sync
+# shows it one.
+LEGACY_MARKER = "app.fabric.rollback_marker."
 
 
 def own_account_data(request: Dict[str, Any], c: Context) -> bool:
     match = re.search(r"/user/[^/]+/account_data/([^/]+)$", request["path"])
-    return request["method"] == "PUT" and bool(match) and match.group(1) in APP_ACCOUNT_DATA
+    if request["method"] != "PUT" or not match:
+        return False
+    kind = urllib.parse.unquote(match.group(1))
+    return kind in APP_ACCOUNT_DATA or (kind.startswith(LEGACY_MARKER) and request["sent"] == {})
+
+
+def marker_change(change: Dict[str, Any], c: Context) -> Optional[str]:
+    """The reason a difference inside the app's account-data entries is expected, or None."""
+    path = change["path"]
+    if path[1].startswith(LEGACY_MARKER):
+        return "an older build's rollback marker emptied to {}" if change["after"] in ("<absent>", {}) else None
+    if len(path) < 4 or path[2] != "devices":
+        return None
+    if path[3] == c.device:
+        return "this Mac's own rollback marker"
+    if change["after"] == "<absent>" and path[3] not in c.live_devices:
+        return "the rollback marker of a device the server no longer lists, dropped"
+    return None
 
 
 def registration_flows(request: Dict[str, Any], c: Context) -> bool:
@@ -662,7 +698,8 @@ ALLOWED: List[Tuple[str, Callable[[Dict[str, Any], Context], bool], str]] = [
      "POST /register with an empty body and no access token, answered 401: the spec's way to list the registration "
      "flows; it names no account and creates none. Allowed by the lead and listed every time with its time"),
     ("the app's own account data", own_account_data,
-     "the single account-data entry of the app the lead allows (APP_ACCOUNT_DATA); none yet"),
+     "the one account-data entry of the app the lead allows (APP_ACCOUNT_DATA, judged key by key on the diff), or an "
+     "older build's per-device marker emptied to {}"),
     ("token refresh", lambda r, c: r["method"] == "POST" and r["path"].endswith("/refresh"),
      "renews this Mac's own access token"),
     ("own device name", lambda r, c: r["method"] == "PUT" and r["path"].endswith(f"/devices/{c.device}"),
@@ -683,8 +720,8 @@ def allowed_change(change: Dict[str, Any], stage: str, c: Context) -> Optional[s
     """The reason a snapshot difference is expected, or None."""
     path = change["path"]
     alice = c.a.alice.user_id
-    if path[0] == "account_data" and len(path) > 1 and path[1] in APP_ACCOUNT_DATA:
-        return "the app's one allowed account-data entry"
+    if path[0] == "account_data" and len(path) > 1 and (path[1] in APP_ACCOUNT_DATA or path[1].startswith(LEGACY_MARKER)):
+        return marker_change(change, c)
     if path[0] == "keys" and path[1] == f"device {alice} {c.device}":
         return "this Mac's own device keys"
     if path[0] == "devices" and path[1] == c.device:
@@ -772,6 +809,7 @@ class Judge:
         now = snapshot(self.a)
         changes = diff(self.last, now)
         self.last = now
+        self.c.live_devices = set(now["devices"])
         writes = [r for r in self.proxy.seen(stage) if is_write(r)]
         everything = self.proxy.seen(stage)
         bad_changes, ok_changes = [], []
@@ -900,6 +938,24 @@ def idle(t: Row, proxy: Proxy, what: str, minimum: float = 0.0) -> float:
 
 
 # MARK: Driving the window
+
+
+# How long the rooms stage leaves an opened room at its newest message, with the stand-in attending, for its receipt:
+# the app's dwell is 1 s of a row being seen; the rest is the receipt's round trip on a loaded Mac.
+READ_WAIT_S = 20.0
+
+
+def wait_for_receipt(t: Row, proxy: Proxy, stage: str, room: str, name: str) -> str:
+    """Waits until the app sent a receipt for `room` in `stage`, at most READ_WAIT_S; says which happened."""
+    def receipted() -> bool:
+        return any(f"/rooms/{room}/receipt/" in r["path"] for r in proxy.seen(stage))
+    started = time.monotonic()
+    try:
+        t.wait(f"the receipt of “{name}” after it was shown with the stand-in attending", receipted, READ_WAIT_S)
+    except Fail:
+        t.note(f"“{name}”: no receipt within {READ_WAIT_S:g} s of being shown with the stand-in attending")
+        return f"no receipt within {READ_WAIT_S:g} s"
+    return f"receipt after {time.monotonic() - started:.1f} s"
 
 
 def settings_rows(app: kit.App) -> List[Dict[str, Any]]:
@@ -1062,12 +1118,16 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "relaunch"
     proxy.set_stage(stage)
     links.stage = stage
-    app = t.launch()
+    app = t.launch(attention="idle")
     app.wait_for("the main window after relaunch", 90, role="AXRadioButton", label="Home")
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, f"relaunched on the same data folder, idle {waited:.0f} s")
 
-    # Stage rooms: open several rooms and scroll (the receipt gate as in a test copy: never attended).
+    # Stage rooms: open several rooms and scroll, someone looking at the window (the copy's attention stand-in attends
+    # from the first room the row opened until the stage ends, so receipts may go out only for those rooms, only here).
+    # Each room is left at its newest message, with the stand-in attending, until its receipt went out or
+    # READ_WAIT_S passed, and only then scrolled: every run measures "opening a room marks it read" the same way, not
+    # by how fast the row moved on.
     stage = "rooms"
     proxy.set_stage(stage)
     links.stage = stage
@@ -1079,12 +1139,19 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
         except Fail as failure:
             t.note(f"could not open “{name}”: {failure}")
             continue
-        c.opened.append(a.rooms[key])
+        room = a.rooms[key]
+        c.opened.append(room)
+        if len(c.opened) == 1:
+            app.set_attention("attended")
+        read = wait_for_receipt(t, proxy, stage, room, name)
         pages = scroll(t, app, 4)
-        opened.append(f"{name} ({pages} pages up)")
+        opened.append(f"{name} ({read}; {pages} pages up)")
     waited = idle(t, proxy, stage, minimum=20)
-    judge.stage(stage, f"opened and scrolled {', '.join(opened)}; idle {waited:.0f} s; receipts gated (test copy, "
-                       f"never the active app)")
+    app.set_attention("idle")
+    receipted = sorted({c.names.get(r, r) for r in c.opened for q in proxy.seen(stage)
+                        if f"/rooms/{r}/receipt/" in q["path"]})
+    judge.stage(stage, f"opened and scrolled {', '.join(opened)} with the stand-in attending; idle {waited:.0f} s; "
+                       f"receipts sent in {', '.join(receipted) or 'none of them'}")
 
     # Stage settings: every pane, nothing changed.
     stage = "settings"

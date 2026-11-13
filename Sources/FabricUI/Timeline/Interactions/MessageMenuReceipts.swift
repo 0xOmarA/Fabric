@@ -238,6 +238,8 @@ package final class MessageMenuReceipts {
             switch SendingState.asked(echo) {
             case .failure(let words):
                 return MenuDelivery(title: words, detail: reasons, symbol: .exclamationmarkCircle)
+            case .notice(let title, let text):
+                return MenuDelivery(title: title, detail: text, symbol: .infoCircle)
             case .status(let words):
                 if case .sent = echo.phase {
                     // Its server has it: the time is the one its row shows, when the timeline first showed it.
@@ -277,7 +279,7 @@ package final class MessageMenuReceipts {
     /// Whether `content` is a message: text, media, a location, a poll, or an encrypted message not shown yet.
     private static func isMessage(_ content: TimelineItemContent) -> Bool {
         switch content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable: true
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice: true
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
             false
         }

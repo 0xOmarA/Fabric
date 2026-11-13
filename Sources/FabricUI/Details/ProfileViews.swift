@@ -123,6 +123,13 @@ package final class ProfileBodyView: NSView {
         cardViews.forEach { $0.removeFromSuperview() }
         cardViews = content.cards.map { DetailsCardView(card: $0, style: .section(inset: inset), command: command) }
         cardViews.forEach(addSubview)
+        // The seal is a picture inside the name, which VoiceOver cannot read: the name says "Verified" in words, its
+        // tooltip says who is verified (3.14.5), and the body is one group whose label holds the whole identity block,
+        // so a reader of the window finds the person's standing beside their user ID.
+        name.setVoiceOverLabel(([content.name] + (content.isVerified ? [L10n.detailsVerified()] : [])).joined(separator: ", "))
+        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
         setAccessibilityLabel(
             ([content.name] + (content.isVerified ? [L10n.detailsVerified()] : []) + [content.userID] + [presence.stringValue, content.status ?? ""])
                 .filter { !$0.isEmpty }.joined(separator: ", "))

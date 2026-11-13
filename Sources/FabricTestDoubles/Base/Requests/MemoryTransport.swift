@@ -20,8 +20,10 @@ internal import Synchronization
 /// every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of at most 64 KiB,
 /// so a `/sync` body above the spill threshold spills to its account's file and the census meters of the composition
 /// the transport serves move as they move for URL loading (CR-W13-133); the head and bytes a paced answer already
-/// reported are not reported twice. `HostRig` builds each member's transport so. Cancelling the handle withdraws a
-/// parked request. A host with no server fails as a name that does not resolve.
+/// reported are not reported twice. `HostRig` builds each member's transport so. An upload whose body the server lets
+/// flow under the test's control (`MemoryHomeserver.flowBodies(of:)`) reports each move as body bytes sent, as URL
+/// loading reports a body leaving. Cancelling the handle withdraws a parked request, or cuts a body still flowing. A
+/// host with no server fails as a name that does not resolve.
 ///
 /// `heldByServers` counts the requests this wire handed to a server that the server has not let go of yet (parked,
 /// held, or a paced answer still flowing): from the moment the server receives one to the moment FabricNet's observer
@@ -68,7 +70,7 @@ package final class MemoryTransport: HTTPTransport {
         // Counted before the server sees it, so a reply on arrival (inside `receive`) never takes the count below zero.
         held.received()
         server.receive(
-            Self.serverRequest(request), ticket: ticket,
+            Self.serverRequest(request), ticket: ticket, sent: { total in observer.transportSent(totalBytes: total) },
             progress: { part in
                 switch part {
                 case .head:

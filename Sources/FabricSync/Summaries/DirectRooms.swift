@@ -8,6 +8,12 @@ internal import FabricJSON
 /// waits for the own join (DC 12.4) and an invite the user never accepts would hold it forever. When none exists
 /// the caller creates one through the `sync.openDM` intent (W7.1).
 ///
+/// A room is a direct room with `user` by the account's `m.direct` (spec "Direct Messaging": the map from a user ID
+/// to the rooms that are direct chats with that user): the map lists it under `user`, or the map lists it under no one
+/// and the account's own invite carried `is_direct` (or a guest holds its accepted direct invite). A room the map lists
+/// only under someone else is never `user`'s chat, whoever its members are now. The members then decide among those: a
+/// room `user` left, or one a third person joined or was invited to, is not reused.
+///
 /// A lazy-loading server sends only the member events of a batch's senders (spec "Lazy-loading room members"), so a
 /// room whose member list is partial may hold no row for `user` at all. Such a room still qualifies when the server's
 /// summary names `user` as its one hero and counts exactly two joined or invited members, and no stored row names a
@@ -39,8 +45,8 @@ package enum DirectRooms {
             }
         let candidates =
             switch presence {
-            case .joinedOrInvited: try snapshot.query(DirectCandidateQuery.joinedOrInvited, NoBindings())
-            case .joined: try snapshot.query(DirectCandidateQuery.joined, NoBindings())
+            case .joinedOrInvited: try snapshot.query(DirectCandidateQuery.joinedOrInvited, user.rawValue)
+            case .joined: try snapshot.query(DirectCandidateQuery.joined, user.rawValue)
             }
         for candidate in candidates {
             let others = try snapshot.query(PresentMembersQuery.others, Parameters(candidate.room, accountNid))
@@ -129,33 +135,40 @@ package enum DirectRoomPresence: Sendable, Equatable {
     case joined
 }
 
-/// Direct rooms by the user's own membership, most recently active first (the summary table holds one row per
-/// room).
+/// The direct rooms of one person by the user's own membership, most recently active first (the summary table holds
+/// one row per room): direct rooms `m.direct` lists under the person, or under no one at all (a direct invite before
+/// the map names it, a guest's held chat).
 private enum DirectCandidateQuery: StoreQuery {
     /// Joined or invited.
     case joinedOrInvited
     /// Joined only.
     case joined
 
-    /// No parameters.
-    typealias Bindings = NoBindings
+    /// The person's user ID, the key of their `m.direct` entries.
+    typealias Bindings = String
     /// One room.
     typealias Row = DirectCandidate
 
-    /// The SQL; `own_membership` 1 is joined, 2 invited.
+    /// The SQL; `own_membership` 1 is joined, 2 invited; `directness` 2 is direct; `validity` 1 is a valid entry.
     var sql: StaticString {
         switch self {
         case .joinedOrInvited:
             """
             SELECT s.room_nid, r.room_id FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
             JOIN room_ref AS r ON r.room_nid = s.room_nid
-            WHERE s.directness = 2 AND m.own_membership IN (1, 2) ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
+            WHERE s.directness = 2 AND m.own_membership IN (1, 2)
+            AND (EXISTS (SELECT 1 FROM direct_entry AS d WHERE d.room_key = r.room_id AND d.validity = 1 AND d.user_key = ?1)
+              OR NOT EXISTS (SELECT 1 FROM direct_entry AS d WHERE d.room_key = r.room_id AND d.validity = 1))
+            ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
             """
         case .joined:
             """
             SELECT s.room_nid, r.room_id FROM room_summary AS s JOIN room_meta AS m ON m.room_nid = s.room_nid
             JOIN room_ref AS r ON r.room_nid = s.room_nid
-            WHERE s.directness = 2 AND m.own_membership = 1 ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
+            WHERE s.directness = 2 AND m.own_membership = 1
+            AND (EXISTS (SELECT 1 FROM direct_entry AS d WHERE d.room_key = r.room_id AND d.validity = 1 AND d.user_key = ?1)
+              OR NOT EXISTS (SELECT 1 FROM direct_entry AS d WHERE d.room_key = r.room_id AND d.validity = 1))
+            ORDER BY s.bump_commit DESC, s.bump_ts DESC, s.room_nid
             """
         }
     }

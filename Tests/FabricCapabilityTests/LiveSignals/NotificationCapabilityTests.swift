@@ -9,13 +9,18 @@ import Testing
 
 /// Notifications and the Dock badge through the app as it ships (PLAN W15.2; trace row CAP-notifications; PN 1.8,
 /// 1.11.2 and 1.11.3; DESIGN 3.28): a message from nio that tuwunel counts as a notification for Alice is posted to the
-/// Mac's notification center and badges the Dock with its room; reading it in the window clears both, as tuwunel's
-/// count clears.
+/// Mac's notification center and badges the Dock; reading it in the window clears both, as tuwunel's count clears.
+/// The badge follows Slack's (owner decision, 2026-11-12): a number for unread mentions, direct messages and invites, a
+/// dot for any other unread activity, so a plain message in a group room shows the dot and a mention there the number.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct NotificationCapabilityTests {
-    /// Bob sends from nio into a room Alice is not reading: tuwunel counts one notification for her there, the app
-    /// posts one notification carrying Bob's words, and the Dock tile's badge reads 1 (one room with activity).
+    /// The badge of unread activity that is no mention, direct message or invite.
+    private static let dot = "•"
+
+    /// Bob sends from nio into a group room Alice is not reading: tuwunel counts one notification for her there, the
+    /// app posts one notification carrying Bob's words, and the Dock tile's badge shows the dot (group activity, no
+    /// mention).
     @Test func notificationAndDockBadgeForAMessageFromNio() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -30,7 +35,7 @@ struct NotificationCapabilityTests {
             // Act
             _ = try await bob.sendText("Are you around?", to: room)
             try await app.settle("the notification and the badge") {
-                (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == "1"
+                (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == Self.dot
             }
             let notifications = try app.deliveredNotifications()
             let atTuwunel = try await scenario.server.served(room, as: alice)
@@ -40,7 +45,7 @@ struct NotificationCapabilityTests {
             #expect(atTuwunel.notifications == 1)
             #expect(notifications.count == 1)
             #expect(notifications.first?.content.body.contains("Are you around?") == true)
-            #expect(app.dockBadge() == "1")
+            #expect(app.dockBadge() == Self.dot)
         }
     }
 
@@ -57,7 +62,7 @@ struct NotificationCapabilityTests {
             _ = try await app.signIn(alice)
             _ = try await bob.sendText("Are you around?", to: room)
             try await app.settle("the notification and the badge") {
-                (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == "1"
+                (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == Self.dot
             }
 
             let before = try await scenario.server.served(room, as: alice)
@@ -107,7 +112,7 @@ struct NotificationCapabilityTests {
     }
 
     /// Bob mentions Alice from nio in Plans: the notification is titled with the room, names Bob as its subtitle, and its
-    /// body is his words with the pill as Alice's name, the text the presenter shows.
+    /// body is his words with the pill as Alice's name, the text the presenter shows; the Dock badge counts the mention.
     @Test func mentionNotificationNamesTheSenderAndSaysTheMention() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -122,9 +127,12 @@ struct NotificationCapabilityTests {
 
             // Act
             _ = try await bob.sendMention(of: alice.userID, named: aliceName, saying: "can you review?", to: room)
-            try await app.settle("the mention's notification") { (try? app.deliveredNotifications().isEmpty) == false }
+            try await app.settle("the mention's notification and badge") {
+                (try? app.deliveredNotifications().isEmpty) == false && app.dockBadge() == "1"
+            }
 
             // Assert
+            #expect(app.dockBadge() == "1")
             let content = try #require(try app.deliveredNotifications().first).content
             #expect(TypingCapabilityTests.withoutIsolates(content.title) == "Plans")
             #expect(content.subtitle.map(TypingCapabilityTests.withoutIsolates) == bobName)
@@ -133,8 +141,8 @@ struct NotificationCapabilityTests {
     }
 
     /// Notifications are off for Fabric (denied, or never asked and the user answers the prompt of the first activation
-    /// with Don't Allow): Bob's message posts no notification at all, and the Dock tile still badges the room with
-    /// activity. A permission that was denied is not asked for again; one never asked is asked for once.
+    /// with Don't Allow): Bob's message posts no notification at all, and the Dock tile still shows the dot for the group
+    /// room's activity. A permission that was denied is not asked for again; one never asked is asked for once.
     @Test(arguments: [PresenterAuthorization.denied, .notDetermined])
     func withoutPermissionNothingIsPostedAndTheDockStillBadges(_ permission: PresenterAuthorization) async throws {
         try await CapabilityScenario.run { scenario in
@@ -151,7 +159,7 @@ struct NotificationCapabilityTests {
 
             // Act
             _ = try await bob.sendText("Are you around?", to: room)
-            try await app.settle("the Dock badge") { app.dockBadge() == "1" }
+            try await app.settle("the Dock badge") { app.dockBadge() == Self.dot }
             let atTuwunel = try await scenario.server.served(room, as: alice)
 
             // Assert
@@ -161,7 +169,7 @@ struct NotificationCapabilityTests {
             #expect(center.adds.isEmpty)
             #expect(center.authorization == .denied)
             #expect(center.requests == (permission == .notDetermined ? 1 : 0))
-            #expect(app.dockBadge() == "1")
+            #expect(app.dockBadge() == Self.dot)
         }
     }
 }

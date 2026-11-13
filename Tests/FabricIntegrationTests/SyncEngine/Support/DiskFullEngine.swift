@@ -66,7 +66,7 @@ struct DiskFullEngine: Sendable {
         let root = try TestScratch.newFolder(named: "disk-full")
         let world = try TestStorage.world(at: root)
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self])
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")

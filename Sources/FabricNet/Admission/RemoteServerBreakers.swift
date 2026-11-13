@@ -92,7 +92,7 @@ package final class RemoteServerBreakers: Sendable {
         if let opened {
             Signposts.emit(.netBreakerOpened)
             Log.network.notice(
-                "breaker opened for \(outcome.server.rawValue, privacy: .private(mask: .hash)) at level \(opened.level, privacy: .public) for \(opened.period.description, privacy: .public)"
+                "breaker opened for \(outcome.server.rawValue, privacy: .private(mask: .hash)) at level \(opened.level, privacy: .public) for \(opened.period, privacy: .public)"
             )
         }
     }

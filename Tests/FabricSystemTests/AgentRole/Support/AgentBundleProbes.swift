@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import FabricCore
+import FabricPlatform
 import FabricRuntime
 import Foundation
 import Synchronization
@@ -207,22 +208,15 @@ private enum LoadedJob: Sendable {
     case none
 }
 
-/// The process probe of a newer copy: a pid is its headless role when `NSRunningApplication` resolves it to that copy's
-/// executable with policy `.prohibited` (F-PN27).
+/// The process probe of a newer copy: the production probe (`RunningProcessProbe`) for that copy's executable, which
+/// reads a pid's executable and arguments from the kernel.
 struct BundleProbe: HolderProbe {
     /// The copy.
     let app: URL
 
     /// What `pid` is.
     func identify(pid: Int32) async -> ProbedProcess {
-        guard let application = NSRunningApplication(processIdentifier: pid) else {
-            return kill(pid, 0) == 0 ? .unconfirmed : .notRunning
-        }
-        let expected = app.appending(path: "Contents/MacOS/Fabric").resolvingSymlinksInPath().path(percentEncoded: false)
-        guard application.executableURL?.resolvingSymlinksInPath().path(percentEncoded: false) == expected else {
-            return .unconfirmed
-        }
-        return application.activationPolicy == .prohibited ? .headlessRole : .uiRole
+        await RunningProcessProbe(executable: app.appending(path: "Contents/MacOS/Fabric")).identify(pid: pid)
     }
 
     /// Never called by the registrar.

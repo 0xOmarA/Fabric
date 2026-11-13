@@ -52,7 +52,7 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try RoomUpgradeLinks.read(room, account: user, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's upgrade links could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's upgrade links could not be read: \(cases: error)")
             return RoomUpgradeLinks(successor: nil, predecessor: nil)
         }
     }
@@ -86,7 +86,7 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
             receipt = try await commands.submit(try RoomCommands.command(pair.join, lane: .serial(.room(successor.room))))
             _ = try await commands.submit(try RoomCommands.command(pair.migration, lane: .independent))
         } catch {
-            Log.ui.error("a successor join could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a successor join could not be recorded: \(cases: error)")
             return .notRecorded
         }
         switch await JoinWatch(readers: readers, feed: feed, own: user, access: access).end(of: IntentID(receipt.id), in: successor.room, known: .otherOrUnknown) {
@@ -111,7 +111,7 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
         do {
             receipt = try await commands.submit(try RoomCommands.command(join, lane: .serial(.room(predecessor.room))))
         } catch {
-            Log.ui.error("a predecessor join could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a predecessor join could not be recorded: \(cases: error)")
             return .notRecorded
         }
         switch await JoinWatch(readers: readers, feed: feed, own: user, access: access).end(of: IntentID(receipt.id), in: predecessor.room, known: .otherOrUnknown) {
@@ -159,7 +159,7 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values
         } catch {
-            Log.ui.error("stored server facts unreadable: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored server facts unreadable: \(cases: error)")
             return .neverFetched
         }
     }
@@ -186,7 +186,7 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
                 return AllowedRoomStanding(joined: joined, named: named)
             }.value
         } catch {
-            Log.ui.error("allowed rooms unreadable: \(String(describing: error), privacy: .public)")
+            Log.ui.error("allowed rooms unreadable: \(cases: error)")
             return AllowedRoomStanding(joined: [], named: [])
         }
     }

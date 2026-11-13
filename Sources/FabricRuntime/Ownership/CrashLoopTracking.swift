@@ -49,7 +49,7 @@ package enum CrashLoopTracking: Sendable {
             let starts = try await store.recordOwnershipStart(account, position: position, build: build)
             Log.ownership.notice("agent ownership \(starts, privacy: .public) at this sync position")
         } catch {
-            Log.ownership.error("the crash-loop count could not be written: \(String(describing: error), privacy: .public)")
+            Log.ownership.error("the crash-loop count could not be written: \(cases: error)")
         }
     }
 
@@ -71,7 +71,7 @@ package enum CrashLoopTracking: Sendable {
         do {
             try await store.clearCatchUp(account)
         } catch {
-            Log.ownership.error("the crash-loop count could not be cleared: \(String(describing: error), privacy: .public)")
+            Log.ownership.error("the crash-loop count could not be cleared: \(cases: error)")
         }
     }
 

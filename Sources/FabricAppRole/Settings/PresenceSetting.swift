@@ -153,7 +153,7 @@ package final class PresenceSetting {
         do throws(CommandSubmitFailure) {
             try await submit(SetPresenceCommand(presence: Self.presence(of: choice)))
         } catch {
-            Log.ui.error("the presence choice could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the presence choice could not be recorded: \(cases: error)")
             if choices == made {
                 pending = recorded
             }
@@ -182,7 +182,7 @@ package final class PresenceSetting {
         do throws(CommandSubmitFailure) {
             try await submit(SetPresenceCommand(keepingPresence: status))
         } catch {
-            Log.ui.error("the status message could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the status message could not be recorded: \(cases: error)")
             return .notRecorded(error)
         }
         pendingStatus = text
@@ -253,7 +253,7 @@ package final class PresenceSetting {
             applyStatus(pendingStatus ?? latestMessage ?? message)
             apply(pending ?? stored)
         } catch {
-            Log.ui.error("the presence choice could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the presence choice could not be read: \(cases: error)")
             statistics.reads += 1
             apply(.unreadable)
         }

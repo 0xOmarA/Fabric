@@ -5,6 +5,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestTime
@@ -90,7 +91,7 @@ final class GateOwner: Sendable {
         let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
         try kinds.register(
             ConfirmIdentityKind(
-                marker: try SharedDocumentMarkerEditor(device: device.own.device, editor: editor),
+                marker: try FabricRuntime.SharedDocumentMarkerEditor(device: device.own.device, editor: editor),
                 retirements: RegistryRetirements(registry: device.registry, account: device.own.account)))
         try kinds.register(
             AccountOperationKind<DeleteDevicesOperation>(

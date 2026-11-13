@@ -41,6 +41,24 @@ struct OwnerLockBookTests {
     }
 }
 
+extension OwnerLockBookTests {
+    /// A debug build keeps the process's book, which the in-process rig reads; a release build, the shipped app's,
+    /// keeps none, so it books no lock and lists no wait.
+    @Test func onlyADebugBuildKeepsTheBook() {
+        // Arrange
+        let process = OwnerLockBook.process
+
+        // Act
+        let debug = OwnerLockBook.kept(in: .debug)
+        let release = OwnerLockBook.kept(in: .release)
+
+        // Assert
+        #expect(debug === process)
+        #expect(OwnerLockBook.kept === process)
+        #expect(release == nil)
+    }
+}
+
 /// Who blocks on a lock in `OwnerLockBookTests`.
 enum LockContest: Sendable, CustomTestStringConvertible {
     /// Another task of the identity that holds the lock.

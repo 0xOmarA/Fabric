@@ -65,19 +65,46 @@ extension CapabilityApp {
         return room
     }
 
-    /// Starts a direct conversation with `user` through File › New Message, naming them in its prompt; returns the room
-    /// once the window shows it.
+    /// Starts a direct conversation with `user` through File › New Message, typing their Matrix ID into its To field and
+    /// pressing Return twice (the chip, then the start); returns the room once the window shows it.
     func startDirectMessage(with user: UserId) async throws -> RoomId {
-        let window = try window
         let session = try session
         let before = session.shownRoom
-        prompts.person = .person(user)
-        await act { window.perform(.newMessage) }
+        let pane = try await openNewMessage()
+        try await typeTo(user.rawValue, in: pane)
+        await pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
+        await pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
         try await settle("the direct chat shown") { session.shownRoom != nil && session.shownRoom != before }
         guard let room = session.shownRoom else {
             throw CapabilityFailure.notShown("the direct chat")
         }
         return room
+    }
+
+    /// File › New Message: settles until its pane shows over the conversation card and returns it.
+    func openNewMessage() async throws -> NewMessagePaneController {
+        let window = try window
+        await act { window.perform(.newMessage) }
+        try await settle("the New Message pane") { window.newMessage != nil }
+        guard let pane = window.newMessage?.pane else {
+            throw CapabilityFailure.noForm("the New Message pane")
+        }
+        return pane
+    }
+
+    /// Types `text` into the To field of `pane`, as keystrokes do.
+    func typeTo(_ text: String, in pane: NewMessagePaneController) async throws {
+        await act {
+            pane.field.text = text
+            pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+        }
+    }
+
+    /// Presses `key` in the To field of `pane`.
+    func pressInTo(_ key: Selector, in pane: NewMessagePaneController) async {
+        await act {
+            _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: key)
+        }
     }
 
     // MARK: Settings

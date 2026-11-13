@@ -7,7 +7,7 @@ internal import os
 /// the room's session (rotated here and only here), the share rows, and the to-device intents the send depends
 /// on.
 ///
-/// Called again until it returns `ready`, `blocked` or `notEncrypted`; each call is idempotent over the rows it
+/// Called again until it returns `ready`, `blocked`, `notEncrypted` or `failed`; each call is idempotent over the rows it
 /// finds, so a re-run after a restart continues where the last committed call left off.
 extension EncryptionService {
     /// Ensures a valid outbound session (rotating it here, and only here, when a trigger of EI 1.19 holds or the
@@ -25,13 +25,40 @@ extension EncryptionService {
         return preparation
     }
 
+    /// `preparation`, or its failure once a wait that cannot be gone around (the server's time, the identity gate) lasted
+    /// its bound in time online: time without a network path does not count, as a plain send does not give up offline
+    /// (`RetryProfile.roomSend`); the engine runs the step only on a path, so the wait is read again once one returns.
+    private func bounded(_ preparation: SharePreparation, send: IntentID) -> SharePreparation {
+        guard case .waiting(let wait, let recheck) = preparation else {
+            return preparation
+        }
+        let phase: WaitPhase
+        let bound: Duration
+        let failure: ShareFailure
+        switch wait {
+        case .homeserverTimeUnknown: (phase, bound, failure) = (.serverTime, context.bounds.serverTime, .serverNotAnswering)
+        case .gateUnconfirmed: (phase, bound, failure) = (.identityGate, context.bounds.identityGate, .identityUnconfirmed)
+        case .ownMembershipPending, .membersIncomplete, .deviceListsQuerying, .olmSessionsClaiming: return preparation
+        }
+        let waited = context.waits.onlineElapsed(phase, of: send, online: context.onlineTime())
+        guard waited < bound else {
+            Log.crypto.notice("a send's key shares gave up after the bound: \(failure.name, privacy: .public)")
+            return .failed(failure)
+        }
+        let next = bound - waited
+        switch recheck {
+        case .onStoreChange: return .waiting(wait, recheck: .onStoreChangeOrAfter(next))
+        case .onStoreChangeOrAfter(let after): return .waiting(wait, recheck: .onStoreChangeOrAfter(min(after, next)))
+        }
+    }
+
     /// One preparation pass.
     private func prepare(room: RoomId, purpose: SendPurpose, send: IntentID, in txn: inout WriteTransaction)
         throws(StoreFailure) -> SharePreparation
     {
         let inputs: ShareInputs
         switch try SharePrerequisites(context: context).check(room: room, purpose: purpose, in: &txn) {
-        case .unmet(let preparation): return preparation
+        case .unmet(let preparation): return bounded(preparation, send: send)
         case .met(let met): inputs = met
         }
         let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)

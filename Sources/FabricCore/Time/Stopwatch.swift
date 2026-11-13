@@ -31,7 +31,7 @@ package struct Stopwatch: Sendable {
 }
 
 /// A real-time duration measured for diagnostics (backbone 3.7): reported, never compared.
-package struct DiagnosticDuration: Sendable, CustomStringConvertible {
+package struct DiagnosticDuration: Sendable, PublicLogValue {
     /// The duration, for a report or a log field that takes one.
     package let reported: Duration
 

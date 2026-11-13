@@ -91,10 +91,40 @@ package final class TransferProgressBoard: Sendable {
         }
     }
 
+    /// How far the body of the upload running under `transfer` has gone: `wholeBodySent` once the bytes written
+    /// reached its known size, `partlySent` before, `notRunning` when no transfer runs under the name. The bytes
+    /// written are the larger of the transport's own count, read now through the reader its exchange left
+    /// (`follow(_:expected:written:)`), and the last count its progress reports brought: a report reaches the board on
+    /// the transport's queue some time after the bytes left, so a cancel deciding from reports alone could take a body
+    /// that had gone whole for one still on its way, and say nothing about a file the server then keeps.
+    package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        let (latest, reader) = state.withLock { ($0.latestTransfer[transfer], $0.bodyReaders[transfer]) }
+        guard latest != nil || reader != nil else {
+            return .notRunning
+        }
+        let written = max(reader?.written() ?? 0, latest?.completedBytes ?? 0)
+        guard case .known(let total) = reader?.expected ?? latest?.totalBytes ?? .unknown(.notYetLoaded), written >= total else {
+            return .partlySent
+        }
+        return .wholeBodySent
+    }
+
+    /// Keeps `written`, the transport's own count of the body bytes of `transfer` (whose size is `expected`), for
+    /// `bodyStanding(of:)` until the transfer ends.
+    func follow(_ transfer: TransferID, expected: Knowledge<Int64>, written: @escaping @Sendable () -> Int64?) {
+        state.withLock { $0.bodyReaders[transfer] = BodyReader(expected: expected, written: { written() ?? 0 }) }
+    }
+
+    /// The bytes the transfer under `transfer` has counted so far; 0 when none runs under the name.
+    func latestSent(of transfer: TransferID) -> Int64 {
+        state.withLock { $0.latestTransfer[transfer]?.completedBytes ?? 0 }
+    }
+
     /// Forgets the running progress of a finished transfer.
     func endTransfer(_ transfer: TransferID) {
         state.withLock { state in
             state.latestTransfer[transfer] = nil
+            state.bodyReaders[transfer] = nil
             state.lastPublished[.transfer(transfer)] = nil
         }
     }
@@ -136,6 +166,14 @@ enum Publication: Sendable, Equatable {
     case final
 }
 
+/// A running transfer's size and its transport's own count of the body bytes written.
+private struct BodyReader {
+    /// The body's size.
+    let expected: Knowledge<Int64>
+    /// The bytes written now.
+    let written: @Sendable () -> Int64
+}
+
 /// What a subscription follows.
 private enum BoardKey: Hashable {
     /// A transfer.
@@ -160,6 +198,8 @@ private struct BoardState {
     var keys: [Int: BoardKey] = [:]
     /// The latest progress of running transfers.
     var latestTransfer: [TransferID: TransferProgress] = [:]
+    /// The transports' own counts of the body bytes of running transfers.
+    var bodyReaders: [TransferID: BodyReader] = [:]
     /// The latest count of running requests by trace.
     var latestReceived: [TraceID: ReceivedBytes] = [:]
     /// When each key last published.

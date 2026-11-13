@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
@@ -273,6 +274,35 @@ struct MarkerCommandTests {
         // Assert
         #expect(outcome == .succeeded || outcome == .removed)
         #expect(harness.server.received.map(\.path) == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3"])
+    }
+
+    /// A receipt the server's rate limit refuses waits the thirty seconds it was told while the user reads further: once
+    /// the wait is over the intent publishes the newest receipt only, never the refused older one again, so a limited
+    /// server gets one request, not two.
+    @Test func rateLimitedReceiptPublishesTheNewestAfterTheWaitNotTheRefusedOne() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+        harness.server.rateLimitNext(retryAfter: .seconds(30))
+        try await harness.submitAndImport(Self.markRead("$m2"))
+        let engine = try await harness.startEngine()
+        let sentBeforeTheWait = harness.server.received.map(\.path)
+
+        // Act
+        try await harness.submitAndImport(Self.markRead("$m3"))
+        await harness.time.settle()
+        await harness.time.advance(by: .seconds(30))
+        await harness.time.settle()
+        let left = try await harness.markerIntents()
+        await engine.stop()
+
+        // Assert
+        #expect(sentBeforeTheWait == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m2"])
+        #expect(
+            harness.server.received.map(\.path) == [
+                "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m2", "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3",
+            ])
+        #expect(left.allSatisfy { $0 != .pending })
     }
 
     /// A mark-read command for an older event than the one already desired never moves the outbox back: the newer

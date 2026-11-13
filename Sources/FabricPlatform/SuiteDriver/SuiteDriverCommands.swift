@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import Foundation
 
 /// The acceptance driver's commands as the app answers them itself (`axdrive --in-app <socket> <command> <pid> ...`):
@@ -16,6 +17,7 @@ internal import Foundation
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
+/// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
 /// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 64 bad arguments or another process's pid.
 @MainActor
@@ -48,8 +50,11 @@ package enum SuiteDriverCommands {
     static let defaultDepth = 60
 
     /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over the application
-    /// `app` gives, which it asks for only once the request names this process.
-    package static func answer(_ argv: [String], pid: pid_t, application app: () -> NSApplication) -> Outcome {
+    /// `app` gives, which it asks for only once the request names this process, and the process's attention reading
+    /// `attention`.
+    package static func answer(
+        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, application app: () -> NSApplication
+    ) -> Outcome {
         guard let command = argv.first else {
             return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
         }
@@ -83,9 +88,103 @@ package enum SuiteDriverCommands {
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
+        case "attention":
+            return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
         default:
             return Outcome(answer: .failed(64, "unknown command \(command)"), then: nil)
         }
+    }
+
+    /// Switches the stand-in to `value` (when given) and answers its value; a copy started without a stand-in, or an
+    /// unknown value, is refused.
+    static func switchAttention(of attention: AttentionReading, to value: String?) -> Answer {
+        guard case .standIn(let standIn) = attention else {
+            return .failed(64, "this copy was started without \(SuiteAttendance.variable): its attention is the Mac's own")
+        }
+        if let value {
+            guard let attendance = SuiteAttendance(rawValue: value) else {
+                return .failed(64, "usage: axdrive attention <pid> [\(SuiteAttendance.allCases.map(\.rawValue).joined(separator: "|"))]")
+            }
+            standIn.set(attendance)
+        }
+        return .done(standIn.attendance.rawValue + "\n")
+    }
+
+    // MARK: The assistive client
+
+    /// Whether this process was told an assistive client reads it.
+    package static var announced = false
+
+    /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
+    /// it: `attention` and `onscreen` read nothing of the tree.
+    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick"]
+
+    /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
+    static let treeTurns = 200
+
+    /// Tells `application` once that an assistive client reads it, as VoiceOver does when it starts reading an app:
+    /// it sets the application's `AXEnhancedUserInterface`. SwiftUI builds the accessibility tree of its hosted
+    /// content only once it knows a client is there (an outside client's first request tells it; a request from
+    /// inside the process does not), so without this the walk finds a hosted control without the label and the place
+    /// SwiftUI gives it, or none of the hosted content at all. It changes how the app behaves (as under VoiceOver), so
+    /// only the first request for the tree sends it (`prepare`), never the listener on its own. The windows' content is
+    /// laid out again so the tree is built as soon as SwiftUI can.
+    package static func announceClient(to application: NSApplication) {
+        guard !announced, let app = AccessibilityElement(application) else {
+            return
+        }
+        announced = true
+        _ = app.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        for window in application.windows {
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+
+    /// Runs `then` once the application's tree can be read: at once when a client was already announced; otherwise it
+    /// announces one and waits main-queue turns, at most `treeTurns`, until every SwiftUI hosting view of its windows
+    /// lists a child (`hostedTreesBuilt`), passing how many turns it waited.
+    package static func prepare(_ application: NSApplication, then: @escaping @MainActor (Int) -> Void) {
+        guard !announced else {
+            then(0)
+            return
+        }
+        announceClient(to: application)
+        waitForTrees(application, turn: 0, then: then)
+    }
+
+    /// One turn of `prepare`'s wait.
+    private static func waitForTrees(_ application: NSApplication, turn: Int, then: @escaping @MainActor (Int) -> Void) {
+        if hostedTreesBuilt(in: application) || turn >= treeTurns {
+            if turn >= treeTurns {
+                Log.platform.error("SwiftUI's accessibility tree was not built within \(turn, privacy: .public) turns; the driver answers anyway")
+            } else {
+                Log.platform.notice("SwiftUI's accessibility tree was built \(turn, privacy: .public) turns after the client was announced")
+            }
+            then(turn)
+            return
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { waitForTrees(application, turn: turn + 1, then: then) }
+        }
+    }
+
+    /// Whether SwiftUI has built the accessibility tree of every hosting view in `application`'s windows: a hosting view
+    /// answers `accessibilityChildren` with nothing until SwiftUI built its tree, and with its content's elements after.
+    package static func hostedTreesBuilt(in application: NSApplication) -> Bool {
+        application.windows.allSatisfy { window in
+            guard let content = window.contentView else {
+                return true
+            }
+            return hostingViews(in: content).allSatisfy { view in
+                !(AccessibilityElement(view)?.declaredChildren.isEmpty ?? true)
+            }
+        }
+    }
+
+    /// The SwiftUI hosting views below `view`, itself included.
+    static func hostingViews(in view: NSView) -> [NSView] {
+        let own = view.className.contains("NSHostingView") ? [view] : []
+        return own + view.subviews.flatMap { hostingViews(in: $0) }
     }
 
     // MARK: Walking
@@ -157,7 +256,7 @@ package enum SuiteDriverCommands {
     /// The element's frame as a client reads it (`AXPosition` and `AXSize`): x, y from the top left of the primary
     /// display, width, height; nil for an element without one.
     static func frame(of element: AccessibilityElement) -> [Double]? {
-        guard let frame = element.modern?.accessibilityFrame(), !frame.isEmpty || frame.origin != .zero else {
+        guard let frame = element.frame, !frame.isEmpty || frame.origin != .zero else {
             return nil
         }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
@@ -336,7 +435,8 @@ package enum SuiteDriverCommands {
 
     /// Answers `what: ok` when `element` performs `action`, and performs it after answering.
     static func later(_ what: String, _ element: AccessibilityElement, _ action: String) -> Outcome {
-        guard element.actions.contains(action) else {
+        let standard = AccessibilityElement.performers.contains { $0.name == action }
+        guard element.actions.contains(action) || (standard && element.object.responds(to: NSSelectorFromString(AccessibilityElement.performers.first { $0.name == action }?.selector ?? ""))) else {
             return Outcome(answer: unsupported(what), then: nil)
         }
         return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
@@ -350,7 +450,7 @@ package enum SuiteDriverCommands {
         let element = node.element
         let picking = command == "popup-pick"
         guard !picking || !arguments.isEmpty else { return usage(command) }
-        guard let menu = MenuCapture.menu(of: element, in: application) else {
+        guard let menu = MenuCapture.menu(of: element, in: application.windows) else {
             return Outcome(
                 answer: .failed(
                     3,

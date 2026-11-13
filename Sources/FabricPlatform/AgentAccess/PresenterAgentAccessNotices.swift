@@ -61,7 +61,7 @@ package struct PresenterAgentAccessNotices: AgentAccessNotices {
         do {
             try await presenter.add(request)
         } catch {
-            Log.agentAccess.notice("an agent-access notice was not shown: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.notice("an agent-access notice was not shown: \(cases: error)")
         }
     }
 

@@ -36,11 +36,14 @@ package struct ServerLogoutRequest: Sendable {
     }
 
     /// Ends the session of `record` (the journal's `serverLogout` request, at user-initiated priority, waiting for a
-    /// network path like every journal step), then logs out the identity tokens it lists, best effort: their answers
+    /// network path like every journal step), first removing the device's rollback marker with the session's token
+    /// while it still works (`RollbackMarkerRemoval`, best effort), then logs out the identity tokens it lists, best effort: their answers
     /// never change the step's (EI 1.37: "never blocking the wipe"), and a repeat after a retried step meets a dead
     /// token.
     package func end(_ record: PendingLogoutRecord, trace: TraceID) async -> ServerLogoutAnswer {
-        let answer = await end(record.session, at: record.homeserver, options: SendOptions(priority: .userInitiated, trace: trace))
+        let options = SendOptions(priority: .userInitiated, trace: trace)
+        await RollbackMarkerRemoval(sender: sender).remove(token: record.session.access, at: record.homeserver, options: options)
+        let answer = await end(record.session, at: record.homeserver, options: options)
         for target in record.identity {
             await logout(target, trace: trace)
         }
@@ -79,7 +82,7 @@ package struct ServerLogoutRequest: Sendable {
         do throws(NetworkFailure) {
             _ = try await sender.send(IdentityLogout(), scope: .identityServer(scope), options: SendOptions(priority: .userInitiated, trace: trace))
         } catch {
-            Log.identity.notice("logout: identity token not logged out: \(String(describing: error), privacy: .public)")
+            Log.identity.notice("logout: identity token not logged out: \(cases: error)")
         }
     }
 

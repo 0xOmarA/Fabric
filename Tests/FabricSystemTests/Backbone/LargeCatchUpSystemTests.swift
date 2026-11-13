@@ -95,11 +95,20 @@ struct LargeCatchUpSystemTests {
         }
     }
 
-    /// BB-A22's bootstrap at its chunk size plus one: an agent signs a new device of a user in 26 rooms in (the
-    /// skeleton leaves each room's snapshot to the bootstrap plan, which the agent role never runs, DC 6.5) and quits;
-    /// an app then owns and runs the plan in exactly two chunks of the 25-room bound (two `since`-less `/sync`s), and
-    /// every plan row ends `done` with each room holding its two members.
-    @Test func appAfterTheAgentBootstrapsTheSkeletonsRoomsInChunksOfTwentyFive() async throws {
+    /// The bootstrap after the agent, one room past the most a request names: an agent signs a new device of a user in
+    /// 26 rooms in (the skeleton leaves each room's snapshot to the bootstrap plan, which the agent role never runs, DC
+    /// 6.5) and quits; an app then owns and runs the plan with exactly one `since`-less `/sync` for all 26 rooms, whose
+    /// filter names no room (`BootstrapChunk.namedRoomLimit` is 25, and a request line naming hundreds of rooms
+    /// outgrows what proxies accept), and every plan row ends `done` with each room holding its two members.
+    ///
+    /// One request on every server: a room-filtered initial sync costs Synapse the whole account whatever rooms it
+    /// names, so pages multiplied that cost, and on a server where pages are cheap one answer costs the app the same to
+    /// apply. The answer's size is bounded where it is applied, not by the request: it spills to a file above 4 MiB and
+    /// is applied room by room in the stream's units, each its own transaction (`SegmentBudget.standard`; one room
+    /// per unit under a lowered budget in `SyncEngineBootstrapTests/bootstrapKilledAt20PointsResumesAndEqualsReference`,
+    /// most active first in `BootstrapSingleRequestTests`). At 500 rooms the one answer is 3 to 5 MB (the first-sync
+    /// report, `SynapseFirstSyncReportTests`); at 5,000 it is ten times that, still one request and the same units.
+    @Test func appAfterTheAgentBootstrapsTheSkeletonsRoomsWithOneRequest() async throws {
         try await HostRig.with(named: "bootstrap-chunks") { rig in
             // Arrange
             IdleServer.answer(rig.server)
@@ -136,7 +145,8 @@ struct LargeCatchUpSystemTests {
             #expect(pendingAtTheAgent.count == 26)
             #expect(!pendingAtTheAgent.contains(LargeCatchUpRooms.planDone))
             #expect(plan == [Int64](repeating: LargeCatchUpRooms.planDone, count: 26))
-            #expect(chunks.count == 2)
+            #expect(chunks.count == 1)
+            #expect(chunks.allSatisfy { ($0.request.queryValue("filter") ?? "").contains("\"rooms\"") == false })
             #expect(joined == [Int64](repeating: 2, count: 26))
         }
     }

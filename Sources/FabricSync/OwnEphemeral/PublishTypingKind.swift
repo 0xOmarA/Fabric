@@ -10,7 +10,8 @@ package import FabricWork
 /// its revision; `send` issues `PUT /rooms/{roomId}/typing/{userId}`, value-idempotent, with a 10 s server timeout
 /// while typing; recording acknowledges the revision and goes back to `prepare` when the user changed the state
 /// meanwhile, so the states queued for a room while the owner was busy or offline end in one request carrying the
-/// latest. The lane is independent, so a stuck message send never delays it, and the profile is `bestEffort`: a
+/// latest; a retry prepares again, so it carries the newest state too. The lane is independent, so a stuck message send
+/// never delays it, and the profile is `bestEffort`: a
 /// typing notice that cannot be sent is not worth surfacing, and one that fails for good is dropped
 /// (`failing` answers `.handledByOwner`, so no failed row waits for a Retry nobody is shown); the next state the
 /// composer announces queues a new intent.
@@ -133,9 +134,11 @@ package struct PublishTypingKind: IntentKind {
         .notYet
     }
 
-    /// The same bytes again: announcing a state twice is harmless.
+    /// The newest state again, never the frozen one: a retry (after a rate limit's wait, a lost answer) goes back to
+    /// `prepare`, so a start refused while the user stopped sends the stop, not a stale start that would show a typer
+    /// who stopped, and the states that changed during the wait end in one request.
     package func resumption(of step: PublishTypingStep) -> Resumption<PublishTypingStep> {
-        .resendCommittedBytes
+        .rebaseFrom(.prepare)
     }
 
     /// A typing notice that failed for good is dropped: `bestEffort` work is never surfaced (backbone 4.6), so a

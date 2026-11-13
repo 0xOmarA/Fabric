@@ -99,7 +99,7 @@ package struct SalvageRetiredJob: DeferredJob {
                 return SalvageRead(page: page, pins: pins)
             }.value
         } catch {
-            Log.backup.notice("a retired store's sessions could not be read now: \(String(describing: error), privacy: .public)")
+            Log.backup.notice("a retired store's sessions could not be read now: \(cases: error)")
             throw .classified(.storageTransient)
         }
         guard read.page.read < limit else {

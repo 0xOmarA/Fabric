@@ -47,7 +47,7 @@ nonisolated package struct ReplyQuoteText: Sendable, Equatable {
                 return ReplyQuoteText(name: name, line: L10n.actionsQuoteWaiting(), style: .state, symbol: .fabricShieldDotted)
             case .undecryptable:
                 return ReplyQuoteText(name: name, line: TimelineText.summary(of: content, context: context), style: .state, symbol: .xmarkShield)
-            case .message(let message) where message.header.disclosure == .collapsedUnverifiedDevice:
+            case _ where Self.fromUnverifiedDevice(content):
                 let sender = name ?? UserText("")
                 return ReplyQuoteText(name: name, line: L10n.actionsQuoteUnverified(name: sender), style: .state, symbol: nil)
             default:
@@ -57,6 +57,15 @@ nonisolated package struct ReplyQuoteText: Sendable, Equatable {
                 return ReplyQuoteText(name: name, line: line, style: .plain, symbol: nil)
             }
         }
+    }
+
+    /// Whether `content` came from a device its sender has not cross-signed: a quote never shows what its row hides
+    /// (`UnverifiedDeviceHold`), whether a message, media, a location or a poll, collapsed or not.
+    private static func fromUnverifiedDevice(_ content: TimelineItemContent) -> Bool {
+        if case .fromUnverifiedDevice = content {
+            return true
+        }
+        return UnverifiedDeviceHold.heldHeader(of: content) != nil
     }
 
     /// The context's words: "replied to Ava Chen", or "replied to a message" when no one is named.

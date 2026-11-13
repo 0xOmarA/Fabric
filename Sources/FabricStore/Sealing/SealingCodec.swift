@@ -1,5 +1,5 @@
 internal import CryptoKit
-internal import FabricCore
+package import FabricCore
 internal import Foundation
 
 /// AES-GCM sealing of stored values under the store's sealing key (DC 2.4).
@@ -75,7 +75,7 @@ enum SealingCodec {
 }
 
 /// One sealed column of one table, the first half of a sealed value's associated data.
-package struct SealedColumn: Sendable, Hashable, CustomStringConvertible {
+package struct SealedColumn: Sendable, Hashable, PublicLogValue {
     /// The module owning the table.
     package let module: SchemaModuleID
     /// The table.

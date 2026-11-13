@@ -8,7 +8,8 @@ internal import FabricStore
 /// A room's send-queue state (DC 12.3): whether any outgoing item is blocked or failed, and whether any item
 /// exists (hot, `outgoing_room`). In-room verification items (kind 11) do not count: the flow is what the user
 /// sees of them, and their failures go to EI instead of waiting in the room (CR-W7-9). Nor does a refused redaction
-/// (kind 5, failed): it left the room's lane as it was refused, and the window's alert is what says it (CR-W14-20).
+/// (kind 5, failed): it left the room's lane as it was refused, and the window's alert is what says it (CR-W14-20). Nor
+/// does an item the user cancelled after its file reached the server (phase 8, `withdrawn`): nothing of it is pending.
 ///
 /// Two `EXISTS` probes on the room's index, so the read stops at the first matching row and needs no
 /// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
@@ -26,7 +27,7 @@ enum SendQueueQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3) AND NOT (kind = 5 AND phase = ?3)),
-               EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND NOT (kind = 5 AND phase = ?3))
+               EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase <> 8 AND NOT (kind = 5 AND phase = ?3))
         """
     }
     /// `sync`.
@@ -68,11 +69,12 @@ enum OutgoingLatestQuery: StoreQuery {
     /// The item.
     typealias Row = OutgoingLatestRow
 
-    /// The SQL: messages, media, stickers, polls and locations outside threads.
+    /// The SQL: messages, media, stickers, polls and locations outside threads, but no cancelled item kept as a notice
+    /// (phase 8, `withdrawn`).
     var sql: StaticString {
         """
         SELECT txn_id, kind, content, created_commit FROM outgoing
-        WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL
+        WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
         ORDER BY lane_seq DESC LIMIT 1
         """
     }
@@ -169,4 +171,6 @@ enum OutgoingPhaseCode: Int64, PersistedCode, CaseIterable {
     case blocked = 6
     /// Definitive failure.
     case failed = 7
+    /// Cancelled after a file reached the server; kept as the window's notice until dismissed.
+    case withdrawn = 8
 }

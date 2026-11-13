@@ -56,7 +56,7 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
             case .notWritten: return .unavailable(.notYetKnown)
             }
         } catch {
-            Log.ui.error("stored credentials or server facts unreadable for login tokens: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored credentials or server facts unreadable for login tokens: \(cases: error)")
             return .unavailable(.notYetKnown)
         }
     }

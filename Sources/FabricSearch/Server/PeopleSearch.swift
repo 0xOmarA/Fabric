@@ -36,7 +36,7 @@ package struct PeopleSearch: Sendable {
         var failure: PeopleDirectoryFailure?
         do throws(PeopleDirectoryFailure) {
             for person in try await server.searchDirectory(text, limit: Self.limit) {
-                Self.add(person.user, displayName: person.displayName, source: .directory, into: &merged)
+                Self.add(person.user, displayName: person.displayName, photo: person.photo, source: .directory, into: &merged)
             }
         } catch {
             failure = error
@@ -54,16 +54,16 @@ package struct PeopleSearch: Sendable {
     }
 
     /// Adds a server person unless the user is already listed; a local person the directory also returned is
-    /// labelled as found by both.
-    private static func add(_ user: UserId, displayName: UserText?, source: PersonSource, into merged: inout [PersonResult]) {
+    /// labelled as found by both, with the directory's picture.
+    private static func add(_ user: UserId, displayName: UserText?, photo: MxcUri?, source: PersonSource, into merged: inout [PersonResult]) {
         if let index = merged.firstIndex(where: { $0.user == user }) {
             let existing = merged[index]
             if existing.source == .local {
-                merged[index] = PersonResult(user: user, displayName: existing.displayName ?? displayName, source: .localAndDirectory)
+                merged[index] = PersonResult(user: user, displayName: existing.displayName ?? displayName, source: .localAndDirectory, photo: existing.photo ?? photo)
             }
             return
         }
-        merged.append(PersonResult(user: user, displayName: displayName, source: source))
+        merged.append(PersonResult(user: user, displayName: displayName, source: source, photo: photo))
     }
 }
 
@@ -89,12 +89,15 @@ package struct PersonResult: Sendable, Equatable {
     package let displayName: UserText?
     /// Where the person was found.
     package let source: PersonSource
+    /// The picture the server's directory names for the person (`avatar_url`), nil when it names none.
+    package let photo: MxcUri?
 
     /// A person of its parts (the people search, and test doubles of the forms that show it).
-    package init(user: UserId, displayName: UserText?, source: PersonSource) {
+    package init(user: UserId, displayName: UserText?, source: PersonSource, photo: MxcUri? = nil) {
         self.user = user
         self.displayName = displayName
         self.source = source
+        self.photo = photo
     }
 }
 
@@ -116,11 +119,14 @@ package struct DirectoryPerson: Sendable, Equatable {
     package let user: UserId
     /// The display name, when the server has one.
     package let displayName: UserText?
+    /// The picture, when the server names one (`avatar_url`).
+    package let photo: MxcUri?
 
     /// A directory person.
-    package init(user: UserId, displayName: UserText?) {
+    package init(user: UserId, displayName: UserText?, photo: MxcUri? = nil) {
         self.user = user
         self.displayName = displayName
+        self.photo = photo
     }
 }
 

@@ -515,8 +515,9 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// The room list's rows pass the audit: each reads its name, its unread count and its preview, and the list
-    /// offers the "Update list" action.
+    /// The room list's rows pass the audit: each reads its name, its unread count and its preview through the button
+    /// inside the row (the row view, which AppKit serves as the row's cell, reads nothing itself), and the list offers
+    /// the "Update list" action.
     @Test func roomRowsReadNameCountsAndPreview() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -528,12 +529,12 @@ struct SideListsTests {
 
         // Act
         let report = AccessibilityAudit.audit(window.window.contentView)
-        let row = report.elements.first { $0.element is RoomListRowView }
+        let row = report.elements.first { $0.element is RowPressTarget && $0.label.contains("Audited") }
         let listActions = window.list.table.accessibilityCustomActions()?.map(\.name) ?? []
 
         // Assert
         #expect(report.findings.isEmpty)
-        #expect(row?.role == .row)
+        #expect(row?.role == .cell)
         #expect(row.map { SideListsTests.withoutIsolation($0.label) } == "Audited, 1 unread, hi there")
         #expect(listActions == ["Update list"])
         window.close()

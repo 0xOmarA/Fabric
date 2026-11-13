@@ -71,7 +71,11 @@ A swap is done on its own branch, behind the wrapping module, and merges only wh
 |---|---|---|---|---|---|---|
 | WebRTC (binary framework) | M154 | Google | BSD 3-clause | Voice and video calls | `FabricCallMedia` | 2026-10 |
 
-Test and script tools: tuwunel (homeserver), matrix-nio, vodozemac bindings, aiortc and the MCP Python SDK, all under `.tools/` and never shipped.
+## Used only by tests and scripts
+
+Nothing here ships or is linked into the app; `scripts/acceptance` row K1 reads only the table of "In use" as what the bundle must ship and link.
+
+Tools: tuwunel (homeserver), matrix-nio, vodozemac bindings, aiortc and the MCP Python SDK, all under `.tools/` and never shipped.
 
 Test data, checked in and never shipped, read only by `ParserConformanceTests` (FabricRichTextTests):
 

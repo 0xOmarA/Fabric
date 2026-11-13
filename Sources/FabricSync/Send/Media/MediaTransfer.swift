@@ -19,6 +19,7 @@ internal import FabricWork
 /// switch try await MediaTransfer(context: context).upload(file, mode: .plaintext, progress: id, trace: trace) {
 /// case .uploaded(let uri): record(uri)
 /// case .expired: reserveAgain()
+/// case .tooLarge: blockAsTooLarge()
 /// case .refused(let failure): keep(failure)
 /// }
 /// ```
@@ -85,6 +86,8 @@ struct MediaTransfer {
             return .uploaded(try await context.transfers.upload(request, progress: progress).uri)
         } catch .rejected(.notFound, status: 404) where target.expires {
             return .expired
+        } catch .rejected(.tooLarge, status: _) {
+            return .tooLarge
         } catch {
             guard let failure = SendFailure(limitOf: error) else {
                 throw RemoteFailure(error)
@@ -110,6 +113,9 @@ enum MediaPartAnswer: Sendable {
     case uploaded(MxcUri)
     /// Its reserved media ID expired: the file needs a new one.
     case expired
+    /// The server, or a proxy in front of it, refused the file as too large (`413`, `M_TOO_LARGE` or no Matrix body):
+    /// sending it again cannot help.
+    case tooLarge
     /// The server refused it for a limit, which the item's failure keeps.
     case refused(SendFailure)
 }

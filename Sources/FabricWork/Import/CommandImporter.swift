@@ -146,7 +146,7 @@ package actor CommandImporter {
                     group.cancelAll()
                     return .ownershipLost
                 } catch {
-                    Log.intents.error("command import pass failed: \(String(describing: error), privacy: .public)")
+                    Log.intents.error("command import pass failed: \(cases: error)")
                 }
             }
             group.cancelAll()
@@ -169,7 +169,7 @@ package actor CommandImporter {
             try await inbox.deleteImported(finished)
         } catch {
             Log.intents.error(
-                "imported commands stay in the inbox until a later pass: \(String(describing: error), privacy: .public)")
+                "imported commands stay in the inbox until a later pass: \(cases: error)")
         }
     }
 
@@ -203,7 +203,7 @@ package actor CommandImporter {
                 try WithdrawnCommands.mark(target, in: &txn)
                 try Self.keepWithdrawn(target, among: entries, in: &txn)
                 tombstoned.insert(target.bytes)
-                Log.intents.notice("command \(target.description, privacy: .public) withdrawn before import")
+                Log.intents.notice("command \(target, privacy: .public) withdrawn before import")
             }
             if case .prune(let present) = pruning {
                 for gone in tombstoned.subtracting(present) {
@@ -215,7 +215,7 @@ package actor CommandImporter {
                 switch entry {
                 case .unreadable(_, let id, let location):
                     Log.intents.fault(
-                        "command \(id.description, privacy: .public) is unreadable at \(location.column, privacy: .public); left in the inbox")
+                        "command \(id, privacy: .public) is unreadable at \(location.column, privacy: .public); left in the inbox")
                     pass.unreadable.append(id)
                 case .readable(let row):
                     let outcome = try Self.importRow(
@@ -250,14 +250,14 @@ package actor CommandImporter {
         }
         guard let handler = handlers.handler(for: row.kind, version: row.payloadVersion) else {
             Log.intents.notice(
-                "command \(row.id.description, privacy: .public) of kind \(row.kind.rawValue, privacy: .public) version \(row.payloadVersion.value, privacy: .public) waits for a build that knows it")
+                "command \(row.id, privacy: .public) of kind \(row.kind.rawValue, privacy: .public) version \(row.payloadVersion.value, privacy: .public) waits for a build that knows it")
             return .waiting
         }
         let envelope: DecodedCommandEnvelope
         do {
             envelope = try CommandEnvelope.decode(row.envelope)
         } catch {
-            Log.intents.fault("command \(row.id.description, privacy: .public) has an undecodable envelope; left in the inbox")
+            Log.intents.fault("command \(row.id, privacy: .public) has an undecodable envelope; left in the inbox")
             return .waiting
         }
         let context = ImportedCommandContext(
@@ -270,7 +270,7 @@ package actor CommandImporter {
                     switch error {
                     case .undecodablePayload:
                         Log.intents.fault(
-                            "command \(row.id.description, privacy: .public) has an undecodable payload; left in the inbox")
+                            "command \(row.id, privacy: .public) has an undecodable payload; left in the inbox")
                         return .waiting
                     case .store(let failure):
                         throw failure
@@ -287,7 +287,7 @@ package actor CommandImporter {
                 throw error
             }
             Log.intents.fault(
-                "handler of command \(row.id.description, privacy: .public) failed: \(String(describing: error), privacy: .public); left in the inbox")
+                "handler of command \(row.id, privacy: .public) failed: \(cases: error); left in the inbox")
             return .waiting
         }
     }
@@ -302,7 +302,7 @@ extension CommandImporter {
         do throws(JSONDecodingError) {
             value = try payload.value()
         } catch {
-            Log.intents.fault("command \(row.id.description, privacy: .public): its payload could not be kept: \(String(describing: error), privacy: .public)")
+            Log.intents.fault("command \(row.id, privacy: .public): its payload could not be kept: \(cases: error)")
             return
         }
         try AgentCommands.record(row.id, kind: row.kind, payload: value, origin: origin, in: &txn)

@@ -359,6 +359,7 @@ package actor IntentEngine {
         _ id: IntentID, _ completion: StepCompletion, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) -> LoopProgress {
         tracking[id]?.origin = completion.remoteOrigin
+        tracking[id]?.stepStop = nil
         switch completion {
         case .advanced, .awaitingObservation:
             tracking[id]?.activity = .due(.runStep)

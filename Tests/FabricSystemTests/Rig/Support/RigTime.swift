@@ -114,6 +114,10 @@ final class RigTime: Sendable {
         state.withLock { $0.settles }
     }
 
+    /// How many whole-rig settles have begun, counted as each starts and waited on by a test that releases work it
+    /// holds only once the rig waits for it (`CountWaiters.wait(atLeast:)`).
+    let settlesBegun = CountWaiters()
+
     /// The command-line arguments that start a member's clocks on the rig's machine: `--clock-epoch` at the machine's
     /// elapsed time, so the receipts of members launched at different times compare as one machine's.
     var launchArguments: [String] {
@@ -124,8 +128,10 @@ final class RigTime: Sendable {
 
     // MARK: Driving
 
-    /// Awake time for the whole rig: the server's clocks and both clocks of every member move by `duration`, waking the
-    /// due sleepers one at a time across all of them, `order` within a deadline, each followed by `settle()`. Fails
+    /// Awake time for the whole rig: once the rig settled (`ManualTimeline` settles before its first step), the server's
+    /// clocks and both clocks of every member move by `duration`, waking the due sleepers one at a time across all of
+    /// them, `order` within a deadline, each followed by `settle()`: a stop's local work (its store writes on their own
+    /// threads) ends before any clock moves, so its stop bound comes due only for a stop that waits on its clock. Fails
     /// with `RigFailure.activityAfterSettle` once the self-check found a violation, and with
     /// `RigFailure.exchangesUnmatched` at the first wake whose rest breaks the rest rule.
     func advance(by duration: Duration, order: WakeOrder = .registration) async throws {
@@ -249,6 +255,7 @@ final class RigTime: Sendable {
     /// Throws `HarnessFailure.cancelled` when the calling task is cancelled first, `RigFailure.exchangesUnmatched` when
     /// the rest rule fails.
     private func settleEverything() async throws {
+        settlesBegun.increment()
         let participants: [any RigSettleParticipant] = acting.map(RigMemberSettling.init) + [RigServerSettling(time: server.time)]
         _ = try await RigSettle.fixpoint(participants, what: "the rig to settle")
         let unmatched = directory.members.map(\.exchanges).filter { $0.match == .unmatched }

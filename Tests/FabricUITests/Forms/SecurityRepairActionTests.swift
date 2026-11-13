@@ -67,13 +67,15 @@ struct SecurityRepairActionTests {
         #expect(ended.count == Self.actions.count * Self.injected.count)
     }
 
-    /// Removing the other copies asks first, names who loses access, and passes the consent to them to the gateway;
-    /// turning backup off and the re-encryption repairs lose nothing and start at once without one. Every new action is a
-    /// recovery-and-backup action with a deadline.
-    @Test func onlyRemovingOtherCopiesAsksAndItsConsentReachesTheGateway() async {
+    /// The two actions that lose something ask first and name it: turning backup off (new message keys are no longer backed
+    /// up) and removing the other copies (whoever holds another key loses access); only the removal passes a consent to
+    /// the gateway, since turning backup off deletes nothing already backed up. The re-encryption repairs lose nothing
+    /// and start at once. Every new action is a recovery-and-backup action with a deadline.
+    @Test func turningBackupOffAndRemovingOtherCopiesAskAndOnlyTheRemovalCarriesAConsent() async {
         // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
         let removal = SecurityAction.removeOtherCopies(.megolmBackupV1, [Self.otherKey])
+        let asking: [SecurityAction] = [.disableBackup, removal]
         var asked: [SecurityActionState] = []
 
         // Act
@@ -86,9 +88,10 @@ struct SecurityRepairActionTests {
         }
 
         // Assert
-        #expect(asked == Self.actions.map { $0 == removal ? .confirming($0) : .running($0) })
+        #expect(asked == Self.actions.map { asking.contains($0) ? .confirming($0) : .running($0) })
+        #expect(SecurityAction.disableBackup.consequences == [.newKeysNotBackedUp])
         #expect(removal.consequences == [.otherKeysLoseAccess])
-        #expect(Self.actions.filter { $0 != removal }.allSatisfy { $0.consequences.isEmpty })
+        #expect(Self.actions.filter { !asking.contains($0) }.allSatisfy { $0.consequences.isEmpty })
         #expect(
             gateway.calls == Self.actions.map {
                 SecurityCall(action: $0, consent: $0 == removal ? DestructiveConsent(confirming: .secretStorageCopies(Self.account)) : nil)

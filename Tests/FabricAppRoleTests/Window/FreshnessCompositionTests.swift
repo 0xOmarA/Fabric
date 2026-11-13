@@ -264,7 +264,6 @@ struct FreshnessCompositionTests {
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         let board = try #require(composition.process?.freshness)
-        let health = try #require(composition.window?.session?.health)
         let key = account.key
         await scene.settle { scene.syncParked(from: nil) }
         #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: Self.room, messages: ["hello"], joining: true)))
@@ -272,19 +271,22 @@ struct FreshnessCompositionTests {
         _ = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(2))
         _ = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(4))
         let troubled = await Self.refuseSync(on: scene, board: board, account: key, thenAdvance: .seconds(8))
-        let full = BannerSelection.banner(.storage(.unavailable(.full)))
 
         // Act
+        let problems = try #require(composition.process?.environment.board)
         world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["during"], joining: false)))
-        await scene.settle { health.selection == full }
+        await scene.settle(untilAsync: { await problems.accountProblem(of: key) == .storageUnavailable(.full) })
         let whileFull = board.standing(of: key)
         world.releaseFull()
         await scene.time.advance(by: .seconds(2))
         await scene.settle { scene.syncParked(from: "s1") }
         let beforeRetry = board.standing(of: key)
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["during"], joining: false)))
-        await scene.settle { scene.syncParked(from: "s2") && health.selection != full }
+        await scene.settle(untilAsync: {
+            let problem = await problems.accountProblem(of: key)
+            return problem == nil && scene.syncParked(from: "s2")
+        })
         let committed = board.standing(of: key)
         let end = await scene.quit(composition, run: run)
 

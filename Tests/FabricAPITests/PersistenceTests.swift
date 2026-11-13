@@ -101,7 +101,8 @@ struct PersistenceTests {
 
     /// The single sign-on address names the homeserver's redirect endpoint, the channel's one callback
     /// scheme with the attempt's identifier as `redirectUrl` (percent-encoded whole, so the identifier comes back
-    /// in the callback's query) and, for a listed provider, its identifier as a path segment.
+    /// in the callback's query) and, for a listed provider, its identifier as a path segment. The second address is the
+    /// development channel's on purpose, to show the scheme follows the channel.
     @Test func ssoRedirectUrlCarriesTheCallbackSchemeAttemptAndProvider() throws {
         // Arrange
         let homeserver = try HomeserverURL(validating: "https://matrix.example.org")
@@ -110,7 +111,7 @@ struct PersistenceTests {
 
         // Act
         let general = try SSORedirectLocator.url(
-            on: homeserver, provider: .homeserverChoice, intent: .signIn, channel: .release, attempt: first)
+            on: homeserver, provider: .homeserverChoice, intent: .signIn, channel: .tests, attempt: first)
         let provider = try SSORedirectLocator.url(
             on: homeserver, provider: .identityProvider("com.example.idp/github"), intent: .signUp, channel: .development,
             attempt: second)
@@ -118,7 +119,7 @@ struct PersistenceTests {
         // Assert
         #expect(
             general.absoluteString
-                == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=app.fabric.mac%3A%2Fsso%2Fcallback%3Fattempt%3D\(first.text)&action=login")
+                == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=\(Channel.tests.bundleIdentifier)%3A%2Fsso%2Fcallback%3Fattempt%3D\(first.text)&action=login")
         #expect(
             provider.absoluteString
                 == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect/com.example.idp%2Fgithub?redirectUrl=app.fabric.mac.dev%3A%2Fsso%2Fcallback%3Fattempt%3D\(second.text)&action=register")

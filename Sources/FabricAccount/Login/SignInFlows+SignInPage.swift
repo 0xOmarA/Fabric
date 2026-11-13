@@ -20,7 +20,7 @@ extension SignInFlows {
                 MediaLocator.identityProviderIcon(icon), scope: .anonymous(homeserver),
                 options: ReadOptions(base: SendOptions(priority: .visible, whenOffline: .failImmediately, trace: .random())))
         } catch {
-            Log.identity.info("identity provider picture not fetched: \(String(describing: error), privacy: .public)")
+            Log.identity.info("identity provider picture not fetched: \(cases: error)")
             return .unavailable
         }
         do throws(ResponseDecodingError) {

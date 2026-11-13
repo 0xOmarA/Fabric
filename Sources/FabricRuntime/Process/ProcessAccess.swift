@@ -73,6 +73,8 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     private let switched = WakeSignal()
     /// The process's environment parts every episode shares: the registry, signals, Keychain custody and clocks.
     private let environment: RuntimeEnvironment
+    /// The accounts this process let go of (`forget(_:)`): logged out or removed, so nothing is opened on them again.
+    private var forgotten: Set<AccountKey> = []
 
     /// Access starting idle over `initial`, a runtime that is built but never run.
     package init(initial: ProcessRuntime) {
@@ -93,14 +95,38 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         switched.notify()
     }
 
-    /// `account`'s submitter through the current source.
+    /// `account`'s submitter through the current source; none for an account this process forgot.
     package func submitter(for account: AccountKey) async -> SubmitterLookup {
-        await current.accounts.submitter(for: account)
+        guard !forgotten.contains(account) else {
+            return .unavailable
+        }
+        return await current.accounts.submitter(for: account)
     }
 
-    /// `account`'s readers through the current source.
+    /// `account`'s readers through the current source; none for an account this process forgot.
     package func readers(for account: AccountKey) async -> ReaderLookup {
-        await current.accounts.readers(for: account)
+        guard !forgotten.contains(account) else {
+            return .unavailable
+        }
+        return await current.accounts.readers(for: account)
+    }
+
+    /// Lets go of everything this process opened on `account`, which is being logged out or was removed (EI 1.11): the
+    /// reader pools and inbox writers of the idle stand-in and of the running episode, and every change source's relay
+    /// round over it, which ends here and starts no other. Nothing is opened on it again, so once the logout journal
+    /// wipes the account's folder no descriptor of this process keeps the deleted store, its log or its inbox readable
+    /// and their blocks allocated. A wipe does not wait for other processes' readers (only the owner lock is taken), so
+    /// letting go is each process's own part; the running episode forgets its own when it yields the logging-out account
+    /// (`ProcessRuntime`), and agent access calls this when it hears the registry change. The account is forgotten for
+    /// the life of the process: a key never comes back once its account logs out (`loggingOut` only moves forward, and a
+    /// sign-in, the same account's again included, registers a new random key, `AccountCreation`).
+    package func forget(_ account: AccountKey) async {
+        forgotten.insert(account)
+        await idle.accounts.forget(account)
+        if case .running(let episode) = source {
+            await episode.accounts.forget(account)
+        }
+        switched.notify()
     }
 
     /// Makes `account`'s sealing key available to this process when the Keychain and the store's binding allow it
@@ -158,7 +184,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
             }
             row = found
         } catch {
-            Log.agentAccess.error("the registry could not be read for an account's facts: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read for an account's facts: \(cases: error)")
             return .unavailable
         }
         guard case .readers(let readers) = await readers(for: account) else {
@@ -168,7 +194,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         do {
             stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
         } catch {
-            Log.agentAccess.error("an account's server facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an account's server facts could not be read: \(cases: error)")
             return .unavailable
         }
         let capabilities = AccountCapabilities(access: row.access, versions: stored.values.versions, policy: AccountManagementPolicy(stored))
@@ -182,7 +208,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// position is `unread`, and the first relay that reads the store publishes one coarse record.
     package func changes(of account: AccountKey) async -> AccountChangeSource {
         let start: FeedPosition
-        switch await current.accounts.readers(for: account) {
+        switch await readers(for: account) {
         case .readers(let readers): start = await FeedPosition.current(of: readers)
         case .unavailable: start = .unread
         }
@@ -203,9 +229,10 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// process that are no account's owner: the process's estimate, which the account's context feeds from every
     /// response while this process owns the account. While no response this process saw carried the homeserver's
     /// `Date`, as for an agent that only observes an account the app owns, the `Date` of one unauthenticated
-    /// `GET /_matrix/client/versions` to the account's homeserver, through the running episode's sender, feeds it.
-    /// Unknown while the account is not registered, no episode runs or that request fails (offline it fails at once);
-    /// the next reading asks again.
+    /// `GET /_matrix/client/versions` to the account's homeserver, through the running episode's sender, feeds it; an
+    /// answer without a readable `Date` makes the Mac's clock stand in, and asks that get no answer back off
+    /// (`HomeserverClockBook`). Unknown while the account is not registered, no episode runs or that request fails
+    /// (offline it fails at once), until the stand-in.
     package func serverTime(of account: AccountKey) async -> Knowledge<ServerInstant> {
         let sender: (any RequestSender)? =
             switch source {
@@ -213,27 +240,39 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
             case .idle: nil
             }
         let registry = environment.registry
-        return await environment.serverClocks.now(on: account, time: environment.time) { @Sendable () async -> Knowledge<ServerInstant> in
+        return await environment.serverClocks.now(on: account, time: environment.time) { @Sendable () async -> ServerTimeAnswer in
             guard let sender else {
-                return .unknown(.notYetLoaded)
+                return .noAnswer
             }
             let homeserver: HomeserverURL
             do throws(RegistryFailure) {
                 guard let row = try await registry.accounts().first(where: { $0.key == account }) else {
-                    return .unknown(.notYetLoaded)
+                    return .noAnswer
                 }
                 homeserver = row.homeserver
             } catch {
-                Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(String(describing: error), privacy: .public)")
-                return .unknown(.notYetLoaded)
+                Log.agentAccess.error("the registry could not be read for an account's homeserver clock: \(cases: error)")
+                return .noAnswer
             }
             let options = ReadOptions(base: SendOptions(whenOffline: .failImmediately, trace: TraceID.random()))
             do throws(NetworkFailure) {
-                return try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate
+                switch try await sender.read(GetVersions(), scope: .anonymous(homeserver), options: options).serverDate {
+                case .known(let date): return .dated(date)
+                case .confirmedAbsent, .unknown, .unavailable: return .undated
+                }
             } catch {
-                Log.agentAccess.error("the homeserver's clock could not be read: \(String(describing: error), privacy: .public)")
-                return .unknown(.notYetLoaded)
+                Log.agentAccess.error("the homeserver's clock could not be read: \(cases: error)")
+                return Self.timeAnswer(after: error)
             }
+        }
+    }
+
+    /// What a failed request for the homeserver's time tells: an HTTP answer of the server (a refusal, a 5xx, a rate
+    /// limit, a challenge, an undecodable body) is an answer without a readable `Date`; anything else is no answer.
+    package nonisolated static func timeAnswer(after failure: NetworkFailure) -> ServerTimeAnswer {
+        switch failure {
+        case .rejected, .serverUnavailable, .rateLimited, .interactiveAuthRequired, .protocolViolation: .undated
+        case .connectivity, .outcomeUnknown, .authentication, .cancelled, .localFault: .noAnswer
         }
     }
 
@@ -273,7 +312,7 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     func relayRound(of account: AccountKey, into feed: ChangeFeed, from position: FeedPosition) async -> RelayRound {
         let generation = switched.generation
         let episode = current
-        guard case .readers(let readers) = await episode.accounts.readers(for: account) else {
+        guard !forgotten.contains(account), case .readers(let readers) = await episode.accounts.readers(for: account) else {
             return .unavailable(generation)
         }
         let relay = AccountFeedRelay(
