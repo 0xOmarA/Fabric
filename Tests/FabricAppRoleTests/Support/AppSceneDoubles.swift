@@ -1489,8 +1489,14 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
 final class RecordedAnnouncements: AccessibilityPosting {
     /// The texts announced, in order.
     private(set) var spoken: [String] = []
+    /// The priority of each text announced, in order.
+    private(set) var priorities: [VoiceOverPriority] = []
+    /// Every announcement with its priority and the instant of the scene's clock it was asked for, in order.
+    private(set) var requests: [RecordedAnnouncement] = []
     /// The notifications posted.
     private(set) var notifications = 0
+    /// The scene's clock, which dates each announcement.
+    var clock: (any InstantClock)?
 
     /// Nothing recorded yet.
     init() {}
@@ -1500,10 +1506,33 @@ final class RecordedAnnouncements: AccessibilityPosting {
         notifications += 1
     }
 
-    /// Records `text`.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    /// Records `text` with `priority` and the instant of the scene's clock.
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         spoken.append(text)
+        priorities.append(priority)
+        requests.append(RecordedAnnouncement(text: text, priority: priority, at: clock?.now()))
     }
+}
+
+/// One announcement the window asked VoiceOver to speak.
+struct RecordedAnnouncement: Equatable {
+    /// The words.
+    let text: String
+    /// How urgently.
+    let priority: VoiceOverPriority
+    /// When, on the scene's clock.
+    let at: ContinuousClock.Instant?
+}
+
+/// VoiceOver as the window's announcements see it (DESIGN.md 3.32.6: they go out only while it runs): running unless a
+/// test turns it off.
+@MainActor
+final class SceneScreenReader: ScreenReaderStatus {
+    /// Whether VoiceOver runs now.
+    var state = ScreenReaderState.running
+
+    /// VoiceOver running.
+    init() {}
 }
 
 /// The operating system's events as a test posts them (PN 1.3.6): what the process sees of the network path, so a test

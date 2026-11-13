@@ -22,8 +22,9 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AgentAccessControlsCapabilityTests {
     /// Remove… asks first: its destructive button pressed before the alert writes nothing and the app still reads.
-    /// After the alert, the app's decision and grants leave the registry, so the app is back to waiting for the
-    /// person's permission, and its next call is refused as not approved, with a request to review.
+    /// After the alert, the app's decision and grants leave the registry and the agent deletes its stored request, so
+    /// the app is gone from the pane; its next call is refused as not approved with a new request, which the pane then
+    /// lists as waiting, as any unknown app's.
     @Test func removingAnAppAsksFirstThenItsNextCallIsRefused() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -39,6 +40,8 @@ struct AgentAccessControlsCapabilityTests {
             let id = try app.chooseApp(named: "capability-agent", in: agents)
             try await app.settle("the app's section") { agents.facts.chosenApp?.row.id == id }
             let section = try #require(agents.facts.chosenApp?.detail)
+            let store = try #require(app.composition.process?.agentStore)
+            let firstCode = try await store.accessRequests().map(\.fields.code.text)
 
             // Act
             await app.act { agents.perform(.confirm(.remove(id, name: "capability-agent"))) }
@@ -49,8 +52,16 @@ struct AgentAccessControlsCapabilityTests {
             let asked = agents.facts.confirming
             await app.act { agents.perform(.confirm(.remove(id, name: "capability-agent"))) }
             try await app.settle("the app removed from the card") { agents.facts.apps.rows.allSatisfy { $0.id != id } }
+            try await app.settle("the agent forgot the app's request", untilAsync: { (try? await store.accessRequests())?.isEmpty == true })
+            await app.act { agents.perform(.reread) }
+            try await app.settle("the pane read again") { agents.facts.apps == .listed([]) }
             let removed = try await app.storedApps()
             let refused = try await client.call("list_accounts")
+            let newCode = try #require(try refused.error?.decode(String.self, at: "request_code"))
+            await app.act { agents.perform(.reread) }
+            try await app.settle("the new request listed") { agents.facts.apps.rows.contains { $0.request == newCode } }
+            let asksAgain = agents.facts.apps.rows
+            let logged = try await store.activity(before: .max, client: nil, limit: 100)
 
             // Assert
             #expect(section.signer == AgentsCopy.signer(team: "TESTTEAM01", identifier: "capability-agent"))
@@ -62,10 +73,14 @@ struct AgentAccessControlsCapabilityTests {
             #expect(asked == .remove(id, name: "capability-agent"))
             #expect(agents.facts.confirming == nil)
             #expect(agents.facts.changeFailed == false)
-            #expect(removed.filter { $0.request == nil }.isEmpty)
-            #expect(removed.map(\.status).allSatisfy { $0 == AgentsCopy.waiting })
+            #expect(removed.isEmpty)
             #expect(refused.errorCode == "client_not_approved", "\(refused.text)")
-            #expect((try? refused.error?.decode(String.self, at: "request_code")) != nil)
+            #expect(firstCode.count == 1)
+            #expect(!firstCode.contains(newCode))
+            #expect(asksAgain.map(\.status) == [AgentsCopy.waiting])
+            #expect(asksAgain.map(\.name) == ["capability-agent"])
+            let removal = try #require(logged.first { $0.outcome == .approval(event: "revoked", scope: nil) })
+            #expect(removal.at != nil)
         }
     }
 
@@ -228,9 +243,76 @@ struct AgentAccessControlsCapabilityTests {
         }
     }
 
-    /// The activity rows of `store` other than the row that records a reset of the file.
+    /// What the person does to an app is in the activity sheet, by them, with its time and the access it left:
+    /// approving at Read Only, widening to Read and Send and narrowing back, each "By you"; the app's refused first
+    /// call, which has no account, is dated too. Clear History… leaves "History cleared" and Forget All Apps… "All apps
+    /// forgotten", each dated.
+    @Test func approvalsClearsAndForgetsAreInTheLogWithTheirTimes() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: false)
+            let agents = try app.agentsPane
+            let id = try app.chooseApp(named: "capability-agent", in: agents)
+            let approved = AgentActivityWords.action(tool: nil, outcome: .approval(event: "approved", scope: .read))
+            let widened = AgentActivityWords.action(tool: nil, outcome: .approval(event: "widened", scope: .readAndSend))
+            let narrowed = AgentActivityWords.action(tool: nil, outcome: .approval(event: "narrowed", scope: .read))
+            let cleared = AgentActivityWords.action(tool: nil, outcome: .historyCleared)
+            let forgotten = AgentActivityWords.action(tool: nil, outcome: .appsForgotten)
+            let store = try #require(app.composition.process?.agentStore)
+            let logged = { (outcome: ActivityOutcome) in
+                (try? await store.activity(before: .max, client: nil, limit: 100))?.contains { $0.outcome == outcome } == true
+            }
+
+            // Act
+            await app.act { agents.perform(.setScope(id, .readAndSend)) }
+            try await app.settle("Read and Send kept") { agents.facts.apps.rows.contains { $0.id == id && $0.status == AgentsCopy.canReadAndSend } }
+            await app.act { agents.perform(.setScope(id, .readOnly)) }
+            try await app.settle("Read Only kept") { agents.facts.apps.rows.contains { $0.id == id && $0.status == AgentsCopy.canRead } }
+            await app.act { agents.perform(.showActivity(nil)) }
+            try await app.settle("the changes listed") { agents.facts.activity?.entries.contains { $0.action == narrowed } == true }
+            let changes = try #require(agents.facts.activity?.entries)
+            await app.act { agents.perform(.ask(.clearHistory)) }
+            await app.act { agents.perform(.confirm(.clearHistory)) }
+            try await app.settle("the sheet emptied") { agents.facts.activity?.rows == .listed([], more: false) }
+            try await app.settle("the agent applied the clear", untilAsync: { await logged(.historyCleared) })
+            await app.act { agents.perform(.showActivity(nil)) }
+            try await app.settle("History cleared listed") { agents.facts.activity?.entries.contains { $0.action == cleared } == true }
+            let afterClear = try #require(agents.facts.activity?.entries)
+            await app.act { agents.perform(.closeActivity) }
+            await app.act { agents.perform(.ask(.forgetAll)) }
+            await app.act { agents.perform(.confirm(.forgetAll)) }
+            try await app.settle("every app forgotten") { agents.facts.apps.rows.isEmpty }
+            try await app.settle("the agent applied the forget", untilAsync: { await logged(.appsForgotten) })
+            await app.act { agents.perform(.showActivity(nil)) }
+            try await app.settle("All apps forgotten listed") { agents.facts.activity?.entries.contains { $0.action == forgotten } == true }
+            let afterForget = try #require(agents.facts.activity?.entries)
+
+            // Assert
+            let byYou = AgentActivityWords.result(.historyCleared, count: 1)
+            let refusal = try #require(changes.first { $0.result == AgentActivityWords.result(.refused(code: "client_not_approved"), count: 1) })
+            #expect(changes.filter { $0.result == byYou }.map(\.action) == [narrowed, widened, approved])
+            #expect(changes.filter { $0.result == byYou }.allSatisfy { $0.app == "capability-agent" && $0.at != nil })
+            #expect(refusal.account == AgentActivityCopy.noAccount)
+            #expect(refusal.at != nil)
+            #expect(changes.allSatisfy { $0.at != nil })
+            #expect(afterClear.map(\.action) == [cleared])
+            #expect(afterClear.allSatisfy { $0.at != nil && $0.app == AgentActivityCopy.allApps && $0.result == byYou })
+            #expect(afterForget.map(\.action) == [forgotten])
+            #expect(afterForget.allSatisfy { $0.at != nil && $0.result == byYou })
+        }
+    }
+
+    /// The activity rows of `store` other than the row that records a reset of the file and the entries a clear or a
+    /// forget leaves saying so.
     static func actions(in store: AgentStatusStore) async throws -> [StoredActivity] {
-        try await store.activity(before: .max, client: nil, limit: 1_000).filter { $0.outcome != .historyReset }
+        try await store.activity(before: .max, client: nil, limit: 1_000).filter { ![.historyReset, .historyCleared, .appsForgotten].contains($0.outcome) }
     }
 }
 

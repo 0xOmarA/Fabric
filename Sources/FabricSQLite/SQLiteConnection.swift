@@ -17,6 +17,10 @@ internal import SQLite3
 /// let connection = try SQLiteConnection(path: url.path, mode: .createIfMissing)
 /// try connection.execute("PRAGMA journal_mode = WAL")
 /// ```
+///
+/// Safety: the `sqlite3*` handle belongs to this connection alone, which is not `Sendable` and runs on its store
+/// actor's serial queue, so no two threads use it; `lifecycle` closes it once, after `close()` has finalized every
+/// statement prepared on it, and every call after that fails as `misuse` instead of touching the freed handle.
 @safe package final class SQLiteConnection {
     /// The handle while open; every call after `close()` fails with `misuse` instead of touching freed memory.
     private var lifecycle: ConnectionLifecycle

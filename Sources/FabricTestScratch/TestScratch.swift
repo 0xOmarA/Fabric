@@ -1,4 +1,5 @@
 package import Foundation
+internal import Synchronization
 
 /// Scratch folders for tests, inside the repository and deleted when their scope ends.
 ///
@@ -70,6 +71,23 @@ package enum ProcessScratch {
     /// first.
     static let claimed: Result<ProcessScratchFolder, ScratchFailure> = claimForThisProcess()
 
+    /// Where the first use takes its root from: the environment, a root named before it, or nothing more once taken.
+    static let rootChoice = Mutex(RootChoice.environment)
+
+    /// Makes `root` the root of this process's first use of the facility, in place of the root the environment names
+    /// (`ScratchRoot.resolve(environment:)`): an exit-test child names a private root this way before it first touches
+    /// the facility, so its real first use claims and sweeps in a root no other process uses. Throws
+    /// `rootNamedAfterFirstUse` once the first use has taken its root, since the name would then change nothing.
+    package static func useRoot(_ root: URL) throws(ScratchFailure) {
+        try rootChoice.withLock { choice throws(ScratchFailure) in
+            guard case .taken = choice else {
+                choice = .named(root)
+                return
+            }
+            throw .rootNamedAfterFirstUse(root)
+        }
+    }
+
     /// A process's first use of the facility in `root`: claims the process's own folder there, then sweeps `root`,
     /// so whatever processes that are gone left in it (`ScratchSweep`) goes before this process's tests run.
     ///
@@ -82,11 +100,30 @@ package enum ProcessScratch {
     }
 }
 
+/// Where a process's first use of the facility takes its root from (`ProcessScratch.rootChoice`).
+enum RootChoice: Sendable {
+    /// The environment's root (`ScratchRoot.resolve(environment:)`); nothing was named.
+    case environment
+    /// A root named with `ProcessScratch.useRoot(_:)` before the first use.
+    case named(URL)
+    /// The first use has taken its root; naming another changes nothing.
+    case taken
+}
+
 /// Claims this process's folder in its root and sweeps the root (`ProcessScratch.firstUse(of:)`), then registers the
-/// folder's deletion at exit.
+/// folder's deletion at exit. The root is the one named with `ProcessScratch.useRoot(_:)`, else the environment's.
 private func claimForThisProcess() -> Result<ProcessScratchFolder, ScratchFailure> {
     do throws(ScratchFailure) {
-        let root = try ScratchRoot.resolve(environment: ProcessInfo.processInfo.environment)
+        let choice = ProcessScratch.rootChoice.withLock { choice in
+            defer { choice = .taken }
+            return choice
+        }
+        let root: URL
+        if case .named(let named) = choice {
+            root = named
+        } else {
+            root = try ScratchRoot.resolve(environment: ProcessInfo.processInfo.environment)
+        }
         let folder = try ProcessScratch.firstUse(of: root)
         atexit(releaseProcessFolderAtExit)
         return .success(folder)

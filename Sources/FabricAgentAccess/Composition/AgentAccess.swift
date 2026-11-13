@@ -126,13 +126,14 @@ package enum AgentAccess {
         let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)
         let signal = ActivitySignal(signals: parts.signals, time: time)
         let requests = AgentStoreRequests(store: parts.agentStore) { await Self.keyrings(of: access, keys: keys) }
+        let unapproved = UnapprovedCalls(
+            time: time,
+            sink: NoticedRequests(requests: requests, notices: parts.notices, time: time, recorded: { await signal.changed() }) {
+                [registry = parts.accessRegistry] in
+                (try? await registry.accessPreference()) == .on
+            })
         let records = AccessRecords(
-            unapproved: UnapprovedCalls(
-                time: time,
-                sink: NoticedRequests(requests: requests, notices: parts.notices, time: time, recorded: { await signal.changed() }) {
-                    [registry = parts.accessRegistry] in
-                    (try? await registry.accessPreference()) == .on
-                }),
+            unapproved: unapproved,
             activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal))
         let events = EventHub(
             catalog: catalog, journal: ProcessArrivalJournals(access: access), ignored: ProcessIgnoredSenders(access: access), visibility: grants,
@@ -153,10 +154,11 @@ package enum AgentAccess {
                     return nil
                 }
                 return now
-            }, signal: signal)
+            }, anyTime: { await clocks.nowOnAnyAccount() }, signal: signal)
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
-            demand: demand, attention: attention, sent: sent, requests: requests, approvals: approvals, signal: signal, keys: keys, work: work)
+            demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
+            clocks: clocks, work: work)
     }
 
     /// The version `initialize` reports.
@@ -226,6 +228,10 @@ package actor AgentAccessService {
     private let sent: SentNotices
     /// The request rows.
     private let requests: AgentStoreRequests
+    /// The unapproved clients' requests this process remembers, forgotten when Remove… or Forget All Apps… deletes them.
+    private let unapproved: UnapprovedCalls
+    /// Each account's homeserver clock, which dates the entries a clear or a forget leaves.
+    private let clocks: ProcessServerClocks
     /// The coalescer of the activity pane's `agentStatusChanged`.
     private let signal: ActivitySignal
     /// The accounts' keys.
@@ -235,9 +241,11 @@ package actor AgentAccessService {
     fileprivate init(
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
         transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
-        requests: AgentStoreRequests,
-        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, work: AccessWork
+        requests: AgentStoreRequests, unapproved: UnapprovedCalls,
+        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork
     ) {
+        self.unapproved = unapproved
+        self.clocks = clocks
         self.work = work
         self.parts = parts
         self.catalog = catalog
@@ -330,10 +338,18 @@ package actor AgentAccessService {
         await grants.noteChanged()
         let reading = await grants.current()
         _ = await approvals.observe(reading)
-        _ = await AccessControlApplier(
+        let decisions = await AccessControlApplier(
             registry: parts.accessRegistry, store: parts.agentStore,
-            accounts: { [parts, keys] in await AgentAccess.keyrings(of: parts.accounts, keys: keys) }, signals: parts.signals
+            accounts: { [parts, keys] in await AgentAccess.keyrings(of: parts.accounts, keys: keys) }, signals: parts.signals,
+            now: { [clocks] in await clocks.nowOnAnyAccount() }
         ).applyPending()
+        for decision in decisions where decision.verdict == .applied {
+            switch decision.action {
+            case .forgetClient(_, let client): await unapproved.forget(client)
+            case .forgetAll: await unapproved.forgetAll()
+            case .stepAnswer, .clearActivity: break
+            }
+        }
         do {
             try await server.accessChanged()
         } catch {

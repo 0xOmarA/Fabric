@@ -209,6 +209,27 @@ struct CallWindowTests {
         #expect(!heldTitles.contains("Show Keypad"))
     }
 
+    /// The keypad passes the accessibility audit (DESIGN.md 3.32): every key is reached, named and has a role, in the
+    /// group named Keypad. It is audited in a window of its own, as the test never puts its popover on screen.
+    @Test func keypadPassesTheAccessibilityAudit() {
+        // Arrange
+        let keypad = CallKeypadController { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = keypad
+
+        // Act
+        window.layoutIfNeeded()
+        let report = AccessibilityAudit.audit(window.contentView)
+        let keys = report.elements.filter { $0.role == .button }.map(\.label)
+
+        // Assert
+        #expect(report.findings.isEmpty, "\(report.findings)")
+        #expect(keys.count == 12, "\(keys)")
+        #expect(keys.allSatisfy { !$0.isEmpty }, "\(keys)")
+        window.close()
+    }
+
     /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
     @Test func keypadIsNotOfferedWithoutTones() {
         // Arrange

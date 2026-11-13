@@ -8,6 +8,9 @@ internal import Foundation
 /// `CGDataConsumer` whose callback encrypts into a new staged file, so location metadata is removed from ciphertext to
 /// ciphertext and no plaintext reaches disk. Core Graphics offers both only as C callbacks over raw buffers, which is
 /// why this file holds `unsafe`; nothing else in FabricSync does.
+///
+/// Safety: the info pointer is a box retained once when the provider or consumer is made and released once by its
+/// release callback, and each callback reads or writes at most the `count` bytes Core Graphics hands it.
 enum CipherDataIsland {
     /// A provider that reads `reader`'s plaintext by range, or `nil` when Core Graphics refuses one.
     static func provider(_ reader: AttachmentRangeReader) -> CGDataProvider? {

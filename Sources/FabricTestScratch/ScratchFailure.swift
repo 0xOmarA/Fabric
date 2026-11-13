@@ -19,6 +19,9 @@ package enum ScratchFailure: Error, Sendable, Equatable {
     /// A folder inside the enclosing scope was asked for outside every scope (no `withScratchDirectory` and no
     /// `.scratchDirectory` trait encloses the calling task, or the work runs in a detached task).
     case outsideScope
+    /// A root was named for this process's first use of the facility (`ProcessScratch.useRoot(_:)`) after that use had
+    /// already claimed a folder in another root, so the named root would never be used.
+    case rootNamedAfterFirstUse(URL)
 }
 
 /// The system error behind a scratch failure, comparable in tests.

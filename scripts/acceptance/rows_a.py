@@ -77,7 +77,7 @@ def a1(t: Row) -> None:
         silent.close()
 
 
-@row("A2", "Sign in with a password by server address and by Matrix ID")
+@row("A2", "Sign in with a password by server address and by Matrix ID", unlocked=True, frames="display")
 def a2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -101,7 +101,7 @@ def a2(t: Row) -> None:
            "local test server")
 
 
-@row("A8", "Quit from the menu ends the app and the background agent takes over")
+@row("A8", "Quit from the menu ends the app and the background agent takes over", unlocked=True)
 def a8(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
@@ -122,9 +122,9 @@ def a8(t: Row) -> None:
     t.check(not removals, "the app's log shows no removal of the agent job, through sign-in, its registration passes and Quit")
 
 
-@row("A11", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that "
+@row("A12", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that "
             "reaches the agent quits the app and keeps the agent")
-def a11(t: Row) -> None:
+def a12(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
     app = t.launch()
@@ -154,7 +154,7 @@ def a11(t: Row) -> None:
             f"after it was sent, without a question (launchd starts the agent again, since no log out happened)")
 
 
-@row("A9", "The engine starts although no display shows the window")
+@row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")
 def a9(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")

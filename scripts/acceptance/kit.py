@@ -3,12 +3,12 @@ process id, the agent's launchd job, the unified log, and the clean-up of everyt
 
 One run holds one instance number (`--instance`) for its whole life. Everything an instance starts is named by that
 number, so runs with different numbers never meet: its folder `/private/tmp/fabric-acceptance/<n>/`, its server ports
-`18600 + 10 n ...`, its agent's launchd label `app.fabric.acceptance.<n>.agent`, its bundle identifier
-`app.fabric.mac.acceptance.<n>`, its data root and keychain file inside the folder, and its signal namespace (the app
-scopes it by data root). That identifier holds no notification permission, so those rows post nothing on the owner's
-screen and never ask (a suite bundle never asks for permission). Rows that need notification permission run on the
-authorised identity `app.fabric.mac.dev`, one run at a time machine-wide, announced loudly, still on the instance's own
-data root and launchd job.
+`18600 + 10 n ...`, its windows' place on the built-in display (slot `n % 48`, `App.place`), its agent's launchd label
+`app.fabric.acceptance.<n>.agent`, its bundle identifier `app.fabric.mac.acceptance.<n>`, its data root and keychain
+file inside the folder, and its signal namespace (the app scopes it by data root). That identifier holds no notification
+permission, so those rows post nothing on the owner's screen and never ask (a suite bundle never asks for permission).
+Rows that need notification permission run on the authorised identity `app.fabric.mac.dev`, one run at a time
+machine-wide, announced loudly, still on the instance's own data root and launchd job.
 
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
@@ -18,6 +18,7 @@ anything else before launching.
 
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import json
 import os
@@ -47,6 +48,12 @@ PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
 REGISTRATION_TOKEN = "fabric-acceptance"
+MAX_INSTANCE = 3054
+# The places for test windows on the built-in display, one per instance number modulo this (`axdrive place`).
+WINDOW_SLOTS = 48
+# Where a row's windows get their frames: a timer of the suite bundle, refreshing whether or not a display shows the
+# window (every row unless it says otherwise), or the window's display link, which needs a display showing it.
+FRAME_SOURCES = ("timer", "display")
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -57,6 +64,19 @@ class Fail(Exception):
 
 class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
+
+
+LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
+
+
+class WindowsUnreachable(Exception):
+    """The row needs a window the driver cannot reach (`windows_unreachable`): it ends as skipped, never as failed."""
+
+
+def windows_unreachable() -> bool:
+    """Whether the driver can reach no window now: the session's screen is locked, and the outside driver (Accessibility
+    from another process, `axdrive`) is given no windows while it is, hidden or not."""
+    return screen_locked()
 
 
 def run(command: List[str], check: bool = True, timeout: float = 120, env: Optional[Dict[str, str]] = None,
@@ -79,8 +99,10 @@ class Instance:
     """One instance number, held for the run through a machine-wide lock."""
 
     def __init__(self, number: int):
-        if not 1 <= number <= 40:
-            raise SetupError("--instance must be between 1 and 40")
+        # The bound is the ports: a row's servers take 18600 + 10 n to 18609 + 10 n, which must stay below the
+        # ephemeral range (49152 up, where outgoing connections take their local ports).
+        if not 1 <= number <= MAX_INSTANCE:
+            raise SetupError(f"--instance must be between 1 and {MAX_INSTANCE}")
         self.number = number
         self.folder = SCRATCH / str(number)
         self.label = f"app.fabric.acceptance.{number}.agent"
@@ -152,18 +174,85 @@ class NotificationLock:
             os.close(self.fd)
 
 
+class RowPlace:
+    """A row's place among the acceptance rows running on this Mac: a job of the machine limiter's `row` class, whose cap
+    (`classes.row.max_running` in .tools/testq/config.json, 8 to start) is counted apart from builds and tests. The job
+    is a holder that ends when the place is given back or this runner process dies, so a killed run never keeps one."""
+
+    def __init__(self, row: "Row") -> None:
+        self.row = row
+        self.token = SCRATCH / f"place-{row.instance.number}-{row.id}-{os.getpid()}"
+        self.job: Optional[str] = None
+
+    def take(self) -> None:
+        q = ["/usr/bin/python3", str(QUEUE)]
+        self.token.write_text(f"{self.row.id} of instance {self.row.instance.number}\n")
+        holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
+                  str(self.token), str(os.getpid())]
+        started = time.monotonic()
+        submitted = run(q + ["submit", "--class", "row", "--label", f"acceptance {self.row.id} instance {self.row.instance.number}",
+                             "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
+        if submitted.returncode != 0:
+            self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
+            return
+        self.job = submitted.stdout.strip().splitlines()[-1].split()[0]
+        announced = False
+        while True:
+            status = run(q + ["status", self.job], check=False).stdout
+            if " running " in status:
+                break
+            if not any(word in status for word in (" waiting ", " running ")):
+                raise SetupError(f"the row place {self.job} ended before it started: {status.strip()}")
+            if not announced and time.monotonic() - started > 6:
+                print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
+                announced = True
+            time.sleep(1)
+        waited = time.monotonic() - started
+        print(f"  row place {self.job} after {waited:.0f} s", flush=True)
+        if waited >= 10:
+            self.row.note(f"waited {waited:.0f} s for a row place ({self.job}) before launching the app")
+
+    def give_back(self) -> None:
+        self.token.unlink(missing_ok=True)
+
+
+def row_cap() -> Any:
+    """The row class's cap as the limiter's config.json sets it."""
+    try:
+        home = Path(os.environ.get("TESTQ_HOME") or os.path.dirname(os.path.realpath(QUEUE)))
+        return json.loads((home / "config.json").read_text())["classes"]["row"]["max_running"]
+    except (OSError, ValueError, KeyError):
+        return "?"
+
+
 # MARK: Processes and launchd
 
 
+_LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+
+
+def executable(pid: int) -> str:
+    """The path of the file `pid` runs (proc_pidpath), or "" when the process is gone or not this user's."""
+    buffer = ctypes.create_string_buffer(4096)
+    length = _LIBPROC.proc_pidpath(pid, buffer, ctypes.c_uint32(len(buffer)))
+    return buffer.value.decode(errors="replace") if length > 0 else ""
+
+
 def processes_under(folder: Path) -> List[int]:
-    """Pids whose command line names a path inside `folder`: the bundle copies' roles and the servers' configs."""
+    """Pids of what the runner started for `folder`: processes whose executable lies inside it (the bundle copies'
+    roles, the agent launchd runs from the copy, their helper tools) and tuwunel servers whose configuration lies inside
+    it. Never a process matched only by a path in its arguments: a shell, `tail` or wrapper that names a file of the
+    folder is someone else's and is left running."""
     out = run(["/bin/ps", "-axo", "pid=,command="], check=False).stdout
-    prefix = str(folder) + "/"
+    prefix = os.path.realpath(folder) + "/"
+    server = os.path.realpath(TUWUNEL)
     pids = []
     for line in out.splitlines():
-        line = line.strip()
-        pid, _, command = line.partition(" ")
-        if prefix in command and pid.isdigit() and int(pid) != os.getpid():
+        pid, _, command = line.strip().partition(" ")
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        path = executable(int(pid))
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
             pids.append(int(pid))
     return pids
 
@@ -220,25 +309,6 @@ def job(label: str) -> Optional[Dict[str, str]]:
         if sep and key in ("state", "pid", "program", "last exit code") and key not in found:
             found[key] = value
     return found
-
-
-def process_usage(pid: int) -> Optional[Dict[str, float]]:
-    """`proc_pid_rusage(pid, RUSAGE_INFO_V4)` of a process of this user: its idle and interrupt wakeups, CPU time in
-    seconds and physical footprint in MB, or None when it is gone."""
-    import ctypes
-    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
-    buffer = (ctypes.c_uint64 * 64)()
-    if lib.proc_pid_rusage(ctypes.c_int(pid), ctypes.c_int(4), ctypes.byref(buffer)) != 0:
-        return None
-    fields = list(buffer)[2:]
-
-    class Timebase(ctypes.Structure):
-        _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
-
-    timebase = Timebase()
-    ctypes.CDLL("/usr/lib/libSystem.dylib").mach_timebase_info(ctypes.byref(timebase))
-    return {"idle": float(fields[2]), "interrupt": float(fields[3]),
-            "cpu": (fields[0] + fields[1]) * timebase.numer / timebase.denom / 1e9, "footprint": fields[7] / 1048576}
 
 
 # MARK: Bundles
@@ -395,20 +465,49 @@ class Server:
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
-    def __init__(self, row: "Row", pid: int):
+    def __init__(self, row: "Row", pid: int, launched: bool = False):
         self.row = row
         self.pid = pid
+        self.launched = launched
+        self.placed = 0.0
+        self.shown = ""
         self.asked: Optional[str] = None
 
     def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
-        result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
+        command = [str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]]
+        result = run(command, check=False, timeout=60)
+        # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
+        for _ in range(3):
+            if result.returncode != 5:
+                break
+            time.sleep(1)
+            result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
-            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+            state = "still running" if alive(self.pid) else "no longer running"
+            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()} (pid {self.pid} {state})")
         return result
 
+    def place(self) -> str:
+        """Puts the windows at the instance's slot on the built-in display and raises them over the other test windows
+        without activating the app (`axdrive place`), so a display shows them and their frames keep coming while
+        other instances' windows open over them; returns what the driver saw (`visible <percent>%`). Only for a process
+        the row launched with its windows shown, never a browser or sheet another process draws."""
+        self.placed = time.monotonic()
+        result = self.ax("place", str(self.row.instance.number % WINDOW_SLOTS), str(WINDOW_SLOTS), "--raise", check=False)
+        seen = (result.stdout.strip() or result.stderr.strip()).splitlines()[-1:] or [""]
+        if seen[0].startswith("visible") and seen[0].split()[1] == "0%" and seen[0] != self.shown:
+            self.row.note(f"the window of pid {self.pid} was {seen[0]} after it was placed and raised")
+        self.shown = seen[0]
+        return seen[0]
+
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
+        if self.launched and time.monotonic() - self.placed > 1.0:
+            self.place()
         result = self.ax("tree", str(depth), check=False)
         if result.returncode != 0:
+            # A locked session hands out no window (the driver then answers "no windows", status 2).
+            if result.returncode == 2 and windows_unreachable():
+                self.row.blind = True
             return []
         return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
 
@@ -485,7 +584,8 @@ class App:
 class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
-    def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False):
+    def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
+                 frames: str = "timer"):
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -498,11 +598,17 @@ class Row:
         self.bundle = self.folder / "Fabric.app"
         self.evidence: List[str] = []
         self.hidden = hidden
+        # Where the windows' frames come from (`row(frames=...)`): "timer" or "display".
+        self.frames = frames
         self.servers: List[Server] = []
         self.apps: List[App] = []
         self.started = time.monotonic()
         self.wall_start = datetime.now()
         self.watches: List[LogWatch] = []
+        # Whether a read found the windows unreachable (`windows_unreachable`) during the row.
+        self.blind = False
+        # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
+        self.place: Optional[RowPlace] = None
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -544,11 +650,26 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False) -> App:
+    def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
-        with its windows hidden, so no display shows them)."""
+        with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
+        "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
+        the window's display link, whose window is then placed and raised on the built-in display before each read.
+        `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
+        (`-AppleInterfaceStyle Dark`)."""
+        if windows_unreachable():
+            raise WindowsUnreachable()
+        if self.place is None:
+            self.place = RowPlace(self)
+            self.place.take()
+        frames = frames or self.frames
+        if frames not in FRAME_SOURCES:
+            raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
+        if frames == "timer":
+            env["FABRIC_SUITE_FRAMES"] = "timer"
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
@@ -557,8 +678,10 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
+        for argument in arguments or []:
+            command += ["--arg", argument]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        app = App(self, pid)
+        app = App(self, pid, launched=not hidden and frames == "display")
         self.apps.append(app)
         if not hidden:
             self.wait("the app's first window", lambda: app.tree(1), 30)
@@ -592,11 +715,6 @@ class Row:
                              "nothing was sent or prompted")
         if result.returncode != 0:
             raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
-
-    def usage(self, pid: int) -> Optional[Dict[str, float]]:
-        """The process's own counters (`proc_pid_rusage`, no privilege and nothing attached): idle and interrupt
-        wakeups, CPU time in seconds and the footprint in MB; None once it is gone."""
-        return process_usage(pid)
 
     def onscreen_windows(self, pid: int) -> int:
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
@@ -660,6 +778,13 @@ class Row:
         return [e for e in entries if "eventMessage" in e]
 
     def clean(self, keep: bool) -> None:
+        try:
+            self._clean(keep)
+        finally:
+            if self.place:
+                self.place.give_back()
+
+    def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
         for app in self.apps:
@@ -723,7 +848,9 @@ class LogWatch:
 
 
 class RowSpec:
-    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool):
+    def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
+                 frames: str = "timer"):
+        self.frames = frames
         self.id = row_id
         self.title = title
         self.body = body
@@ -734,17 +861,22 @@ class RowSpec:
 ROWS: Dict[str, RowSpec] = {}
 
 
-def row(row_id: str, title: str, notifications: bool = False,
-        unlocked: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
+        frames: str = "timer") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the authorised identity, one run at a time).
-    `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked; the runner
-    skips it while the screen is locked and says so."""
+    `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
+    driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
+    runner skips it while the screen is locked and says so.
+    `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
+    keeps the real display link, for the few rows that prove the display path."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
             raise SetupError(f"row {row_id} is declared twice")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked)
+        if frames not in FRAME_SOURCES:
+            raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames)
         return body
 
     return register

@@ -1,0 +1,372 @@
+"""B10: create a room, a direct chat with a new person and a group chat through the window, each read back on the
+server (creation settings, invitations, `m.direct`, encryption against what the composer says), each invitation
+received and joined by a matrix-nio peer, and a message each way; then New Message to the same person again, which must
+open the existing chat and create nothing.
+
+The nio peer helper (`NioHost`, `NioPeer`) is a trimmed copy of the one in rows_d1_d2.py: it runs
+Tests/Peers/nio/peer_host.py in the tools' Python environment, so the peers decrypt what the Mac sends.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+from typing import Any, Dict, List, Optional, Set
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+
+# MARK: matrix-nio peers
+
+PEERS = kit.REPO / "Tests" / "Peers"
+NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
+MEGOLM = "m.megolm.v1.aes-sha2"
+# Why a form may not open: the File items reach the window's menu router only through the key or main window, which an
+# app the runner launched in the background does not have (.build/acceptance-defects/b10.md, 1).
+NOT_FRONTMOST = " (the menu item answered ok; see b10.md 1: window commands find no target while the app is not active)"
+
+
+class NioHost:
+    """One nio peer host process for the row; it stops with the row (it adds itself to the row's watches)."""
+
+    def __init__(self, t: Row):
+        if not NIO_PYTHON.exists():
+            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
+        self.log_path = t.folder / "nio-host.stderr.log"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
+        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
+                                        cwd=str(t.folder), start_new_session=True)
+        self.answers: Dict[int, Dict[str, Any]] = {}
+        self.events: List[Dict[str, Any]] = []
+        self.lock = threading.Condition()
+        self.next_id = 0
+        self.count = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        t.watches.append(self)
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            with self.lock:
+                if "event" in message:
+                    self.events.append(message)
+                else:
+                    self.answers[message.get("id")] = message
+                self.lock.notify_all()
+
+    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        with self.lock:
+            self.next_id += 1
+            identifier = self.next_id
+        message["id"] = identifier
+        assert self.process.stdin is not None
+        self.process.stdin.write(json.dumps(message) + "\n")
+        self.process.stdin.flush()
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            while identifier not in self.answers:
+                left = deadline - time.monotonic()
+                if left <= 0 or self.process.poll() is not None:
+                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
+                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
+                self.lock.wait(min(left, 0.5))
+            answer = self.answers.pop(identifier)
+        if not answer.get("ok"):
+            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
+        return answer.get("result") or {}
+
+    def open(self, user: matrix.User) -> "NioPeer":
+        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
+        self.count += 1
+        peer = NioPeer(self, f"p{self.count}", user)
+        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": []}}, 60)
+        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
+                                   device_name="nio peer")["device_id"]
+        peer.sync()
+        return peer
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            try:
+                assert self.process.stdin is not None
+                self.process.stdin.close()
+                self.process.wait(5)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+
+
+class NioPeer:
+    """One nio device, synced only by the row (`sync`), never by nio's own loop."""
+
+    def __init__(self, host: NioHost, name: str, user: matrix.User):
+        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
+        self.device_id = ""
+        self.invited: Set[str] = set()
+
+    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
+        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+
+    def sync(self) -> Dict[str, Any]:
+        answer = self.call("sync_once", timeout_ms=0)
+        self.invited.update(answer.get("invited", []))
+        return answer
+
+    def messages(self, room: str) -> List[Dict[str, Any]]:
+        with self.host.lock:
+            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "room_message"
+                    and e["data"].get("room_id") == room]
+
+    def wait_invited(self, t: Row, room: str) -> None:
+        t.wait(f"{self.user_id}'s nio to receive the invitation to {room} in its sync",
+               lambda: room in self.invited or (self.sync() is not None and room in self.invited), 60, interval=0.5)
+
+    def wait_text(self, t: Row, room: str, text: str, sender: str) -> Dict[str, Any]:
+        def found() -> Optional[Dict[str, Any]]:
+            self.sync()
+            return next((m for m in self.messages(room) if m.get("body") == text and m.get("sender") == sender), None)
+        return t.wait(f"{self.user_id}'s nio to read “{text}”", found, 60, interval=0.5)
+
+
+# MARK: The server's view
+
+
+def joined_rooms(user: matrix.User) -> Set[str]:
+    return set(user.call("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []))
+
+
+def room_state(user: matrix.User, room: str) -> Dict[tuple, Dict[str, Any]]:
+    """The room's current state as (type, state_key) -> event."""
+    events = user.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state")
+    if isinstance(events, dict):
+        events = events.get("chunk", [])
+    return {(e["type"], e.get("state_key", "")): e for e in events}
+
+
+def content(state: Dict[tuple, Dict[str, Any]], kind: str, key: str = "") -> Dict[str, Any]:
+    return state.get((kind, key), {}).get("content", {})
+
+
+def direct_chats(user: matrix.User) -> Dict[str, List[str]]:
+    try:
+        return user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/m.direct")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return {}
+        raise
+
+
+def held_event(user: matrix.User, room: str, event_id: str) -> Dict[str, Any]:
+    return user.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/event/{matrix.quote(event_id)}")
+
+
+def new_room(t: Row, user: matrix.User, before: Set[str], what: str, timeout: float = 60) -> str:
+    """The one room `user` joined since `before`; fails when none appears, or more than one. (A second room made by the
+    same press later than this is caught by the row's last check, which counts every room.)"""
+    found = t.wait(what, lambda: joined_rooms(user) - before, timeout)
+    if len(found) != 1:
+        raise Fail(f"{what}: the server shows {len(found)} new rooms, not one: {sorted(found)}")
+    return next(iter(found))
+
+
+# MARK: The window
+
+
+def composer_words(app: kit.App) -> str:
+    """What the open conversation's composer says of itself (its placeholder names the conversation and ends
+    “not encrypted” in a room without encryption)."""
+    for node in app.tree():
+        if node["role"] == "AXTextArea" and "message" in " ".join(
+                node.get(k, "") for k in ("title", "description", "placeholder")).lower():
+            return " | ".join(node.get(k) for k in ("description", "title", "placeholder") if node.get(k))
+    return ""
+
+
+def open_conversation(t: Row, app: kit.App, list_name: str) -> str:
+    steps.wait_shows(t, app, list_name, timeout=60)
+    app.select(f"role=AXCell;label={list_name}")
+    return t.wait(f"the composer of “{list_name}”", lambda: list_name in composer_words(app) and composer_words(app), 30)
+
+
+def send(app: kit.App, text: str) -> None:
+    app.set("role=AXTextArea;label=Message", text)
+    app.press("role=AXButton;exact=Send")
+
+
+def toggle_value(app: kit.App, label: str) -> Optional[str]:
+    node = app.find(role="AXCheckBox", label=label)
+    return None if node is None else node.get("value")
+
+
+def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool, encrypted: bool,
+                      people: List[str]) -> None:
+    """File › New Group or Room…: step 1 name and topic, step 2 the join rule and the encryption switch, step 3 people,
+    then Create; every field set through Accessibility."""
+    app.menu("File/New Group or Room…")
+    app.wait_for(f"step 1 of New group or room after File › New Group or Room…{NOT_FRONTMOST}", 30,
+                 role="AXTextField", label="e.g. Design Review")
+    app.set("role=AXTextField;label=e.g. Design Review", name)
+    if topic:
+        app.set("role=AXTextField;label=What it's about", topic)
+    app.press("role=AXButton;exact=Next")
+    app.wait_for("step 2's encryption switch", 20, role="AXCheckBox", label="End-to-end encryption")
+    if anyone:
+        app.press("role=AXRadioButton;label=Anyone")
+        app.wait_for("the address field Anyone adds", 20, role="AXTextField", label="e.g. design-review")
+    shown = toggle_value(app, "End-to-end encryption")
+    if (shown == "1") != encrypted:
+        app.press("role=AXCheckBox;label=End-to-end encryption")
+        t.wait("the encryption switch to follow the press",
+               lambda: (toggle_value(app, "End-to-end encryption") == "1") == encrypted, 10)
+    t.note(f"“{name}”: Who can join {'Anyone' if anyone else 'Only invited people'}; the encryption switch read "
+           f"{shown} when the step opened and {toggle_value(app, 'End-to-end encryption')} when Next was pressed")
+    app.press("role=AXButton;exact=Next")
+    app.wait_for("step 3's people field", 20, role="AXTextField", label="Name or Matrix ID")
+    app.set("role=AXTextField;label=Name or Matrix ID", ", ".join(people))
+    app.press("role=AXButton;exact=Create")
+
+
+def new_message(t: Row, app: kit.App, person: str) -> None:
+    """File › New Message: the Matrix ID into the sheet's one field, then Start Chat."""
+    app.menu("File/New Message")
+    app.wait_for(f"the New Message sheet after File › New Message{NOT_FRONTMOST}", 30, role="AXTextField",
+                 label="@name:server")
+    app.set("role=AXTextField;label=@name:server", person)
+    app.press("role=AXButton;exact=Start Chat")
+
+
+def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str, peers: List[NioPeer],
+              encrypted: bool) -> None:
+    """The Mac sends one message that every peer reads (decrypted where the room is encrypted, and held by the server
+    as the kind the room calls for); then each peer sends one that the window shows."""
+    open_conversation(t, app, list_name)
+    text = f"from the Mac in {list_name} {secrets.token_hex(3)}"
+    send(app, text)
+    for peer in peers:
+        got = peer.wait_text(t, room, text, mac.user_id)
+        kind = held_event(peer.user, room, got["event_id"]).get("type")
+        expected = "m.room.encrypted" if encrypted else "m.room.message"
+        t.check(kind == expected and bool(got.get("decrypted")) == encrypted,
+                f"Mac -> {peer.user_id}: nio read “{text}” (decrypted: {got.get('decrypted')}); the server holds "
+                f"{got['event_id']} as {kind}")
+    for peer in peers:
+        reply = f"from {peer.user.localpart} in {list_name} {secrets.token_hex(3)}"
+        sent = peer.call("send_text", room=room, body=reply)["event_id"]
+        took = steps.wait_shows(t, app, reply, timeout=60)
+        t.note(f"{peer.user_id} -> Mac: {sent} shows in the window as “{reply}” ({took:.1f} s)")
+
+
+# MARK: The row
+
+
+@row("B10", "Create a room, a direct chat with a new person, a group chat", unlocked=True)
+def b10(t: Row) -> None:
+    server = t.server()
+    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
+    host = NioHost(t)
+    bobs, carols = host.open(bob), host.open(carol)
+    app = t.launch(agent=False)
+    device = steps.sign_in(t, app, server, alice)
+    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    suffix = secrets.token_hex(2)
+
+    # A room anyone can join, encryption switched off, bob invited.
+    name, topic = f"Plans {suffix}", f"Weekly planning {suffix}"
+    before = joined_rooms(alice)
+    new_group_or_room(t, app, name, topic, anyone=True, encrypted=False, people=[bob.user_id])
+    room = new_room(t, alice, before, f"the room “{name}” on the server")
+    state = room_state(alice, room)
+    alias = f"#plans-{suffix}:localhost"
+    t.check(state[("m.room.create", "")]["sender"] == alice.user_id
+            and content(state, "m.room.name").get("name") == name
+            and content(state, "m.room.topic").get("topic") == topic
+            and content(state, "m.room.join_rules").get("join_rule") == "public"
+            and content(state, "m.room.canonical_alias").get("alias") == alias
+            and ("m.room.encryption", "") not in state
+            and content(state, "m.room.member", bob.user_id).get("membership") == "invite"
+            and not content(state, "m.room.member", bob.user_id).get("is_direct")
+            and room not in sum(direct_chats(alice).values(), []),
+            f"“{name}” ({room}) on the server: created by alice, name and topic as typed, join rule public, address "
+            f"{alias}, no m.room.encryption (the switch was off), bob invited and not as direct, not in alice's m.direct")
+    words = open_conversation(t, app, name)
+    t.check("not encrypted" in words, f"the window says of “{name}”: “{words}”, which says it is not encrypted")
+    bobs.wait_invited(t, room)
+    bobs.call("join", room=alias)
+    t.wait(f"bob's join of “{name}” through its address", lambda: alice.membership(room, bob.user_id) == "join", 30)
+    t.note(f"bob's nio received the invitation in its sync and joined through {alias}")
+    both_ways(t, app, alice, room, name, [bobs], encrypted=False)
+
+    # A direct chat with carol, who shares nothing with alice yet.
+    before = joined_rooms(alice)
+    new_message(t, app, carol.user_id)
+    dm = new_room(t, alice, before, "the direct chat with carol on the server")
+    state = room_state(alice, dm)
+    invite = content(state, "m.room.member", carol.user_id)
+    t.check(state[("m.room.create", "")]["sender"] == alice.user_id
+            and invite.get("membership") == "invite" and invite.get("is_direct") is True
+            and content(state, "m.room.encryption").get("algorithm") == MEGOLM
+            and content(state, "m.room.join_rules").get("join_rule") == "invite",
+            f"the direct chat {dm} on the server: created by alice, carol invited with is_direct true, "
+            f"m.room.encryption {MEGOLM}, join rule invite")
+    t.wait("alice's m.direct to list the chat under carol", lambda: dm in direct_chats(alice).get(carol.user_id, []), 30)
+    t.note(f"alice's m.direct account data: {json.dumps(direct_chats(alice))}")
+    carols.wait_invited(t, dm)
+    carols.call("join", room=dm)
+    t.wait("carol's join of the direct chat", lambda: alice.membership(dm, carol.user_id) == "join", 30)
+    words = open_conversation(t, app, "carol")
+    t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
+    both_ways(t, app, alice, dm, "carol", [carols], encrypted=True)
+
+    # A group chat with bob and carol, encryption left on.
+    group = f"Group {suffix}"
+    before = joined_rooms(alice)
+    new_group_or_room(t, app, group, "", anyone=False, encrypted=True, people=[bob.user_id, carol.user_id])
+    gid = new_room(t, alice, before, f"the group “{group}” on the server")
+    state = room_state(alice, gid)
+    t.check(state[("m.room.create", "")]["sender"] == alice.user_id
+            and content(state, "m.room.name").get("name") == group
+            and content(state, "m.room.join_rules").get("join_rule") == "invite"
+            and content(state, "m.room.encryption").get("algorithm") == MEGOLM
+            and all(content(state, "m.room.member", p).get("membership") == "invite" for p in (bob.user_id, carol.user_id))
+            and gid not in sum(direct_chats(alice).values(), []),
+            f"“{group}” ({gid}) on the server: created by alice, join rule invite, m.room.encryption {MEGOLM}, bob and "
+            f"carol invited, not in alice's m.direct")
+    for peer in (bobs, carols):
+        peer.wait_invited(t, gid)
+        peer.call("join", room=gid)
+    t.wait("bob's and carol's joins of the group",
+           lambda: set(alice.joined_members(gid)) == {alice.user_id, bob.user_id, carol.user_id}, 30)
+    words = open_conversation(t, app, group)
+    t.check("not encrypted" not in words, f"the window says of “{group}”: “{words}” (no “not encrypted”)")
+    both_ways(t, app, alice, gid, group, [bobs, carols], encrypted=True)
+
+    # New Message to carol again: the existing chat opens and nothing is created.
+    rooms_before, invites_before = joined_rooms(alice), set(carols.invited)
+    direct_before = direct_chats(alice)
+    open_conversation(t, app, group)
+    new_message(t, app, carol.user_id)
+    shown = t.wait("the window to show the existing direct chat with carol",
+                   lambda: "carol" in composer_words(app) and composer_words(app), 30)
+    created = None
+    try:
+        created = t.wait("a second room", lambda: (joined_rooms(alice) - rooms_before)
+                         or (carols.sync() is not None and set(carols.invited) - invites_before), 20)
+    except Fail:
+        pass
+    t.check(not created and direct_chats(alice) == direct_before,
+            f"New Message to carol again: the window opened the existing chat (composer: “{shown}”); in the 20 s "
+            f"after, the server shows " + (f"a new room or invitation {created}" if created else
+                                           "no new room, no new invitation to carol and m.direct unchanged"))
+    everything = joined_rooms(alice)
+    t.check(everything == {room, dm, gid}, f"alice is in exactly the three rooms the window created, no more: "
+                                           f"{sorted(everything)}")
