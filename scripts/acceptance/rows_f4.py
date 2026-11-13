@@ -51,6 +51,8 @@ BREAK = os.environ.get("F4_BREAK", "")
 BURST = 26
 # The proxy's port: past the row's servers (kit's Server takes port_base + 0, 1, ...).
 PROXY_OFFSET = 9
+# How long the row waits for a push once the long-poll already has the events it should announce.
+PUSH_WAIT = 8
 
 
 # MARK: The account's link to the server, which the row can hold
@@ -273,29 +275,15 @@ class Feed:
         self.take(answer)
         return answer
 
-    def until(self, what: str, done: Callable[[List[Dict[str, Any]]], bool], timeout: float,
-              push: Optional["RawPush"] = None) -> int:
-        """Long-polls until `done(events)` holds; with `push`, instead waits for each `resources/updated` of the
-        account's events resource on that connection and then reads the resource (what a client that takes pushed
-        events does). Returns the number of update notices that led to a read."""
+    def until(self, what: str, done: Callable[[List[Dict[str, Any]]], bool], timeout: float) -> None:
+        """Long-polls until `done(events)` holds."""
         deadline = time.monotonic() + timeout
-        reads = 0
-        seen = len(push.updated("/events")) if push else 0
         while not done(self.events):
             left = deadline - time.monotonic()
             if left <= 0:
-                pushed = f"; update notices on that connection: {push.updated('')[-6:]}" if push else ""
                 raise Fail(f"{what} did not happen within {timeout:g} s on {self.label}; it was given "
-                           f"{describe(self.events)}{pushed}")
-            if push:
-                self.t.wait(f"a resources/updated notice of the events resource on {push.label} ({what})",
-                            lambda: push.probe() and len(push.updated("/events")) > seen, max(left, 1), interval=0.5)
-                seen = len(push.updated("/events"))
-                self.read(push)
-                reads += 1
-            else:
-                self.wait(int(min(max(left, 1), 30)))
-        return reads
+                           f"{describe(self.events)}")
+            self.wait(int(min(max(left, 1), 30)))
 
 
 def resource_json(contents: Any) -> Dict[str, Any]:
@@ -606,22 +594,32 @@ def conversation_uri(account: str, room: str) -> str:
 
 def pushed(t: Row, feed: Feed, push: RawPush, sent: Sent, bob: matrix.User, alice: matrix.User,
            rooms: Dict[str, str], how: str, problems: List[str]) -> None:
-    """bob's round reaches the client pushed: update notices of the events resource, each followed by a read. When
-    that route fails, the failure is kept in `problems` and the long-poll collects the round instead, so the other
-    checks still run."""
-    first = len(feed.events)
+    """bob's round reaches the client on the long-poll, and pushed: once the long-poll has it, the pushed connection
+    has been sent a `resources/updated` of the account's events resource (one brief wait, since the events exist by
+    then), and a read of that resource from the round's starting cursor gives the same round. A missing push is kept
+    in `problems` as "no push arrived" and the row goes on."""
+    first, start_cursor = len(feed.events), feed.cursor
+    seen = len(push.updated("/events"))
     before = len(push.updated(""))
+    feed.until(f"bob's message, mention, invitation and encrypted message on the long-poll ({how})", arrived(sent), 120)
+    check_round(t, feed, sent, bob, alice, rooms, first, f"{how}, long-poll")
     try:
-        reads = feed.until(f"bob's message, mention, invitation and encrypted message ({how})", arrived(sent), 90,
-                           push=push)
-        t.note(f"{how}: pushed route: {reads} update notice(s) of the events resource, each followed by a read")
-        check_round(t, feed, sent, bob, alice, rooms, first, f"{how}, pushed")
-    except Fail as failure:
+        t.wait(f"a resources/updated of the events resource on {push.label} ({how})",
+               lambda: push.probe() is not None and len(push.updated("/events")) > seen, PUSH_WAIT, interval=1)
+    except Fail:
         others = sorted(set(push.updated("")[before:]))
-        problems.append(f"{how}, pushed route: {failure} (update notices sent meanwhile: {others or 'none'})")
-        t.note(f"{how}: PUSHED ROUTE FAILED: {failure}; update notices meanwhile: {others or 'none'}")
-        feed.until(f"bob's round on the long-poll ({how})", arrived(sent), 120)
-        check_round(t, feed, sent, bob, alice, rooms, first, f"{how}, long-poll")
+        problems.append(f"{how}: no push arrived: the pushed connection, subscribed to the events resource, was sent no "
+                        f"resources/updated for it (only {others or 'nothing'})")
+        t.note(f"{how}: NO PUSH ARRIVED for the events resource within {PUSH_WAIT} s of the long-poll having the "
+               f"round; update notices meanwhile: {others or 'none'}")
+        return
+    mirror = Feed(t, None, feed.account, start_cursor, push.label)
+    for _ in range(5):
+        mirror.read(push)
+        if arrived(sent)(mirror.events):
+            break
+    check_round(t, mirror, sent, bob, alice, rooms, 0, f"{how}, pushed")
+    check_once(t, mirror, f"{how}, pushed")
 
 
 def check_channel(t: Row, channel: RawPush, sent: Sent, how: str, problems: List[str]) -> None:
@@ -705,28 +703,55 @@ def read_all(t: Row, client: Any, room: str, words: List[str]) -> List[str]:
     return [w for w in words if any(w in x for x in texts)]
 
 
+def add_account(t: Row, app: kit.App, shown: matrix.User) -> str:
+    """Starts adding an account; returns the way it took. First the rail tile's account menu through the in-app menu
+    step (the menu closes by itself for an outside client, since a test copy is never frontmost); when that menu is
+    not one the tile carries (built and popped up by its action), the Add Account… row of Settings' section list."""
+    tile = f"role=AXButton;exact={shown.user_id}"
+    app.wait_for(f"the rail account tile labelled {shown.user_id}", 30, role="AXButton", exact=shown.user_id)
+    try:
+        titles = [i.get("title", "") for i in app.in_app_menu_items(tile, "account menu")]
+        pick = next((x for x in titles if x.startswith("Add Account")), None)
+        if pick:
+            app.in_app_menu(tile, pick, "account menu")
+            return "the rail tile's account menu › Add Account… (in-app menu step)"
+        t.note(f"the rail tile's menu, read in-app, offers {titles}: no Add Account…")
+    except Fail as failure:
+        t.note(f"the rail tile's account menu is out of reach of the in-app menu step: {str(failure)[:200]}")
+    name = kit.plist_value(t.bundle, "CFBundleName")
+    app.menu(f"{name}/Settings…")
+
+    def rows() -> List[Dict[str, Any]]:
+        tree = app.tree()
+        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
+        return [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
+
+    found = t.wait("the Settings section list", lambda: rows() if len(rows()) > 2 else None, 30, interval=1)
+    # The list's fixed order (SettingsPaneList.swift): the account rows (one here), Add Account…, the hairline, panes.
+    app.ax("select", f"path={found[1]['path']}")
+    return "Settings › section list › Add Account… (the second row; the rows carry no names)"
+
+
 def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alice: matrix.User) -> List[str]:
     """carol signs in as a second account after the approval (relaunching the app for it); bob writes to her; nothing
     of hers reaches the client. Returns her room."""
-    import rows_a6
-
     app = t.launch()
     app.wait_for("the main window", 60, role="AXRadioButton", label="Home")
-    rows_a6.account_menu(t, app, alice, "Add Account…")
+    t.note(f"added carol through {add_account(t, app, alice)}")
     steps.sign_in(t, app, ProxiedServer(bob.base), carol)
     t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 60)
     room = bob.create_room("F4 carol", invite=[carol.user_id])
     carol.join(room)
     words = f"for carol {secrets.token_hex(3)}"
     eid = bob.send_text(room, words)
-    steps.wait_shows(t, app, "F4 carol", 60)
-    t.note(f"carol's account shows her room; bob sent {eid} there")
+    t.wait("the server to hold bob's message to carol", lambda: held(carol, room, eid) is not None, 30)
     accounts = call(feed.client, "list_accounts", {})
     listed = json.dumps(accounts)
     t.check(carol.user_id not in listed and alice.user_id in listed,
             f"list_accounts names alice and not carol: {listed[:200]}")
-    # A wait long enough for carol's message to have reached any client it could reach.
-    feed.wait(15)
+    # carol's account syncs her room (the app's store for her holds it) before the client is asked once more.
+    t.wait("carol's account to hold her room", lambda: steps.shows(app, "F4 carol") or None, 60)
+    feed.wait(10)
     t.check(not of(feed.events, eid) and words not in json.dumps(feed.events),
             f"carol's message {eid} never reached the client approved for alice only")
     app.quit()
