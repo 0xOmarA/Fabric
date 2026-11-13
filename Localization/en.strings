@@ -1091,6 +1091,22 @@
 /* View menu item that shows only conversations with one person. */
 "menuPeopleFilter" = "People";
 
+/* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
+"mentionsHeader" = "Mentions";
+
+/* The Mentions view's empty state title (DESIGN.md 3.5.6). */
+"mentionsEmptyTitle" = "No Mentions";
+
+/* The Mentions view's empty state line (DESIGN.md 3.5.6). */
+"mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* VoiceOver's name for the Mentions view's list. */
+"mentionsListLabel" = "Mentions";
+
+/* A Mentions row's context line: the conversation's name and the message's time. */
+/* @args room:text, time:text */
+"mentionsContext" = "%1$@ · %2$@";
+
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
 /* View menu item that shows each message's time in the transcript. */

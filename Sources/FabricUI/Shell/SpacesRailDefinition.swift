@@ -35,40 +35,40 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
         ChangeMatch.touches(changes, kinds: interest)
     }
 
-    /// The top-level spaces with their summaries and marks: one read of the spaces, one of the unread rooms inside all
-    /// of them and, when any is unread, one of the push rules, however many spaces there are.
-    package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SpaceRailEntry] {
+    /// The top-level spaces with their summaries and marks, and the account's rooms with a highlight (the Mentions
+    /// tab's count, 3.5.3): one read of the spaces, one of the unread rooms inside all of them, one of the rooms with a
+    /// highlight and, when any is unread, one of the push rules, however many spaces there are.
+    package func read(_ parameters: SpacesRailParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SpacesRailPage {
         let rows = try snapshot.query(TopLevelSpacesQuery.page, Int64(Self.limit))
-        let marks = rows.isEmpty ? [:] : try self.marks(of: Set(rows.map(\.nid)), in: snapshot)
+        let unread = rows.isEmpty ? [] : try snapshot.query(SpaceUnreadRoomsQuery.rooms, SpaceNidSet(Set(rows.map(\.nid))))
+        let mentioned = try snapshot.query(MentionedRoomsQuery.listed, NoBindings())
+        let candidates = Set(unread.map(\.room)).union(mentioned.map(\.room))
+        let hidden: Set<RoomId> =
+            if let account, !candidates.isEmpty {
+                try NotificationRulesReading.roomsWithAlertsHidden(Array(candidates), account: account, in: snapshot)
+            } else {
+                []
+            }
+        let marks = Self.marks(of: unread, hidden: hidden)
         var entries: [SpaceRailEntry] = []
         entries.reserveCapacity(rows.count)
         for row in rows {
             entries.append(SpaceRailEntry(space: row.room, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot), mark: marks[row.nid] ?? .none))
         }
-        return entries
+        return SpacesRailPage(spaces: entries, mentionedRooms: Set(mentioned.map(\.room)).subtracting(hidden).count)
     }
 
-    /// Each of `spaces`' mark (3.5.3): the number of its rooms with a highlight, else a dot while one of its rooms is
-    /// unread with alerts on (a notification count, a highlight or marked unread); rooms with alerts hidden raise
-    /// neither. The rooms of every space are read in one query and the push rules once, for all of them.
-    private func marks(of spaces: Set<Int64>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [Int64: SpaceTileMark] {
-        let unread = try snapshot.query(SpaceUnreadRoomsQuery.rooms, SpaceNidSet(spaces))
-        guard !unread.isEmpty else {
-            return [:]
-        }
-        let hidden: Set<RoomId> =
-            if let account {
-                try NotificationRulesReading.roomsWithAlertsHidden(Array(Set(unread.map(\.room))), account: account, in: snapshot)
-            } else {
-                []
-            }
+    /// Each space's mark (3.5.3) from its `unread` rooms: the number of its rooms with a highlight, else a dot while one
+    /// of its rooms is unread with alerts on (a notification count, a highlight or marked unread); rooms whose alerts
+    /// are `hidden` raise neither.
+    private static func marks(of unread: [SpaceUnreadRoomRow], hidden: Set<RoomId>) -> [Int64: SpaceTileMark] {
         let bySpace = Dictionary(grouping: unread.filter { !hidden.contains($0.room) }, by: \.space)
         return bySpace.mapValues { shown in SpaceTileMark(mentionedRooms: shown.count { $0.highlight > 0 }, unreadRooms: shown.count) }
     }
 
     /// The rail's items and their diff from what the rail shows.
-    package func build(_ page: [SpaceRailEntry], parameters: SpacesRailParameters, prior: Prior<SpacesRailOutput>) -> SpacesRailOutput {
-        let items = page.compactMap { entry -> SpaceRailItem? in
+    package func build(_ page: SpacesRailPage, parameters: SpacesRailParameters, prior: Prior<SpacesRailOutput>) -> SpacesRailOutput {
+        let items = page.spaces.compactMap { entry -> SpaceRailItem? in
             guard case .summarised(let summary) = entry.summary else {
                 return nil
             }
@@ -79,7 +79,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
-        return SpacesRailOutput(items: items, diff: diff)
+        return SpacesRailOutput(items: items, diff: diff, mentionedRooms: page.mentionedRooms)
     }
 }
 
@@ -92,6 +92,14 @@ nonisolated package struct SpacesRailParameters: Sendable, Equatable {
     package init(locale: Locale) {
         self.locale = locale
     }
+}
+
+/// One snapshot of the rail: the spaces and the account's rooms with a highlight.
+nonisolated package struct SpacesRailPage: Sendable {
+    /// The top-level spaces, in list order.
+    package let spaces: [SpaceRailEntry]
+    /// The listed rooms of the account with a highlight count above 0 and alerts not hidden: the Mentions tab's count.
+    package let mentionedRooms: Int
 }
 
 /// One space as read.
@@ -153,6 +161,8 @@ nonisolated package struct SpacesRailOutput: Sendable {
     package let items: [SpaceRailItem]
     /// The change from the spaces shown before.
     package let diff: ListDiff
+    /// The Mentions tab's count (3.5.3): the account's rooms with a highlight.
+    package let mentionedRooms: Int
 }
 
 /// One top-level space's room ID and room integer.
@@ -275,4 +285,46 @@ nonisolated enum TopLevelSpacesQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// The rail reads it at frames that concern it.
     var heat: StatementHeat { .hot }
+}
+
+/// The listed rooms of the account whose room total counts a highlight (3.5.3, the Mentions tab's count).
+nonisolated enum MentionedRoomsQuery: StoreQuery {
+    /// Every such room.
+    case listed
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// One room.
+    typealias Row = MentionedRoomRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.room_id
+        FROM room_unread AS u
+        JOIN room_list_entry AS e ON e.room_nid = u.room_nid
+        JOIN room_ref AS r ON r.room_nid = u.room_nid
+        WHERE u.thread = 1 AND u.root_nid = -1 AND u.highlight > 0
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// The rail reads it at frames that concern it.
+    var heat: StatementHeat { .hot }
+}
+
+/// One room of `MentionedRoomsQuery`.
+nonisolated struct MentionedRoomRow: Sendable, SQLRowDecodable {
+    /// The room.
+    let room: RoomId
+
+    /// Decodes the row; a room ID that no longer validates is a corrupt row.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        do {
+            room = try RoomId(try row.text(0))
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+    }
 }
