@@ -88,22 +88,28 @@ extension ProcessRig {
         return room
     }
 
-    /// `event`'s state in `account`'s store once `host` placed it, read through `host`. Event-driven, with no deadline:
-    /// each round settles the rig and reads the store; while the event is not placed, it waits for the long poll `host`
-    /// has parked at its listener to finish, which on the listener's virtual clock only news from the server does (the
-    /// peer's to-device room key or its message). The server answers that poll in its own time, so the answer can come
-    /// between a round's settle and its reads: the host then has no poll parked while it applies the batch, and the next
-    /// round's settle waits for that batch. A round that finds no poll parked and no sync finished since the last such
-    /// round fails, since the host has stopped syncing. The peer sends the room key before the message, so once the
-    /// message is placed the key has come too and the body read in that round is final.
+    /// `event`'s state in `account`'s store once `host` placed it, read through `host` (`awaitStore`). The body read in
+    /// that round is whatever the store holds then: a message placed before its room key reads `nil`.
     func applied(_ event: EventId, account: SystemAccount, through host: ProcessRigHost) async throws -> EventState {
+        try await awaitStore(through: host, "the placement of \(event.rawValue)") {
+            try await host.eventStates([event], account: account.key).first.flatMap { $0.placements >= 1 ? $0 : nil }
+        }
+    }
+
+    /// The first value `read` returns from `host`'s store. Event-driven, with no deadline: each round settles the rig
+    /// and reads; while `read` returns `nil`, it waits for the long poll `host` has parked at its listener to finish,
+    /// which on the listener's virtual clock only news from the server does (a peer's to-device message or room
+    /// event). The server answers that poll in its own time, so the answer can come between a round's settle and its
+    /// read: the host then has no poll parked while it applies the batch, and the next round's settle waits for that
+    /// batch. A round that finds no poll parked and no sync finished since the last such round fails, naming `what`,
+    /// since the host has stopped syncing and what it waits for will not come.
+    func awaitStore<Value>(through host: ProcessRigHost, _ what: String, _ read: () async throws -> Value?) async throws -> Value {
         var lastFinished: Int?
         while true {
             try await settle()
             let syncs = try await host.listener.log().filter { $0.path == SystemSync.path }
-            let state = try await host.eventStates([event], account: account.key).first
-            if let state, state.placements >= 1 {
-                return state
+            if let value = try await read() {
+                return value
             }
             if let poll = syncs.first(where: { $0.progress == .inFlight }) {
                 _ = try await host.listener.finishedLog(since: poll.index) { $0.index == poll.index }
@@ -112,7 +118,7 @@ extension ProcessRig {
             let newest = syncs.last?.index
             try #require(
                 newest != nil && newest != lastFinished,
-                "\(host.name) has no long poll parked at its listener and finished no sync since the last round")
+                "\(host.name) has no long poll parked at its listener and finished no sync since the last round, waiting for \(what)")
             lastFinished = newest
         }
     }
