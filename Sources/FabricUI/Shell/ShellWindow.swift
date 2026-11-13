@@ -176,10 +176,11 @@ package final class ShellWindow: NSWindow {
 
     /// Whether `event` is typing the composer should take: a printable key with no Command or Control (key equivalents
     /// and shortcuts are not typing), with no sheet up on the window and nothing that takes text holding the keyboard (the
-    /// composer itself, an edit in place, the search field's editor and every other text input keep their keys). A menu
-    /// that is open takes its keys before the window sees them.
+    /// composer itself, an edit in place, the search field's editor and every other text input keep their keys). Space is
+    /// left to the focused view, which uses it (the timeline opens the selected media with it) and hands the box what it
+    /// does not use. A menu that is open takes its keys before the window sees them.
     package func takesTypingForTheComposer(_ event: NSEvent) -> Bool {
-        guard TypingForward.isTyping(event), !isUnderSheet else {
+        guard TypingForward.isTyping(event), event.characters != " ", !isUnderSheet else {
             return false
         }
         return !(firstResponder is any NSTextInputClient)
