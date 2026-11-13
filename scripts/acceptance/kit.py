@@ -857,6 +857,8 @@ class Row:
         """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
         out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
         Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        if not valid_pid(pid):
+            raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
         result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
         if result.returncode == 5:
             raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "

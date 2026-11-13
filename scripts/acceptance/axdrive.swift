@@ -524,8 +524,8 @@ case "area":
     }
     print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
 case "quit-event":
-    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
-        fail(64, "usage: axdrive quit-event <pid> [logout]")
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
     }
     let target = NSAppleEventDescriptor(processIdentifier: pid)
     guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
