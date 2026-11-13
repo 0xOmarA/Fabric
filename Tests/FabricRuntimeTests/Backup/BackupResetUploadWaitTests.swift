@@ -117,6 +117,12 @@ struct BackupResetUploadWaitTests {
     /// the reset ends `backupVersionChanged` without storing its key or deleting a version, the store reads the old version
     /// as current, and the action behind the reset runs to its end in the same round. A job that retried the answer as a
     /// failure would leave the reset waiting, and every security action behind it, until the next relaunch.
+    ///
+    /// Nothing else goes to the deleted version. The engine reads the version as soon as the 404 is recorded, while the
+    /// drain may still be running: if the read lands first, the drain puts the two sessions to the old version, now
+    /// current again, before Turn Off Key Backup turns uploads off; otherwise nothing more uploads. Both are right, and
+    /// which one happens is a race the test does not control (counting the uploads failed about once in 30 runs), so it
+    /// asserts where every upload went, and that a drain once everything settled uploads nothing more.
     @Test func resetWaitingForUploadsEndsOnceTheUploadFindsTheNewVersionDeleted() async throws {
         // Arrange
         let unit = try await IdentityResetUnit.make()
@@ -141,16 +147,23 @@ struct BackupResetUploadWaitTests {
         _ = try await engine.runUntilQuiescent()
         let resetEnd = resetWatch.settled
         let disableEnd = disableWatch.settled
+        let uploadsBeforeTheLastDrain = unit.server.home.count(matching: Self.uploads)
+        try await unit.drainUploads()
+        _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
         // Assert
         let oldID = try BackupVersionID(old)
         let recorded = try await unit.read { snapshot throws(StoreFailure) in try BackupProgressRows.isCurrent(oldID, in: snapshot) }
         let deletes = unit.server.home.count(matching: RequestPattern(.delete, pathPrefix: "/_matrix/client/v3/room_keys/version/"))
+        let uploadedTo = unit.server.home.exchanges(matching: Self.uploads).map { $0.request.query.first { $0.name == "version" }?.value }
         #expect(waiting.runningStep == 8)
         #expect(deleted != old)
         #expect(disableBehindTheReset == nil)
-        #expect(unit.server.home.count(matching: Self.uploads) == 1)
+        #expect(uploadedTo.first == deleted)
+        #expect(uploadedTo.filter { $0 == deleted }.count == 1)
+        #expect(uploadedTo.dropFirst().allSatisfy { $0 == old }, "\(uploadedTo)")
+        #expect(uploadedTo.count == uploadsBeforeTheLastDrain)
         #expect(resetEnd == .failed(.preconditionFailed))
         #expect(try await unit.status(reset) == .ended(.backupVersionChanged))
         #expect(disableEnd == .succeeded)
