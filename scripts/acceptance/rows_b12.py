@@ -25,7 +25,7 @@ import matrix
 import steps
 from kit import App, Fail, Row, row
 
-PARTS = ("ignore", "moderate", "power", "report", "knock")
+PARTS = ("moderate", "power", "report", "knock", "ignore")  # ignore last: only it relaunches the app
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade", "host",
               "content-length"}
 # Request paths whose bodies the proxy keeps (moderation, reports, knocks, the ignore list); nothing else is kept.
