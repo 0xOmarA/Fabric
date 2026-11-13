@@ -916,19 +916,22 @@ class App:
         backend answers the command."""
         return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
 
-    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
-        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None,
+           quick: bool = False) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
+        may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
         started = time.monotonic()
-        result = run(command, check=False, timeout=60)
+        env = dict(os.environ, AXDRIVE_TIMEOUT="1") if quick else None
+        result = run(command, check=False, timeout=60, env=env)
         if os.environ.get("AXDRIVE_TIMING"):
             # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
             with open(os.environ["AXDRIVE_TIMING"], "a") as log:
                 log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
-        for _ in range(3):
+        for _ in range(0 if quick else 3):
             if result.returncode != 5:
                 break
             time.sleep(1)
@@ -1049,7 +1052,7 @@ class App:
         return found
 
     def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
-             exact: Optional[str] = None, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+             exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
         """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
         is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
         below the path `within` when given. The outside driver searches itself and stops at the match."""
@@ -1059,7 +1062,7 @@ class App:
             self.before_read()
             query = ";".join(f"{key}={value}" for key, value in given)
             check = self.row.driver_check
-            read = lambda: self.ax("find", query, check=False)  # noqa: E731
+            read = lambda: self.ax("find", query, check=False, quick=quick)  # noqa: E731
             result, wanted = check.bracket(self, read) if check else (read(), None)
             lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
             node = json.loads(lines[0]) if result.returncode == 0 and lines else None
@@ -1131,7 +1134,9 @@ class App:
         deadline = time.monotonic() + timeout
         answered = False
         while self.alive():
-            if not answered and self.find(role="AXButton", exact="Quit Anyway"):
+            # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
+            # look that meets the end costs a second, not the driver's whole patience (7 s measured).
+            if not answered and self.alive() and self.find(role="AXButton", exact="Quit Anyway", quick=True):
                 tree = self.tree()
                 sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
