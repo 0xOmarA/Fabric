@@ -25,7 +25,7 @@ package final class WindowDetails {
     /// The details sheet, while open.
     package internal(set) var sheet: DetailsSheetController?
     /// The sheet's window: attached to the main window on screen, kept for renders off screen.
-    package internal(set) var sheetWindow: NSWindow?
+    package internal(set) var sheetWindow: SheetWindow?
     /// The Members tab's feed.
     package internal(set) var feed: DetailsMembersFeed?
     /// The profile panel, while open.

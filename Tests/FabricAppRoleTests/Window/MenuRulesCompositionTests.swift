@@ -57,7 +57,7 @@ struct MenuRulesCompositionTests {
         page.show(form, back: { backs.count += 1 })
         signInWindow.makeFirstResponder(field)
         let signInBefore = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
-        let exportSheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let exportSheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         scene.sheets.begin(exportSheet, on: signInWindow)
         let signInUnder = MenuSweep(window: signedOut, sheet: exportSheet).entries(from: signInWindow.firstResponder)
         let backUnder = try #require(signInUnder.first { $0.action == .goBack })

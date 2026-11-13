@@ -40,7 +40,7 @@ package enum FormHosting {
     /// begins as a sheet: titled only so it can be a sheet (by the controller's title, which follows the page), its
     /// title bar transparent and without buttons, the page drawn to the window's edges, not resizable, and as large as
     /// the page asks (`preferredContentSize`: 520 pt wide and as tall as the page's column).
-    package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
+    package static func dialogWindow(_ controller: NSViewController) -> SheetWindow {
         let window = SheetWindow(contentViewController: controller)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
