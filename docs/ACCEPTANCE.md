@@ -74,7 +74,7 @@ runs the rows that are not marked as one batch.
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
 | D6 | Warnings for unverified devices and changed identities. | not automated yet |
 | D7 | History restored from backup after sign-in on a new device. | not automated yet |
-| D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
+| D8 | Nothing is ever sent in clear to an encrypted room. | `scripts/acceptance.sh --only D8`; needs an unlocked screen (the window is driven through Accessibility); the app reaches tuwunel through the row's proxy, which holds /sync, cuts the server off, leaves the encryption state out of an invitation and refuses one device's keys; every event alice sent is read from the server and classified, and bob's matrix-nio devices decrypt each; edit, reaction, attachment and the agent path cannot run yet (.build/acceptance-defects/d8.md) |
 
 ## E. Notifications
 
