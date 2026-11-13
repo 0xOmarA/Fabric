@@ -13,7 +13,8 @@
 ///
 /// so every clock reads the woken deadline when its sleeper resumes, one sleeper wakes at a time across all sources,
 /// and `settle` (the caller's quiescence of every source, which a source's own activity cannot see) holds before the
-/// next one wakes. Sleepers wake earliest deadline first, measured from each clock's own position; within one deadline
+/// next one wakes. Each step reads the due sleepers and moves the clocks in one exclusive section over every source
+/// (`ClockSteps`), so a sleeper that arrives meanwhile is never passed. Sleepers wake earliest deadline first, measured from each clock's own position; within one deadline
 /// the source listed first wakes first (`.reverse`: last), and within a source registration order applies as in
 /// `ManualTimeSource.advance(by:order:)`. A sleeper a woken task registers inside the advance, on any source, wakes in
 /// the same call in its turn.
@@ -31,21 +32,21 @@ package enum ManualTimeline {
         settle: () async throws(Failure) -> Void
     ) async throws(Failure) {
         var remaining = max(duration, .zero)
-        while let next = nextDue(in: moves, within: remaining, order: order) {
-            for move in moves {
-                move.clocks.forEach { $0.move(by: next.distance) }
+        let clocks = moves.flatMap(\.clocks)
+        while true {
+            await ClockSteps.probe(clocks)
+            let step = ClockSteps.step(over: clocks, within: remaining) { nextDue(in: moves, within: remaining, order: order) }
+            remaining -= step.moved
+            guard let next = step.due else {
+                break
             }
-            remaining -= next.distance
             let woken = next.clock.wake(next.ticket)
             if woken != nil {
                 try await settle()
             }
             next.clock.drive.enter(.idle)
         }
-        for move in moves {
-            move.clocks.forEach { $0.move(by: remaining) }
-            move.clocks.forEach { $0.drive.enter(.settling) }
-        }
+        clocks.forEach { $0.drive.enter(.settling) }
         try await settle()
         for move in moves {
             move.clocks.forEach { $0.drive.enter(.idle) }

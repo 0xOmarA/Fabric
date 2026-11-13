@@ -86,6 +86,11 @@ package struct InterfaceParts {
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
+    /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
+    /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
+    /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
+    /// so a menu one composition opens is never registered, and never ended, by another composition's window.
+    package let menuTracking: NotificationCenter
 
     /// The helper of the bundle the process runs from.
     package static var bundledAgentHelper: String {
@@ -103,9 +108,11 @@ package struct InterfaceParts {
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
-        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, panels: FilePanels = .system
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
+        panels: FilePanels = .system
     ) {
         self.panels = panels
+        self.menuTracking = menuTracking
         self.screen = screen
         self.sounds = sounds
         self.capture = capture
