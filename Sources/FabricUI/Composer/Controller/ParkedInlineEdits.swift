@@ -9,10 +9,9 @@ internal import FabricSync
 /// dropped when its place shows again; an untouched edit is never kept. The edits of an account that leaves go with it
 /// (`drop(account:)`), so none keeps its session alive and none comes back to a later sign-in.
 ///
-/// A card keeps at most `capacity` edits, each holding an edit composer of its own: keeping one more lets go of the one
-/// kept longest, unsaved, so edits left in rooms and threads that are never opened again cannot pile up while the
-/// account stays. An edit whose save is being recorded is never the one let go, since whether its text landed is not
-/// known yet; while every older edit is saving, the card keeps one over its capacity until a save ends.
+/// Typed text is never let go silently (owner decision, round 3): a card keeps every edit with typed changes, however
+/// many, until it is saved or cancelled where it comes back, or its message or account goes; nothing is let go to make
+/// room for another.
 ///
 /// ```swift
 /// if editor.hasChanges { parked.park(editor) } else { editor.close() }
@@ -20,24 +19,23 @@ internal import FabricSync
 /// ```
 @MainActor
 package final class ParkedInlineEdits {
-    /// How many edits a card keeps at most.
-    package static let capacity = 10
-
-    /// The kept edits, one per timeline (account, room, and main timeline or thread), the one kept longest first.
+    /// The kept edits, one per timeline (account, room, and main timeline or thread), in the order they were kept.
     private var edits: [InlineEditor] = []
 
     /// No edit kept.
     package init() {}
 
     /// Keeps `editor`, its suggestions panel closed, until its timeline shows again; it replaces an edit kept there
-    /// before. Past `capacity`, the edit kept longest that is not saving goes.
+    /// before. Every other kept edit stays.
     package func park(_ editor: InlineEditor) {
         editor.close()
         edits.removeAll { $0.timeline == editor.timeline }
         edits.append(editor)
-        while edits.count > Self.capacity, let oldest = edits.indices.dropLast().first(where: { !edits[$0].isSaving }) {
-            edits.remove(at: oldest)
-        }
+    }
+
+    /// How many edits are kept.
+    package var count: Int {
+        edits.count
     }
 
     /// The edit kept for `timeline` once its message's row is among `displayed`, given to `composer`, the composer

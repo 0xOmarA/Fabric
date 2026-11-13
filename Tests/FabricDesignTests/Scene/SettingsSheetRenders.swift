@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricCore
 import FabricE2EE
+import FabricMedia
 import FabricPresentation
 import FabricTestTime
 import FabricTestHarness
@@ -12,7 +13,8 @@ import SwiftUI
 import Testing
 
 /// Settings' sheets in Slack's dialog idiom (3.24.2): Change Password with its fields, with the strength line under New
-/// Password, and its "Your password was changed." ending, light and dark.
+/// Password, and its "Your password was changed." ending, light and dark; and the Photo sheet's buttons as VoiceOver
+/// presses them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsSheetRenders {
@@ -144,6 +146,93 @@ struct SettingsSheetRenders {
         for (output, sentence) in written {
             let lines = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
+        }
+    }
+}
+
+extension SettingsSheetRenders {
+    /// The Photo sheet's buttons as VoiceOver presses them (3.24.2), through SwiftUI's own accessibility elements of the
+    /// hosted sheet (`DrawnTextReader`): titled Photo, its Cancel asks the form to close it, which uploads nothing
+    /// (`closePhotoSheet`), and its Save asks the form to send the square behind the circle as the sheet opened it
+    /// (`savePhoto`). That Account Information presents the sheet is ProfilePhotoTests' (FabricUITests).
+    @Test func photoSheetsCancelAndSaveAsVoiceOverPressesThem() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        var performed: [AccountFormAction] = []
+        let image = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 20)?.makeImage())
+        let draft = ProfilePhotoDraft(file: URL(filePath: "/picked/photo.png"), image: image)
+        let host = NSHostingView(rootView: ProfilePhotoSheet(draft: draft) { performed.append($0) })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 480), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+
+        // Act
+        let drawn = SwiftUIElements.labels(in: host)
+        let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        let afterCancel = performed
+        let saved = SwiftUIElements.press(AccountFormCopy.save, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        window.close()
+
+        // Assert
+        #expect(drawn.contains(AccountFormCopy.photoSheetTitle), "\(drawn)")
+        #expect(cancelled && saved)
+        #expect(afterCancel == [.closePhotoSheet])
+        #expect(performed == [.closePhotoSheet, .savePhoto(draft.openingCrop)])
+        #expect(draft.openingCrop != .whole)
+    }
+}
+
+/// SwiftUI's own accessibility elements under a hosting view, as VoiceOver reaches them once the enhanced interface is
+/// on (`DrawnTextReader.enable()`): private classes that answer the accessibility messages without declaring the
+/// protocol, so they are asked by name.
+@MainActor
+private enum SwiftUIElements {
+    /// The deepest element visited, far beyond any sheet, so a cycle cannot loop.
+    static let depthLimit = 64
+
+    /// Every element under `view`, depth first.
+    static func elements(under view: NSView) -> [NSObject] {
+        var found: [NSObject] = []
+        var pending: [(Any, Int)] = (view.accessibilityChildren() ?? []).map { ($0, 0) }
+        while !pending.isEmpty {
+            let (element, depth) = pending.removeFirst()
+            guard let node = element as? NSObject, depth < depthLimit else {
+                continue
+            }
+            found.append(node)
+            pending.insert(contentsOf: (answer(of: node, "accessibilityChildren") as? [Any] ?? []).map { ($0, depth + 1) }, at: 0)
+        }
+        return found
+    }
+
+    /// The labels and values of the elements under `view`, in tree order.
+    static func labels(in view: NSView) -> [String] {
+        elements(under: view).compactMap { (answer(of: $0, "accessibilityLabel") as? String) ?? (answer(of: $0, "accessibilityValue") as? String) }
+    }
+
+    /// Presses the button labelled `label` under `view` as VoiceOver does; whether one was there and took the press.
+    static func press(_ label: String, in view: NSView) -> Bool {
+        let button = elements(under: view).first {
+            answer(of: $0, "accessibilityRole") as? String == NSAccessibility.Role.button.rawValue && answer(of: $0, "accessibilityLabel") as? String == label
+        }
+        return (button.flatMap { answer(of: $0, "accessibilityPerformPress") } as? Bool) ?? false
+    }
+
+    /// What `node` answers for the accessibility message `key`, when it answers it.
+    static func answer(of node: NSObject, _ key: String) -> Any? {
+        node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
+    }
+
+    /// Runs the blocks the main queue holds now, so what a press queued has run.
+    static func mainQueueTurn() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
         }
     }
 }

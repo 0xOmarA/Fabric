@@ -46,15 +46,16 @@ struct ActivityEventsTests {
     }
 
     /// Between verified readings the agent records what the user decided: an approval, a widening, an added account,
-    /// a denial and a revocation, each one row; an event of one account carries it and its homeserver time, one of
-    /// several accounts or a denial is account-less. The first reading is the baseline and records nothing.
+    /// a denial and a revocation, each one row naming the access the client holds after it; an event of one account
+    /// carries it, one of several accounts or a denial is account-less, and every row is dated on a homeserver clock
+    /// (an account-less one on any registered account's). The first reading is the baseline and records nothing.
     @Test func approvalEventsAreRecordedBetweenVerifiedReadings() async throws {
         // Arrange
         let world = try await GrantWorld.make("approvals")
         let store = try await AgentStatusStore.open(world.paths, profile: .host)
         let signals = RecordedSignals()
         let signal = ActivitySignal(signals: signals, time: ManualTimeSource().timeSource)
-        let recorder = ApprovalEventRecorder(store: store, serverTime: { _ in Self.noon }, signal: signal)
+        let recorder = ApprovalEventRecorder(store: store, serverTime: { _ in Self.noon }, anyTime: { Self.noon }, signal: signal)
         let observe = { () async -> [ApprovalEvent] in
             await world.grants.noteChanged()
             return await recorder.observe(await world.grants.current()).map(\.event)
@@ -79,9 +80,14 @@ struct ActivityEventsTests {
         #expect(widened == [.widened])
         #expect(added == [.accountsChanged])
         #expect(Set(deniedAndRevoked) == [.denied, .revoked])
-        #expect(rows.map(\.outcome).prefix(3) == [.approval(event: "approved"), .approval(event: "widened"), .approval(event: "accounts_changed")])
+        #expect(
+            rows.map(\.outcome).prefix(3) == [
+                .approval(event: "approved", scope: .read), .approval(event: "widened", scope: .readAndSend),
+                .approval(event: "accounts_changed", scope: .readAndSend),
+            ])
+        #expect(Set(rows.dropFirst(3).compactMap(\.outcome)) == [.approval(event: "denied", scope: nil), .approval(event: "revoked", scope: nil)])
         #expect(rows.prefix(3).map(\.account) == [GrantWorld.alice, GrantWorld.alice, GrantWorld.bob])
-        #expect(rows.prefix(3).map(\.at) == [Self.noon, Self.noon, Self.noon])
+        #expect(rows.map(\.at) == Array(repeating: Self.noon, count: 5))
         #expect(rows.dropFirst(3).map(\.account) == [nil, nil])
         #expect(rows.allSatisfy { $0.tool == nil })
         #expect(signals.posted == [.agentStatusChanged])

@@ -80,4 +80,6 @@ Sources/FabricTestHarness/:JSONConstraintViolation  # value: the rule such an er
 Sources/FabricTestStore/:SecretBytes  # boundary: an item the in-memory Keychain holds, as the Mac's Keychain does
 Sources/FabricTestStore/:CrashScope  # boundary: the crash world's scope, reached by name only (the recording presenter's crash checks): no capability test arms a crash
 Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hands the composition, the test's in place of the Mac's
+Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
 Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
+Tests/FabricCapabilityTests/:onTermination  # boundary: the termination hook of the event stream an answering call media double makes itself (TrackedStream, above), where WebRTC answers; never a hook the composition set

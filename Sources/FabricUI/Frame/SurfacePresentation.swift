@@ -35,6 +35,8 @@ nonisolated package enum SurfacePresentation: Sendable, Equatable {
 nonisolated package enum PresentedSurface: Sendable, Hashable {
     /// The composer's autocomplete popup.
     case autocompletePopup
+    /// The composer's emoji picker popover.
+    case emojiPicker
     /// A question of the composer as a sheet (unknown command, send as file, link address).
     case composerPrompt
     /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock and its
@@ -42,6 +44,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case mainWindow
     /// A Quick Look or player window showing a file.
     case mediaViewer
+    /// Ask to Join's request popover ([C66]), under a directory row's or a space browser row's button.
+    case askToJoinPopover
     /// The Settings window.
     case settings
     /// The Help window (Help › Fabric Help).
@@ -55,6 +59,26 @@ extension SurfacePresentation {
         switch self {
         case .onScreen: screen.showWindow(controller)
         case .offscreen(let recorder): recorder.recordShown(surface)
+        }
+    }
+
+    /// Shows Ask to Join's `content` in a transient popover whose arrow points at `anchor` (`FormPopovers.show`); off
+    /// screen, where AppKit shows no popover, records it as shown and keeps it, so a test fills and sends it as the user
+    /// would (`SurfaceRecorder.askToJoin`), and its own dismissal hides it.
+    package func showPopover(_ content: AskToJoinPopoverController, from anchor: NSView) {
+        switch self {
+        case .onScreen:
+            FormPopovers.show(content, from: anchor)
+        case .offscreen(let recorder):
+            recorder.recordShown(.askToJoinPopover)
+            recorder.askToJoin = content
+            content.dismiss = { [weak recorder, weak content] in
+                guard let recorder, recorder.askToJoin === content else {
+                    return
+                }
+                recorder.askToJoin = nil
+                recorder.recordHidden(.askToJoinPopover)
+            }
         }
     }
 }
@@ -94,6 +118,8 @@ package final class SurfaceRecorder {
     private var visible: Set<PresentedSurface> = []
     /// The sheets begun and not answered yet, oldest first.
     private var sheets: [RecordedSheet] = []
+    /// Ask to Join's popover while it would show (`showPopover`), which a test fills and sends.
+    package fileprivate(set) var askToJoin: AskToJoinPopoverController?
 
     /// An empty recorder.
     package init() {}

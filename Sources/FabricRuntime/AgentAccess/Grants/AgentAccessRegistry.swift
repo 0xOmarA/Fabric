@@ -115,14 +115,28 @@ package actor AgentAccessRegistry {
         }
     }
 
-    /// Deletes one client's row and grants in one transaction that moves the generation from `expected`.
-    func deleteClient(_ client: ClientKey, expecting expected: Int64) async throws(StoreFailure) -> ModuleWrite {
-        try await database.write { txn throws(StoreFailure) in
+    /// How many `forget_client` requests are kept (the newest; the agent applies each at its next change of access).
+    static let retainedForgets: Int64 = 64
+
+    /// Deletes one client's row and grants in one transaction that moves the generation from `expected`; with `file`,
+    /// the same transaction writes the `forget_client` request for `file` (Remove…, 4.6) at the generation it moved to,
+    /// so the agent deletes the client's request rows and the app leaves Settings › Agents until it asks again. `macs`
+    /// computes one MAC per covered account over that request.
+    func deleteClient(
+        _ client: ClientKey, expecting expected: Int64, forgetting file: AgentFileID? = nil,
+        macs: @Sendable (ControlRequest) throws(StoreFailure) -> [AccountKey: AccessMAC] = { _ throws(StoreFailure) in [:] }
+    ) async throws(StoreFailure) -> ModuleWrite {
+        let id = ControlRequestID.random()
+        return try await database.write { txn throws(StoreFailure) in
             guard let generation = try Self.advance(&txn, from: expected) else {
                 return .generationMoved
             }
             try txn.execute(AccessClientDelete.grants, client.bytes)
             try txn.execute(AccessClientDelete.client, client.bytes)
+            if let file {
+                let unsigned = ControlRequest(id: id, action: .forgetClient(file: file, client: client), generation: generation, macs: [:])
+                try Self.insertControl(ControlRequest(id: id, action: unsigned.action, generation: generation, macs: try macs(unsigned)), in: &txn)
+            }
             return .written(generation)
         }
     }
@@ -164,7 +178,8 @@ package actor AgentAccessRegistry {
         try await database.write { txn throws(StoreFailure) in
             let generation = try txn.query(AccessGenerationQuery.current, NoBindings()).first ?? 0
             try txn.execute(
-                AccessControlStatement.insert, Parameters(id.bytes, Int64(1), generation, Optional(step.bytes), Optional(answer.code), [UInt8]?.none, Int64?.none))
+                AccessControlStatement.insert,
+                Parameters(id.bytes, Int64(1), generation, Optional(step.bytes), Optional(answer.code), [UInt8]?.none, Int64?.none, [UInt8]?.none))
             try txn.execute(AccessControlMACStatement.insert, Parameters(id.bytes, Array(account.rawValue.utf8), mac.bytes))
             try txn.execute(AccessControlTrim.stepAnswers, Int64(Self.retainedStepAnswers))
             try txn.execute(AccessControlOrphans.macs, NoBindings())
@@ -191,19 +206,28 @@ package actor AgentAccessRegistry {
     private static func insertControl(_ request: ControlRequest, in txn: inout DatabaseTransaction) throws(StoreFailure) {
         let file: [UInt8]
         let before: Int64?
+        var client: [UInt8]?
         switch request.action {
         case .stepAnswer:
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a step answer is not a control request"))
         case .clearActivity(let agentFile, let seq):
             file = agentFile.bytes
             before = seq
+            try txn.execute(AccessControlTrim.requestsOfKind, request.action.code)
         case .forgetAll(let agentFile):
             file = agentFile.bytes
             before = nil
+            try txn.execute(AccessControlTrim.requestsOfKind, request.action.code)
+        case .forgetClient(let agentFile, let key):
+            file = agentFile.bytes
+            before = nil
+            client = key.bytes
+            try txn.execute(AccessControlForgetTrim.ofClient, .client(key.bytes))
         }
-        try txn.execute(AccessControlTrim.requestsOfKind, request.action.code)
         try txn.execute(
-            AccessControlStatement.insert, Parameters(request.id.bytes, request.action.code, request.generation, [UInt8]?.none, Int64?.none, Optional(file), before))
+            AccessControlStatement.insert,
+            Parameters(request.id.bytes, request.action.code, request.generation, [UInt8]?.none, Int64?.none, Optional(file), before, client))
+        try txn.execute(AccessControlForgetTrim.keepNewest, .count(retainedForgets))
         try txn.execute(AccessControlOrphans.macs, NoBindings())
         for (account, mac) in request.macs {
             try txn.execute(AccessControlMACStatement.insert, Parameters(request.id.bytes, Array(account.rawValue.utf8), mac.bytes))
@@ -268,6 +292,11 @@ package actor AgentAccessRegistry {
                 return nil
             }
             return .forgetAll(file: AgentFileID(bytes: file))
+        case 4:
+            guard let file = row.file, file.count == 16, let client = row.client.flatMap({ try? ClientKey(bytes: $0) }) else {
+                return nil
+            }
+            return .forgetClient(file: AgentFileID(bytes: file), client: client)
         default:
             return nil
         }

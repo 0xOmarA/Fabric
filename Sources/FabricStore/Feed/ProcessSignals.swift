@@ -38,4 +38,6 @@ package enum ProcessSignal: Sendable, Hashable {
     /// The app wrote agent access's registry module: a grant, a client, a step answer or a control request (agent
     /// access 4.3, 4.4; CR-W12-50, appended by W12.7d), so the agent re-reads its grants at once.
     case agentAccessChanged
+    /// The agent wrote its log entries for the export the app requested (PN 1.14), so the app merges them at once.
+    case logExportWritten
 }

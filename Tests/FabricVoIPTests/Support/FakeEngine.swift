@@ -137,6 +137,11 @@ final class FakeEngine: CallMediaEngine {
         self.state.withLock { $0.operations.append(.setMute(session, track, state)) }
     }
 
+    /// Records a tone sent.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {
+        state.withLock { $0.operations.append(.sendTone(session, tone)) }
+    }
+
     /// Records a screen shared again, or throws the pending failure.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         try state.withLock { state throws(CallMediaFailure) in
@@ -225,6 +230,8 @@ enum EngineOperation: Sendable, Equatable {
     case addRemote(MediaSessionID, Int)
     /// `setMute`.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// `sendTone`.
+    case sendTone(MediaSessionID, DialTone)
     /// `describeRemoteStreams`.
     case describeRemote(MediaSessionID, RemoteStreamDescription)
     /// `shareScreen`.

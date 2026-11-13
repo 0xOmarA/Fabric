@@ -106,6 +106,39 @@ extension CapabilityServer {
         }
     }
 
+    /// The profile field `field` of `user` as tuwunel serves it to `reader` (`GET /profile/{userId}/{keyName}`, v1.16): its
+    /// string value, nil while the profile has no such field.
+    package func profileField(_ field: String, of user: UserId, as reader: TestAccount) async throws(HarnessFailure) -> String? {
+        let path = "/_matrix/client/v3/profile/\(Self.escaped(user.rawValue))/\(Self.escaped(field))"
+        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: reader)
+        guard response.status != 404 else {
+            return nil
+        }
+        let root = try response.requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the profile field") { () throws(JSONDecodingError) in try root.decodeIfPresent(String.self, at: JSONKey(field)) }
+    }
+
+    /// The email addresses and phone numbers tuwunel lists for `account` (`GET /account/3pid`), as `medium:address`.
+    package func contacts(of account: TestAccount) async throws(HarnessFailure) -> [String] {
+        let path = "/_matrix/client/v3/account/3pid"
+        let root = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the 3pid answer") { () throws(JSONDecodingError) in
+            try (root["threepids"]?.elements() ?? []).map { entry throws(JSONDecodingError) in
+                "\(try entry.decode(String.self, at: "medium")):\(try entry.decode(String.self, at: "address"))"
+            }
+        }
+    }
+
+    /// Whether tuwunel signs `user` in with `password` (`POST /login`, the password type, a device of its own).
+    package func acceptsPassword(_ password: String, of user: UserId) async throws(HarnessFailure) -> Bool {
+        let path = "/_matrix/client/v3/login"
+        let body: JSONValue = [
+            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.rawValue)], "password": .string(password),
+        ]
+        let response = try await HarnessHTTP(baseURL: tenant.serverURL).send(RawAdminRequest(method: .post, path: path, body: body), bearer: nil)
+        return (200..<300).contains(response.status)
+    }
+
     /// The access tokens the requests through `listener` (an app's, `openListener()`) carried so far, in the order they
     /// first appeared: the tokens that app's composition signed in with.
     package func tokensSeen(through listener: FaultProxy) async throws(HarnessFailure) -> [String] {
@@ -116,6 +149,25 @@ extension CapabilityServer {
             }
         }
         return tokens
+    }
+
+    /// What tuwunel answers a password `POST /login` of `user` with `password`: whether the account still signs in (a
+    /// deactivated one is refused `M_USER_DEACTIVATED`). A login that succeeds makes a device, which it signs out again.
+    package func passwordLogin(of user: UserId, password: String) async throws(HarnessFailure) -> CapabilityTokenStanding {
+        let path = "/_matrix/client/v3/login"
+        let body: JSONValue = [
+            "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.rawValue)], "password": .string(password),
+        ]
+        let http = HarnessHTTP(baseURL: tenant.serverURL)
+        let response = try await http.send(RawAdminRequest(method: .post, path: path, body: body))
+        guard (200..<300).contains(response.status) else {
+            let errcode = try? response.document().root.decodeIfPresent(String.self, at: "errcode")
+            return .refused(status: response.status, errcode: errcode ?? nil)
+        }
+        let root = try response.document().root
+        let token = try Self.decoded("the login answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "access_token") }
+        _ = try await http.send(RawAdminRequest(method: .post, path: "/_matrix/client/v3/logout"), bearer: token)
+        return .valid
     }
 
     /// What tuwunel answers `GET /account/whoami` with `token`: whether the token still signs anyone in.

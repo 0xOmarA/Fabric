@@ -90,6 +90,8 @@ extension CallSession {
             updateMedia { $0.drawing(drawn) }
         case .stats(let quality):
             updateMedia { $0.sampling(quality) }
+        case .keypad(let availability):
+            updateMedia { $0.keying(availability) }
         case .captureFailed(let failure):
             end(.mediaFailed(failure), hangingUp: .userMediaFailed, &out)
         case .screenShareStopped:

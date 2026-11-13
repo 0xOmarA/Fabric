@@ -144,14 +144,14 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
-        fixButton.hideFromVoiceOver()
+        fixButton.hideFromVoiceOver(because: .rowAction)
         failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
         deleteButton.target = self
         deleteButton.action = #selector(inlineDelete(_:))
-        deleteButton.hideFromVoiceOver()
+        deleteButton.hideFromVoiceOver(because: .rowAction)
         glyphButton.isBordered = false
         glyphButton.isTransparent = true
         glyphButton.title = ""
@@ -717,8 +717,7 @@ package final class TimelineRowView: NSTableRowView {
         if let fixes = fixMenu {
             return fixes
         }
-        let actions = TimelineRowAction.available(
-            for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread)
+        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
         let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
@@ -745,7 +744,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        var actions = TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room, thread: configuration.context.thread).map { action in
+        var actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true

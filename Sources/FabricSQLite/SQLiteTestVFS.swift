@@ -21,6 +21,10 @@ internal import Synchronization
 /// let vfs = try SQLiteTestVFS.installAsDefault()
 /// let world = vfs.world(at: root, tracking: .off)
 /// ```
+///
+/// Safety: each open file's shim context and wrapped unix file lie in the `szOsFile` bytes SQLite allocates for that
+/// file, which registration sizes as the shim's header plus the unix VFS's own `szOsFile`, and every callback reaches
+/// them only through the `sqlite3_file` SQLite passes for that file.
 @safe package final class SQLiteTestVFS: Sendable {
     /// The name the VFS is registered under.
     package static let name = "fabric-test"
@@ -512,11 +516,16 @@ private func shimShmMap(
     return unsafe map(shim.inner, region, regionSize, extend, address)
 }
 
-/// `xShmLock`: forwarded.
+/// `xShmLock`: forwarded, except a lock asked while the file's world refuses reads (`SQLiteTestWorld.refuseReads()`),
+/// which fails as an I/O error; an unlock is always forwarded.
 private func shimShmLock(_ file: UnsafeMutablePointer<sqlite3_file>?, _ offset: Int32, _ count: Int32, _ flags: Int32)
     -> Int32
 {
     guard let shim = unsafe ShimFile(file), let lock = unsafe shim.methods.xShmLock else {
+        return IOErrorCode.shmLock
+    }
+    if flags & SQLITE_SHM_LOCK != 0, case .world(let world, _, _) = unsafe shim.context.membership, world.refusesReads {
+        errno = EIO
         return IOErrorCode.shmLock
     }
     return unsafe lock(shim.inner, offset, count, flags)

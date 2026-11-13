@@ -2,7 +2,7 @@ package import AppKit
 internal import AVKit
 internal import FabricMedia
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricStrings
 
 /// The composer at the foot of a card (DESIGN.md 3.11, [C55], [C56]): Slack's message box, a rounded rectangle (radius 8)
@@ -145,8 +145,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var chips: [ComposerChipView] = []
     /// The strip under the glass.
     package let strip = ComposerFlippedView()
-    /// The typing line, on the strip's leading side ([C59] fills it).
-    package let typingLine = NSTextField(labelWithString: "")
+    /// The typing line, on the strip's leading side ([C59]).
+    package let typingLine = TypingLineView()
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
     package let returnHint = NSTextField(labelWithString: "")
     /// The card's own uploads running, which the upload pill shows.
@@ -262,9 +262,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        typingLine.lineBreakMode = .byTruncatingTail
-        typingLine.font = FabricFont.font(.typingLine)
-        typingLine.textColor = FabricColor.color(.metaText)
         returnHint.lineBreakMode = .byClipping
         returnHint.hideFromVoiceOver()
         returnHint.alignment = .right
@@ -336,11 +333,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
-    /// The typing line's text ([C59]), or none.
-    package func showTyping(_ text: NSAttributedString?) {
-        let shown = text ?? NSAttributedString()
-        typingLine.attributedStringValue = shown
-        typingWidth = shown.length > 0 ? stripWidth(of: shown) : 0
+    /// Shows who of `members` is typing in the typing line ([C59]); none empties it. The strip keeps its height either
+    /// way, so nothing moves when the line comes and goes.
+    package func showTyping(_ members: [TypingMember]) {
+        typingLine.show(members)
+        typingWidth = typingLine.preferredWidth
         needsLayout = true
     }
 
@@ -903,13 +900,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         setFormattingShown(!formattingShown)
     }
 
-    /// Emoji opens the Character Viewer at the caret.
+    /// Emoji opens the emoji picker from its cell, inserting at the caret (C50).
     @objc private func openEmoji(_ sender: Any?) {
-        guard let view = composer?.textView else {
-            return
-        }
-        composer?.window?.makeFirstResponder(view)
-        NSApp.orderFrontCharacterPalette(view)
+        composer?.openEmojiPicker(from: emojiButton, preferences: formatting)
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
@@ -1086,10 +1079,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return seconds.isFinite && seconds > 0 ? seconds : nil
     }
 
-    /// The key state of `window` on screen, or `nil` while it is not on screen.
+    /// The key state of `window` on screen, or `nil` while it is not on screen. A suite bundle that its run asks never to
+    /// take the focus (`WindowScreenRequest`, which the machine queue and the acceptance runner set) never becomes
+    /// active, so none of its windows ever becomes key; there a window on screen reads as key, so Send works as it does
+    /// once a person clicked into the window.
     private static func keyState(of window: NSWindow) -> WindowKeyState? {
-        window.isVisible ? (window.isKeyWindow ? .key : .notKey) : nil
+        guard window.isVisible else {
+            return nil
+        }
+        return window.isKeyWindow || neverActive ? .key : .notKey
     }
+
+    /// Whether this process is a suite bundle whose run asks it never to take the focus.
+    private static let neverActive =
+        Bundle.main.object(forInfoDictionaryKey: "FabricTestSuite") is String && !WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
 
     /// The default reading of a file's byte count.
     private static func defaultSize(_ url: URL) -> Int64? {

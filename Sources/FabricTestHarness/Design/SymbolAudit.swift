@@ -37,7 +37,7 @@ package enum SymbolAudit {
         "app.connected.to.app.below.fill", "archivebox", "arrow.down.right.and.arrow.up.left.rectangle", "arrow.up.forward.square",
         "arrow.up.left.and.arrow.down.right.rectangle", "square", "chevron.up", "display", "headphones", "paperplane", "arrow.clockwise", "arrow.left", "arrow.right",
         "arrow.down", "arrow.down.to.line", "questionmark.circle",
-        "arrow.turn.down.left", "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
+        "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
         "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.and.waves.left.and.right", "bell.badge", "bell.fill", "bell.slash",
         "bell.slash.fill", "bold", "bubble.left", "bubble.left.and.bubble.right",
         "bubble.left.and.text.bubble.right", "bubble.left.and.text.bubble.right.fill", "calendar", "car",

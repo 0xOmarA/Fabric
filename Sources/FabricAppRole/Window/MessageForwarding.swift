@@ -5,27 +5,27 @@ internal import FabricRichText
 package import FabricStore
 package import FabricSync
 internal import FabricUI
-internal import FabricWork
+package import FabricWork
 package import Foundation
 internal import os
 
 /// Forward… on a message row (DESIGN.md 3.8.5): the conversations a copy may go to, and the copy's send.
 ///
-/// The chooser lists every joined conversation that is not a space where the account may send the message's type on
-/// the wire (`RoomCapabilities.send`: `m.room.encrypted` in an encrypted destination, `m.room.message` otherwise); one
-/// whose answer is not known yet is listed, since the copy goes through the send queue like any message and a refusal
-/// shows as Not Delivered there [S12]. Matrix has no forwarding relation, so the copy is a new `m.room.message` with the
+/// The chooser lists the conversations `ForwardDestinations` names: every joined conversation that is not a space where
+/// the account may send the message's type on the wire, one whose answer is not known yet included. Matrix has no forwarding relation, so the copy is a new `m.room.message` with the
 /// message's content as the user sees it: the decrypted payload of an encrypted message, the latest edit's
 /// `m.new_content` of an edited one, without the original's `m.relates_to` (a reply, a thread or an edit belongs to the
 /// original conversation) and with an empty `m.mentions`, so the copy notifies nobody (`mentions.md`); a legacy reply
-/// fallback goes with the reply it quoted (`ReplyFallback`). Whether the message is a reply is read from the stored
-/// event's cleartext `m.relates_to`, as the timeline reads it: an encrypted event's payload never holds one (EI S7), so an
-/// encrypted reply's quote of its parent never reaches a conversation the parent was not in. It is sent through the
-/// account's send path, which encrypts it for an encrypted destination (EI 1.17).
+/// fallback goes with the reply it quoted (`ReplyFallback`). Whether the message is a reply is read as the timeline reads
+/// it (`EventClassifier`, `SearchClassifier`): from the stored event's cleartext `m.relates_to`, since an encrypted
+/// event's payload never holds one (EI S7), and never for an edit's `m.new_content`, which is shown as a message that
+/// replies to nothing. Every `mx-reply` element leaves the formatted body whatever the relation, as the timeline's
+/// sanitiser removes it, so a quote the user never saw (perhaps from an encrypted conversation) never reaches the
+/// destination. It is sent through the account's send path, which encrypts it for an encrypted destination (EI 1.17).
 ///
 /// ```swift
 /// let forwarding = MessageForwarding(user: me, readers: surface.readers, sends: surface.sends)
-/// let choices = await forwarding.destinations(locale: locale)
+/// let choices = try await forwarding.destinations(locale: locale)
 /// _ = await forwarding.forward(event, to: choices[0].room)
 /// ```
 nonisolated package struct MessageForwarding: Sendable {
@@ -43,36 +43,19 @@ nonisolated package struct MessageForwarding: Sendable {
         self.sends = sends
     }
 
-    /// The conversations a forwarded message may go to, by name (see the type's documentation); none when the store
-    /// cannot be read.
-    package func destinations(locale: Locale) async -> [ConversationChoice] {
-        guard let type = Self.messageType else {
-            return []
-        }
-        let facts = RoomFacts(account: user)
+    /// The conversations a forwarded message may go to, by name (`ForwardDestinations.rooms`, the rule the menu's Forward…
+    /// follows); a store that cannot be read throws why, as `forward(_:to:)` reports it, so the press says so rather than
+    /// reading as a chooser with nothing to offer.
+    package func destinations(locale: Locale) async throws(CommandSubmitFailure) -> [ConversationChoice] {
+        let user = user
         do {
-            let named = try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
-                var found: [(RoomId, RoomDisplayName?)] = []
-                for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
-                    let name: RoomDisplayName?
-                    switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-                    case .summarised(let summary) where summary.kind == .space: continue
-                    case .summarised(let summary): name = summary.displayName
-                    case .notSummarised: name = nil
-                    }
-                    if case .denied = try facts.capabilities(of: room, in: snapshot).send(type) {
-                        continue
-                    }
-                    found.append((room, name))
-                }
-                return found
-            }.value
+            let named = try await readers.read { snapshot throws(StoreFailure) in try ForwardDestinations.rooms(of: user, in: snapshot) }.value
             return named.map { room, name in
                 ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             Log.ui.error("the conversations to forward to could not be read: \(String(describing: error), privacy: .public)")
-            return []
+            throw CommandSubmitFailure(error)
         }
     }
 
@@ -83,9 +66,9 @@ nonisolated package struct MessageForwarding: Sendable {
             content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
         } catch {
             Log.ui.error("a forwarded message could not be read: \(String(describing: error), privacy: .public)")
-            return .failed
+            return .failed(CommandSubmitFailure(error))
         }
-        guard let content, let type = Self.messageType else {
+        guard let content, let type = ForwardDestinations.messageType else {
             return .notForwardable
         }
         let send = SendRoomEventCommand(room: destination, transaction: .generate(), eventType: type, content: content, kind: .message, target: .none)
@@ -94,12 +77,9 @@ nonisolated package struct MessageForwarding: Sendable {
             return .sent
         } catch {
             Log.ui.error("a forwarded message could not be recorded: \(String(describing: error), privacy: .public)")
-            return .failed
+            return .failed(error)
         }
     }
-
-    /// `m.room.message`, the one type Forward… sends; nil only if the identifier rules ever refused the name.
-    static let messageType = try? EventType("m.room.message")
 
     /// The content a copy of `event` carries, read in `snapshot`; nil when the store does not hold the event, it is not
     /// an `m.room.message` (or not decrypted yet), or it was removed.
@@ -109,29 +89,55 @@ nonisolated package struct MessageForwarding: Sendable {
         else {
             return nil
         }
-        var shown = original.content
+        var edit: JSONObject?
         if case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let editing) = effective.edit,
-            case .interned(let edit) = try snapshot.lookup(editing), let replacement = try readable(edit.nid, in: snapshot),
+            case .interned(let stored) = try snapshot.lookup(editing), let replacement = try readable(stored.nid, in: snapshot),
             case .object(let newContent) = replacement.content["m.new_content"]
         {
-            shown = newContent
+            edit = newContent
         }
-        return copy(of: shown, replying: original.relation.flatMap(Self.inReplyTo) != nil)
+        return copy(of: original.content, relation: original.relation, edit: edit)
+    }
+
+    /// The copy of a message whose content is `content` and whose cleartext relation is `relation`, shown as `edit` (the
+    /// latest edit's `m.new_content`) when it was edited: the timeline shows an edit's new content as a message that
+    /// replies to nothing (`EventClassifier`, `SearchClassifier`), so it keeps a leading quote of its own, while the
+    /// unedited reply loses its fallback.
+    static func copy(of content: JSONObject, relation: JSONValue?, edit: JSONObject?) -> JSONObject? {
+        if let edit {
+            return copy(of: edit, replying: false)
+        }
+        return copy(of: content, replying: relation.flatMap(Self.inReplyTo) != nil)
     }
 
     /// `content` as a copy sends it: without its relation, its edit's new content and its mentions, with an empty
-    /// `m.mentions`, and without a legacy reply fallback when the original replied; nil when it has no text to show
-    /// (a removed message keeps neither `msgtype` nor `body`).
+    /// `m.mentions`, and without a legacy reply fallback; nil when it has no text to show (a removed message keeps neither
+    /// `msgtype` nor `body`).
+    ///
+    /// The HTML loses every `mx-reply` element whatever `replying` says (`ReplyFallback.strip(html:)`), and is dropped with
+    /// its `format` when nothing else was in it. The body loses its leading `> ` lines when the message is a reply, or
+    /// when its HTML held an `mx-reply` and keeps something else, the quote those lines repeat; a message that replies to
+    /// nothing otherwise keeps a leading quote of its own, as its row shows it.
     static func copy(of content: JSONObject, replying: Bool) -> JSONObject? {
         guard case .string = content["msgtype"], case .string(let body) = content["body"] else {
             return nil
         }
         var copy = JSONObject(members: content.members.filter { !Self.originalOnly.contains($0.key) })
-        if replying {
-            copy["body"] = .string(ReplyFallback.strip(body: body))
-            if case .string(let formatted) = content["formatted_body"] {
-                copy["formatted_body"] = .string(Self.strippingReplyElement(formatted))
+        var quoted = replying
+        if content["format"] == .string("org.matrix.custom.html"), case .string(let formatted) = content["formatted_body"] {
+            switch ReplyFallback.strip(html: formatted) {
+            case .unchanged:
+                break
+            case .stripped(let html?):
+                copy["formatted_body"] = .string(html)
+                quoted = true
+            case .stripped(nil):
+                copy["formatted_body"] = nil
+                copy["format"] = nil
             }
+        }
+        if quoted {
+            copy["body"] = .string(ReplyFallback.strip(body: body))
         }
         copy["m.mentions"] = .object(JSONObject())
         return copy
@@ -139,14 +145,6 @@ nonisolated package struct MessageForwarding: Sendable {
 
     /// The keys that belong to the original event only.
     private static let originalOnly: Set<JSONKey> = ["m.relates_to", "m.new_content", "m.mentions"]
-
-    /// `html` without a leading `<mx-reply>` element, the HTML half of a legacy reply fallback.
-    private static func strippingReplyElement(_ html: String) -> String {
-        guard html.hasPrefix("<mx-reply>"), let end = html.range(of: "</mx-reply>") else {
-            return html
-        }
-        return String(html[end.upperBound...])
-    }
 
     /// The event a relation's `m.in_reply_to` names.
     private static func inReplyTo(_ relation: JSONValue) -> String? {
@@ -208,6 +206,6 @@ nonisolated package enum ForwardOutcome: Sendable, Equatable {
     case sent
     /// The message cannot be forwarded: it is not stored, not a message, not decrypted yet, or removed.
     case notForwardable
-    /// The store could not be read or the send could not be recorded.
-    case failed
+    /// The store could not be read, or the send could not be recorded, for this reason; nothing was sent.
+    case failed(CommandSubmitFailure)
 }

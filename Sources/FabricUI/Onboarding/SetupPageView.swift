@@ -429,7 +429,7 @@ package final class SetupPageView: NSView {
             popUp.addItem(withTitle: name)
             popUp.lastItem?.representedObject = code
         }
-        popUp.setAccessibilityLabel(SetupCopy.regionLabel)
+        popUp.setVoiceOverLabel(SetupCopy.regionLabel)
         popUp.cell?.setAccessibilityLabel(SetupCopy.regionLabel)
         let target = ClosureButtonTarget { [weak self, weak popUp] in
             guard let code = popUp?.selectedItem?.representedObject as? String, let region = PhoneRegion(code: code) else {
@@ -450,7 +450,7 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? NSSecureTextField() : NSTextField()
+        let view: NSTextField = field.kind == .secure ? SetupSecureField() : SetupPlainField()
         view.isEditable = true
         view.isSelectable = true
         view.usesSingleLineMode = true
@@ -753,6 +753,50 @@ extension SetupPageView: NSTextFieldDelegate {
         case #selector(NSResponder.insertBacktab(_:)): moveFocus(from: control, forward: false)
         default: false
         }
+    }
+}
+
+/// A setup page's password field. AppKit's secure field stores a value set through Accessibility (a password manager,
+/// Voice Control, the acceptance runner) in its cell behind the field editor and never tells its delegate, so the page
+/// never saw it and asked for the password again; this one takes such a value as an edit (`takeAccessibilityText`).
+final class SetupSecureField: NSSecureTextField {
+    /// Takes a text as an edit; anything else as AppKit does.
+    override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        if !takeAccessibilityText(accessibilityValue) {
+            super.setAccessibilityValue(accessibilityValue)
+        }
+    }
+}
+
+/// A setup page's plain text field. AppKit's field reports a value set through Accessibility only while the field is
+/// being edited, so a value set while another field has the focus, or in a window no display shows, never reached the
+/// page; this one takes such a value as an edit (`takeAccessibilityText`).
+final class SetupPlainField: NSTextField {
+    /// Takes a text as an edit; anything else as AppKit does.
+    override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        if !takeAccessibilityText(accessibilityValue) {
+            super.setAccessibilityValue(accessibilityValue)
+        }
+    }
+}
+
+/// How a setup page's fields take a text set through Accessibility (`SetupSecureField`, `SetupPlainField`).
+extension NSTextField {
+    /// Takes `accessibilityValue`, when it is a text, as an edit: into the field editor while the field is being edited
+    /// and reported as the field editor reports a typed change, otherwise as the field's value, reported to the delegate
+    /// as a typed change is. Returns false, changing nothing, for any other value.
+    fileprivate func takeAccessibilityText(_ accessibilityValue: Any?) -> Bool {
+        guard let text = accessibilityValue as? String else {
+            return false
+        }
+        if let editor = currentEditor() {
+            editor.string = text
+            textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
+        } else {
+            stringValue = text
+            delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: self))
+        }
+        return true
     }
 }
 

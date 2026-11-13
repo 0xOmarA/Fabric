@@ -8,6 +8,9 @@ internal import ApplicationServices
 /// holding an `AXUIElement` can only be narrowed with an unchecked downcast (the checked `as?` is refused because a
 /// Core Foundation cast "always succeeds"), so the type identifier is compared first. Every other Accessibility call
 /// the driver makes takes and returns plain values and lives outside this file.
+///
+/// Safety: each out-pointer is a local that outlives its call, Swift owns the objects returned through them, and a
+/// value is narrowed to `AXUIElement` only after its type identifier says it is one.
 enum AccessibilityCalls {
     /// The value of `attribute`, or nothing when the element has no such attribute or did not answer.
     static func copyAttribute(_ attribute: String, of element: AXUIElement) -> CFTypeRef? {

@@ -1,6 +1,8 @@
 import FabricAppRole
 import FabricCallMedia
 import FabricCore
+import FabricPlatform
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -14,6 +16,7 @@ struct AppLaunchOptionsTests {
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
             "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org", "FABRIC_WINDOW_SCREEN": "builtin",
+            "FABRIC_SUITE_FRAMES": "timer",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -48,6 +51,30 @@ struct AppLaunchOptionsTests {
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
     }
 
+    /// A suite bundle on its own data root runs its agent as the launchd job `FABRIC_AGENT_LABEL` names, and its signals
+    /// carry that root's namespace; on the channel's root it keeps the bundle's item and the channel's namespace; a
+    /// production bundle ignores the label.
+    @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() {
+        // Arrange
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
+
+        // Act
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let channelRoot = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [AgentJobChoice.variable: "app.fabric.x"], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+
+        // Assert
+        #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
+        #expect(suite.registration == .reconcile)
+        #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
+        #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)
+        #expect(channelRoot.agentJob == .bundleItem)
+        #expect(channelRoot.signalNamespace == BuildIdentity.bundleIdentifier)
+        #expect(production.agentJob == .bundleItem)
+        #expect(production.signalNamespace == BuildIdentity.bundleIdentifier)
+    }
+
     /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls
     /// run on the suite bundle's media configuration, which opens no device, and its alert sounds are recorded, never
     /// played. The shipping app keeps the Mac's devices, and the suite key the call engine's gate refuses is the one the
@@ -71,6 +98,42 @@ struct AppLaunchOptionsTests {
         #expect(shippingMedia.captureAccess == .requestWhenNeeded)
         #expect(shippingMedia.audio != .silent)
         #expect(SystemDeviceGate.suiteKey == AppLaunchOptions.suiteKey)
+    }
+
+    /// The window's frames come from its display link in a production bundle whatever `FABRIC_SUITE_FRAMES` says, so a
+    /// stray environment value can never take the shipping app off the display path; a suite bundle takes a timer only
+    /// for exactly `timer`.
+    @Test func onlyASuiteBundleTakesTheTimerFrameSource() {
+        // Arrange
+        let timer = [SuiteFramesChoice.variable: "timer"]
+
+        // Act
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: timer, benchmarks: .included)
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: timer, benchmarks: .excluded)
+        let unset = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+        let other = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [SuiteFramesChoice.variable: "Timer "], benchmarks: .excluded)
+
+        // Assert
+        #expect(production.frames == .display)
+        #expect(AppLaunchOptions.production.frames == .display)
+        #expect(suite.frames == .timer)
+        #expect(unset.frames == .display)
+        #expect(other.frames == .display)
+    }
+
+    /// The display choice makes the window's display link and the timer choice a timer, so what the options read is
+    /// what the window gets.
+    @Test @MainActor func eachFramesChoiceMakesItsSource() {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+
+        // Act
+        let display = SuiteFramesChoice.display.sources(time: time)
+        let timer = SuiteFramesChoice.timer.sources(time: time)
+
+        // Assert
+        #expect(display is DisplayLinkFrames)
+        #expect(timer is TimerFrames)
     }
 
     /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.

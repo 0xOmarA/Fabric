@@ -67,6 +67,8 @@ package final class ComposerController: NSObject {
     let suggestionSource: any AutocompleteSource
     /// Whether the autocomplete popup goes on screen, which an edit in place shares.
     let presentation: SurfacePresentation
+    /// The emoji picker the box's or the edit's Emoji opened last, while it shows.
+    package internal(set) var emojiPicker: EmojiPickerController?
     /// The message as it was loaded for editing, read back from the text view, which an unchanged edit leaves alone.
     private var editOriginal: RichDocument?
 
@@ -142,7 +144,7 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
-    /// A composer that edits `message` in place (DESIGN.md C61, Slack's `composer/047`): the same room, timeline,
+    /// A composer that edits `message` in place (DESIGN.md C61, Slack's `message-actions/033`): the same room, timeline,
     /// suggestions, clocks and questions, loaded with the message, and a draft store that keeps nothing, so neither its
     /// keystrokes nor its sent edit touch this composer's text or saved draft.
     package func makeEditor(for message: EditableMessage) -> ComposerController {
@@ -235,10 +237,16 @@ package final class ComposerController: NSObject {
         autocomplete.popup.panel
     }
 
-    /// Hides the autocomplete popup and forgets its query, and so does every edit in place made from this composer (the
-    /// composer's account left, 3.19).
+    /// The autocomplete popup, whose rows tests and renders read.
+    package var autocompletePopup: AutocompletePopup {
+        autocomplete.popup
+    }
+
+    /// Hides the autocomplete popup and forgets its query, and closes the emoji picker, and so does every edit in place
+    /// made from this composer (the composer's account left, 3.19; an edit taken away).
     package func dismissSuggestions() {
         autocomplete.dismiss()
+        emojiPicker?.close()
         for editor in editors.allObjects {
             editor.dismissSuggestions()
         }
@@ -262,6 +270,12 @@ package final class ComposerController: NSObject {
     func setNotice(_ newNotice: ComposerNotice?) {
         notice = newNotice
         stateChanged()
+    }
+
+    /// Shows `notice` for something the window did from this composer's card that did not happen (Forward…'s failures,
+    /// DESIGN.md 3.8.5). It goes as every notice does: when the user edits the text or sends.
+    package func showNotice(_ notice: ComposerNotice) {
+        setNotice(notice)
     }
 
     /// Tells the surface the composer changed.

@@ -8,6 +8,7 @@ import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Observation
+import Synchronization
 import Testing
 
 @testable import FabricSync
@@ -201,14 +202,28 @@ struct TranscriptControllerTests {
 
 /// A day reader the test moves to the next day; observable, as the composition's reader of the system's day is, so a
 /// change asks the timeline for a frame.
-@Observable
-final class SteppedDay: TranscriptDayReading, @unchecked Sendable {
-    /// The day it reads.
-    var current: TranscriptToday
+final class SteppedDay: TranscriptDayReading, Observable {
+    /// Observation bookkeeping: a read of `current` registers it, a change tells its observers.
+    private let registrar = ObservationRegistrar()
+    /// The day it reads, behind a lock, since the timeline may read it from any thread.
+    private let day: Mutex<TranscriptToday>
 
     /// A reader of `day`.
     init(_ day: TranscriptToday) {
-        current = day
+        self.day = Mutex(day)
+    }
+
+    /// The day it reads; the test sets it to move to another day.
+    var current: TranscriptToday {
+        get {
+            registrar.access(self, keyPath: \.current)
+            return day.withLock { $0 }
+        }
+        set {
+            registrar.withMutation(of: self, keyPath: \.current) {
+                day.withLock { $0 = newValue }
+            }
+        }
     }
 
     /// The day.

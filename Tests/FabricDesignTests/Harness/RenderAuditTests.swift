@@ -247,11 +247,61 @@ struct RenderAuditTests {
         #expect(MotionAudit.findings(in: still, reduceMotion: .off).map(\.problem) == [.motionMissing(step: "receive", keyPath: "position.y")])
     }
 
+    /// The matrix's accessibility audit leaves out exactly the system parts the VoiceOver sweep leaves out (one filter,
+    /// FabricUI's `AccessibilityAudit.isSystemPart`): the traffic lights, the toolbar's item viewers and a scroller's
+    /// arrows and pages, so a main-window render reports none of them; a finding about Fabric's own control stays.
+    @Test func renderAccessibilityLeavesOutTheSweepsSystemParts() {
+        // Arrange
+        let parts = ["_NSThemeCloseWidget[0]", "NSToolbarItemViewer[2]", "NSThemeWidget[1]", "NSAccessibilityScrollerPart[0]"]
+        let system = parts.map { FabricUI.AuditFinding.missingLabel(path: ["NSThemeFrame", $0], role: "AXButton") }
+        let own = FabricUI.AuditFinding.missingLabel(path: ["FieldView", "NSButton[3]"], role: "AXButton")
+
+        // Act
+        let left = system.filter { !RenderAccessibility.isSystemWidget($0) }
+
+        // Assert
+        #expect(left.isEmpty, "\(left)")
+        #expect(!RenderAccessibility.isSystemWidget(own))
+        #expect(parts.allSatisfy { FabricUI.AccessibilityAudit.isSystemPart(named: $0) })
+    }
+
     /// `colour` resolved in the appearance `name`, in sRGB.
     static func srgb(_ colour: NSColor, in name: NSAppearance.Name) -> SRGBColour? {
         guard let appearance = NSAppearance(named: name) else {
             return nil
         }
         return Resolved.record(colour, slot: .fill, in: appearance)?.colour
+    }
+
+    /// Glass whose width ends in half a point (the message box beside the profile panel is 531.5 pt wide) keeps its
+    /// content in the critic pass: its content's snapshot is taken at 2x as any other is, never refused for the half
+    /// pixel, so the platter is never painted empty over the box. The red swatch's centre lies at x 400 + 20 + 40 + 100
+    /// and, from the top, 900 - (20 + 10 + 20 + 30), at 2x.
+    @Test func glassHalfAPointWideKeepsItsContent() throws {
+        // Arrange
+        let window = FixtureWindows.make()
+        let content = try #require(window.contentView)
+        let accessory = GlassFixtures.region(.bottomAccessory, frame: NSRect(x: 400, y: 20, width: 600, height: 120))
+        let container = NSGlassEffectContainerView(frame: accessory.bounds)
+        let holder = NSView(frame: container.bounds)
+        let glass = GlassFixtures.capsule(frame: NSRect(x: 20, y: 10, width: 531.5, height: 100), control: true)
+        glass.cornerRadius = 8
+        let swatch = FixtureWindows.swatch(frame: NSRect(x: 40, y: 20, width: 200, height: 60), colour: .systemRed)
+        glass.contentView?.addSubview(swatch)
+        holder.addSubview(glass)
+        container.contentView = holder
+        accessory.addSubview(container)
+        content.addSubview(accessory)
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let key = try RenderKey(surface: "fixture", state: "half-point-glass", appearance: .light)
+        let red = try #require(Self.srgb(.systemRed, in: .aqua))
+
+        // Act
+        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: run)
+
+        // Assert
+        let pixels = output.criticPixels
+        let centre = try #require(pixels.colour(x: 560 * pixels.scale, y: 820 * pixels.scale))
+        #expect(centre.deltaE(to: red) < 3, "\(centre)")
     }
 }

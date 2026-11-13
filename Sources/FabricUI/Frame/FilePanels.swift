@@ -1,14 +1,36 @@
 package import AppKit
+internal import FabricMedia
 
 /// The open or save panel a form or the composer asks for (`FilePanels`).
 nonisolated package enum FilePanelKind: Sendable, Equatable {
     /// A save panel offering `suggestedName`, which can make new folders: a key export, Export Logs.
     case save(suggestedName: String)
-    /// An open panel for one file and no folders: a profile or room photo, a key import.
+    /// An open panel for one file and no folders: a key import.
     case openFile
+    /// An open panel for one picture and no folders, which offers the image types alone (`PictureTypes.chooserTypes`):
+    /// Choose Photo… for a profile or room photo (DESIGN 3.24.2).
+    case openPicture
     /// An open panel for any number of files and no folders: the composer's Photos… (`visual`: pictures and movies
     /// only) and Files….
     case openFiles(visual: Bool)
+
+    /// Whether an open panel of this kind takes several files: Photos… and Files… do, a key import and Choose Photo…
+    /// take one.
+    package var allowsMultipleSelection: Bool {
+        switch self {
+        case .openFiles: true
+        case .save, .openFile, .openPicture: false
+        }
+    }
+
+    /// Whether an open panel of this kind offers pictures alone (`PictureTypes.chooserTypes`): Choose Photo… does. A
+    /// value rather than a panel, so a test reads it without making one.
+    package var offersPicturesOnly: Bool {
+        switch self {
+        case .openPicture: true
+        case .save, .openFile, .openFiles: false
+        }
+    }
 }
 
 /// The system's open and save panels, each run as a sheet on the window it was asked from, never as a panel of its
@@ -68,10 +90,13 @@ package struct FilePanels {
             panel.nameFieldStringValue = suggestedName
             panel.canCreateDirectories = true
             return (panel, nil)
-        case .openFile, .openFiles:
+        case .openFile, .openPicture, .openFiles:
             let panel = NSOpenPanel()
             panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = kind != .openFile
+            panel.allowsMultipleSelection = kind.allowsMultipleSelection
+            if kind.offersPicturesOnly {
+                panel.allowedContentTypes = PictureTypes.chooserTypes
+            }
             let filter = kind == .openFiles(visual: true) ? VisualFileFilter() : nil
             panel.delegate = filter
             return (panel, filter)

@@ -34,6 +34,11 @@ extension DecryptionService {
     func decryptWaiting(of sessions: [FabricCore.MegolmSessionId], budget: Int, in txn: inout WriteTransaction) throws(StoreFailure)
         -> WaitingRun
     {
+        guard !sessions.isEmpty else {
+            return WaitingRun(summary: WaitingRunSummary(), leftOver: [:])
+        }
+        let interval = Signposts.begin(.cryptoMegolmBatch)
+        defer { interval.end() }
         var candidates: [WaitingCandidate] = []
         var beyond: [FabricCore.MegolmSessionId: RedecryptPriority] = [:]
         var held: [FabricCore.MegolmSessionId: StoredInboundSession] = [:]

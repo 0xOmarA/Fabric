@@ -59,6 +59,9 @@ package final class SQLiteTestWorld: Sendable {
     package let tracking: PowerLossTracking
     /// Everything that changes, under the world's I/O lock.
     private let state: Mutex<WorldState>
+    /// Whether the medium refuses reads now (`refuseReads()`); read on every lock of a WAL index, so kept apart from the
+    /// I/O lock.
+    private let readsRefused = Atomic<Bool>(false)
 
     /// A world over `root`; the VFS registers it.
     init(root: URL, tracking: PowerLossTracking) {
@@ -92,6 +95,25 @@ package final class SQLiteTestWorld: Sendable {
     /// Frees the disk a `fullUntilReleased` fault (or a pending `full`) filled.
     package func releaseFull() {
         state.withLock { $0.space = .available }
+    }
+
+    /// The store under the root cannot be read from now until `allowReads()`: every lock a connection of the world asks
+    /// of a WAL index fails with `SQLITE_IOERR_SHMLOCK` (`errno` `EIO`), so no transaction can begin, not even one whose
+    /// pages a reader still caches, and the connection's statement fails as an I/O error. Releasing a lock still
+    /// succeeds. Reads are not counted calls, so they have no ordinal to arm a fault at: a test that needs a store that
+    /// could not be read refuses reads over the one step it drives, while the rest of the composition is at rest.
+    package func refuseReads() {
+        readsRefused.store(true, ordering: .sequentiallyConsistent)
+    }
+
+    /// Ends `refuseReads()`: the next transaction reads as before.
+    package func allowReads() {
+        readsRefused.store(false, ordering: .sequentiallyConsistent)
+    }
+
+    /// Whether a lock of a WAL index of the world fails now (`refuseReads()`).
+    var refusesReads: Bool {
+        readsRefused.load(ordering: .sequentiallyConsistent)
     }
 
     /// Kills the world now, between two calls, and runs `body` at that instant under the world's lock: the crash

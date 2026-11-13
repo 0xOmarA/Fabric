@@ -67,6 +67,32 @@ struct MentionSuggestionCompositionTests {
         #expect(html.contains(#"<a href="\#(link)">Alice</a>"#))
     }
 
+    /// ":tad" offers `:tada:` first, drawn with its emoji (C58, Slack's `message-actions/060`), and a member row carries
+    /// the person's avatar and user ID; choosing the emoji puts the emoji itself in the message (with the space every
+    /// accepted suggestion takes), which is sent as the text "🎉", never as ":tada:".
+    @Test func emojiCompletionInsertsTheEmojiItself() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        let room = open.rooms[0]
+        await open.openRoom(room)
+        let member = try await Self.type("@Ali", in: open).suggestions.first
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.selectAll(nil)
+        composer.textView.deleteBackward(nil)
+
+        // Act
+        let offered = try await Self.type("party :tad", in: open).suggestions.first
+        let sent = await Self.acceptAndSend(composer, in: open, room: room)
+        await open.close()
+
+        // Assert
+        #expect(member?.leading == .person(userID: AppScene.alice.rawValue) && member?.detail == AppScene.alice.rawValue)
+        #expect(offered == AutocompleteSuggestion(title: ":tada:", insertion: .text("🎉"), leading: .emoji("🎉")))
+        #expect(sent?.content["body"] == "party 🎉" || sent?.content["body"] == "party 🎉 ", "\(String(describing: sent?.content["body"]))")
+    }
+
     /// `@room` is offered where the account's power reaches `notifications.room` and not where it does not; chosen, it
     /// sends `m.mentions.room` true.
     @Test func roomMentionOfferedOnlyWithPermission() async throws {

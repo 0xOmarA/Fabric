@@ -20,7 +20,7 @@ package final class ComposerNoticeRow: ComposerBandView {
         sentence.textColor = FabricColor.color(.composerText)
         sentence.maximumNumberOfLines = 2
         sentence.lineBreakMode = .byTruncatingTail
-        sentence.setAccessibilityRole(.staticText)
+        sentence.setVoiceOverRole(.staticText)
         addSubview(glyph)
         addSubview(sentence)
     }
@@ -33,7 +33,7 @@ package final class ComposerNoticeRow: ComposerBandView {
     /// Shows `text`.
     package func show(_ text: String) {
         sentence.stringValue = text
-        sentence.setAccessibilityLabel(text)
+        sentence.setVoiceOverLabel(text)
         needsLayout = true
     }
 
@@ -154,10 +154,7 @@ package final class ComposerReplyRow: ComposerBandView {
 /// Bulleted List | Quote, Inline Code, Code Block. While the field has the keyboard focus the glyphs are
 /// `composerFormatGlyph` and a format covering the selection shows its cell pressed in `composerText`; without the
 /// focus every glyph greys to `composerGlyphIdle`, as Slack greys its bar. Cells that don't fit the box's width go into
-/// a "More Formatting" menu at the bar's end.
-///
-/// The edit box's cells (C61, `composer/047`) are the same row in its `edit` style: no band of its own (the edit box's
-/// band holds it), Slack's smaller cells closer together, no rules, and Slack's order there, code before the lists.
+/// a "More Formatting" menu at the bar's end. The edit box (C61, `message-actions/033`) shows the same bar along its top.
 package final class ComposerFormattingRow: ComposerBandView {
     /// How a row draws and orders its cells.
     package struct Style: Sendable {
@@ -185,12 +182,6 @@ package final class ComposerFormattingRow: ComposerBandView {
             formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
             cell: CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell), gap: ComposerLayout.cellGap, ruleGap: ComposerLayout.formattingRuleGap,
             band: .composerBand, pressed: .glassFill, glyphScale: 1)
-        /// The edit box's cells (`composer/047`): 26 x 24 pt cells 2.5 pt apart from 6 pt in, no rules, Slack's order there
-        /// (Bold, Italic, Underline, Strikethrough, Inline Code, Numbered List, Bulleted List, Quote, Code Block), and
-        /// Slack's smaller glyphs there, about two thirds of the bar's (Bold's ink 8.5 pt tall against 13).
-        package static let edit = Style(
-            formats: [.bold, .italic, .underline, .strikethrough, .inlineCode, .numberedList, .bulletedList, .quote, .codeBlock], groupStarts: [], leading: 6,
-            cell: CGSize(width: 26, height: 24), gap: 2.5, ruleGap: 0, band: nil, pressed: .composerCellPressed, glyphScale: 0.66)
     }
 
     /// The row's style.

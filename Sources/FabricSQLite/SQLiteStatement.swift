@@ -9,6 +9,10 @@ internal import SQLite3
 /// step after a prepare or a reset starts a run and counts one execution, and the run's SQLite counters
 /// (`SQLITE_STMTSTATUS_VM_STEP`, `FULLSCAN_STEP`, `SORT`, `AUTOINDEX`) join the ledger when the run ends, at its
 /// last step (done or failed), at a reset or when the statement is finalised.
+///
+/// Safety: the `sqlite3_stmt*` lives from its prepare until `finalize()`, which runs once and before its connection
+/// closes; text and blob columns are copied into Swift values before the next step, and bound text and blobs are passed
+/// as `SQLITE_TRANSIENT`, so SQLite copies them before the bind returns.
 @safe package final class SQLiteStatement {
     /// The prepared statement.
     private let handle: OpaquePointer
