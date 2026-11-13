@@ -295,9 +295,12 @@ struct AppLaunchOptionsTests {
 
     /// The process's reading of each choice: as observed, or a stand-in at the chosen value.
     @Test func eachAttentionChoiceMakesItsReading() {
+        // Arrange
+        let choices = [SuiteAttentionChoice.observed, .standIn(.idle)]
+
         // Act
-        let observed = SuiteAttentionChoice.observed.reading()
-        let idle = SuiteAttentionChoice.standIn(.idle).reading()
+        let observed = choices[0].reading()
+        let idle = choices[1].reading()
 
         // Assert
         #expect({ if case .observed = observed { true } else { false } }())
