@@ -20,6 +20,10 @@ internal import Synchronization
 /// if case .known(let now) = await book.now(on: account, time: time, asking: { await versionsDate() }) { stamp(now) }
 /// ```
 package final class HomeserverClockBook: Sendable {
+    /// The token pairs this process received without a schedule on the homeserver's clock, and when they arrived on the
+    /// process's continuous clock: the sign-in's pair recorded by the store creation, each later one by the lease's
+    /// refresher (EI 1.10).
+    package let arrivals = TokenArrivals()
     /// The newest registered estimate of each account.
     private let estimates = Mutex<[AccountKey: ServerClockEstimate]>([:])
     /// The accounts whose homeserver is being asked for a `Date` now, so concurrent readings share one request.

@@ -43,6 +43,8 @@ package actor TokenRefresher {
     let sender: any RequestSender
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
+    /// The pairs this process received without a schedule on the homeserver's clock, and when.
+    let arrivals: TokenArrivals
     /// The continuous clock the yield's wait is measured on.
     let clock: OpenedClock
     /// The process's clocks: the `now` of the refresher's transactions (backbone 3.7).
@@ -69,7 +71,7 @@ package actor TokenRefresher {
     /// a refresh token the server already refused. Fails when the store cannot be read or holds no credentials.
     package static func start(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, time: TimeSource
+        estimate: ServerClockEstimate, arrivals: TokenArrivals, time: TimeSource
     ) async throws(RefresherStartFailure) -> TokenRefresher {
         let lookup: CredentialsLookup
         do {
@@ -84,7 +86,7 @@ package actor TokenRefresher {
             throw .noCredentials
         }
         return TokenRefresher(
-            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
+            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate, arrivals: arrivals,
             clock: .continuous(of: time), time: time, known: KnownCredentials(snapshot),
             standing: await standing(of: account, in: registry))
     }
@@ -144,10 +146,11 @@ package actor TokenRefresher {
         }
     }
 
-    /// Where the stored token stands on this process's estimate of the homeserver clock.
+    /// Where the stored token stands: on this process's estimate of the homeserver clock when the pair has a schedule
+    /// there, otherwise as its arrival in this process says (`undatedPhase()`).
     package func phase() -> TokenPhase {
         guard case .scheduled(let schedule) = known.schedule else {
-            return .unscheduled
+            return undatedPhase()
         }
         guard case .known(let now) = estimate.now else {
             return .unscheduled
@@ -157,6 +160,19 @@ package actor TokenRefresher {
         case .due: return .due
         case .expired: return .expired
         }
+    }
+
+    /// Where a stored pair without a schedule on the homeserver's clock stands (EI 1.10): one this process received is
+    /// due at half the lifetime its answer stated, counted from the answer's arrival on the continuous clock, and expired
+    /// at the whole; one whose answer stated no lifetime is never due. One this process did not receive (the app was
+    /// relaunched, or the agent took the account over) is due at once, so it is refreshed once at the first quiet moment
+    /// rather than at its first rejection; the pair that refresh commits is this process's own. A pair without a refresh
+    /// token, or a session the server ended, is never due.
+    private func undatedPhase() -> TokenPhase {
+        guard case .refreshable = known.refresh, case .open = standing else {
+            return .unscheduled
+        }
+        return arrivals.arrival(of: account, generation: known.generation).phase(at: time.continuousNow)
     }
 
     /// Schedule changes from now on: a new pair's schedule after each commit.
@@ -200,6 +216,7 @@ package actor TokenRefresher {
             try CredentialsRecord.rotate(
                 to: tokens, keeping: .notIssued, generation: next, api: api, schedule: schedule, in: &txn)
         }
+        arrivals.record(tokens, generation: next, for: account)
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
         return next
@@ -228,6 +245,7 @@ package actor TokenRefresher {
             case .delete: try GuestUpgradeRecord.delete(in: &txn)
             }
         }
+        arrivals.record(tokens, generation: next, for: account)
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
         return next
@@ -319,13 +337,15 @@ package actor TokenRefresher {
     /// A refresher over an already read row.
     private init(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, clock: OpenedClock, time: TimeSource, known: KnownCredentials, standing: SessionStanding
+        estimate: ServerClockEstimate, arrivals: TokenArrivals, clock: OpenedClock, time: TimeSource, known: KnownCredentials,
+        standing: SessionStanding
     ) {
         self.writer = writer
         self.account = account
         self.registry = registry
         self.sender = sender
         self.estimate = estimate
+        self.arrivals = arrivals
         self.clock = clock
         self.time = time
         self.known = known

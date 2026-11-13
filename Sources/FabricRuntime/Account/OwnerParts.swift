@@ -140,7 +140,7 @@ struct OwnerParts: Sendable {
             refresher = .running(
                 try await TokenRefresher.start(
                     writer: writer, account: context.key, registry: environment.registry, sender: context.sender, estimate: context.estimate,
-                    time: environment.time))
+                    arrivals: environment.serverClocks.arrivals, time: environment.time))
         } catch {
             Log.identity.notice("no token refresher for this lease: \(String(describing: error), privacy: .public)")
             refresher = .absent

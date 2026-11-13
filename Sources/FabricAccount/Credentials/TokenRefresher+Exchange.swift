@@ -111,13 +111,13 @@ extension TokenRefresher {
                 let received = try await sender.send(
                     Refresh(request: RefreshRequest(refreshToken: token)), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate, arrivedAt: received.receivedAt).issued(orEstimated: estimate.now))
             case .oauth(let session):
                 let request = OAuthTokenRequest(clientId: session.clientId, grant: .refreshToken(token))
                 let received = try await sender.send(
                     OAuthToken(endpoint: session.tokenEndpoint, request: request), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate, arrivedAt: received.receivedAt).issued(orEstimated: estimate.now))
             }
         } catch {
             return .failure(error)
@@ -144,6 +144,7 @@ extension TokenRefresher {
         } catch {
             return storeFailed(error)
         }
+        arrivals.record(tokens, generation: next, for: account)
         record(
             KnownCredentials(
                 generation: next, tokens: tokens, schedule: schedule, keeping: RefreshCapability(row.refresh)))

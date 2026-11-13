@@ -44,7 +44,8 @@ extension SignInFlows {
         }
         let tokens = IssuedTokens(
             access: access, refresh: RefreshTokenGrant(response.refreshToken),
-            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issueInstant(of: received))
+            lifetime: TokenLifetime(milliseconds: response.expiresInMs), issuedAt: issueInstant(of: received),
+            arrival: .received(received.receivedAt))
         return SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: device, api: .legacy, tokens: tokens, signIn: .password)
     }
 

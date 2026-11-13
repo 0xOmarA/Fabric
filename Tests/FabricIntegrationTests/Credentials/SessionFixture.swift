@@ -240,7 +240,7 @@ final class SessionFixture: Sendable {
             store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
         let estimate = ServerClockEstimate(time: ownerClocks.timeSource)
         let refresher = try await TokenRefresher.start(
-            writer: writer, account: account, registry: registry, sender: coordinator, estimate: estimate,
+            writer: writer, account: account, registry: registry, sender: coordinator, estimate: estimate, arrivals: TokenArrivals(),
             time: ownerClocks.timeSource)
         return SessionOwner(writer: writer, refresher: refresher, estimate: estimate)
     }

@@ -13,9 +13,13 @@ import Synchronization
 final class ScriptedSender: RequestSender {
     /// The scripts and the log.
     private let state = Mutex(SenderScript())
+    /// The clocks that stamp each answer's arrival, as the coordinator's `receipts` do.
+    private let receipts: TimeSource
 
-    /// An empty script.
-    init() {}
+    /// An empty script whose answers arrive on `receipts`' continuous clock.
+    init(receipts: TimeSource = .system) {
+        self.receipts = receipts
+    }
 
     /// Appends `answer` to the script of `operation`; `times` answers that many requests with it.
     func script(_ operation: OperationID, _ answer: ScriptedAnswer, times: Int = 1) {
@@ -51,7 +55,7 @@ final class ScriptedSender: RequestSender {
         guard let answer else {
             throw .localFault(.unclassifiedTransportOutcome)
         }
-        return try await Self.resolve(answer, as: E.Response.self, trace: options.trace)
+        return try await Self.resolve(answer, as: E.Response.self, trace: options.trace, receipts: receipts)
     }
 
     /// The same as `send`.
@@ -63,23 +67,23 @@ final class ScriptedSender: RequestSender {
 
     /// The value or failure an answer stands for, after its gate opened.
     private static func resolve<Response: Sendable>(
-        _ answer: ScriptedAnswer, as type: Response.Type, trace: TraceID
+        _ answer: ScriptedAnswer, as type: Response.Type, trace: TraceID, receipts: TimeSource
     ) async throws(NetworkFailure) -> Received<Response> {
         switch answer {
         case .value(let value, let date):
             guard let typed = value as? Response else {
                 throw .localFault(.unclassifiedTransportOutcome)
             }
-            return Received(value: typed, receivedAt: .now, serverDate: date, trace: RequestTrace(id: trace, attempt: 1))
+            return Received(value: typed, receivedAt: receipts.continuousNow, serverDate: date, trace: RequestTrace(id: trace, attempt: 1))
         case .failure(let failure):
             throw failure
         case .held(let gate, let inner):
             switch await gate.wait() {
-            case .opened: return try await resolve(inner, as: type, trace: trace)
+            case .opened: return try await resolve(inner, as: type, trace: trace, receipts: receipts)
             case .cancelled: throw .cancelled
             }
         case .computed(let make):
-            return try await resolve(make(), as: type, trace: trace)
+            return try await resolve(make(), as: type, trace: trace, receipts: receipts)
         }
     }
 
