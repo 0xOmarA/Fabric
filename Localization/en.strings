@@ -1560,14 +1560,38 @@
 /* Line in place of the message box in a conversation another member replaced with a new one. */
 "standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
 
-/* Button beside that line that joins the new conversation where needed and opens it. */
+/* Button beside that line that opens the new conversation, which the user is already in; it sends nothing. */
 "standingGoToNewRoom" = "Go to New Room";
+
+/* Button beside that line that joins the new conversation, which the user is not in yet, and opens it. */
+"standingJoinNewRoom" = "Join New Room";
+
+/* Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation. */
+"standingJoinNewRoomHelp" = "Joins the new conversation. The people there will see you join.";
 
 /* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
 "detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
 
-/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+/* Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing. */
 "detailsGoToEarlierConversation" = "Go to Earlier Conversation";
+
+/* Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it. */
+"detailsJoinEarlierConversation" = "Join Earlier Conversation";
+
+/* Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation. */
+"detailsJoinEarlierConversationHelp" = "Joins the earlier conversation. The people there will see you join.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation. */
+"detailsEarlierBanned" = "You were banned from the earlier conversation, so you can't join it.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation. */
+"detailsEarlierNeedsInvitation" = "You need an invitation to join the earlier conversation.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation. */
+"detailsEarlierUnreachable" = "Your server can't join the earlier conversation.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests. */
+"detailsEarlierGuestsNotAllowed" = "The earlier conversation doesn't allow guests.";
 
 /* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
 "standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";

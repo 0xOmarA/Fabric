@@ -5055,7 +5055,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   old room's `m.room.tombstone`, as v1.16 asks) through the focus [S8.6]
   (`RoomUpgradeNavigation.goToPredecessor`, the A32 repair). When the user is
   not in the old room the action reads "Join Earlier Room" and joins with
-  `via` set to the server of the create event's sender. Gating: for a full
+  `via` set to the server of the create event's sender; its tooltip and
+  VoiceOver help say the people there will see the join, and "Go to Earlier
+  Room" never joins. The details' About tab offers the same way back
+  (Go to Earlier Conversation or Join Earlier Conversation, by the same rule)
+  once it has read whether the user may join: a ban, a summary that needs an
+  invitation or a request, or a server answering it has no such room gives a
+  line saying so and no control. Gating: for a full
   account it is offered whenever `predecessor.room_id` is a valid room ID; a
   guest (ES 1.4.7) is offered it while the old room's guest access allows a
   guest or is unknown, and when that fact refuses guests the action is gone
@@ -6822,13 +6828,21 @@ Additions of CR-W14-22:
   Block is also left out when the invite's sender is not known (an invite
   whose stripped member event carries no sender), since there is no one to
   ignore.
-- Go to New Room calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
-  headless upgrade repair). When the user is joined to the successor it is
-  selected at once. Otherwise the bar reads "Joining…" while Fabric joins
-  the room named by the tombstone's `replacement_room` by room ID with `via`
-  set to the tombstone sender's server (`room_upgrades.md`), then selects it;
-  the old room's tags and settings carry over (`MigrateRoomSettingsCommand`).
-  A failure shows the [S21] wording with Try Again (a guest's per [S22]).
+- The button says what a press does, since a join is seen by everyone in the
+  new room (the lead's rule of 2026-11-13: nothing another person sees happens
+  without an act whose meaning is plain). Go to New Room shows only where the
+  user is joined to the successor: it selects it and sends nothing. Where the
+  gate below gives a join, the button reads Join New Room, its tooltip and
+  VoiceOver help "Joins the new conversation. The people there will see you
+  join.", and it calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
+  headless upgrade repair) with the join allowed: the bar reads "Joining…"
+  while Fabric joins the room named by the tombstone's `replacement_room` by
+  room ID with `via` set to the tombstone sender's server
+  (`room_upgrades.md`), then selects it; the old room's tags and settings
+  carry over (`MigrateRoomSettingsCommand`). A failure shows the [S21] wording
+  with Try Again (a guest's per [S22]). Go to New Room never joins: pressed
+  where the user is no longer in the successor, it sends nothing and the bar
+  reads the gate again.
 - Go to New Room's gate (owner decision 15). This is the action's one gate:
   `RoomUpgradeNavigation.offer(for:)` computes it, and this bar is the one
   place that shows its answer: the Room upgraded row and the join slot of the
@@ -6837,8 +6851,8 @@ Additions of CR-W14-22:
   never differently. In order, first match wins:
   - The tombstone's `replacement_room` is missing or not a valid room ID: no
     action anywhere (and no Room upgraded bar).
-  - The user is joined to the successor: Go to New Room, which selects it;
-    nothing else is checked.
+  - The user is joined to the successor: Go to New Room, which selects it and
+    sends nothing; nothing else is checked.
   - A full account, under the preview pane's summary gate (3.15: the server
     advertises v1.15 or later, or lists `im.nheko.summary`): Fabric reads the
     successor's summary through `DirectoryReader.summary(of:via:)` with the
@@ -6846,7 +6860,7 @@ Additions of CR-W14-22:
     the join conditions above on its `room_version`, `join_rule` and
     `allowed_room_ids`. The room-version row gives "This conversation
     continues in a new room example.org can't join", naming the user's
-    server, with no button. Join gives Go to New Room, which joins. Ask to
+    server, with no button. Join gives Join New Room, which joins. Ask to
     Join (a `knock` successor, or a `knock_restricted` one whose allowed rooms
     the user is in none of) gives Go to New Room, which here opens the
     successor's preview [S15] with its bar at Ask to Join and sends nothing
@@ -6863,10 +6877,10 @@ Additions of CR-W14-22:
     `guest_access.md`'s list for guests). A `200` answer whose
     `guest_access` is not `can_join` gives "The new room doesn't allow
     guests" with Create Account… ([S22]) and no Go to New Room; `can_join`
-    gives Go to New Room. Any error leaves it unknown. The guest's gate reads
+    gives Join New Room. Any error leaves it unknown. The guest's gate reads
     no summary of the successor.
   - Anything not known (the summary unread, failed or outside the gate, a
-    guest's state read failed): Go to New Room, since unknown means offered,
+    guest's state read failed): Join New Room, since unknown means offered,
     and a refused join takes the [S21] path ([S22] for a guest).
   The gate's answer is the same wherever the bar shows it. Every state that
   reaches the old room keeps a way to the successor while the gate offers
