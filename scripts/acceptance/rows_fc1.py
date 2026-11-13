@@ -55,22 +55,24 @@ def fc1(t: Row) -> None:
 
     # The list header's scope name: one real click opens its menu. It is a plain view, which AppKit would spend the
     # first click on bringing the window forward for; FirstClick.swift makes it take the click.
-    scopes = [n for n in app.tree() if n.get("role") == "AXMenuButton" and n.get("label")]
-    scope = next((n for n in scopes if "alice" in n["label"].lower()), scopes[0] if scopes else None)
+    # The list header holds the window's one menu button (the scope's), named by its account or space.
+    scopes = [n for n in app.tree() if n.get("role") == "AXMenuButton"]
+    scope = scopes[0] if len(scopes) == 1 else None
+    name = (scope.get("description") or scope.get("title") or scope.get("label") or "") if scope else ""
     if scope is None:
-        failures.append(f"the list header's scope name is not in the window's Accessibility tree ({len(scopes)} menu buttons)")
+        failures.append(f"the window shows {len(scopes)} menu buttons, not the list header's scope name alone")
     else:
-        app.click(f"role=AXMenuButton;label={scope['label']}")
+        app.click(f"path={scope['path']}")
         try:
             t.wait("the scope's menu to open after one real click on the scope name",
                    lambda: [n for n in app.tree() if n["role"] == "AXMenu"], 10)
             items = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
-            t.note(f"one real click on the scope name “{scope['label']}” opened its menu: {items[:8]}")
+            t.note(f"one real click on the scope name “{name}” ({scope['path']}) opened its menu: {items[:8]}")
             app.ax("action", "role=AXMenu", "AXCancel", check=False)
             t.wait("the scope's menu to close", lambda: not [n for n in app.tree() if n["role"] == "AXMenu"], 10)
         except Fail:
             failures.append(f"a person coming from another app who clicks the list header's scope name "
-                            f"“{scope['label']}” once sees nothing happen: no menu opened after one real click")
+                            f"“{name}” once sees nothing happen: no menu opened after one real click")
 
     # A link in the message is not clicked: its Accessibility element keeps the frame of its first layout (it stays at
     # the same place when a later message moves the link up) and says it is not enabled, so a click at its frame does
