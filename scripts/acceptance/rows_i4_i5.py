@@ -300,9 +300,10 @@ def echo_while_held(t: Row, app: Any, proxy: HoldingProxy, hold: Hold, text: str
                           f"({'the send had reached the proxy' if hold.exchange else 'the send had not even reached the proxy yet'})")
     upper = (end - pressed) * 1000
     resolution = (end - start) * 1000
-    t.note(f"press Send to echo: at most {upper:.0f} ms (the first reading that showed it ended then; one reading of the "
-           f"window takes {resolution:.0f} ms) against the budget of {ECHO_BUDGET_MS:g} ms p95. An outside reading this "
-           f"coarse cannot show the budget held; it shows the echo did not wait for the network")
+    verdict = "within" if upper <= ECHO_BUDGET_MS else "OVER"
+    t.note(f"press Send to echo: at most {upper:.0f} ms, {verdict} the budget of {ECHO_BUDGET_MS:g} ms p95 (reported, "
+           f"never the result: an outside upper bound, and one reading of the window takes {resolution:.0f} ms; it "
+           f"shows the echo did not wait for the network)")
     return sampler
 
 
@@ -476,7 +477,15 @@ def measure(t: Row, proxy: HoldingProxy, processes: Dict[str, int], seconds: flo
     before = {name: rusage(pid) for name, pid in processes.items()}
     ps_before = {name: ps(pid) for name, pid in processes.items()}
     top = Top(list(processes.values()), seconds)
-    t.wait(f"the {seconds:g} s idle window (top -l)", top.done, seconds + 120, interval=1)
+    try:
+        t.wait(f"the {seconds:g} s idle window (top -l)", top.done, seconds + 120, interval=1)
+    finally:
+        if top.process.poll() is None:
+            top.process.terminate()
+            try:
+                top.process.wait(5)
+            except subprocess.TimeoutExpired:
+                top.process.kill()
     after = {name: rusage(pid) for name, pid in processes.items()}
     end = time.monotonic()
     tops = top.columns()
