@@ -199,10 +199,12 @@ package struct MCPServerCommand: Sendable {
     /// A label for its stderr log.
     package let label: String
 
-    /// `FabricHost --mcp-relay --port <port> --client-identity <identity>` (agent access 3.10).
-    package static func relay(host: URL, port: UInt16, identity: String) -> MCPServerCommand {
+    /// `FabricHost --mcp-relay --port <port> --client-identity <identity>` (agent access 3.10), with `--claude-channel`
+    /// when `channel`: the live-events entry's connection (8.7).
+    package static func relay(host: URL, port: UInt16, identity: String, channel: Bool = false) -> MCPServerCommand {
         MCPServerCommand(
-            executable: host, arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity], label: identity)
+            executable: host,
+            arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity] + (channel ? ["--claude-channel"] : []), label: identity)
     }
 
     /// The bundled bridge `Contents/Helpers/fabric-mcp` of an assembled `Fabric.app`, with no argument, as a client

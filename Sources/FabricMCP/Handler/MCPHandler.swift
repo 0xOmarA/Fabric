@@ -62,6 +62,12 @@ package struct PeerContext: Sendable {
         self.relay = relay
         self.connection = connection
     }
+
+    /// Whether the connection is a Claude Code channel connection (`--claude-channel`, agent access 8.7), whose legacy
+    /// session carries `notifications/claude/channel`.
+    package var takesChannelPushes: Bool {
+        mode == .claudeChannel
+    }
 }
 
 /// What one request declared about its client (agent access 3.6): modern requests carry it in their own `_meta`;
@@ -603,4 +609,21 @@ package enum ServerChange: Sendable, Hashable {
     case resourceUpdated(uri: String)
     /// A legacy URL elicitation finished (2025-11-25 only).
     case elicitationCompleted(elicitationId: String)
+    /// A Claude Code channel push (`notifications/claude/channel`), written only on a `--claude-channel` connection.
+    case channel(ChannelNotice)
+}
+
+/// One `notifications/claude/channel` (agent access 8.7): Fabric's own `content` and the labelled `meta` attributes,
+/// each value already checked by the handler, so the protocol layer writes them as given.
+package struct ChannelNotice: Sendable, Hashable {
+    /// The text Claude Code shows the model.
+    package let content: String
+    /// The attributes, by their fixed keys.
+    package let meta: [String: String]
+
+    /// A notice.
+    package init(content: String, meta: [String: String]) {
+        self.content = content
+        self.meta = meta
+    }
 }

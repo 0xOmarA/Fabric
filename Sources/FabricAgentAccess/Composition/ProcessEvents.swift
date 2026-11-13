@@ -1,4 +1,5 @@
 internal import FabricAccount
+internal import FabricE2EE
 package import FabricCore
 package import FabricRuntime
 internal import FabricStore
@@ -104,6 +105,27 @@ package struct AccountDerivationReads: DerivationReads {
             return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }.value
         } catch {
             Log.agentAccess.error("an arrival's event could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The direct chat with `person` alone that the account joined, as File > New Message finds it (`DirectRooms`,
+    /// joined only); none when the store cannot be read.
+    package func joinedDirectChat(with person: UserId) async -> RoomId? {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return nil
+        }
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> RoomId? in
+                guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot),
+                    case .existing(let room) = try DirectRooms.existing(with: person, account: user, presence: .joined, in: snapshot)
+                else {
+                    return nil
+                }
+                return room
+            }.value
+        } catch {
+            Log.agentAccess.error("an account's direct chats could not be read: \(String(describing: error), privacy: .public)")
             return nil
         }
     }

@@ -379,6 +379,31 @@ struct EventHubTests {
         #expect(changes.map { $0.touches.filter { $0 == events }.count } == [1, 1, 0])
     }
 
+    /// A channel push's cursor resumes at the pushed event (8.7), also when the push routes started for the account
+    /// before its journal was written: the push position takes the journal's epoch once it is, so a wait after the
+    /// cursor of the second message returns that message alone, not the journal from its first row.
+    @Test func aPushCursorTakenBeforeTheJournalWasWrittenResumesAtThePushedEvent() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let hub = world.hub(try Self.catalog(), journal: journal)
+        await hub.startPushing([AccessWorld.aliceKey])
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+
+        // Act
+        let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
+        let second = try #require(changes.last)
+        let cursor = try #require(await hub.pushCursor(for: AccessWorld.client, account: AccessWorld.aliceKey, before: second.position))
+        let resumed = try await hub.wait(Self.wait(["message"], after: cursor))
+
+        // Assert
+        #expect(changes.count == 2)
+        #expect(second.position.epoch != nil)
+        #expect(resumed.events.map(\.seq) == [2])
+        #expect(resumed.skippedEvents == 0)
+    }
+
     /// The user's own events are left out unless the filter asks for them, so an agent that replies does not wake itself.
     @Test func ownEventsNeedIncludeMyOwn() async throws {
         // Arrange

@@ -344,13 +344,15 @@ extension ConnectionServer {
             notify("notifications/resources/list_changed", Self.params([:], meta: meta))
         case .resourceUpdated(let uri) where Self.uris(of: interest).contains(uri):
             notify("notifications/resources/updated", Self.params(["uri": .string(uri)], meta: meta))
-        case .listChanged, .resourceUpdated, .elicitationCompleted:
+        case .listChanged, .resourceUpdated, .elicitationCompleted, .channel:
             break
         }
     }
 
-    /// One change on a legacy session: list changes unsolicited, updates for subscribed URIs only, and
-    /// `notifications/elicitation/complete` only on 2025-11-25.
+    /// One change on a legacy session: list changes unsolicited, updates for subscribed URIs only,
+    /// `notifications/elicitation/complete` only on 2025-11-25, and `notifications/claude/channel` only on a
+    /// `--claude-channel` connection (agent access 8.7), whose `meta` values are written as Claude Code's labelled
+    /// attributes.
     private func deliverLegacy(_ change: ServerChange, revision: ProtocolRevision) {
         guard let session = legacy, session.revision == revision else {
             return
@@ -364,7 +366,13 @@ extension ConnectionServer {
             notify("notifications/resources/updated", ["uri": .string(uri)])
         case .elicitationCompleted(let elicitationId) where revision.hasIconsAndURLElicitation:
             notify("notifications/elicitation/complete", ["elicitationId": .string(elicitationId)])
-        case .resourceUpdated, .elicitationCompleted:
+        case .channel(let notice) where context?.mode == .claudeChannel:
+            var meta = JSONObject()
+            for key in notice.meta.keys.sorted() {
+                meta[JSONKey(key)] = .string(notice.meta[key] ?? "")
+            }
+            notify("notifications/claude/channel", ["content": .string(notice.content), "meta": .object(meta)])
+        case .resourceUpdated, .elicitationCompleted, .channel:
             break
         }
     }

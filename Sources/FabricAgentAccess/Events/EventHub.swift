@@ -1,3 +1,4 @@
+internal import FabricJSON
 package import FabricCore
 package import FabricRuntime
 package import FabricSync
@@ -149,8 +150,8 @@ package enum EventWaitEnd: Sendable, Hashable {
     case noGrantLeft
 }
 
-/// What one push pass found for an account (agent access 8.6): each event's touched resources and whether it changed
-/// the conversation list, with the room it happened in for the grant view.
+/// What one push pass found for an account (agent access 8.6, 8.7): each event's touched resources and whether it
+/// changed the conversation list, with the room it happened in for the grant view, and what a channel push of it needs.
 package struct PushedChange: Sendable, Hashable {
     /// The account.
     package let account: AccountKey
@@ -160,6 +161,20 @@ package struct PushedChange: Sendable, Hashable {
     package let touches: [ResourceURI]
     /// Whether it changed the conversation list.
     package let changesConversationList: Bool
+    /// The kind that claimed it.
+    package let kind: EventKindName
+    /// Its place in the account's journal.
+    package let position: EventPosition
+    /// Who caused it, when someone did.
+    package let sender: UserId?
+    /// The event, when the arrival is one.
+    package let event: EventId?
+    /// Whether the user caused it (never pushed on a channel, 8.3).
+    package let fromMe: Bool
+    /// Its channel line when its kind pushes it (8.7).
+    package let channel: ChannelLine?
+    /// The start of its message's text, for a push that carries names and text.
+    package let preview: String?
 }
 
 /// The event hub (agent access 8.4, 8.5): every route reads the arrival journal through it, so a later kind reaches
@@ -356,6 +371,11 @@ package actor EventHub {
         guard var position = pushPositions[account] else {
             return []
         }
+        // A position taken before the journal was written takes its epoch once it is, as a wait's does (`collect`), so
+        // the cursor a channel push carries resumes in that journal instead of reading it from its first row.
+        if position.epoch == nil, case .open(let epoch, _)? = try? await journal.state(of: account) {
+            position = EventPosition(epoch: epoch, seq: position.seq)
+        }
         var changes: [PushedChange] = []
         let ignoredSenders = await ignored.ignored(on: account)
         while true {
@@ -370,10 +390,13 @@ package actor EventHub {
                 guard let event = try? await derive(arrival, user: user), let payload = event.payload else {
                     continue
                 }
-                let events = arrival.flags.contains(.fromMe) ? [] : [EventsResource.touched(account: user)]
+                let fromMe = arrival.flags.contains(.fromMe)
+                let events = fromMe ? [] : [EventsResource.touched(account: user)]
                 changes.append(
                     PushedChange(
-                        account: account, room: arrival.room, touches: events + payload.touches, changesConversationList: payload.changesConversationList))
+                        account: account, room: arrival.room, touches: events + payload.touches, changesConversationList: payload.changesConversationList,
+                        kind: event.kind ?? MessagesMissingEvent.name, position: position, sender: arrival.sender, event: arrival.event, fromMe: fromMe,
+                        channel: payload.channel, preview: Self.preview(of: payload.payload)))
             }
             if page.arrivals.count < AccessLimits.journalRead {
                 break
@@ -381,6 +404,25 @@ package actor EventHub {
         }
         pushPositions[account] = position
         return changes
+    }
+
+    /// The cursor a channel push of `change` carries for `client` (8.7): sealed for the client and the account, just
+    /// before `from` (the push's own event, or the first one a throttle folded into it), so `wait_for_events` with it
+    /// returns that event and what came after; `nil` when the account's keys cannot be read.
+    package func pushCursor(for client: ClientKey, account: AccountKey, before from: EventPosition) async -> String? {
+        guard let keys = try? await keys.keys(for: account) else {
+            return nil
+        }
+        let tokens = [account: AccessTokens(client: client, account: account, keys: keys)]
+        return try? EventCursor.seal([account: EventPosition(epoch: from.epoch, seq: from.seq &- 1)], tokens: tokens)
+    }
+
+    /// The `text_preview` of an encoded payload's message, when it has one.
+    private static func preview(of payload: JSONValue) -> String? {
+        guard case .object(let object) = payload, case .object(let message)? = object["message"], case .string(let text)? = message["text_preview"] else {
+            return nil
+        }
+        return text
     }
 
     // MARK: - Private

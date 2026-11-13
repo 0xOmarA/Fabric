@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-package import FabricMCP
+internal import FabricMCP
 package import FabricSync
 
 /// A kind of event agents can wait for or be told about (agent access 8.3). Registered in the catalog like a tool: a
@@ -27,8 +27,11 @@ package protocol AccessEventKind: Sendable {
     static func touches(_ payload: Payload, arrival: JournalArrival, account: UserId) -> [ResourceURI]
     /// Whether it changes the conversation list (`resources/list_changed`).
     static var changesConversationList: Bool { get }
-    /// Whether it may be pushed on a Claude Code channel, and its Fabric-written line (8.7); `nil` never pushes.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine?
+    /// Whether it may be pushed on a Claude Code channel, and its Fabric-written line (8.7); `nil` never pushes. `account`
+    /// is the user's own account when its ID passes the strict grammar (`nil` otherwise: the line says "your account"),
+    /// and `reads` answers what the kind's push rule needs (a message is pushed only in a direct chat the user joined
+    /// with its sender).
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine?
     /// How its arrivals fold within one result (8.3): `display_name_changed` folds one person's rename to one name seen
     /// in many conversations into one event that counts them. Most kinds never fold, the default.
     static var folding: EventFolding<Payload> { get }
@@ -70,11 +73,19 @@ package protocol DerivationReads: Sendable {
     /// The readable parts of the stored event `id` (its content decrypted when its decryption is stored), `nil` when
     /// the store does not hold it or cannot be read.
     func event(_ id: EventId) async -> ArrivalEventParts?
+    /// The direct chat with `person` alone that the account has joined (`DirectRooms.existing`, joined only), `nil`
+    /// for none or when the store cannot be read: the channel's sender gate for messages (8.7).
+    func joinedDirectChat(with person: UserId) async -> RoomId?
 }
 
 extension DerivationReads {
     /// No stored event: reads that derive from the journal row alone.
     package func event(_ id: EventId) async -> ArrivalEventParts? {
+        nil
+    }
+
+    /// No direct chat: reads that know none push no message.
+    package func joinedDirectChat(with person: UserId) async -> RoomId? {
         nil
     }
 }
@@ -95,6 +106,20 @@ package struct ChannelLine: Sendable, Hashable, ExpressibleByStringInterpolation
     /// A line naming the user's own account.
     package init(stringInterpolation: Interpolation) {
         content = stringInterpolation.text
+    }
+
+    /// Fabric's line counting the pushes a channel's throttle folded into the next one (8.7): the count is Fabric's
+    /// own number, the only value besides the user's own identifiers a line holds.
+    package static func folded(_ count: Int) -> ChannelLine {
+        ChannelLine(
+            counted: count == 1
+                ? "Fabric: 1 more event arrived since the last push; the cursor in this push reads it too."
+                : "Fabric: \(count) more events arrived since the last push; the cursor in this push reads them too.")
+    }
+
+    /// A line of Fabric's own words and numbers.
+    private init(counted text: String) {
+        content = text
     }
 
     /// Builds a line from static literals and the user's own identifiers only.
@@ -119,6 +144,7 @@ package struct ChannelLine: Sendable, Hashable, ExpressibleByStringInterpolation
         package mutating func appendInterpolation(_ identifier: OwnIdentifier) {
             text += identifier.text
         }
+
     }
 }
 
@@ -132,7 +158,7 @@ package struct ChannelMeta: Sendable, Hashable {
     /// The attributes of one push: the kind, the account, the conversation, the sender, the event and the cursor; an
     /// identifier that does not pass the strict grammar (an alias, a historical user ID with punctuation, a room or
     /// event ID with a newline) is left out.
-    package init(kind: EventKindName, account: UserId, conversation: RoomId?, sender: UserId?, event: EventId?, cursor: SealedToken?) {
+    package init(kind: EventKindName, account: UserId, conversation: RoomId?, sender: UserId?, event: EventId?, cursor: String?) {
         let identifiers: [(key: String, text: String?)] = [
             ("account", account.rawValue), ("conversation", conversation?.rawValue), ("sender", sender?.rawValue), ("event", event?.rawValue),
         ]
@@ -143,7 +169,7 @@ package struct ChannelMeta: Sendable, Hashable {
             }
         }
         if let cursor {
-            attributes.append(ChannelAttribute(key: "cursor", value: cursor.text))
+            attributes.append(ChannelAttribute(key: "cursor", value: cursor))
         }
         self.attributes = attributes
     }
@@ -173,6 +199,8 @@ struct DerivedPayload: Sendable {
     let changesConversationList: Bool
     /// How it folds with events of the same key, or that it never folds.
     let fold: PayloadFold?
+    /// Its channel line when its kind pushes it (8.7), `nil` otherwise.
+    let channel: ChannelLine?
 }
 
 /// A derived payload's fold (agent access 8.3): its key and its payload rebuilt for a count, encoded.
@@ -216,9 +244,11 @@ package struct AnyEventKind: Sendable {
             case .byKey(let key, let counted):
                 fold = PayloadFold(key: key(payload), counted: { count in Kind.Payload.shape.encode(counted(payload, count)) })
             }
+            let own = CheckedIdentifier(account.rawValue).flatMap { OwnIdentifier($0, among: OwnAccounts([account])) }
             return DerivedPayload(
                 payload: Kind.Payload.shape.encode(payload), touches: Kind.touches(payload, arrival: arrival, account: account),
-                changesConversationList: Kind.changesConversationList, fold: fold)
+                changesConversationList: Kind.changesConversationList, fold: fold,
+                channel: await Kind.channelLine(payload, arrival: arrival, account: own, reads: reads))
         }
     }
 
