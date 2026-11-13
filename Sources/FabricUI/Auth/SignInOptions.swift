@@ -41,10 +41,16 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     /// later (EI 1.36). Discovery cannot tell whether the server registers guests, so a refusal ends as
     /// `methodNotOffered`.
     package let guest: Bool
-    /// "Forgot Password?" (decision 15's gating fact, DESIGN 3.22): what the reset probe found. A page without the
-    /// password method has none (an OAuth-only server resets at its authorisation server), and is never probed; a
-    /// page with it waits for the probe (`checking`) until `SignInModel` applies the answer.
-    package private(set) var passwordReset: PasswordResetAvailability
+    /// "Forgot Password?" (decision 15, DESIGN 3.22): offered exactly where the password method is. A signed-out
+    /// client can learn whether a server resets passwords only from the 401 of `POST /account/password`
+    /// (`password_management.yaml`; `GET /login`, `.well-known`, `/versions` and `m.change_password` say nothing a
+    /// signed-out client may read), and the sign-in page never sends a password change to find out. So the link
+    /// follows the login flows: no password method (an OAuth-only server, or one whose `m.login.sso` prefers OAuth,
+    /// which resets at its authorisation server's own page) means no link; otherwise the reset page asks for an email
+    /// address or phone number and the spec's reset rule reports a server that cannot: `POST
+    /// /account/password/{email,msisdn}/requestToken` answers `M_THREEPID_NOT_FOUND`, `M_THREEPID_DENIED` or no
+    /// route, and the reset's own `POST /account/password` lists no flow of that medium's identity stage alone.
+    package let passwordReset: PasswordResetAvailability
     /// Create Account… through the legacy form (DESIGN 3.22.5, route 3): what the registration probe found. Only a page
     /// whose way to create an account is the legacy form (`accountCreation == .legacyRegistration`: no OAuth `create`,
     /// no flow with `oauth_aware_preferred`, the password method listed) is probed; every other page has
@@ -83,17 +89,11 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         accountCreation = AccountCreationRoute(
             oauth: oauth, password: methods.password,
             singleSignOnRegisters: SingleSignOnRegistration.applies(flows: flows, versions: profile.versions))
-        passwordReset = password ? .checking : .notOffered
-        registration = accountCreation == .legacyRegistration ? .checking : .notOffered
         validationHosts = ValidationHosts(profile)
+        passwordReset = password ? .offered(PasswordResetOffer(hosts: validationHosts, media: .emailAndPhone)) : .notOffered
+        registration = accountCreation == .legacyRegistration ? .checking : .notOffered
         icons = methods.icons
         pictures = Dictionary(methods.icons.values.map { ($0, ProviderPicture.fetching) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    /// Whether the methods page sends the reset probe: it shows the password method, whose password the reset
-    /// changes (DESIGN 3.22).
-    package var probesPasswordReset: Bool {
-        password
     }
 
     /// Whether the methods page sends the registration probe (DESIGN 3.22.5): its way to create an account is the
@@ -101,22 +101,6 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     /// OAuth, so such a server never sees `POST /register` (EI S14).
     package var probesRegistration: Bool {
         accountCreation == .legacyRegistration
-    }
-
-    /// The same methods once the probe answered `answer` definitively, or with a temporary answer after which the
-    /// probe `gaveUp` (three retries) or is retried. A page without the password method keeps no link.
-    package func applying(_ answer: ResetProbeAnswer, gaveUp: Bool) -> SignInOptions {
-        guard probesPasswordReset else {
-            return self
-        }
-        var page = self
-        page.passwordReset =
-            switch answer {
-            case .offered(let media): .offered(PasswordResetOffer(hosts: validationHosts, media: media))
-            case .notOffered: .notOffered
-            case .temporary: gaveUp ? .didNotAnswer : .checking
-            }
-        return page
     }
 
     /// The same methods once the registration probe answered `answer` definitively, or with a temporary answer after
@@ -160,18 +144,10 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         return pictures[icon] ?? .nameAlone
     }
 
-    /// The status lines under the links the probes gate (DESIGN 3.22.5): "Checking with example.org…" while a probe
-    /// waits, and the weather line once one gave up. When both links wait at once, checking or given up, the line is
-    /// drawn once, under Create Account… (the lower of the two), and serves as both links' hint: it checks while
-    /// either probe still does, and becomes the weather line when both gave up.
-    package var probeLines: ProbeLines {
-        let reset = ProbeLine(passwordReset)
-        let creation = ProbeLine(registration)
-        if let reset, let creation {
-            let shared: ProbeLine = reset == .didNotAnswer && creation == .didNotAnswer ? .didNotAnswer : .checking
-            return ProbeLines(underForgotPassword: nil, underCreateAccount: shared)
-        }
-        return ProbeLines(underForgotPassword: reset, underCreateAccount: creation)
+    /// The status line under Create Account… while the registration probe gates it (DESIGN 3.22.5): "Checking with
+    /// example.org…" while the probe waits, and the weather line once it gave up.
+    package var registrationProbeLine: ProbeLine? {
+        ProbeLine(registration)
     }
 
     /// Whether the connection to the homeserver is plain `http` on the local network, which the sheet warns about.
@@ -383,25 +359,10 @@ nonisolated package struct OAuthOffer: Sendable, Equatable {
 
 /// Whether the methods page draws "Forgot Password?" (DESIGN 3.22, decision 15).
 nonisolated package enum PasswordResetAvailability: Sendable, Equatable {
-    /// No link: the page has no password method, or the probe's definitive answer found no reset.
+    /// No link: the page has no password method.
     case notOffered
-    /// The probe has no definitive answer yet: the link is drawn disabled with "Checking with example.org…" while
-    /// the probe is retried.
-    case checking
-    /// Three retries met temporary answers: the link stays disabled with "example.org didn't answer. Go back and
-    /// continue to try again."; the next look-up of the server probes again.
-    case didNotAnswer
     /// The link is drawn and enabled.
     case offered(PasswordResetOffer)
-
-    /// Whether the link waits, disabled, for the probe's answer, with "Checking with example.org…" under it: the
-    /// waiting state the registration probe (N06) shares, so the page can draw one line when both wait (DESIGN 3.22).
-    package var isChecking: Bool {
-        if case .checking = self {
-            return true
-        }
-        return false
-    }
 
     /// The offer, when the link is enabled.
     package var offer: PasswordResetOffer? {
@@ -417,7 +378,7 @@ nonisolated package struct PasswordResetOffer: Sendable, Equatable {
     /// The hosts a reset code may be submitted to: the homeserver, its declared identity server and its
     /// authorisation server.
     package let hosts: ValidationHosts
-    /// The media the server resets by, which the reset page's field follows.
+    /// The media the reset page's field asks for (`ResetMedia`).
     package let media: ResetMedia
 
     /// An offer by `media` whose codes may go to `hosts`.
@@ -470,35 +431,12 @@ nonisolated package enum ProviderPicture: Sendable, Equatable {
     }
 }
 
-/// The status lines of the methods page's probes (DESIGN 3.22.5): at most one under each link a probe gates.
-nonisolated package struct ProbeLines: Sendable, Equatable {
-    /// The line under Forgot Password?.
-    package let underForgotPassword: ProbeLine?
-    /// The line under Create Account…, which also stands for Forgot Password? when both links wait.
-    package let underCreateAccount: ProbeLine?
-
-    /// The lines given.
-    package init(underForgotPassword: ProbeLine?, underCreateAccount: ProbeLine?) {
-        self.underForgotPassword = underForgotPassword
-        self.underCreateAccount = underCreateAccount
-    }
-}
-
-/// One probe's status line.
+/// The registration probe's status line.
 nonisolated package enum ProbeLine: Sendable, Equatable {
     /// "Checking with example.org…": the probe waits for a definitive answer.
     case checking
     /// "example.org didn't answer. Go back and continue to try again.": three retries met temporary answers.
     case didNotAnswer
-
-    /// The line of the reset link, none when the link is enabled or not drawn.
-    init?(_ availability: PasswordResetAvailability) {
-        switch availability {
-        case .checking: self = .checking
-        case .didNotAnswer: self = .didNotAnswer
-        case .notOffered, .offered: return nil
-        }
-    }
 
     /// The line of Create Account…, none when the link is enabled or not drawn.
     init?(_ availability: RegistrationAvailability) {
