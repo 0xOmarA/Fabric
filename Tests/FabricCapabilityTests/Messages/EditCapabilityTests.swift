@@ -18,8 +18,8 @@ struct EditCapabilityTests {
     /// Alice takes Edit on her own message's row, changes the text and saves: tuwunel holds her `m.replace` of that
     /// message with the new text in `m.new_content`, nio delivers the same event to Bob, and her row shows the new text
     /// marked edited.
-    @Test func editInPlaceReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func editInPlaceReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -59,8 +59,8 @@ struct EditCapabilityTests {
 
     /// Bob edits his message from nio: Alice's open room shows the new text in the original's row, marked edited, and no
     /// row of its own for the edit.
-    @Test func editFromNioReplacesTheTextInTheOpenTimeline() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func editFromNioReplacesTheTextInTheOpenTimeline(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

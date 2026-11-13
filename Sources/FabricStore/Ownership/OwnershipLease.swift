@@ -80,6 +80,12 @@ final class LockDescriptor: Sendable {
         #endif
     }
 
+    /// Whether this descriptor still holds the lock on `lockFile` (a `WriteGrant`'s check before a read-write open).
+    func holds(_ lockFile: URL) -> Bool {
+        URL(filePath: path).standardizedFileURL.path(percentEncoded: false) == lockFile.standardizedFileURL.path(percentEncoded: false)
+            && isHeldInWorld
+    }
+
     /// Unlocks and closes the file once; later calls do nothing. The unlock is explicit (see `LockFile.unlock`),
     /// so a child process spawned while the file was open never keeps the store locked after its owner let go.
     func release() {

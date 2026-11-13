@@ -25,8 +25,8 @@ struct FilesCapabilityTests {
     /// Alice chooses a text file from the composer's Add › Files… and presses Return: tuwunel holds her `m.file` with the
     /// file's name, its text type and its size, nio receives the same event and downloads the file byte for byte, and her
     /// own timeline shows the file row under that event.
-    @Test func filesSendFromTheAddMenuReachesNioByteForByte() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func filesSendFromTheAddMenuReachesNioByteForByte(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -63,8 +63,8 @@ struct FilesCapabilityTests {
     /// Bob uploads a text file from nio and sends it as an `m.file`: Alice's open timeline shows Bob's file row with its
     /// name and URI, and her double click opens it in Quick Look from the file her app downloaded through the
     /// authenticated media endpoint, byte for byte what Bob uploaded.
-    @Test func filesOpenOfNiosFileDownloadsItAndShowsItInQuickLook() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func filesOpenOfNiosFileDownloadsItAndShowsItInQuickLook(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")

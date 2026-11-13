@@ -14,8 +14,8 @@ struct ReceiptCapabilityTests {
     /// Bob's message is in the room Alice opens with the window brought forward: once it has been on screen for the
     /// receipt gate's dwell (`AttentionFacts.seenDwell`, the test's to advance), tuwunel serves Alice's public `m.read` receipt on it for the main timeline, and nio's sync
     /// applies the same receipt.
-    @Test func readReceiptFromTheOpenTimelineReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func readReceiptFromTheOpenTimelineReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -43,8 +43,8 @@ struct ReceiptCapabilityTests {
 
     /// Alice sends a message; its More actions menu says nobody has seen it yet. Bob reads it in nio (tuwunel serves
     /// his receipt), and the menu opened again lists Bob under Seen by.
-    @Test func seenByInTheMessageMenuListsANioReader() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func seenByInTheMessageMenuListsANioReader(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

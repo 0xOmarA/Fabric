@@ -41,6 +41,18 @@
 //                                           raised (AXRaise orders it front without activating the app or taking the
 //                                           keyboard focus). Prints `visible <percent>%` and what lies above it
 //   axdrive area                            prints the built-in display's visible area as x y width height
+//   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches
+//   axdrive --in-app <socket> <command> ... the in-app backend: a test copy of the bundle started with
+//                                           FABRIC_SUITE_DRIVER=<socket> answers tree, find, press, action, set, focus,
+//                                           select, menu, onscreen and windows itself, walking its own accessibility
+//                                           tree, with the same output and exit statuses (onscreen and windows count
+//                                           only its own windows). It works while the screen is locked, when macOS
+//                                           gives an outside process no windows; what it sees can differ from what
+//                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
+//                                           `logout` is given), only after macOS says no consent would be asked for
+//                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
+//                                           `would ask <status>` and exits 5 without sending anything
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
@@ -299,6 +311,25 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
 
 func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     let query = Query(source)
+    // A query of a path alone follows the path's indexes (the walk's order) instead of walking the whole window.
+    if let path = query.path, query.role == nil, query.subrole == nil, query.label == nil, query.exact == nil,
+        query.identifier == nil, query.nth == 1 {
+        var steps = path.split(separator: "/").map(String.init)
+        let all = windows(of: pid).1
+        guard let first = steps.first, first.hasPrefix("w"), let window = Int(first.dropFirst()), all.indices.contains(window) else {
+            fail(3, "no element matches \(source)")
+        }
+        steps.removeFirst()
+        var element = all[window]
+        for step in steps {
+            let kids = children(element)
+            guard let index = Int(step), kids.indices.contains(index) else {
+                fail(3, "no element matches \(source)")
+            }
+            element = kids[index]
+        }
+        return element
+    }
     var seen = 0
     var hit: AXUIElement?
     walk(windows(of: pid).1, depth: 60) { node in
@@ -330,7 +361,58 @@ func report(_ result: AXError, _ what: String) -> Never {
     exit(0)
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+/// Sends `argv` to the app listening at `socket` and ends as its answer says: its output, its error text, its status.
+/// A plain Unix-socket connection: an app that is not listening yet answers "no windows" (2), as a process without
+/// windows does on the outside backend, so a row's wait for the first window simply waits.
+func inApp(socket path: String, _ argv: [String]) -> Never {
+    let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { fail(4, "cannot create a socket: errno \(errno)") }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(path.utf8)
+    guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { fail(64, "socket path too long: \(path)") }
+    withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+        for (index, byte) in bytes.enumerated() { buffer[index] = byte }
+    }
+    var timeout = timeval(tv_sec: 50, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    let connected = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+    }
+    guard connected == 0 else {
+        let reason = String(cString: strerror(errno))
+        close(fd)
+        fail(2, "no windows: the app's driver socket \(path) does not answer (\(reason))")
+    }
+    var request = (try? JSONSerialization.data(withJSONObject: ["argv": argv])) ?? Data()
+    request.append(UInt8(ascii: "\n"))
+    let sent = request.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+    guard sent == request.count else { close(fd); fail(4, "cannot send the request on \(path)") }
+    var received = Data()
+    var chunk = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let count = read(fd, &chunk, chunk.count)
+        if count > 0 { received.append(contentsOf: chunk[0..<count]); continue }
+        if count < 0 { close(fd); fail(4, "the app did not answer on \(path) within 50 s (errno \(errno))") }
+        break
+    }
+    close(fd)
+    guard let answer = (try? JSONSerialization.jsonObject(with: received)) as? [String: Any], let status = answer["status"] as? Int else {
+        fail(4, "the app's answer on \(path) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
+    }
+    FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
+    FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    exit(Int32(status))
+}
+
+let given = Array(CommandLine.arguments.dropFirst())
+if given.first == "--in-app" {
+    guard given.count >= 3 else {
+        fail(64, "usage: axdrive --in-app <socket> <command> ...")
+    }
+    inApp(socket: given[1], Array(given.dropFirst(2)))
+}
+let arguments = given
 guard let command = arguments.first else {
     fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu ...")
 }
@@ -386,6 +468,10 @@ case "launch":
         fail(4, "the launch did not finish within 60 s")
     }
     switch outcome {
+    case .success(let pid) where pid <= 1:
+        // NSRunningApplication answers -1 when the process ended at once (macOS refused it, or it crashed): a pid of -1
+        // passed to kill(2) means every process of the user, so the launch fails instead of printing it.
+        fail(4, "the app's process ended at launch (pid \(pid)); macOS may have refused to start it")
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
@@ -431,6 +517,23 @@ case "press", "action", "set", "focus", "select":
         guard let row, let table else { fail(3, "the match is in no table row") }
         report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
     }
+case "find":
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive find <pid> <query>")
+    }
+    let query = Query(arguments[2])
+    var seen = 0
+    var hit: Node?
+    walk(windows(of: pid).1, depth: 60) { node in
+        guard query.matches(node) else { return true }
+        seen += 1
+        if seen == query.nth { hit = node; return false }
+        return true
+    }
+    guard let hit else {
+        fail(3, "no element matches \(arguments[2])")
+    }
+    print(json(entry(of: hit)))
 case "windows":
     let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
     var titles: [pid_t: [String]] = [:]
@@ -515,6 +618,33 @@ case "area":
         fail(4, "no built-in display")
     }
     print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
+case "quit-event":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
+    }
+    let target = NSAppleEventDescriptor(processIdentifier: pid)
+    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+        fail(3, "no application with pid \(pid)")
+    }
+    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
+    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
+    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    guard permission == noErr else {
+        print("would ask \(permission)")
+        exit(5)
+    }
+    let event = NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: target,
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    if arguments.count >= 3, arguments[2] == "logout" {
+        event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+    }
+    do {
+        _ = try event.sendEvent(options: [.noReply], timeout: 5)
+        print("sent")
+    } catch {
+        fail(4, "the quit event was not sent: \(error)")
+    }
 default:
     fail(64, "unknown command \(command)")
 }
