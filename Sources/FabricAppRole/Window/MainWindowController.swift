@@ -107,6 +107,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// Each open account's own photo as its profile names it: the subscription to its picture and the picture once
+    /// decoded, which the rail's own avatar and the account and profile menus show (3.3.4, 3.19).
+    package internal(set) var ownPhotos: [AccountKey: OwnPhotoShown] = [:]
     /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
@@ -1213,6 +1216,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
+    /// Own photos decoded and drawn on the rail (each arrival of one, tests read it).
+    package var ownPhotosShown = 0
     /// Export Logs sheets presented.
     package var exportSheetsPresented = 0
     /// Times Settings was opened.

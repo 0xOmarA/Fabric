@@ -138,7 +138,11 @@ package final class AccountSession {
     }
     /// The own display name as last read.
     private let storedOwnName = ObservedValue<UserText?>(nil)
-    /// Called after `ownName` was read.
+    /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
+    /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
+    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
+    package private(set) var ownPhoto: MxcUri?
+    /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
     /// watches it (after the first frame).
@@ -539,10 +543,13 @@ package final class AccountSession {
             return
         }
         let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
-        guard name != ownName else {
+        guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        storedOwnName.value = name
+        ownPhoto = profile.avatar
+        if name != ownName {
+            storedOwnName.value = name
+        }
         ownNameChanged()
     }
 
