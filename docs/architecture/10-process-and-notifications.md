@@ -3041,11 +3041,15 @@ No phase needs the network, a keychain prompt or another server to advance
 - `OSLogExporter` (FabricPlatform) reads `OSLogStore.local()` with the predicate
   `subsystem == <bundle id>` for the last 24 hours; for admin users this
   includes the agent and earlier and crashed app instances (backbone 7.6).
-- Non-admin users: the app exports its own process store and writes a request
-  row (target path in the account-independent staging directory) to
-  `ui.sqlite`, then posts `logExportRequested`; the agent writes its own entries
-  to that path and records completion in `agent.sqlite`; the app merges both
-  by timestamp.
+- Non-admin users (`AppLogExport`, `AgentLogExportResponder`): the app exports
+  its own process store to `log-export-app-<id>.log` in the data root, writes
+  `log-export-request` (the request's ID and the start of the window), then
+  posts `logExportRequested`. The agent writes its own entries since that start
+  to `log-export-agent-<id>.partial`, renames it to `log-export-agent-<id>.log`
+  once complete, so a file under that name is always whole, and posts
+  `logExportWritten`. The app merges whatever of the two files exists, by
+  timestamp, after the signal or after 10 seconds on its clock (no agent runs,
+  or it is an older build), and removes the exchange's files.
 - Entries are streamed to the file (bounded memory, MEM-09) after the
   recovery-key and token scan of backbone 7.6.
 - `OSLogExporter` only reads: it maps each store entry to a `LogExportEntry`,

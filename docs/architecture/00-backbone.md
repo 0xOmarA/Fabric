@@ -3332,7 +3332,16 @@ events outside the stream (a `/messages` page, the notification gap fill's
 included, a `/context` island, a fetch by ID, a `/relations` or thread page)
 reports its decryption counts at `info`, never `notice`: a backlog behind a
 `limited` `/sync` arrives as many such pages, and the batch that placed the
-gap wrote its one `notice` already (CR-W13-137).
+gap wrote its one `notice` already (CR-W13-137). A per-batch line is written
+only when one of its counts is not zero: the to-device step runs on every sync
+response, and an empty one writes nothing.
+
+A value's shape reaches a line through `\(cases: value)` (`LogCases`): case
+names, numbers and Booleans in clear, identifiers (`ByteIdentified`) and URLs
+(host and path, never the query) hash-masked, text private, a collection as its
+count, any other struct or class by its type name, and Foundation's errors by
+domain and code, never their `userInfo`, which holds file paths. This is how an
+error or an outcome is logged.
 
 ### 7.2 Privacy
 
@@ -3342,6 +3351,19 @@ gap wrote its one `notice` already (CR-W13-137).
 | Matrix identifiers (user, room, event, device IDs), Megolm session IDs, server names, mxc URIs | `.private(mask: .hash)` (correlatable, not readable) |
 | Other server-supplied strings that are not user-authored (error messages, homeserver URLs) | `.private` |
 | Secrets and user-authored text | cannot be logged (7.3) |
+
+The compiler enforces the `.public` row. A value is shown in clear only when it
+is a `String` the call site takes from a named property (a raw value, a case
+name), a `PublicLogValue`, or its shape through `\(cases:)`. A type conforms
+to `PublicLogValue` only after review: its `description` holds case names,
+counts, durations or Fabric's own random IDs, never an identifier, server text,
+user content or bytes. `UInt8` and `Int8` do not conform, so a byte array (a
+key, a key check, a store ID) never prints. Any other `CustomStringConvertible`
+value takes `HiddenLogPrivacy`, which has no `.public`, so writing `.public`
+for it does not compile. Lint L47 refuses a `.public` interpolation built by
+printing a value: `String(describing:)`, `String(reflecting:)`, a
+`description`, `debugDescription` or `localizedDescription`, a string literal
+or `dump(` inside it.
 
 ### 7.3 Unloggable types
 
@@ -3372,6 +3394,11 @@ search tokenizer (DC), and FabricPresentation/FabricUI rendering. A secret
 therefore cannot reach a logger without passing through a reviewed file, and
 user text never reaches a logger at all; logs carry its event's hash-masked
 identifier instead.
+
+`scripts/check-unloggable.sh` type-checks every wrapper inside `os.Logger` and
+`Log` and also proves that a `CustomStringConvertible` type not marked
+`PublicLogValue` does not compile in a `.public` interpolation of `Log`. A
+wrapper passed to `\(cases:)` compiles and shows only its type name.
 
 ### 7.4 Correlation
 
@@ -3404,25 +3431,36 @@ Events: `ownership.fenced`, `sync.gapRecorded`, `net.rateLimited`,
 `net.breakerOpened`, `intent.parked`, `store.diskFull`, `notify.healthChanged`,
 `ui.mainThreadStall`.
 
+In debug builds a `SignpostTap` hears every interval `Signposts.begin` begins and
+ends, whatever `FABRIC_SIGNPOSTS` lets reach the unified log, so a test checks
+that the intervals the logging rules name (sync processing, store transactions,
+decryption) are begun where their work runs and ended.
+
 ### 7.6 Export and tests (contract; PN implements export, ES the menu item)
 
 - "Export Logs…" collects the subsystem's entries from `OSLogStore.local()`
   (earlier and crashed instances included for admin users), falling back to
-  the running app's and agent's per-process stores, and scans the text for
-  recovery-key-shaped and token-shaped strings before writing.
+  the running app's and agent's per-process stores (PN 1.14), and scans the
+  text for recovery-key-shaped and token-shaped strings and printed byte arrays
+  (16 or more numbers separated by commas) before writing.
 - Run-17 (CR-W13-120, CR-W13-134): the unified log is written by `logd` on its
   own schedule, so reading it back is no deterministic oracle (docs/TESTING.md
   rule 2). The gate is the compile-time wrapper check below and the in-process
   `LogTap` of debug builds, which hears every Fabric emission of the process
-  with its level, its category, the crash world of the emitting task and every
-  value in full, private ones included: `SecretsAuditSystemTests` runs the
+  with its level, its category, the crash world of the emitting task, every
+  value in full, private ones included, and the text the unified log shows in
+  clear (`publicText`, each hidden value as `<private>` or `<mask.hash>`): `SecretsAuditSystemTests` runs the
   audit on a `HostRig` against it, and `SecretsLogShowReportTests` reads `log
   show` over a `ProcessRig` run of both roles into the release report. The
   paragraph that follows is the audit as W13.1 built it. The tap's audit keeps
   its password sign-in with a refresh token, two refreshes, the verification
-  request, the messages of both roles and the canaries; it sets up no recovery
-  or backup (the rig's server serves neither), so the recovery key rests on the
-  compile-time check; and it reads the backlog bound on backlogs of 100 and
+  request, the messages of both roles and the canaries, and writes every
+  emission through the export's own format and scan, which must hold no
+  secret, body, display name or room name; it sets up no recovery or backup
+  (the rig's server serves neither), so the recovery key is checked by
+  `RecoveryKeyLogCapabilityTests`, which makes one through the app as it ships
+  against tuwunel and Synapse and finds it in no emission and no export; and it
+  reads the backlog bound on backlogs of 100 and
   1,000 undecryptable events delivered as a real server delivers them, a
   `limited` `/sync` of the newest 20 and the notification gap fill's 100-event
   `/messages` pages for the rest (CR-W13-137), whose `notice`-or-above
