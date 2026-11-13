@@ -243,6 +243,7 @@ package final class AccountSession {
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
+        settings.followHeldHealth(of: health)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
