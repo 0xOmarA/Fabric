@@ -284,6 +284,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: events pushed into the app's session.
     case agentsToolPush
 
+    /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
+    case agentsToolReadResource
+
+    /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
+    case agentsToolPushWithText
+
+    /// Agent activity: a tool this build has no words for, named by its catalog name.
     /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     case agentsToolOther
 
@@ -329,8 +336,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity result: the action waits for the user.
     case agentsResultWaiting
 
-    /// Agent activity result: the action failed, with Fabric's error code.
+    /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).
     case agentsResultFailed
+
+    /// Agent activity result: the action failed for a reason this build has no words for.
+    case agentsResultFailedPlain
 
     /// Agent activity result: refused because the app is not approved.
     case agentsResultNotApproved
@@ -344,8 +354,113 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity result: refused because the app asked too often.
     case agentsResultRateLimited
 
-    /// Agent activity result: refused for another reason, with Fabric's error code.
+    /// Agent activity result: refused for another reason, with what happened in plain words (an agentsReason string).
     case agentsResultRefused
+
+    /// Agent activity result: refused for a reason this build has no words for.
+    case agentsResultRefusedPlain
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error invalid_argument).
+    case agentsReasonInvalidArgument
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_required).
+    case agentsReasonAccountRequired
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_not_found).
+    case agentsReasonAccountNotFound
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_unavailable).
+    case agentsReasonAccountUnavailable
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error conversation_not_found).
+    case agentsReasonConversationNotFound
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_in_conversation).
+    case agentsReasonNotInConversation
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error event_not_found).
+    case agentsReasonEventNotFound
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_not_found).
+    case agentsReasonPersonNotFound
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_blocked).
+    case agentsReasonPersonBlocked
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error encrypted_conversations_excluded).
+    case agentsReasonEncryptedExcluded
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error no_pending_invite).
+    case agentsReasonNoPendingInvite
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error operation_not_found).
+    case agentsReasonOperationNotFound
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_supported).
+    case agentsReasonNotSupported
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error needs_full_account).
+    case agentsReasonNeedsFullAccount
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error facts_unknown).
+    case agentsReasonFactsUnknown
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_permitted_in_conversation).
+    case agentsReasonNotPermittedInConversation
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error client_unidentifiable).
+    case agentsReasonClientUnidentifiable
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_invalid).
+    case agentsReasonCursorInvalid
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_expired).
+    case agentsReasonCursorExpired
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error waiting_for_owner).
+    case agentsReasonWaitingForOwner
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_unreachable).
+    case agentsReasonServerUnreachable
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_refused).
+    case agentsReasonServerRefused
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error request_id_conflict).
+    case agentsReasonRequestIdConflict
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_cancellable).
+    case agentsReasonNotCancellable
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_required).
+    case agentsReasonConfirmationRequired
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_declined).
+    case agentsReasonConfirmationDeclined
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error too_large).
+    case agentsReasonTooLarge
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_allowed).
+    case agentsReasonFileNotAllowed
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_unreadable).
+    case agentsReasonFileUnreadable
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
+    case agentsReasonFileNotPrepared
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
+    case agentsReasonResultTooLarge
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error fabric_restarted).
+    case agentsReasonFabricRestarted
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error internal_fault).
+    case agentsReasonInternalFault
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error resource_not_found).
+    case agentsReasonResourceNotFound
 
     /// Agent activity result: an action recorded as a count, with how many times it happened.
     case agentsResultTimes
@@ -4511,6 +4626,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Push events"),
             ])
+        case .agentsToolReadResource:
+            L10nTemplate(segments: [
+                .literal("Read a resource"),
+            ])
+        case .agentsToolPushWithText:
+            L10nTemplate(segments: [
+                .literal("Push events with names and text"),
+            ])
         case .agentsToolOther:
             L10nTemplate(segments: [
                 .literal("Use "),
@@ -4576,9 +4699,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .agentsResultFailed:
             L10nTemplate(segments: [
-                .literal("Failed ("),
+                .literal("Failed: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(")"),
+            ])
+        case .agentsResultFailedPlain:
+            L10nTemplate(segments: [
+                .literal("Failed"),
             ])
         case .agentsResultNotApproved:
             L10nTemplate(segments: [
@@ -4598,9 +4724,148 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .agentsResultRefused:
             L10nTemplate(segments: [
-                .literal("Refused ("),
+                .literal("Refused: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(")"),
+            ])
+        case .agentsResultRefusedPlain:
+            L10nTemplate(segments: [
+                .literal("Refused"),
+            ])
+        case .agentsReasonInvalidArgument:
+            L10nTemplate(segments: [
+                .literal("the request was not valid"),
+            ])
+        case .agentsReasonAccountRequired:
+            L10nTemplate(segments: [
+                .literal("it did not say which account"),
+            ])
+        case .agentsReasonAccountNotFound:
+            L10nTemplate(segments: [
+                .literal("no such account"),
+            ])
+        case .agentsReasonAccountUnavailable:
+            L10nTemplate(segments: [
+                .literal("the account could not be used"),
+            ])
+        case .agentsReasonConversationNotFound:
+            L10nTemplate(segments: [
+                .literal("no such conversation"),
+            ])
+        case .agentsReasonNotInConversation:
+            L10nTemplate(segments: [
+                .literal("not in that conversation"),
+            ])
+        case .agentsReasonEventNotFound:
+            L10nTemplate(segments: [
+                .literal("no such message"),
+            ])
+        case .agentsReasonPersonNotFound:
+            L10nTemplate(segments: [
+                .literal("no such person"),
+            ])
+        case .agentsReasonPersonBlocked:
+            L10nTemplate(segments: [
+                .literal("that person is ignored"),
+            ])
+        case .agentsReasonEncryptedExcluded:
+            L10nTemplate(segments: [
+                .literal("encrypted conversations are left out"),
+            ])
+        case .agentsReasonNoPendingInvite:
+            L10nTemplate(segments: [
+                .literal("no invitation to answer"),
+            ])
+        case .agentsReasonOperationNotFound:
+            L10nTemplate(segments: [
+                .literal("no such request"),
+            ])
+        case .agentsReasonNotSupported:
+            L10nTemplate(segments: [
+                .literal("the server does not support it"),
+            ])
+        case .agentsReasonNeedsFullAccount:
+            L10nTemplate(segments: [
+                .literal("it needs a full account"),
+            ])
+        case .agentsReasonFactsUnknown:
+            L10nTemplate(segments: [
+                .literal("what the server supports is not known yet"),
+            ])
+        case .agentsReasonNotPermittedInConversation:
+            L10nTemplate(segments: [
+                .literal("not allowed in that conversation"),
+            ])
+        case .agentsReasonClientUnidentifiable:
+            L10nTemplate(segments: [
+                .literal("the app could not be identified"),
+            ])
+        case .agentsReasonCursorInvalid:
+            L10nTemplate(segments: [
+                .literal("the place it gave to read from was not valid"),
+            ])
+        case .agentsReasonCursorExpired:
+            L10nTemplate(segments: [
+                .literal("the place it gave to read from has expired"),
+            ])
+        case .agentsReasonWaitingForOwner:
+            L10nTemplate(segments: [
+                .literal("Fabric was not ready yet"),
+            ])
+        case .agentsReasonServerUnreachable:
+            L10nTemplate(segments: [
+                .literal("the server could not be reached"),
+            ])
+        case .agentsReasonServerRefused:
+            L10nTemplate(segments: [
+                .literal("the server refused it"),
+            ])
+        case .agentsReasonRequestIdConflict:
+            L10nTemplate(segments: [
+                .literal("it reused a request's ID"),
+            ])
+        case .agentsReasonNotCancellable:
+            L10nTemplate(segments: [
+                .literal("it could no longer be withdrawn"),
+            ])
+        case .agentsReasonConfirmationRequired:
+            L10nTemplate(segments: [
+                .literal("it needed your answer first"),
+            ])
+        case .agentsReasonConfirmationDeclined:
+            L10nTemplate(segments: [
+                .literal("you declined it"),
+            ])
+        case .agentsReasonTooLarge:
+            L10nTemplate(segments: [
+                .literal("it was too large"),
+            ])
+        case .agentsReasonFileNotAllowed:
+            L10nTemplate(segments: [
+                .literal("the file is in a place apps may not read"),
+            ])
+        case .agentsReasonFileUnreadable:
+            L10nTemplate(segments: [
+                .literal("the file could not be read"),
+            ])
+        case .agentsReasonFileNotPrepared:
+            L10nTemplate(segments: [
+                .literal("the file was not ready"),
+            ])
+        case .agentsReasonResultTooLarge:
+            L10nTemplate(segments: [
+                .literal("the answer was too large"),
+            ])
+        case .agentsReasonFabricRestarted:
+            L10nTemplate(segments: [
+                .literal("Fabric restarted"),
+            ])
+        case .agentsReasonInternalFault:
+            L10nTemplate(segments: [
+                .literal("something went wrong in Fabric"),
+            ])
+        case .agentsReasonResourceNotFound:
+            L10nTemplate(segments: [
+                .literal("no such resource"),
             ])
         case .agentsResultTimes:
             L10nTemplate(segments: [
@@ -11131,6 +11396,23 @@ package enum L10n {
         resolver.render(.agentsToolPush, arguments: [])
     }
 
+    /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadResource(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadResource, arguments: [])
+    }
+
+    /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolPushWithText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolPushWithText, arguments: [])
+    }
+
+    /// Agent activity: a tool this build has no words for, named by its catalog name.
     /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     ///
     /// - Parameters:
@@ -11254,13 +11536,21 @@ package enum L10n {
         resolver.render(.agentsResultWaiting, arguments: [])
     }
 
-    /// Agent activity result: the action failed, with Fabric's error code.
+    /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).
     ///
     /// - Parameters:
-    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsResultFailed(code: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsResultFailed, arguments: [.plain(code)])
+    package static func agentsResultFailed(reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultFailed, arguments: [.plain(reason)])
+    }
+
+    /// Agent activity result: the action failed for a reason this build has no words for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultFailedPlain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultFailedPlain, arguments: [])
     }
 
     /// Agent activity result: refused because the app is not approved.
@@ -11295,13 +11585,293 @@ package enum L10n {
         resolver.render(.agentsResultRateLimited, arguments: [])
     }
 
-    /// Agent activity result: refused for another reason, with Fabric's error code.
+    /// Agent activity result: refused for another reason, with what happened in plain words (an agentsReason string).
     ///
     /// - Parameters:
-    ///   - code: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsResultRefused(code: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsResultRefused, arguments: [.plain(code)])
+    package static func agentsResultRefused(reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRefused, arguments: [.plain(reason)])
+    }
+
+    /// Agent activity result: refused for a reason this build has no words for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRefusedPlain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRefusedPlain, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error invalid_argument).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonInvalidArgument(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonInvalidArgument, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_required).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonAccountRequired(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonAccountRequired, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonAccountNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonAccountNotFound, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_unavailable).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonAccountUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonAccountUnavailable, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error conversation_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonConversationNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonConversationNotFound, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_in_conversation).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNotInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNotInConversation, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error event_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonEventNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonEventNotFound, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonPersonNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonPersonNotFound, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_blocked).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonPersonBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonPersonBlocked, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error encrypted_conversations_excluded).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonEncryptedExcluded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonEncryptedExcluded, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error no_pending_invite).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNoPendingInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNoPendingInvite, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error operation_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonOperationNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonOperationNotFound, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_supported).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNotSupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNotSupported, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error needs_full_account).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNeedsFullAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNeedsFullAccount, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error facts_unknown).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonFactsUnknown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonFactsUnknown, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_permitted_in_conversation).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNotPermittedInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNotPermittedInConversation, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error client_unidentifiable).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonClientUnidentifiable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonClientUnidentifiable, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_invalid).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonCursorInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonCursorInvalid, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_expired).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonCursorExpired(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonCursorExpired, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error waiting_for_owner).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonWaitingForOwner(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonWaitingForOwner, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_unreachable).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonServerUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonServerUnreachable, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_refused).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonServerRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonServerRefused, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error request_id_conflict).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonRequestIdConflict(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonRequestIdConflict, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_cancellable).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonNotCancellable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonNotCancellable, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_required).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonConfirmationRequired(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonConfirmationRequired, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_declined).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonConfirmationDeclined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonConfirmationDeclined, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error too_large).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonTooLarge, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_allowed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonFileNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonFileNotAllowed, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_unreadable).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonFileUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonFileUnreadable, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonFileNotPrepared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonFileNotPrepared, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonResultTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonResultTooLarge, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error fabric_restarted).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonFabricRestarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonFabricRestarted, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error internal_fault).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonInternalFault(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonInternalFault, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error resource_not_found).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonResourceNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonResourceNotFound, arguments: [])
     }
 
     /// Agent activity result: an action recorded as a count, with how many times it happened.

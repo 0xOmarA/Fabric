@@ -17145,7 +17145,10 @@ rows out.
     the tier-2 glyph when an agent-origin operation waits for the user (AA 4.7), "New abilities to review" (AA 4.2),
     "Not allowed" or "Approval damaged". Pending requests come first (signed before unsigned, then "Damaged request"
     rows, which show the generic icon and no name and offer Don't Allow and Remove only, AA 4.3). Unsigned apps show
-    the generic executable icon and "Unsigned program" as their name, never their bundle's. Each row ends with its
+    the generic executable icon and "Unsigned program" as their name, never their bundle's; so that two of them can be
+    told apart, their row adds a line under the name in `prefsHelp` `metaText`, read with the row: the name the program
+    calls itself in its request and where it lives ("Calls itself “mcp” · ~/tools/venv/bin/python3", the home folder
+    as `~`, cut in the middle at 48 characters). Check: `twoUnsignedProgramsAreToldApartByTheirOwnNameAndWhereTheyLive`. Each row ends with its
     remove button ("Remove…"): one [C68] alert, "Remove “Claude Code”? It will need your permission again to use
     Fabric.", Remove (destructive) and Cancel (default). There is no add button: apps add themselves by connecting.
     Empty: "No apps yet. Use Set Up to connect one." in the card. The chosen row takes the system's selected-content

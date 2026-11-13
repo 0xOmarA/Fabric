@@ -159,7 +159,8 @@ final class MCPScenario: Sendable {
     /// "No silent widening"; W12.7i); without it, to every class `scope` admits, as the approval sheet's sentence does.
     func client(
         _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
-        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk, accounts: [AccountKey]? = nil, consented: Set<ActionClass>? = nil
+        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk, accounts: [AccountKey]? = nil, consented: Set<ActionClass>? = nil,
+        pushes: PushEvents = .off
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
@@ -167,7 +168,8 @@ final class MCPScenario: Sendable {
         }
         let era = profile?.era ?? era
         let declaration = profile?.declaration
-        let requester = try await connect(as: identity, era: era, declaring: declaration)
+        let channel = profile?.channel ?? false
+        let requester = try await connect(as: identity, era: era, declaring: declaration, channel: channel)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
         try await requester.disconnect()
         guard refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved") else {
@@ -178,6 +180,7 @@ final class MCPScenario: Sendable {
         try await withApp { app in
             let options: JSONObject = [
                 "encrypted": .string(encrypted.rawValue), "newPeople": .string(newPeople.rawValue), "joining": .string(joining.rawValue),
+                "pushes": .string(pushes.rawValue),
             ]
             var approval: JSONObject = ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)]
             if let accounts {
@@ -189,8 +192,21 @@ final class MCPScenario: Sendable {
             _ = try await app.command("approveAgentClient", .object(approval))
         }
         try await rig.settle()
-        try await connect(requester, as: identity, era: era, declaring: declaration)
+        try await connect(requester, as: identity, era: era, declaring: declaration, channel: channel)
         return requester
+    }
+
+    /// The grant options of the client `client(_:)` approved last on alice's account, through the app's writer as the
+    /// app's section in Settings > Agents writes them (agent access 4.2): the push option as `pushes` says, every other
+    /// option at its default; settles, so the agent reads the new grant.
+    func setPushes(_ pushes: PushEvents) async throws {
+        let identity = lastApprovedIdentity
+        let account = world.alice.key.rawValue
+        try await withApp { app in
+            _ = try await app.command(
+                "setAgentGrantOptions", ["client": .string(identity), "account": .string(account), "options": ["pushes": .string(pushes.rawValue)]])
+        }
+        try await rig.settle()
     }
 
     /// Review for the client `client(_:era:)` approved last (agent access 4.2), through the app's writer as the "New
@@ -215,10 +231,12 @@ final class MCPScenario: Sendable {
 
     /// A client of `identity` connected through the shipped relay, approved or not, in a peer started ahead
     /// (`WarmMCPPeers`).
-    func connect(as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil) async throws -> MCPClientPeer {
+    func connect(
+        as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil, channel: Bool = false
+    ) async throws -> MCPClientPeer {
         let client = try await WarmMCPPeers.shared.take()
         do {
-            try await connect(client, as: identity, era: era, declaring: declaring)
+            try await connect(client, as: identity, era: era, declaring: declaring, channel: channel)
         } catch {
             await client.stop()
             throw error
@@ -229,9 +247,11 @@ final class MCPScenario: Sendable {
     /// Connects `client`, a peer that holds no connection now, as `identity` through the shipped relay: a new relay
     /// process and a new MCP session, in the peer process that served an earlier connection, so a client's approval
     /// starts one SDK process, not two. The peer's schema oracle keeps validating every line of both connections.
-    func connect(_ client: MCPClientPeer, as identity: String, era: MCPClientEra, declaring: MCPClientDeclaration?) async throws {
+    func connect(
+        _ client: MCPClientPeer, as identity: String, era: MCPClientEra, declaring: MCPClientDeclaration?, channel: Bool = false
+    ) async throws {
         let port = serving.withLock { $0.port }
-        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, declaring: declaring)
+        try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity, channel: channel), era: era, declaring: declaring)
     }
 
     /// A client of `identity` connected through the shipped relay that declares form elicitation and answers every
@@ -511,6 +531,25 @@ final class MCPScenario: Sendable {
     /// Settles the rig: every host and listener reached its next wait.
     func settle() async throws {
         try await rig.settle()
+    }
+
+    /// After a counterpart acted at the server (a message, an invitation, a rename): settles, so the owner has read the
+    /// news, then moves every clock past the owner's commit-signal window (`CommitSignalPoster.window`, backbone 2.5)
+    /// and settles again, so an agent that observes the app's commits has heard of them too (on the rig's manual clocks
+    /// the signal goes only when the window ends).
+    func counterpartActed() async throws {
+        try await rig.settle()
+        try await rig.advance(by: CommitSignalPoster.window)
+        try await rig.settle()
+    }
+
+    /// Runs a counterpart's `action` at the server, then `counterpartActed()`; answers what the action answered.
+    func counterpart<Value: Sendable>(
+        isolation: isolated (any Actor)? = #isolation, _ action: () async throws -> Value
+    ) async throws -> Value {
+        let value = try await action()
+        try await counterpartActed()
+        return value
     }
 
     /// Under `.agent`, answers `step` as the step sheet's Allow does through an app host launched for it, which takes

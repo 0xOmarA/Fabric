@@ -147,8 +147,8 @@ final class CapabilityScenario {
 
     /// Starts an MCP client, the official Python SDK, that connects through the shipped relay to `agent`'s agent access
     /// as the client app `identity` (`CapabilityMCPClient`).
-    func connectClient(to agent: CapabilityAgent, as identity: String) async throws -> CapabilityMCPClient {
-        let client = try await CapabilityMCPClient.connect(to: agent, as: identity)
+    func connectClient(to agent: CapabilityAgent, as identity: String, channel: Bool = false) async throws -> CapabilityMCPClient {
+        let client = try await CapabilityMCPClient.connect(to: agent, as: identity, channel: channel)
         clients.append(client)
         return client
     }
