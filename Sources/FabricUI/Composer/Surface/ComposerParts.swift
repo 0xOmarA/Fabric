@@ -60,8 +60,11 @@ package class ComposerFillView: ComposerFlippedView {
 
 /// A borderless button showing one symbol, as the composer's tools, the formatting cells and the reply row's ✕ are:
 /// the symbol in a colour role, on an optional pressed fill, with Slack's underline under Aa while the formatting bar
-/// shows.
-package final class ComposerSymbolButton: KeyStopButton {
+/// shows. Like Slack's (`composer/016`, `001`, `003`), a cell the pointer is over shows the grey square (`rowHover`) at
+/// its radius, and one held down shows the pressed fill; the pointer is the pointing hand over it, as over anything a
+/// click acts on. A disabled cell shows neither. A cell that is drawn but invisible (alpha 0, the attachment chip's ✕
+/// until the chip is hovered or the ✕ has the keyboard) takes no click.
+package final class ComposerSymbolButton: KeyStopButton, PointerHoverable {
     /// The symbol's colour role.
     package var tint: ColourRole {
         didSet { refreshTint() }
@@ -85,6 +88,16 @@ package final class ComposerSymbolButton: KeyStopButton {
     }
     /// The underline.
     private let underline = ComposerFillView(fill: .composerGlyph, radius: 0)
+    /// The hover, by the rule of `receivesClick(at:)`.
+    private let pointerHover = PointerHover()
+    /// The pointer's shape over the cell: the pointing hand while it is hovered.
+    package let pointerCursor = PointerCursor()
+    /// Whether the pointer is over the cell where a click would reach it.
+    package private(set) var isHovered = false {
+        didSet { needsDisplay = true }
+    }
+    /// Hears the cell taking (`true`) or giving up the keyboard focus.
+    package var focusChanged: @MainActor (Bool) -> Void = { _ in }
 
     /// A button showing `symbol` in `tint`, its tooltip `tooltip` or `label`, read by VoiceOver as `label` without the
     /// key the tooltip names.
@@ -102,6 +115,59 @@ package final class ComposerSymbolButton: KeyStopButton {
         underline.isHidden = true
         addSubview(underline)
         refreshTint()
+        pointerHover.install(on: self)
+    }
+
+    /// The pointer came over the cell or left it: the grey square and the pointing hand follow.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
+    }
+
+    /// Held down: the pressed fill follows.
+    override package var isHighlighted: Bool {
+        didSet { needsDisplay = true }
+    }
+
+    /// Enabled or not: a disabled cell drops its hover look.
+    override package var isEnabled: Bool {
+        didSet { needsDisplay = true }
+    }
+
+    /// An invisible cell takes no click.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        alphaValue == 0 ? nil : super.hitTest(point)
+    }
+
+    /// Takes the keyboard focus and says so.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            focusChanged(true)
+        }
+        return became
+    }
+
+    /// Gives the keyboard focus up and says so.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            focusChanged(false)
+        }
+        return resigned
+    }
+
+    /// The fill the cell shows now: the pressed fill while held down or while its format covers the selection, the grey
+    /// square while hovered, none otherwise; a disabled cell shows only its format state.
+    package var shownFill: ColourRole? {
+        if isOn || (isEnabled && isHighlighted) {
+            return pressedFill
+        }
+        return isEnabled && isHovered ? .rowHover : nil
     }
 
     /// Buttons are built in code only.
@@ -127,8 +193,9 @@ package final class ComposerSymbolButton: KeyStopButton {
             return
         }
         layer.cornerRadius = pressedRadius
+        let fill = shownFill
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer.backgroundColor = isOn ? FabricColor.color(pressedFill).cgColor : nil
+            layer.backgroundColor = fill.map { FabricColor.color($0).cgColor }
         }
     }
 

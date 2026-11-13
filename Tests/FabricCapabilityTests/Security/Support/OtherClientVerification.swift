@@ -23,6 +23,9 @@ final class OtherClientVerification {
     private var unread: [CapturedToDevice] = []
     /// Every type the peer read from the Mac in this flow, in arrival order.
     private(set) var arrivals: [String] = []
+    /// Every to-device event this helper's reads drained from the peer, of any flow (the peer's events are drained once,
+    /// by whichever helper reads first).
+    private(set) var drained: [CapturedToDevice] = []
     /// The start whose SAS the two sides run, as its sender sent it.
     private var start: JSONValue?
     /// Who sent that start.
@@ -50,12 +53,13 @@ final class OtherClientVerification {
 
     /// Syncs once and keeps the Mac's to-device events; the requests of the Mac answer how many there were in all.
     func read() async throws {
-        let drained = try await peer.nio.peer.send("ext_ei_verify_drain")
+        let answer = try await peer.nio.peer.send("ext_ei_verify_drain")
         let events = try SecurityDecoding.decoded("the driver's captured events") { () throws(JSONDecodingError) in
-            try drained.member("events").elements().map { event throws(JSONDecodingError) in
+            try answer.member("events").elements().map { event throws(JSONDecodingError) in
                 CapturedToDevice(type: try event.decode(String.self, at: "type"), sender: try event.decode(UserId.self, at: "sender"), content: try event.member("content"))
             }
         }
+        drained += events
         for event in events where event.sender == peer.user {
             let from = (try? event.content.decode(String.self, at: "from_device")) ?? (try? event.content.decode(String.self, at: "requesting_device_id"))
             guard from == mac.rawValue || (try? event.content.decode(String.self, at: "transaction_id")) == txn else {
@@ -88,6 +92,11 @@ final class OtherClientVerification {
     /// The Mac's requests the peer read so far.
     var requests: Int {
         arrivals.filter { $0 == "m.key.verification.request" }.count
+    }
+
+    /// How many of `events` are the Mac's `type` messages of the flow `txn`.
+    static func count(_ type: String, of txn: String, in events: [CapturedToDevice]) -> Int {
+        events.filter { $0.type == type && (try? $0.content.decode(String.self, at: "transaction_id")) == txn }.count
     }
 
     /// Adopts the Mac's request: its transaction is the flow's.

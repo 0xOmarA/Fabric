@@ -41,4 +41,7 @@ long fabric_test_beeps_heard(void);
 // The stall stack dump and the font warm-up every test process installs as its bundle loads.
 #include "FabricTestStall.h"
 
+// The window guard every test process installs as its bundle loads.
+#include "FabricTestWindows.h"
+
 #endif

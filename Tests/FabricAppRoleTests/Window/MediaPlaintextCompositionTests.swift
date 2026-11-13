@@ -17,7 +17,7 @@ import Testing
 /// account yields, then the composition closes its accounts' viewers and deletes what their media still hold), and a
 /// process's folder that a kill left is deleted when the next launch starts its runtime. Each test opens an encrypted
 /// file from the timeline as the person does: the scene's server serves the attachment's ciphertext and the app writes
-/// the decrypted original into its temporary area (`TMPDIR/Fabric-<pid>/`), which the test reads from outside.
+/// the decrypted original into its temporary area (`TMPDIR/Fabric/<pid>/`), which the test reads from outside.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaPlaintextCompositionTests {
@@ -43,23 +43,29 @@ struct MediaPlaintextCompositionTests {
         #expect(after.isEmpty)
     }
 
-    /// The app quits with the viewer still open: once the run ended, the temporary area holds no decrypted copy.
+    /// The app quits with the viewer still open: once the run ended, the temporary area holds no decrypted copy. From
+    /// opening the file to the end of the Quit, nothing lists the temporary folder itself (the user's, shared with every
+    /// app and tens of thousands of entries large), only Fabric's own folders.
     @Test func quittingDeletesEveryDecryptedCopy() async throws {
         // Arrange
         let opened = try await Self.openEncryptedFile()
         let open = opened.open
         let copies = Self.copies(in: opened.area)
+        let rootListingsAtOpen = open.scene.listings.count(of: open.scene.temporary.url)
 
         // Act
         let end = await open.scene.quit(open.composition, run: open.run)
         let after = Self.copies(in: opened.area)
         let followed = open.session.surface.media.temporary.openFiles
+        let rootListingsAtEnd = open.scene.listings.count(of: open.scene.temporary.url)
 
         // Assert
         #expect(copies.count == 1)
+        #expect(opened.area.directory.deletingLastPathComponent().lastPathComponent == "Fabric")
         #expect(end == .quit)
         #expect(after.isEmpty)
         #expect(followed.isEmpty)
+        #expect(rootListingsAtEnd == rootListingsAtOpen)
     }
 
     /// The account signs out (here: its registry row retires, as a sign-out's journal leaves it) with the viewer open and
@@ -110,6 +116,48 @@ struct MediaPlaintextCompositionTests {
         // Assert
         #expect(before)
         #expect(!after)
+    }
+
+    /// The launch sweep of the account's media cache (ES 1.5.3, 1.10 step 5) runs after the first frame: a file the cache's
+    /// index does not know and partial downloads beyond their 1 GiB allowance (a sparse 1.1 GiB `.download`, which takes no
+    /// disk) are gone, and the sweep listed only the account's cache folder (and its `tmp/`) and Fabric's own temporary folder; the user's
+    /// temporary folder is listed by nothing but the one pass for older builds' folders.
+    @Test func theLaunchSweepRemovesOrphansAndExcessPartialsListingOnlyItsOwnFolders() async throws {
+        // Arrange
+        let planted = Mutex<(cache: URL, orphan: URL, partial: URL)?>(nil)
+
+        // Act
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            let cache = scene.paths.account(account.key).mediaCache
+            try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            let orphan = cache.appending(path: String(repeating: "ab", count: 32), directoryHint: .notDirectory)
+            try Data("no row names me".utf8).write(to: orphan)
+            let partial = cache.appending(path: ".\(String(repeating: "cd", count: 32)).download", directoryHint: .notDirectory)
+            FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: nil)
+            let handle = try FileHandle(forWritingTo: partial)
+            try handle.truncate(atOffset: (1 << 30) + (100 << 20))
+            try handle.close()
+            planted.withLock { $0 = (cache, orphan, partial) }
+        }
+        await open.waitUntilOwned()
+        let files = try #require(planted.withLock { $0 })
+        await open.scene.settle {
+            !FileManager.default.fileExists(atPath: files.orphan.path(percentEncoded: false))
+                && !FileManager.default.fileExists(atPath: files.partial.path(percentEncoded: false))
+        }
+        let orphanLeft = FileManager.default.fileExists(atPath: files.orphan.path(percentEncoded: false))
+        let partialLeft = FileManager.default.fileExists(atPath: files.partial.path(percentEncoded: false))
+        let listed = Set(open.scene.listings.folders)
+        let allowed: Set<URL> = [files.cache, files.cache.appending(path: "tmp"), open.scene.temporary.folders.fabric, open.scene.temporary.url].reduce(into: []) { $0.insert($1.standardizedFileURL) }
+        let rootListings = open.scene.listings.count(of: open.scene.temporary.url)
+        await open.close()
+
+        // Assert
+        #expect(!orphanLeft)
+        #expect(!partialLeft)
+        #expect(listed.contains(files.cache.standardizedFileURL))
+        #expect(listed.isSubset(of: allowed), "listed \(listed)")
+        #expect(rootListings <= 1)
     }
 
     /// Launches with one room holding an encrypted file message whose ciphertext the server serves, opens it from the

@@ -2177,9 +2177,22 @@ CREATE TABLE media_meta (
 | originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
 | previews | 128 MiB | own pool over budget | URL preview images |
 
-Writes go to `tmp/<random>`, are renamed into place, then indexed; a launch
-sweep (after the first frame, off-main) deletes files without rows and rows
-without files, so a kill at any point leaves a consistent cache. Access
+Downloads write `.<hex>.download` beside their file and imports write
+`tmp/<hex>.<random>`; both are renamed into place, then indexed. A launch
+sweep deletes files without rows and rows without files, so a kill at any
+point leaves a consistent cache, deletes what a killed import left in `tmp/`,
+and trims partial `.download` files, oldest first, until they fit in 1 GiB.
+It never touches a resource this process is writing: a download claims its
+resource on the cache before its request goes out and an import before it
+writes, the claim ends when the bytes are indexed, and a failed or cancelled
+download keeps it for the life of the process because it may resume. Claimed
+files neither go nor count against the 1 GiB, and the sweep and the claims
+run on the cache's actor, so a sweep sees a write either claimed or not yet
+begun. It runs once per account session, after the first frame, as a
+background task of the session's scope (`AccountSession.startWatching()`),
+and lists the account's cache folder, its `tmp/` and `Fabric/` (1.5.6),
+never the user's temporary folder. Without it nothing bounds the partial
+downloads interrupted transfers leave. Access
 sequence updates are batched in memory and flushed every 30 s. Eviction
 removes least-recently-used entries until the pool is at 80% of budget, 200
 rows per transaction, off-main. Budget eviction of re-downloadable bytes is
@@ -2301,7 +2314,7 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric-<pid>/<random>` with mode 0600 for decode, Quick Look,
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
   AVFoundation, Open With and save. Temporary plaintext is deleted when its
   consumer closes (a viewer window closing, a decode or a save ending). Each
   account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
@@ -2311,12 +2324,19 @@ post-orientation `w` and `h` for image and thumbnail.
   account yielded to the background part, the app closes its media viewers and
   deletes what every account's media still hold, before it ends
   (`AppComposition.closeMediaAtQuit`). A copy saved with Save to File… is the
-  user's file elsewhere and stays. The folder itself is never deleted whole by
-  a running process, which holds several accounts' areas and the send
-  pipeline's upload plaintext in it; when a process runtime starts it deletes
-  the folders of processes that no longer run, so a crash or a kill leaves a
-  copy behind only until the next launch of the app or the agent
-  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). The background part opens no
+  user's file elsewhere and stays. `TMPDIR/Fabric/` is Fabric's own folder
+  (`PlaintextFolders`): `0700`, kept out of backups, holding one `0700` folder
+  per process. A process's folder is never deleted whole while it runs, since
+  the process holds several accounts' areas and the send pipeline's upload
+  plaintext in it; a process runtime deletes the folders of processes that no
+  longer run, listing `TMPDIR/Fabric/` only, so a crash or a kill leaves a copy
+  behind only until the next launch of the app or the agent
+  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). No sweep, removal or
+  creation lists the user's temporary folder itself, which every app shares
+  (53,614 entries on one Mac, where listing it held a launch up to a minute);
+  the one exception is a pass that removes the `TMPDIR/Fabric-<pid>/` folders
+  of builds before this layout, run with the start-up sweep and never on a
+  path a person waits on (`TemporaryPlaintextRoot.sweepLegacy`). The background part opens no
   media and writes no decrypted copy. The cache holds only
   ciphertext for encrypted media, and outgoing media is staged only as
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
@@ -4365,7 +4385,8 @@ PN owns the startup state machine; ES guarantees the UI side:
    PN's and EI's 50 ms budget; rows needing it show placeholders until it
    arrives.
 5. After the first frame: runtime start (ownership, sync), launch sweep of the
-   media cache, server-facts job, prefetch of visible avatars.
+   media cache (per account, when its session starts watching; 1.5.3),
+   server-facts job, prefetch of visible avatars.
    AppKit activates the app before the process is open and the first frame
    drawn; an activation heard during the launch is kept and handed to the
    runtime when it starts (`ProcessRuntime.activated()`, PN 1.8.1), so the

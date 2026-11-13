@@ -7,11 +7,27 @@ package import AppKit
 /// header's, the conversation header's and its tabs, the right card's headers, the composer's and the transcript's) are
 /// these.
 ///
+/// Every one shows the pointing hand where a click on it acts (`PointerHand`), so every control built on it does.
+///
 /// ```swift
 /// let star = KeyStopButton()
 /// window.keyboardNavigation = { true }   // the star now joins the loop
 /// ```
 package class KeyStopButton: NSButton {
+    /// The pointing hand while the pointer is over the enabled button where a click reaches it.
+    package let pointerHand = PointerHand()
+
+    /// A button with its hand.
+    override package init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        pointerHand.install(on: self)
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
     /// A stop of the key-view loop while it is enabled, drawn and takes focus, and Keyboard Navigation is on.
     override package var canBecomeKeyView: Bool {
         isEnabled && !isHiddenOrHasHiddenAncestor && acceptsFirstResponder && ShellWindow.keyboardNavigation(for: self)

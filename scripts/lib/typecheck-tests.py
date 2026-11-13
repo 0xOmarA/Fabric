@@ -144,6 +144,38 @@ def compile_tasks(store):
     return tasks
 
 
+def library_flags(libraries):
+    """The library whose compile task the test targets' flags come from, and its arguments without the settings a test
+    target has not: a library of the plain kind, as test targets are, not one compiled with main-actor default isolation
+    or implicit imports (Package.swift's mainActorLibrary), whose flags change what test code means (2026-11-13:
+    FabricUI's made a Swift Testing macro expansion main-actor isolated); among those the one with the most arguments.
+    `libraries` maps module names to their driver arguments."""
+    plain = [module for module in sorted(libraries) if not own_settings(libraries[module])] or sorted(libraries)
+    library = max(plain, key=lambda module: (len(libraries[module]), module))
+    return library, without_own_settings(libraries[library])
+
+
+def own_settings(arguments):
+    """Whether `arguments` carry settings a target can have that a test target has not: main-actor default isolation or
+    an implicit import."""
+    return "-default-isolation" in arguments or "-import-module" in arguments
+
+
+def without_own_settings(arguments):
+    """`arguments` without `-default-isolation VALUE` and `-Xfrontend -import-module -Xfrontend MODULE`."""
+    out, k = [], 0
+    while k < len(arguments):
+        if arguments[k] == "-default-isolation":
+            k += 2
+            continue
+        if arguments[k] == "-Xfrontend" and arguments[k + 1:k + 2] == ["-import-module"]:
+            k += 4
+            continue
+        out.append(arguments[k])
+        k += 1
+    return out
+
+
 def completed(arguments, scratch):
     """`arguments` with every C module of the build folder added: the module map SwiftPM generated for each C target
     (`GeneratedModuleMaps/<C target>.modulemap`, the ones naming an umbrella header) and its header folder, and the
@@ -196,8 +228,8 @@ def template_from(scratch, test_targets, from_library=False):
         libraries = [module for module in sorted(tasks) if is_library(module, tasks[module])]
         if not libraries:
             continue
-        library = max(libraries, key=lambda module: (len(tasks[module]), module))
-        arguments = [arg.replace(f"/{library}-t.build/", f"/{library}-p.build/") for arg in completed(tasks[library], scratch)]
+        library, arguments = library_flags({module: tasks[module] for module in libraries})
+        arguments = [arg.replace(f"/{library}-t.build/", f"/{library}-p.build/") for arg in completed(arguments, scratch)]
         return arguments, library, (
             f"library {library}'s compile task in build description {name} (no kept description holds a test target's)"
             if not from_library else f"library {library}'s compile task in build description {name} (--flags-from-library)")

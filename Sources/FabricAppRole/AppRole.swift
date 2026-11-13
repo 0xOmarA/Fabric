@@ -41,6 +41,7 @@ package enum AppRole {
     /// Runs the app role until the process exits.
     @MainActor
     package static func run() -> Never {
+        TestCrashFile.installInTestsChannel()
         let interval = Signposts.begin(.launchFirstFrame)
         let time = TimeSource.system
         let bound = SemaphoreLaunchBound()
@@ -108,6 +109,7 @@ package enum AppRole {
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
+        TooltipDelay.register(in: .standard)
         let presenter: UserNotificationPresenter
         do {
             presenter = try UserNotificationPresenter(bundle: .main, time: time)
