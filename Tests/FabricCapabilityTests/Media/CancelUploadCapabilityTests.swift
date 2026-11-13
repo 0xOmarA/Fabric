@@ -53,9 +53,7 @@ struct CancelUploadCapabilityTests {
 
             // Act
             try await app.performOnUpload(.cancelUpload)
-            try await app.settle("the cancelled row turned into the notice") {
-                (try? app.uploadEcho())?.phase == .withdrawn(LeftUpload(reach: .possiblyFile, protection: .readable))
-            }
+            try await app.settle("the cancelled row turned into the notice") { Self.saysMayBeUploaded((try? app.uploadEcho())?.phase) }
             /* Let the upload through now, as a slow network would finish it: the cancelled send must still never post. */
             try await app.listener.advanceClock(by: Self.uploadPause)
             let uploads: [ProxyLogEntry] = try await app.listener.finishedLog { entry in entry.path.hasPrefix("/_matrix/media/v3/upload") }
@@ -73,8 +71,19 @@ struct CancelUploadCapabilityTests {
             #expect(uploads.map(\.status) == [200])
             #expect(stored == 0)
             #expect(delivered == 0)
-            #expect(echoes == [.withdrawn(LeftUpload(reach: .possiblyFile, protection: .readable))])
+            #expect(echoes.count == 1)
+            #expect(Self.saysMayBeUploaded(echoes.first))
         }
+    }
+}
+
+extension CancelUploadCapabilityTests {
+    /// Whether `phase` is the notice of a file that may already have been uploaded into a room that is not encrypted.
+    static func saysMayBeUploaded(_ phase: OutgoingPhase?) -> Bool {
+        guard case .withdrawn(let left) = phase else {
+            return false
+        }
+        return left.reach == .possiblyFile && left.protection == .readable
     }
 }
 
