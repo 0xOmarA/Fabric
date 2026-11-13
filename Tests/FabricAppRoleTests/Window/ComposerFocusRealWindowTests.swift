@@ -1,0 +1,282 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The owner's report (2026-11-13): "You click on the Composer, it doesn't activate. You try typing, nothing works", and
+/// the typing then jumped to another conversation. In the app's real main window (its content view is flipped, which a
+/// test window's never is), a click anywhere in the message box gives the box's text view the keyboard: on the
+/// placeholder, on the text, in the padding round it, in the empty part of the tool row; in a fresh room, with a draft,
+/// after switching rooms, after the window lost and regained key, with a reply banner, in a thread's box. Every click is
+/// also a first click: the test window is never key, so each goes on only because the view it lands on takes the first
+/// mouse, as the click from another app does. And letters typed while the list or the timeline has the keyboard go into
+/// the box, never choosing a conversation by name.
+///
+/// The click goes by AppKit's own steps, as `NSWindow.sendEvent` takes them, without an event loop (a test process has
+/// none, and a mouse-down in a window that is not key would make AppKit activate it, which a test on a Mac someone works
+/// at must never do): the window's own hit test picks the view; in a window that is not key the click goes on only when
+/// that view `acceptsFirstMouse`; the view becomes the first responder when it `acceptsFirstResponder`; the box's own
+/// surface then gets the mouse-down. What a real mouse adds is the text view's tracking loop, which places the caret.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ComposerFocusRealWindowTests {
+    /// The window and controller of a launched app with one room open (and a second one known), the focus in the
+    /// timeline, as when the person was reading.
+    struct Open {
+        let scene: AppScene
+        let composition: AppComposition
+        let run: Task<AppRunEnd, Never>
+        let controller: MainWindowController
+        let window: NSWindow
+        let session: AccountSession
+        let rooms: [RoomId]
+
+        /// Quits the app.
+        func close() async {
+            _ = await scene.quit(composition, run: run)
+        }
+    }
+
+    /// Launches over two rooms ("!one:fabric.test" with three messages, "!two:fabric.test" with one), opens the first,
+    /// and puts the focus in the timeline.
+    static func launch() async throws -> Open {
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: "!one:fabric.test", messages: ["hello", "second", "third"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s0") }
+        #expect(scene.answerSync(from: "s0", with: try AppScene.syncResponse(next: "s1", room: "!two:fabric.test", messages: ["other"], joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") }
+        let controller = try #require(composition.window)
+        let session = try #require(controller.session)
+        let rooms = [try RoomId("!one:fabric.test"), try RoomId("!two:fabric.test")]
+        await scene.settled { session.open(rooms[0], origin: .keyboard) }
+        await scene.settle { controller.timeline.displayed.count >= 3 }
+        let window = try #require(controller.window)
+        window.layoutIfNeeded()
+        window.makeFirstResponder(controller.timeline.table)
+        return Open(scene: scene, composition: composition, run: run, controller: controller, window: window, session: session, rooms: rooms)
+    }
+
+    /// Where a person clicks in `surface`'s box, in window coordinates: the placeholder (while the box is empty), the
+    /// padding 4 pt inside the box's leading edge, and the empty part of the tool row between the last tool and Send.
+    static func places(in surface: ComposerSurfaceView) -> [(String, CGPoint)] {
+        let glass = surface.glass.convert(surface.glass.bounds, to: nil)
+        let lastTool = [surface.commandsButton, surface.moreToolsButton].first { !$0.isHidden } ?? surface.mentionButton
+        let tool = lastTool.convert(lastTool.bounds, to: nil)
+        let send = surface.sendButton.convert(surface.sendButton.bounds, to: nil)
+        var places = [("padding", CGPoint(x: glass.minX + 4, y: glass.midY)), ("tool row", CGPoint(x: (tool.maxX + send.minX) / 2, y: send.midY))]
+        if !surface.placeholderField.isHidden {
+            let placeholder = surface.placeholderField.convert(surface.placeholderField.bounds, to: nil)
+            places.insert(("placeholder", CGPoint(x: placeholder.minX + 30, y: placeholder.midY)), at: 0)
+        }
+        return places
+    }
+
+    /// Clicks at `point` (window coordinates) by AppKit's steps (see the suite); returns the class of the view the click
+    /// went to, or "swallowed" when the window kept it.
+    static func click(_ window: NSWindow, at point: CGPoint) throws -> String {
+        let down = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        // The content view's superview, the frame view, lies at the window's origin unflipped: a window point is a point
+        // of it, which is what the content view's `hitTest` takes, flipped or not (`windowHit(at:)`).
+        let content = try #require(window.contentView)
+        guard let hit = content.hitTest(point) else {
+            return "nothing"
+        }
+        guard window.isKeyWindow || hit.acceptsFirstMouse(for: down) else {
+            return "swallowed by \(type(of: hit))"
+        }
+        if hit.acceptsFirstResponder, window.firstResponder !== hit {
+            window.makeFirstResponder(hit)
+        }
+        if hit is ComposerBoxContentView {
+            hit.mouseDown(with: down)
+        }
+        // Another view's own mouse-down is not played: a label passes it to the text view's mouse-down, whose tracking
+        // loop needs an event loop and never makes the text view the first responder; the focus is decided by now.
+        return String(describing: type(of: hit))
+    }
+
+    /// Clicks each place of `surface`'s box with the focus in the timeline first; returns, per place, where the click
+    /// went and whether the box's text view had the keyboard afterwards.
+    static func clickEverywhere(in surface: ComposerSurfaceView, of composer: ComposerController, open: Open) throws -> [String] {
+        try places(in: surface).map { name, point in
+            open.window.makeFirstResponder(open.controller.timeline.table)
+            let hit = try click(open.window, at: point)
+            let focused = open.window.firstResponder === composer.textView
+            return "\(name): \(hit) \(focused ? "focused" : "NOT focused")"
+        }
+    }
+
+    /// Whether every result says the box's text view had the keyboard.
+    static func allFocused(_ results: [String]) -> Bool {
+        !results.isEmpty && results.allSatisfy { $0.hasSuffix(" focused") }
+    }
+
+    /// A fresh room: the placeholder, the padding and the tool row's empty part each give the box the keyboard.
+    @Test func clickAnywhereInAFreshRoomsBoxGivesItTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+
+        // Act
+        let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
+        let flipped = open.window.contentView?.isFlipped
+        await open.close()
+
+        // Assert
+        #expect(flipped == true)
+        #expect(results.count == 3)
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// With a draft, a click on its text gives the box the keyboard, and so do the padding and the tool row.
+    @Test func clickOnADraftGivesTheBoxTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        let surface = open.controller.pane.composerSurface
+        open.window.makeFirstResponder(composer.textView)
+        composer.textView.insertText("hello there", replacementRange: NSRange(location: NSNotFound, length: 0))
+        open.window.layoutIfNeeded()
+        composer.textView.setSelectedRange(NSRange(location: 3, length: 0))
+        let caret = try #require(composer.textView.caretRect())
+        let onText = composer.textView.convert(CGPoint(x: caret.midX, y: caret.midY), to: nil)
+
+        // Act
+        open.window.makeFirstResponder(open.controller.timeline.table)
+        let hit = try Self.click(open.window, at: onText)
+        let textFocused = open.window.firstResponder === composer.textView
+        let results = try Self.clickEverywhere(in: surface, of: composer, open: open)
+        await open.close()
+
+        // Assert
+        #expect(hit == "ComposerTextView")
+        #expect(textFocused)
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// After switching to another room, a click in the new room's box gives that box the keyboard.
+    @Test func clickAfterSwitchingRoomsGivesTheNewBoxTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        await open.scene.settled { open.session.open(open.rooms[1], origin: .pointer) }
+        await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] }
+        open.window.layoutIfNeeded()
+        let composer = try #require(open.controller.pane.composer)
+
+        // Act
+        let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
+        await open.close()
+
+        // Assert
+        #expect(composer.model.room == open.rooms[1])
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// After the window lost key and got it back, a click in the box gives it the keyboard.
+    @Test func clickAfterTheWindowCameBackGivesTheBoxTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        open.window.resignKey()
+        open.window.becomeKey()
+
+        // Act
+        let results = try Self.clickEverywhere(in: open.controller.pane.composerSurface, of: composer, open: open)
+        await open.close()
+
+        // Assert
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// With the reply banner showing, a click on the box's placeholder ("Reply…"), padding or tool row gives it the keyboard.
+    @Test func clickWithAReplyBannerGivesTheBoxTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        #expect(composer.beginReply(to: try EventId("$second"), thread: .main))
+        open.window.layoutIfNeeded()
+        let surface = open.controller.pane.composerSurface
+
+        // Act
+        let banner = !surface.replyRow.isHidden
+        let results = try Self.clickEverywhere(in: surface, of: composer, open: open)
+        await open.close()
+
+        // Assert
+        #expect(banner)
+        #expect(results.count == 3)
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// In a thread's box, beside the conversation, a click gives the thread's box the keyboard.
+    @Test func clickInAThreadsBoxGivesItTheKeyboard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let key = try #require(open.controller.timeline.model?.key)
+        open.controller.openThread(try EventId("$hello"), in: key)
+        await open.scene.settle { open.controller.threadCard.composer != nil }
+        open.window.layoutIfNeeded()
+        let composer = try #require(open.controller.threadCard.composer)
+
+        // Act
+        let results = try Self.clickEverywhere(in: open.controller.threadCard.composerSurface, of: composer, open: open)
+        await open.close()
+
+        // Assert
+        #expect(Self.allFocused(results), "\(results)")
+    }
+
+    /// A key-down of `character`, as the keyboard sends it.
+    static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 4))
+    }
+
+    /// Typing with the timeline or the room list holding the keyboard goes into the box, which takes the keyboard; the
+    /// list's selection stays on the conversation shown (no conversation is chosen by its name's letters). A key
+    /// equivalent is not typing, and a box that already has the keyboard is left to type for itself.
+    @Test func typingOutsideTheBoxGoesIntoTheBoxAndNeverChoosesAConversation() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        let shell = try #require(open.window as? ShellWindow)
+        let list = open.session.list.table
+        let selected = list.selectedRow
+
+        // Act
+        open.window.makeFirstResponder(open.controller.timeline.table)
+        shell.sendEvent(try Self.key("h", shell))
+        let fromTimeline = (text: composer.textView.string, focused: shell.firstResponder === composer.textView)
+        shell.makeFirstResponder(list)
+        shell.sendEvent(try Self.key("o", shell))
+        let fromList = (text: composer.textView.string, focused: shell.firstResponder === composer.textView, selected: list.selectedRow)
+        shell.makeFirstResponder(list)
+        let equivalent = shell.takesTypingForTheComposer(try Self.key("t", shell, modifiers: .command))
+        shell.makeFirstResponder(composer.textView)
+        let inBox = shell.takesTypingForTheComposer(try Self.key("x", shell))
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(fromTimeline.text == "h" && fromTimeline.focused)
+        #expect(fromList.text == "ho" && fromList.focused)
+        #expect(fromList.selected == selected)
+        #expect(shown == open.rooms[0])
+        #expect(!list.allowsTypeSelect)
+        #expect(!equivalent)
+        #expect(!inBox)
+    }
+}
