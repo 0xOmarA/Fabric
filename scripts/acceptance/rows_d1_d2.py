@@ -158,10 +158,17 @@ def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]
 UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
 
 
-def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
-    """Timeline rows whose label says their message cannot be read (yet)."""
-    return [n for n in app.tree() if n["role"] == "AXRow"
+def unreadable_rows(app: kit.App, room_name: str) -> List[Dict[str, Any]]:
+    """Timeline cells whose label says their message cannot be read (yet); a timeline row's label is on its AXCell
+    ("bob, 3:25 AM, Unable to decrypt this message")."""
+    return [n for n in app.tree() if n["role"] == "AXCell"
+            and not (n.get("description") or n.get("title") or "").startswith(room_name)  # the room list's preview
             and any(s in (n.get("description", "") + n.get("title", "")) for s in UNREADABLE)]
+
+
+def timeline_labels(app: kit.App) -> List[str]:
+    """What every cell of the window says (for evidence)."""
+    return [(n.get("description") or n.get("title") or "")[:90] for n in app.tree() if n["role"] == "AXCell"]
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
@@ -179,8 +186,25 @@ def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
     """The unified log entries of `pids` since the row began that contain any of `words` (the row's own message bodies
     and passwords): none may exist."""
     entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    if not entries:
+        raise Fail(f"the unified log holds no entry of {pids} since the row began, so nothing could be checked")
+    t.note(f"read {len(entries)} unified log entries of the app for the row's secrets")
     return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
             if any(w in e.get("eventMessage", "") for w in words)]
+
+
+def what_was_sent(t: Row, app: kit.App, nio: NioPeer, reader: matrix.User, room: str, sender: str, text: str) -> str:
+    """The evidence when a peer did not read a message: what the server holds from `sender`, what nio could not
+    decrypt, the to-device keys nio received, and the window's line under the message."""
+    held = events_of(reader, room, sender)
+    with nio.host.lock:
+        mine = [e for e in nio.host.events if e.get("peer") == nio.name]
+    undecryptable = [e["data"].get("event_id") for e in mine if e["event"] == "undecryptable"]
+    to_device = [e["data"].get("event_type") for e in mine if e["event"] == "to_device"]
+    shown = [n.get("description") or n.get("title") for n in app.tree() if n["role"] == "AXCell"
+             and text in (n.get("description", "") + n.get("title", ""))]
+    return (f"the server holds {len(held)} event(s) from {sender}: {[e.get('type') for e in held]}; nio could not "
+            f"decrypt {undecryptable}; nio received to-device {to_device}; the window's row: {shown}")
 
 
 # MARK: Rows
@@ -191,6 +215,10 @@ def d1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     nio = NioHost(t).open(bob)
+    # Fabric's default sharing policy (owner decision 15, the spec's SHOULD) gives room keys only to cross-signed
+    # devices; nio cannot cross-sign, so the EI driver publishes bob's identity and signs his nio device.
+    master = nio.call("ext_ei_verify_identity", password=bob.password)["master"]
+    t.note(f"bob's nio device {nio.device_id} is cross-signed by his identity (master {master[:8]}…, EI driver)")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -208,7 +236,10 @@ def d1(t: Row) -> None:
 
     text = f"from Fabric {secrets.token_hex(4)}"
     send(app, text)
-    got = nio.wait_message(t, room, lambda m: m.get("body") == text, "bob's nio to decrypt the Mac's message")
+    try:
+        got = nio.wait_message(t, room, lambda m: m.get("body") == text, "bob's nio to decrypt the Mac's message")
+    except Fail as failure:
+        raise Fail(f"{failure}; {what_was_sent(t, app, nio, bob, room, alice.user_id, text)}") from None
     held = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
     t.check(got.get("decrypted") and got.get("sender") == alice.user_id and held.get("type") == "m.room.encrypted"
             and held.get("content", {}).get("algorithm") == "m.megolm.v1.aes-sha2" and text not in json.dumps(held),
@@ -247,7 +278,10 @@ def d2(t: Row) -> None:
     open_room_by_name(t, app, name)
     t.wait("bob's nio to know the Mac's device",
            lambda: mac in bobs.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
-    old = t.wait("the message from before the Mac existed to show as unreadable", lambda: unreadable_rows(app), 60)
+    try:
+        old = t.wait("the message from before the Mac existed to show as unreadable", lambda: unreadable_rows(app, name), 60)
+    except Fail as failure:
+        raise Fail(f"{failure}; the timeline's rows say {timeline_labels(app)}") from None
     t.check(not steps.shows(app, before),
             f"the message from before the Mac signed in shows as “{old[0].get('description') or old[0].get('title')}”, "
             f"its text not shown")
@@ -256,12 +290,12 @@ def d2(t: Row) -> None:
     sent = bobs.call("ext_sync_send_withheld", room=room, count=1, user_id=alice.user_id, device_id=mac,
                      bodies=[held])["sent"][0]
     t.wait("a second unreadable row: the message whose key bob kept from the Mac",
-           lambda: len(unreadable_rows(app)) > len(old), 60)
+           lambda: len(unreadable_rows(app, name)) > len(old), 60)
     t.check(not steps.shows(app, held), f"bob's {sent['event_id']} (its megolm key kept from the Mac) shows as "
                                          f"unreadable, its text not shown")
     bobs.call("ext_sync_release_held", session_ids=[sent["session_id"]], user_id=alice.user_id, device_id=mac)
     took = steps.wait_shows(t, app, held, timeout=60)
-    left = len(unreadable_rows(app))
+    left = len(unreadable_rows(app, name))
     t.check(left == len(old), f"bob's nio sent the room key to the Mac over Olm; {took:.1f} s later the window shows "
                               f"“{held}” and the row no longer says it cannot be read ({left} unreadable row(s) left, "
                               f"all from before the Mac)")

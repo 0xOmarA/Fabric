@@ -62,8 +62,8 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| D1 | Encrypted direct chat both ways. | not automated yet |
-| D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | not automated yet |
+| D1 | Encrypted direct chat both ways. | `scripts/acceptance.sh --only D1`: a cross-signed matrix-nio peer (cross-signing published by the EI driver) invites the app to an encrypted direct chat; nio decrypts the app's message, the server holds it as `m.room.encrypted`, the window shows nio's reply, and the app's unified log holds no message text or password; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
+| D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | `scripts/acceptance.sh --only D2`: the app signs in as a new device of a user whose nio phone is talking with a nio peer; the earlier message reads “Unable to decrypt this message”, a new message whose key the peer keeps from the app reads the same and shows its text once the peer sends the key over Olm, and the app's unified log holds no message text or password; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
 | D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
 | D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
