@@ -54,6 +54,9 @@ final class Exchange: TransportObserver, Sendable {
         if cancelNow {
             handle.cancel()
         }
+        if let transfer = facts.transfer {
+            board.follow(transfer.id, expected: transfer.expected) { handle.bodyBytesWritten }
+        }
     }
 
     /// The caller that started the exchange; its ticket names it in `outcome` and `detach`. The starter is
