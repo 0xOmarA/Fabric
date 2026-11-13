@@ -147,13 +147,16 @@ package actor TokenRefresher {
     }
 
     /// Where the stored token stands: on this process's estimate of the homeserver clock when the pair has a schedule
-    /// there, otherwise as its arrival in this process says (`undatedPhase()`).
+    /// there, otherwise as its arrival in this process says (`undatedPhase()`). A scheduled pair while this process has
+    /// read no `Date` at all is due, so it is refreshed once at the first quiet moment rather than at its first rejection:
+    /// the first segment's answer of a server that sends a `Date` sets the estimate before the timer may act on that, so
+    /// only a process that can read no server clock gets there (EI 1.10).
     package func phase() -> TokenPhase {
         guard case .scheduled(let schedule) = known.schedule else {
             return undatedPhase()
         }
         guard case .known(let now) = estimate.now else {
-            return .unscheduled
+            return dueWhileRefreshable()
         }
         switch schedule.phase(at: now) {
         case .notYetDue(let remaining): return .notYetDue(remaining: remaining)
@@ -169,10 +172,18 @@ package actor TokenRefresher {
     /// rather than at its first rejection; the pair that refresh commits is this process's own. A pair without a refresh
     /// token, or a session the server ended, is never due.
     private func undatedPhase() -> TokenPhase {
-        guard case .refreshable = known.refresh, case .open = standing else {
+        guard case .due = dueWhileRefreshable() else {
             return .unscheduled
         }
         return arrivals.arrival(of: account, generation: known.generation).phase(at: time.continuousNow)
+    }
+
+    /// Due when the stored pair has a refresh token and the session is open; never due otherwise.
+    private func dueWhileRefreshable() -> TokenPhase {
+        guard case .refreshable = known.refresh, case .open = standing else {
+            return .unscheduled
+        }
+        return .due
     }
 
     /// Schedule changes from now on: a new pair's schedule after each commit.

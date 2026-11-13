@@ -95,6 +95,22 @@ struct UndatedRefreshTests {
         #expect(row.schedule == .reactiveOnly)
     }
 
+    /// A pair with a schedule on the homeserver's clock is due at once while this process has read no `Date` (a relaunch
+    /// against a server that sends none), and on the clock once one was read.
+    @Test func aScheduledPairIsDueOnceWhileNoServerClockCanBeRead() async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make()
+
+        // Act
+        let unread = await fixture.refresher.phase()
+        fixture.estimate.observe(.known(RefresherFixture.issuedAt))
+        let read = await fixture.refresher.phase()
+
+        // Assert
+        #expect(unread == .due)
+        #expect(read == .notYetDue(remaining: .seconds(60)))
+    }
+
     /// A pair whose answer stated no lifetime is never due, however long after its arrival.
     @Test func aPairWithoutALifetimeIsNeverDue() async throws {
         // Arrange
