@@ -20,7 +20,9 @@ import Testing
 /// recorded. The first message then creates the chat: the server receives one `createRoom` inviting the person, marked
 /// direct, and the message is queued in the new room.
 ///
-/// Alice shares the scene's room with the account but no direct chat. Breakage (recorded 2026-11-13): with
+/// The checks before the send read the wire once the app is at rest after the route, so a route that creates or
+/// invites fails at once rather than after the scene's patience. Alice shares the scene's room with the account but no
+/// direct chat. Breakage (recorded 2026-11-13): with
 /// `openDirectMessage(with:in:)` recording `sync.openDM` for a person with no chat, as it did before, every route but
 /// New Message records the creation (and the server receives `createRoom`) at once, and the checks before the send fail.
 @MainActor
@@ -55,22 +57,27 @@ struct DraftConversationRouteTests {
 
         // Act
         try await Self.choose(AppScene.alice, by: route, in: open)
-        await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice] && window.pane.newConversationComposer != nil }
+        _ = await open.scene.rest()
         await open.commandsSettled()
+        let chosen = window.newMessage?.pane.people
         let line = window.pane.draftLine
         let createdBefore = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
         let invitesBefore = open.scene.transport.requests(.post, under: "/_matrix/client/v3/rooms/").filter { Self.root(of: $0)?["user_id"] != nil }.count
         let intentsBefore = try await open.scene.intentKinds(of: open.account.key)
-        let composer = try #require(window.pane.newConversationComposer)
-        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
-        composer.textView.insertText("Hello Alice", replacementRange: NSRange(location: NSNotFound, length: 0))
-        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
-        let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
-        let intentsAfter = try await open.scene.intentKinds(of: open.account.key)
+        var creations: [JSONView] = []
+        var intentsAfter: [String] = []
+        if let composer = window.pane.newConversationComposer, createdBefore == 0 {
+            open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
+            composer.textView.insertText("Hello Alice", replacementRange: NSRange(location: NSNotFound, length: 0))
+            composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
+            creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
+            intentsAfter = try await open.scene.intentKinds(of: open.account.key)
+        }
         await open.close()
 
         // Assert
+        #expect(chosen == [AppScene.alice])
         #expect(line?.hasPrefix("You and ") == true)
         #expect(line?.hasSuffix("haven't talked yet. Sending your first message invites them to a direct chat.") == true)
         #expect(createdBefore == 0)

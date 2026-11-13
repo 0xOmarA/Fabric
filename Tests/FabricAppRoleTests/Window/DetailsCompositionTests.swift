@@ -268,8 +268,8 @@ struct DetailsPersonPageTests {
     /// sheet;
     /// Verify Alice… on her page records a verification request to Alice. Both act on the page's person, not on a peer of
     /// the room, which a room does not have.
-    /// After the New Message draft closed, the window may still count the right card as open, so the details open on a
-    /// second toggle.
+    /// After the New Message draft closed, the window still counts the right card as open, so the first toggle only closes
+    /// it: a known issue the run shows by name until it is fixed.
     @Test func personPageMessageAndVerifyActOnThePagesPerson() async throws {
         // Arrange
         let alice = DetailsCompositionTests.alice
@@ -277,9 +277,14 @@ struct DetailsPersonPageTests {
         let window = bench.window
         bench.session.open(bench.open.rooms[0], origin: .keyboard)
         await bench.scene.settle { window.headerFacts != nil }
-        let openPage = { () async throws -> ProfileBodyView in
+        let openPage = { (afterDraft: Bool) async throws -> ProfileBodyView in
             window.perform(.toggleInspector)
             _ = await bench.scene.rest()
+            if afterDraft {
+                withKnownIssue("Toggle Inspector needs a second press after the New Message draft closes: the window still counts the right card as open") {
+                    #expect(window.details.sheet != nil)
+                }
+            }
             if window.details.sheet == nil {
                 window.perform(.toggleInspector)
             }
@@ -290,7 +295,7 @@ struct DetailsPersonPageTests {
         }
 
         // Act
-        let page = try await openPage()
+        let page = try await openPage(false)
         page.buttons.first?.performClick(nil)
         await bench.scene.settle { window.newMessage?.pane.people == [alice] && window.pane.newConversationComposer != nil }
         let messaged = window.newMessage?.pane.people ?? []
@@ -298,7 +303,7 @@ struct DetailsPersonPageTests {
         let afterMessage = window.details.form
         window.newMessage?.pane.onRequest?(.cancel)
         await bench.scene.settle { window.newMessage == nil && window.headerFacts != nil && bench.session.shownRoom == bench.open.rooms[0] }
-        let again = try await openPage()
+        let again = try await openPage(true)
         let verify = again.cardViews.flatMap(\.rowViews).first { row in
             guard case .action(_, _, _, .verify) = row.row else {
                 return false
