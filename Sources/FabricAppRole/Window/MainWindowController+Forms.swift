@@ -101,6 +101,9 @@ extension MainWindowController {
         let controller = FormHosting.spaceExplorer(model, spaceName: name, topic: facts?.header?.topic) { [weak self] in self?.closeForm() }
         present(.spaceExplorer(model), titled: name.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(name), in: session.ui, controller: controller)
         model.load()
+        if let page = controller as? SpaceBrowserPageController {
+            offerRemoval(from: space, on: page, in: session)
+        }
     }
 
     /// Closes the form shown: its sheet ends on the window it is on (also while it is still queued behind another of

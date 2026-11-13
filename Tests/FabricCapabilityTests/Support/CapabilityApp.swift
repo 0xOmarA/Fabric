@@ -108,10 +108,12 @@ final class CapabilityApp {
     /// host there and passes every other request on.
     static func launch(
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }
     ) async throws -> CapabilityApp {
         let listener = try await server.openListener()
-        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, wire: wire)
+        let app = try CapabilityApp(
+            server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, location: location, wire: wire)
         try await server.join(app.host, through: listener)
         return app
     }
@@ -119,7 +121,7 @@ final class CapabilityApp {
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
     private init(
-        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
+        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions, location: any LocationSource,
         wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport
     ) throws {
         self.server = server
@@ -137,7 +139,7 @@ final class CapabilityApp {
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
-            location: FixedLocationSource(.refused(.restricted)), census: census)
+            location: location, census: census)
         self.system = system
         let frames = HandFrames()
         self.frames = frames

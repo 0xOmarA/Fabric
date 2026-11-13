@@ -187,6 +187,36 @@ struct SetupStagePagesTests {
         #expect(controller.pageView.trailingButton?.activity == .running)
     }
 
+    /// Continue on a stage the model asked after the sheet last worked out its page (the press came before the window's
+    /// next layout pass) answers that stage as the one shown: an empty number is refused on the page drawn next, and an
+    /// address sent on the next stage, asked the same way, waits on the address's busy page, never on the number's.
+    @Test func continueBeforeTheStagesPageWasWorkedOutKeepsItsRefusalAndItsBusyPage() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let stages = UIAStageModel()
+        let driver = SetupStageDriver(model: stages, form: .sheet(Self.server), region: PhoneRegion(code: "GB")) { _ in }
+        let before = driver.page(for: stages.state)
+        let phone = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
+        await activity.quiescent()
+
+        // Act
+        driver.perform(.submitStage)
+        let refused = driver.page(for: stages.state)
+        let email = Self.ask(stages, UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none), in: activity)
+        await activity.quiescent()
+        driver.edit(.emailAddress, text: "noor@example.org")
+        driver.perform(.submitStage)
+        let sending = driver.page(for: stages.state)
+        await activity.quiescent()
+
+        // Assert
+        #expect(before?.title == SetupCopy.confirmItsYouTitle)
+        #expect(refused?.title == SetupCopy.addPhoneTitle && refused?.notice == .refusal(SetupCopy.enterPhone))
+        #expect(phone.value == .cancel)
+        #expect(sending?.title == SetupCopy.addEmailTitle && sending?.isBusy == true, "\(String(describing: sending?.title))")
+        #expect(email.value == .emailAddress("noor@example.org"))
+    }
+
     /// A password set through Accessibility (a password manager, Voice Control, the acceptance runner) reaches the page
     /// as an edit and answers the stage, as a typed one does; AppKit's own secure field kept such a value from its
     /// delegate, so the page refused the stage with "Enter your password".

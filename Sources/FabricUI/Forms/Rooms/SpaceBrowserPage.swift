@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricStrings
 
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
 /// header's second row, the space's children as directory rows under a collapsible group named after the space, and a
@@ -20,6 +21,17 @@ package final class SpaceBrowserPageController: NSViewController {
     package let placement: DirectoryPlacement
     /// Closes the page.
     package var close: (() -> Void)?
+    /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
+    /// the window does only for people whose power allows `m.space.child` in the space.
+    package var remove: ((SpaceChild) -> Void)? {
+        didSet {
+            guard isViewLoaded else {
+                return
+            }
+            drawn = nil
+            draw(model.state)
+        }
+    }
     /// Shows Ask to Join's popover under a row's button; tests replace it to hold the popover instead.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
     /// The groups' column.
@@ -282,10 +294,26 @@ package final class SpaceBrowserPageController: NSViewController {
             }
         }
         let name = child.name?.revealForDisplay() ?? child.id.rawValue
-        return RoomRowView(
+        let row = RoomRowView(
             RoomRowContent(
                 id: child.id.rawValue, name: name, glyph: JoinRuleGlyph.of(child.joinRule), memberCount: child.memberCount,
                 topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing))
+        if remove != nil {
+            let menu = NSMenu()
+            let item = NSMenuItem(title: L10n.spaceRemoveFromSpace(), action: #selector(removePressed(_:)), keyEquivalent: "")
+            item.representedObject = child
+            item.target = self
+            menu.addItem(item)
+            row.menu = menu
+        }
+        return row
+    }
+
+    /// A row's Remove from Space was chosen.
+    @objc private func removePressed(_ sender: NSMenuItem) {
+        if let child = sender.representedObject as? SpaceChild {
+            remove?(child)
+        }
     }
 
     /// A 28 pt outlined row button titled `title` for `child`, sending `action`.

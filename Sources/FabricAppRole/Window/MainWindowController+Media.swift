@@ -234,7 +234,7 @@ extension MainWindowController {
     }
 
     /// Tells the user, for the account of `ui`, why a file did not open.
-    private func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
+    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(String(describing: failure), privacy: .public)")
         ui.inform(failure.explanation, on: window)
