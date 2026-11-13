@@ -49,8 +49,7 @@ IDLE_LIMIT_S = 420    # the longest a stage waits for that
 AGENT_ALONE_S = 240   # how long the agent runs alone after Quit
 READS = ("/keys/query", "/user_directory/search", "/search", "/publicRooms", "/keys/changes")
 VOLATILE = {"age", "last_seen_ts", "last_seen_ip", "last_seen_user_agent", "last_active_ago", "currently_active",
-            "next_batch", "prev_batch", "limited", "device_lists", "device_one_time_keys_count",
-            "device_unused_fallback_key_types", "org.matrix.msc2732.device_unused_fallback_key_types", "to_device"}
+            "next_batch", "prev_batch", "limited", "device_lists", "to_device"}
 
 
 # MARK: The recording proxy and the third-party recorder
@@ -121,7 +120,8 @@ class Proxy:
                 sent = f"<{len(body)} bytes, not JSON>"
         record = {"stage": stage, "at": arrived, "wall": datetime.now().strftime("%H:%M:%S"), "method": handler.command,
                   "path": urllib.parse.unquote(split.path), "query": split.query, "status": status, "sent": sent,
-                  "agent": handler.headers.get("User-Agent", "")}
+                  "agent": handler.headers.get("User-Agent", ""),
+                  "authorized": handler.headers.get("Authorization", "").startswith("Bearer ") or "access_token=" in split.query}
         with self.lock:
             self.requests.append(record)
         try:
@@ -321,8 +321,8 @@ def build(t: Row, server: kit.Server, recorder: Recorder) -> Account:
         a.texts.append(body)
 
     # Plain rooms bob made; alice joins over the API.
-    plain = {"general": "General", "highlight": "Highlights", "marked": "Marked unread", "favourite": "Favourites",
-             "low": "Low priority", "muted": "Muted chatter", "read": "All caught up"}
+    plain = {"general": "General", "highlight": "Highlights", "marked": "Marked unread", "favourite": "Q3 planning",
+             "low": "Old announcements", "muted": "Muted chatter", "read": "All caught up"}
     for key, name in plain.items():
         rooms[key] = bob.create_room(name, invite=[alice.user_id])
         alice.join(rooms[key])
@@ -505,16 +505,30 @@ def backup_view(user: matrix.User) -> Dict[str, Any]:
     return view
 
 
-def one_time_keys(peer: d7.NioPeer) -> Dict[str, Any]:
-    """The device's one-time key counts as the server holds them: an empty /keys/upload of its own (it uploads
-    nothing; the answer is the counts). Never /keys/claim, which would take one."""
+def one_time_keys(peer: d7.NioPeer, presence: str) -> Dict[str, Any]:
+    """The device's one-time key counts and unused fallback key types as the server holds them: an empty /keys/upload
+    of its own (it uploads nothing; the answer is the counts) and an initial /sync of its own that asks for nothing but
+    those fields. Never /keys/claim, which would take a key. The sync has no `since`, so it acknowledges no to-device
+    message (whatever the app sent the device stays in its inbox), nio never sees it (a raw request, so nio uploads
+    nothing in answer), and it asks for the presence the server already holds."""
     answer = peer.call("raw_request", method="POST", path="/_matrix/client/v3/keys/upload", body={})
-    return json.loads(answer["body"]).get("one_time_key_counts", {}) if answer["status"] == 200 else {"error": answer["status"]}
+    if answer["status"] != 200:
+        return {"error": answer["status"]}
+    found: Dict[str, Any] = {"one-time keys": json.loads(answer["body"]).get("one_time_key_counts", {})}
+    nothing = {"room": {"rooms": []}, "presence": {"types": []}, "account_data": {"types": []}}
+    query = urllib.parse.urlencode({"filter": json.dumps(nothing), "timeout": "0", "set_presence": presence})
+    synced = peer.call("raw_request", method="GET", path=f"/_matrix/client/v3/sync?{query}")
+    body = json.loads(synced["body"]) if synced["status"] == 200 else {}
+    found["sync one-time keys"] = body.get("device_one_time_keys_count", {})
+    found["unused fallback key types"] = sorted(body.get("device_unused_fallback_key_types")
+                                                or body.get("org.matrix.msc2732.device_unused_fallback_key_types") or [])
+    return found
 
 
 def snapshot(a: Account) -> Dict[str, Any]:
     alice = a.alice
     me = matrix.quote(alice.user_id)
+    held = alice.call("GET", f"/_matrix/client/v3/presence/{me}/status").get("presence", "online")
     view = sync_view(alice)
     shot: Dict[str, Any] = {"account_data": view["account_data"], "rooms": view["rooms"]}
     shot["joined_rooms"] = sorted(alice.call("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []))
@@ -529,7 +543,7 @@ def snapshot(a: Account) -> Dict[str, Any]:
             entry["readable"] = f"{error.status}"
     shot["keys"] = key_view(alice, [alice.user_id] + [u.user_id for u in a.others.values()])
     shot["devices"] = {d["device_id"]: {k: v for k, v in d.items() if k not in VOLATILE} for d in alice.devices()}
-    shot["one_time_keys"] = {name: one_time_keys(peer) for name, peer in a.peers.items() if peer.user is alice}
+    shot["one_time_keys"] = {name: one_time_keys(peer, held) for name, peer in a.peers.items() if peer.user is alice}
     shot["backup"] = backup_view(alice)
     shot["push_rules"] = alice.call("GET", "/_matrix/client/v3/pushrules/")
     shot["pushers"] = {f"{p.get('app_id')} {p.get('pushkey')}": p for p in alice.call("GET", "/_matrix/client/v3/pushers").get("pushers", [])}
@@ -611,7 +625,25 @@ def opened_room(request: Dict[str, Any], c: Context) -> bool:
     return request["stage"] == "rooms" and bool(match) and match.group(1) in c.opened
 
 
-# Each entry: (name, request matcher, reason). A write request matched by none fails the row.
+# The app's own account-data types allowed on the account: none yet. The per-device rollback marker
+# (`app.fabric.rollback_marker.<device_id>`) is refused by the lead: one permanent entry per sign-in. When branch
+# `first-contact-fixes` lands a single entry for the app (a map by device, this device's key removed at sign-out), its
+# one type goes here; every other new account-data type keeps failing.
+APP_ACCOUNT_DATA: Tuple[str, ...] = ()
+
+
+def own_account_data(request: Dict[str, Any], c: Context) -> bool:
+    match = re.search(r"/user/[^/]+/account_data/([^/]+)$", request["path"])
+    return request["method"] == "PUT" and bool(match) and match.group(1) in APP_ACCOUNT_DATA
+
+
+def registration_flows(request: Dict[str, Any], c: Context) -> bool:
+    return (request["method"] == "POST" and request["path"].endswith("/register") and request["sent"] in (None, {})
+            and request.get("authorized") is False and request["status"] == 401)
+
+
+# Each entry: (name, request matcher, reason). A write request matched by none fails the row. Never on it, whatever
+# the token: `POST /account/password` without a user action (the lead, 2026-11-13).
 ALLOWED: List[Tuple[str, Callable[[Dict[str, Any], Context], bool], str]] = [
     ("sign-in", lambda r, c: r["method"] == "POST" and r["path"].endswith("/login") and r["stage"] == "sign-in",
      "the password sign-in the user asked for; it creates this Mac's own device and nothing else"),
@@ -619,12 +651,18 @@ ALLOWED: List[Tuple[str, Callable[[Dict[str, Any], Context], bool], str]] = [
      "publishes this Mac's own identity keys, one-time keys and fallback key; /keys/upload can only touch the "
      "calling device, and the body is checked to carry this device's keys signed by this device alone"),
     ("sync filter", lambda r, c: r["method"] == "POST" and re.search(r"/user/[^/]+/filter$", r["path"]) is not None,
-     "a stored sync filter: an id only the device that made it uses; no other client sees or uses it. On the list "
-     "for the lead to confirm"),
+     "a new stored sync filter: an object only this device's sync refers to; no other client reads it (confirmed by "
+     "the lead). Only POST, which creates: any other method on a filter path is not on the list. Each is reported with "
+     "its body"),
     ("own to-device", lambda r, c: r["method"] == "PUT" and "/sendToDevice/" in r["path"] and to_device_ok(r, c),
      "this Mac's own to-device traffic (Olm-encrypted payloads, key requests, secret requests; verification messages "
      "only while the verification sheet was open): messages, not changes to the account. Listed with type and "
      "recipients"),
+    ("registration flows", registration_flows,
+     "POST /register with an empty body and no access token, answered 401: the spec's way to list the registration "
+     "flows; it names no account and creates none. Allowed by the lead and listed every time with its time"),
+    ("the app's own account data", own_account_data,
+     "the single account-data entry of the app the lead allows (APP_ACCOUNT_DATA); none yet"),
     ("token refresh", lambda r, c: r["method"] == "POST" and r["path"].endswith("/refresh"),
      "renews this Mac's own access token"),
     ("own device name", lambda r, c: r["method"] == "PUT" and r["path"].endswith(f"/devices/{c.device}"),
@@ -645,6 +683,8 @@ def allowed_change(change: Dict[str, Any], stage: str, c: Context) -> Optional[s
     """The reason a snapshot difference is expected, or None."""
     path = change["path"]
     alice = c.a.alice.user_id
+    if path[0] == "account_data" and len(path) > 1 and path[1] in APP_ACCOUNT_DATA:
+        return "the app's one allowed account-data entry"
     if path[0] == "keys" and path[1] == f"device {alice} {c.device}":
         return "this Mac's own device keys"
     if path[0] == "devices" and path[1] == c.device:
@@ -680,12 +720,20 @@ def describe(request: Dict[str, Any], c: Context) -> str:
         elif "/presence/" in path:
             carried = f" {json.dumps(body)[:120]}"
         elif "/filter" in path:
-            carried = f" ({len(json.dumps(body))} bytes of filter)"
+            carried = f" filter {json.dumps(body, sort_keys=True)[:600]}"
+        elif path.endswith("/keys/claim"):
+            carried = f" claims {{{', '.join(f'{u}: {sorted(d)}' for u, d in (body.get('one_time_keys') or {}).items())}}}"
+        elif "/room_keys/" in path:
+            rooms = (body.get("rooms") or {}) if "rooms" in body else {}
+            count = sum(len(r.get("sessions") or {}) for r in rooms.values()) if rooms else len(body.get("sessions") or {})
+            carried = f" ?{request['query']} {count} sessions" + (f" auth_data {json.dumps(body.get('auth_data'))[:200]}"
+                                                                   if "auth_data" in body else "")
         else:
             carried = f" {json.dumps(body, sort_keys=True)[:200]}"
     elif request["method"] == "GET":
         carried = f" ?{request['query'][:80]}" if "set_presence" in request["query"] else ""
-    return f"{request['wall']} [{request['stage']}] {request['method']} {path} -> {request['status']}{carried}"
+    token = "" if request.get("authorized", True) else " (no access token)"
+    return f"{request['wall']} [{request['stage']}] {request['method']} {path}{token} -> {request['status']}{carried}"
 
 
 def cause(change: Dict[str, Any], writes: List[Dict[str, Any]]) -> List[str]:
@@ -755,6 +803,21 @@ class Judge:
                 self.emit(f"\n{title}:")
                 for item in items:
                     self.emit(f"- {item}")
+        claims = [describe(r, self.c) for r in everything if r["path"].endswith("/keys/claim")]
+        backup = [describe(r, self.c) for r in everything if "/room_keys/" in r["path"] and r["method"] != "GET"]
+        filters = [describe(r, self.c) for r in everything if "/filter" in r["path"] and r["method"] != "GET"]
+        self.emit(f"\n/keys/claim by the app this stage: {len(claims)}" + "".join(f"\n- {x}" for x in claims))
+        self.emit(f"key backup writes this stage (none allowed: the row never enters the recovery key or verifies): "
+                  f"{len(backup)}" + "".join(f"\n- {x}" for x in backup))
+        self.emit(f"filters stored this stage: {len(filters)}" + "".join(f"\n- {x}" for x in filters))
+        probes = [describe(r, self.c) for r in everything if r["path"].endswith("/register")]
+        self.emit(f"registration requests this stage: {len(probes)}" + "".join(f"\n- {x}" for x in probes))
+        online = sorted({urllib.parse.parse_qs(r["query"]).get("set_presence", ["(none: online)"])[0]
+                         for r in everything if r["path"].endswith("/sync")})
+        if online:
+            self.emit(f"presence the app's syncs ask for: {', '.join(online)}"
+                      + ("; alice shows as online to others from the moment she signs in" if any(
+                          v.startswith(("online", "(none")) for v in online) else ""))
         reads = sorted({f"{r['method']} {self.squash(r['path'])}" for r in everything if not is_write(r)})
         self.emit("\nreads: " + ", ".join(reads))
         (self.folder / f"{stage}.json").write_text(json.dumps({"changes": changes, "writes": writes}, default=str,
@@ -804,7 +867,9 @@ def log_scan(t: Row, pids: List[int], proxy_port: int, words: List[str]) -> Tupl
             for match in ENDPOINT.finditer(message):
                 host = match.group(1) or match.group(3) or ""
                 port = match.group(2) or ""
-                if host in ("127.0.0.1", "localhost", "[::1]") and port in ("", str(proxy_port)):
+                # Loopback is lsof's to judge (it sees each connection's remote port; a log line names the local end
+                # too), and app.fabric.* are the app's own identifiers, not hosts.
+                if host in ("127.0.0.1", "localhost", "[::1]") or host.lower().startswith("app.fabric"):
                     continue
                 if re.fullmatch(r"\d+\.\d+", f"{host}.{port}") or host.lower().endswith((".swift", ".framework", ".dylib")):
                     continue
@@ -870,31 +935,47 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
     return seen
 
 
+CLOSERS = ("Cancel", "Not Now", "Close", "Done")
+
+
 def press_and_cancel(t: Row, app: kit.App, title: str) -> str:
-    """Presses `title` in Settings and then the Cancel of whatever it opened; returns what happened."""
+    """Presses `title` in Settings, then the first of CLOSERS that appears in any window; returns what happened and
+    what the press opened (the windows' words that were not there before)."""
     present = [n for n in d7.settings_nodes(app) if title in (n.get("title"), n.get("description"))]
     if not present:
         return f"“{title}” not offered"
+    before = set(app.texts())
     d7.press_in_settings(t, app, title, 30)
+
+    def closer() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("enabled", True)
+                     and (n.get("title") in CLOSERS or n.get("description") in CLOSERS)
+                     and (n.get("title") or n.get("description")) not in before), None)
     try:
-        t.wait(f"a Cancel after “{title}”", lambda: any(
-            n.get("title") == "Cancel" or n.get("description") == "Cancel" for n in d7.settings_nodes(app)), 30)
+        button = t.wait(f"a {'/'.join(CLOSERS)} after “{title}”", closer, 30)
     except Fail:
-        return f"“{title}” pressed; no Cancel appeared (texts {d7.settings_texts(app)[:6]})"
-    shown = [s for s in d7.settings_texts(app) if len(s) > 12][:3]
-    d7.press_in_settings(t, app, "Cancel", 30)
-    return f"“{title}” opened ({' | '.join(shown)[:150]}) and was cancelled"
+        opened = [s for s in app.texts() if s not in before][:8]
+        return f"“{title}” pressed; nothing to cancel appeared; new words in the windows: {opened or 'none'}"
+    opened = [s for s in app.texts() if s not in before and len(s) > 3][:6]
+    label = button.get("title") or button.get("description")
+    d7.act(t, app, "press", closer, f"the {label} button after “{title}”", 30)
+    return f"“{title}” opened ({' | '.join(opened)[:200]}) and was closed with {label}"
 
 
 def scroll(t: Row, app: kit.App, pages: int) -> int:
+    """Scrolls the open room's timeline up by `pages` screens through its scroll bar's page-up part (AXDecrementPage),
+    as B7 does: the scroll area lists AXScrollUpByPage but refuses it (-25205). Returns the pages pressed."""
     nodes = app.tree()
     table = d7.messages_table(nodes)
     if table is None:
         return 0
     area = table["path"].rsplit("/", 1)[0]
+    part = next((n["path"] for n in nodes if n["subrole"] == "AXDecrementPage" and n["path"].startswith(area + "/")), None)
+    if part is None:
+        return 0
     done = 0
     for _ in range(pages):
-        if app.ax("action", f"path={area}", "AXScrollUpByPage", check=False).returncode == 0:
+        if app.ax("press", f"path={part}", check=False).returncode == 0:
             done += 1
         time.sleep(0.5)
     return done
@@ -962,7 +1043,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "rooms"
     proxy.set_stage(stage)
     links.stage = stage
-    names = {"general": "General", "enc chat": "Design review", "highlight": "Highlights", "favourite": "Favourites"}
+    names = {"general": "General", "enc chat": "Design review", "highlight": "Highlights", "favourite": "Q3 planning"}
     opened = []
     for key, name in names.items():
         try:
