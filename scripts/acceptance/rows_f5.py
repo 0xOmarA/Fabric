@@ -76,8 +76,26 @@ def strings() -> Dict[str, str]:
 WORDS = strings()
 
 
+def tool_titles() -> Dict[str, str]:
+    """Each tool's title by its wire name, from its own definition: the activity log shows it, read from the catalog
+    summary the agent publishes."""
+    found = {}
+    for path in sorted((kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift")):
+        text = path.read_text()
+        name = re.search(r'static let name: ToolName = "([^"]+)"', text)
+        title = re.search(r'static let title: StaticString = "([^"]+)"', text)
+        if name and title:
+            found[name.group(1)] = title.group(1)
+    return found
+
+
+TITLES = tool_titles()
+
+
 def tool_words(tool: str) -> str:
-    return WORDS.get("agentsTool" + "".join(part.capitalize() for part in tool.split("_")), f"Use {tool}")
+    if tool == "push":
+        return WORDS["agentsToolPush"]
+    return TITLES.get(tool, f"Use {tool}")
 
 
 def plain(text: str) -> str:
