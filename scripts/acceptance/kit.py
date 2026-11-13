@@ -1646,7 +1646,9 @@ class DriverCheck:
 
 
 # The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
-ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "right-click", "drag")
+# The modifiers a real click may hold (`App.click`).
+CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
 ACTION_WINDOW_WAIT = 5.0
 
@@ -1866,9 +1868,58 @@ class App:
         """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
-    def press(self, query: str) -> None:
+    def press(self, query: str, real_click: bool = False) -> None:
+        """Presses the element `query` finds: through Accessibility, or with `real_click` as a person's left click at its
+        middle (`click`)."""
+        if real_click:
+            self.click(query)
+            return
         self.compare_query("press", query)
         self.ax("press", query)
+
+    # Real clicks: mouse-down and mouse-up the outside driver posts to this app's own process, never to the session, at
+    # a point of an element, with the window under it named, so the app's own hit testing decides what is reached. The
+    # real pointer does not move and the frontmost application does not change (scripts/acceptance/click_probe.py).
+    # A test copy is never the active application, and AppKit treats a plain left click (and a double click, and a
+    # drag) on a view that does not take the first click of an inactive window, a table row or text, as the click that
+    # would activate the app, and drops it, as it drops a person's first click there: such a click shows nothing about
+    # the view. A button or any view that takes the first click, a right click, a control-click and a command-click
+    # reach the view. They need the outside
+    # driver: on the in-app one (a locked screen) the row is skipped.
+
+    def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),
+              count: int = 1) -> None:
+        """A real left click on the element `query` finds: at its middle, or at `at` (x, y points from its top-left),
+        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click)."""
+        if count not in (1, 2, 3):
+            raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
+        self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
+
+    def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
+        """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
+        self.post_click("right-click", query, at, modifiers, [])
+
+    def drag(self, query: str, start: Tuple[float, float], end: Tuple[float, float], modifiers: Sequence[str] = ()) -> None:
+        """A real left drag within the element `query` finds, from `start` to `end` (x, y points from its top-left)."""
+        self.post_click("drag", query, start, modifiers, ["--to", self.point(end)])
+
+    def post_click(self, command: str, query: str, at: Optional[Tuple[float, float]], modifiers: Sequence[str],
+                   rest: List[str]) -> None:
+        if self.row.driver == backends.IN_APP:
+            # Real clicks are the outside driver's: a locked screen gives it no windows.
+            raise WindowsUnreachable()
+        unknown = [m for m in modifiers if m not in CLICK_MODIFIERS]
+        if unknown:
+            raise SetupError(f"unknown modifiers {unknown}; any of {', '.join(CLICK_MODIFIERS)}")
+        options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
+        options += ["--modifiers", ",".join(modifiers)] if modifiers else []
+        self.ax(command, query, *options, *rest)
+
+    @staticmethod
+    def point(at: Tuple[float, float]) -> str:
+        if len(at) != 2 or any(not isinstance(v, (int, float)) or v < 0 for v in at):
+            raise SetupError(f"a point is (x, y), points from the element's top-left, not {at!r}")
+        return f"{at[0]:g},{at[1]:g}"
 
     def set(self, query: str, value: str) -> None:
         self.compare_query("set", query)
