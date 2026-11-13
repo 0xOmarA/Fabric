@@ -183,6 +183,32 @@ def thread_send(app: kit.App) -> Optional[Dict[str, Any]]:
                  and n["path"].startswith(card["path"] + "/")), None)
 
 
+def reply_in_thread(t: Row, app: kit.App, text: str) -> str:
+    """Opens the thread of the conversation's message holding `text` the ways the window offers one after the other:
+    the message's own Reply in Thread action, then Conversation › Reply in Thread… with its row selected. Returns the
+    way that opened the thread card; fails when neither did. What each way answered goes into the evidence."""
+    node = t.wait(f"the message “{text}” in the conversation", lambda: message_row(app, text), 15)
+    action = custom_action(node, "Reply in Thread")
+    if action:
+        performed = app.ax("action", f"path={node['path']}", action, check=False)
+        answer = "performed" if performed.returncode == 0 else performed.stderr.strip().splitlines()[-1]
+        try:
+            t.wait("the thread card after the message's Reply in Thread action", lambda: thread_card(app), 15)
+            t.note(f"the message's Reply in Thread action answered “{answer}” and opened the thread card")
+            return "the message's Reply in Thread action"
+        except kit.Fail:
+            t.note(f"the message's Reply in Thread action answered “{answer}” and no thread card opened in 15 s")
+    node = message_row(app, text) or node
+    app.select(f"path={node['path']}")
+    app.menu("Conversation/Reply in Thread…")
+    try:
+        t.wait("the thread card after Conversation › Reply in Thread…", lambda: thread_card(app), 15)
+    except kit.Fail:
+        raise kit.Fail("neither the message's Reply in Thread action nor Conversation › Reply in Thread… with its row "
+                       "selected opened the thread card") from None
+    return "Conversation › Reply in Thread…"
+
+
 def write_in_thread(t: Row, app: kit.App, text: str) -> None:
     composer = t.wait("the thread card's composer", lambda: thread_composer(app), 15)
     app.set(f"path={composer['path']}", text)
@@ -242,20 +268,11 @@ def b6(t: Row) -> None:
     root_a = bob.send_text(room, root_a_text)
     steps.wait_shows(t, app, root_a_text)
     row_a = t.wait("the conversation's row of bob's root", lambda: message_row(app, root_a_text), 15)
-    action = custom_action(row_a, "Reply in Thread")
-    t.check(action is not None, f"the row of “{root_a_text}” offers Reply in Thread to Accessibility "
-                                f"(actions: {[a.split(chr(10))[0] for a in row_a.get('actions', [])]})")
-    performed = app.ax("action", f"path={row_a['path']}", action, check=False)
-    if performed.returncode == 0:
-        t.note("the row's Reply in Thread action was performed through Accessibility")
-    else:
-        # Kept as a finding (defect file b6.md): the row offers the action and refuses to perform it.
-        t.note(f"the row's Reply in Thread action was refused: {performed.stderr.strip().splitlines()[-1]}; "
-               f"used Conversation › Reply in Thread… on the selected row instead")
-        app.select(f"path={row_a['path']}")
-        app.menu("Conversation/Reply in Thread…")
-    t.wait("the thread card to open", lambda: thread_card(app), 15)
-    t.note("Reply in Thread on bob's message opened the thread card")
+    t.check(custom_action(row_a, "Reply in Thread") is not None,
+            f"the row of “{root_a_text}” offers Reply in Thread to Accessibility "
+            f"(actions: {[a.split(chr(10))[0] for a in row_a.get('actions', [])]})")
+    how = reply_in_thread(t, app, root_a_text)
+    t.note(f"{how} on bob's message opened the thread card")
 
     first_text = f"first thread reply {secrets.token_hex(3)}"
     write_in_thread(t, app, first_text)
@@ -327,10 +344,7 @@ def b6(t: Row) -> None:
         app.select(f"path={listed['path']}")
         how = "choosing it in the thread list"
     else:
-        root_row = t.wait("bob's root in the conversation", lambda: message_row(app, root_b_text), 15)
-        app.select(f"path={root_row['path']}")
-        app.menu("Conversation/Reply in Thread…")
-        how = "Conversation › Reply in Thread… on bob's root (the thread list being unreachable)"
+        how = reply_in_thread(t, app, root_b_text) + " on bob's root (the thread list being unreachable)"
     try:
         t.wait("the thread card to show bob's reply", lambda: card_shows(app, reply_b_text), 30)
     except kit.Fail:
