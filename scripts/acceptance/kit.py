@@ -13,6 +13,10 @@ permission the owner grants it once), one run at a time machine-wide, announced 
 and the instance's launchd job. No bundle is ever made under the owner's identities `app.fabric.mac` and
 `app.fabric.mac.dev`.
 
+Every copy, that one too, is compiled as the tests channel (`scripts/bundle.sh --suite`): its app and agent log under
+`SUBSYSTEM` (`app.fabric.mac.tests`), never under a real identity's subsystem: rows read their own entries under
+`kit.SUBSYSTEM`, and the owner's exported logs hold none of them.
+
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
 data root inside the instance folder, with the agent as the instance's launchd job, never the login item; it refuses
@@ -72,6 +76,16 @@ OWNER_IDENTITIES = ("app.fabric.mac", "app.fabric.mac.dev")
 PERMISSION_ANSWER_SECONDS = 1800
 # A text only an executable with the permission self-tests contains (`AppLaunchOptions.selfTest(in:)`).
 PERMISSION_SELF_TEST_MARK = b"request-notification-permission"
+# The tests channel's entry of Packaging/Identity.plist, which every suite bundle is named by and compiled as: its
+# identifier is the log and signpost subsystem of every row's app and agent, the notification identity's included.
+with open(REPO / "Packaging" / "Identity.plist", "rb") as _identity:
+    _TESTS_ENTRY = plistlib.load(_identity)["Bundles"]["tests"]
+SUBSYSTEM: str = _TESTS_ENTRY["BundleIdentifier"]
+# The `Info.plist` key in which `scripts/bundle.sh` records the channel a suite bundle was compiled as, and the value
+# every bundle the runner launches must carry. A bundle without it was assembled before the tests channel, as the
+# development channel, and logs under the owner's subsystem.
+BUILD_CHANNEL_KEY = "FabricBuildChannel"
+TESTS_CHANNEL = "tests"
 PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
@@ -812,12 +826,12 @@ SHARED = f"{PARALLEL_PREFIX}shared"
 
 
 def shared_identity_plist() -> Path:
-    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
-    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
-    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    """Packaging/Identity.plist with the tests channel's bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the tests channel, signs with the same identity and keeps the display
+    name, but the assembled bundle and its agent plist name `SHARED`."""
     with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
         values = plistlib.load(handle)
-    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    values["Bundles"]["tests"]["BundleIdentifier"] = SHARED
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / "shared-identity.plist"
     with open(path, "wb") as handle:
@@ -866,6 +880,12 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    compiled = plist_value(shared, BUILD_CHANNEL_KEY)
+    if compiled != TESTS_CHANNEL:
+        found = f"its Info.plist has no {BUILD_CHANNEL_KEY}" if compiled is None else f"{BUILD_CHANNEL_KEY} is {compiled!r}"
+        raise SetupError(f"{shared} was not compiled as the tests channel ({found}): it was assembled by an older "
+                         "checkout and would log under the owner's subsystem app.fabric.mac.dev; run again without "
+                         "--no-build to assemble it from this checkout")
     return shared
 
 
@@ -930,16 +950,23 @@ def clear_defaults(identity: str) -> None:
 def install_notify_identity(source: Path) -> Path:
     """The test identity's bundle at its one fixed path, its contents replaced in place from `source` when `source` is
     another build: signed under `NOTIFYING`, shown as `NOTIFY_NAME`, never unregistered and never deleted, so macOS keeps
-    one app and its notification permission. Called only while the notification turn is held."""
+    one app and its notification permission. Compiled as the tests channel like every copy (`source` is the shared app,
+    which `build_shared` admits only so), so it logs under `SUBSYSTEM`; a bundle at the path that is not (one an older
+    runner installed, compiled as the development channel) is replaced in place like another build, which keeps the
+    identifier, the name, the path and so the permission. Called only while the notification turn is held."""
     target = NOTIFY_BUNDLE
     if target.exists() and plist_value(target, "FabricBuildID") == plist_value(source, "FabricBuildID") \
-            and plist_value(target, "CFBundleIdentifier") == NOTIFYING:
+            and plist_value(target, "CFBundleIdentifier") == NOTIFYING \
+            and plist_value(target, BUILD_CHANNEL_KEY) == TESTS_CHANNEL:
         return target
     if not supports_permission_self_tests(source):
         # A checkout that took develop's runner folder but not its app would put an app without the permission
         # self-tests at the fixed path: every notification row and the owner's step would then fail on it.
         raise SetupError(f"{source} has no permission self-tests (its checkout predates them): merge develop before "
                          f"running a notification row; {target} was left as it is")
+    if plist_value(source, BUILD_CHANNEL_KEY) != TESTS_CHANNEL:
+        raise SetupError(f"{source} was not compiled as the tests channel (it has no {BUILD_CHANNEL_KEY} "
+                         f"{TESTS_CHANNEL!r}); {target} was left as it is")
     staging = target.parent / ".staging" / target.name
     derive_identity(source, staging, NOTIFYING, display_name=NOTIFY_NAME)
     if target.exists():

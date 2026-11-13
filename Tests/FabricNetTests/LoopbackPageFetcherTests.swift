@@ -1,3 +1,4 @@
+import FabricCore
 import FabricNet
 import Foundation
 import Testing
@@ -10,7 +11,7 @@ struct LoopbackPageFetcherTests {
         // Arrange
         let addresses = [
             "http://127.0.0.1:8008/_matrix/client/v3/login/sso/redirect", "https://localhost/authorize", "http://[::1]:9000/",
-            "https://accounts.example.invalid/o/oauth2/v2/auth", "http://127.0.0.1.example.invalid/", "app.fabric.mac:/sso/callback",
+            "https://accounts.example.invalid/o/oauth2/v2/auth", "http://127.0.0.1.example.invalid/", "\(Channel.tests.bundleIdentifier):/sso/callback",
             "file:///etc/hosts",
         ]
 

@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricCore
 import Foundation
 import Testing
 
@@ -28,8 +29,9 @@ struct LoopbackFormsTests {
     /// a page whose links say something else has none.
     @Test func aContinueLinkIsFoundHoweverItIsWritten() {
         // Arrange
-        let bare = #"<a href="app.fabric.mac:/oauth/callback?code=c&amp;state=s">Continue</a>"#
-        let dressed = #"<p>Continue to sign in.</p><a class="primary-button" href="app.fabric.mac:/sso/callback?loginToken=t">\n  <button>Continue</button>\n</a>"#
+        let scheme = Channel.tests.bundleIdentifier
+        let bare = #"<a href="\#(scheme):/oauth/callback?code=c&amp;state=s">Continue</a>"#
+        let dressed = #"<p>Continue to sign in.</p><a class="primary-button" href="\#(scheme):/sso/callback?loginToken=t">\n  <button>Continue</button>\n</a>"#
         let other = #"<a href="/help">Help</a>"#
 
         // Act
@@ -37,7 +39,7 @@ struct LoopbackFormsTests {
 
         // Assert
         #expect(links == [
-            URL(string: "app.fabric.mac:/oauth/callback?code=c&state=s"), URL(string: "app.fabric.mac:/sso/callback?loginToken=t"), nil,
+            URL(string: "\(scheme):/oauth/callback?code=c&state=s"), URL(string: "\(scheme):/sso/callback?loginToken=t"), nil,
         ])
     }
 }

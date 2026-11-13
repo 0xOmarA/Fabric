@@ -1,4 +1,5 @@
 @testable import FabricCallMedia
+import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -151,10 +152,10 @@ import Testing
     /// application bundle and this test runner's own main bundle are refused.
     @Test func onlyTheShippingAppMayOpenTheMacsDevices() throws {
         // Arrange
-        let shipping = try Self.bundle(named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+        let shipping = try Self.bundle(named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try Self.bundle(
-            named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", SystemDeviceGate.suiteKey: "gui"])
-        let plain = try Self.bundle(named: "Fabric.bundle", info: ["CFBundleIdentifier": "app.fabric.mac"])
+            named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, SystemDeviceGate.suiteKey: "gui"])
+        let plain = try Self.bundle(named: "Fabric.bundle", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
 
         // Act
         let standings = [shipping, suite, plain, Bundle.main].map(SystemDeviceGate.standing(of:))

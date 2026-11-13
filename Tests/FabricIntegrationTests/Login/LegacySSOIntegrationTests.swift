@@ -51,7 +51,7 @@ struct LegacySSOIntegrationTests {
                 // Assert
                 #expect(presented == ["/_matrix/client/v3/login/sso/redirect", "/_matrix/client/v3/login/sso/redirect/\(providerID)"])
                 #expect(callbacks.count == 2)
-                #expect(callbacks.allSatisfy { $0.absoluteString.hasPrefix("app.fabric.mac:/sso/callback?") })
+                #expect(callbacks.allSatisfy { $0.absoluteString.hasPrefix("\(Channel.tests.bundleIdentifier):/sso/callback?") })
                 #expect(sentAttempts.allSatisfy { $0 != nil })
                 #expect(Set(sentAttempts).count == 2)
                 #expect(callbacks.map { Self.attempt(in: $0.absoluteString) } == sentAttempts)

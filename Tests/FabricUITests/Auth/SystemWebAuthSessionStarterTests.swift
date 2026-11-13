@@ -1,5 +1,6 @@
 import AuthenticationServices
 import FabricAccount
+import FabricCore
 import Foundation
 import Testing
 
@@ -22,7 +23,7 @@ struct SystemWebAuthSessionStarterTests {
     /// redirect as its callback, each on the main thread.
     @Test func theSessionsHandlerRunsOnAnyQueueAndReportsOnTheMainThread() async throws {
         // Arrange
-        let callback = try #require(URL(string: "app.fabric.mac:/sso/callback?attempt=a1&loginToken=t1"))
+        let callback = try #require(URL(string: "\(Channel.tests.bundleIdentifier):/sso/callback?attempt=a1&loginToken=t1"))
         let cancelled = NSError(domain: ASWebAuthenticationSessionErrorDomain, code: ASWebAuthenticationSessionError.canceledLogin.rawValue)
 
         // Act

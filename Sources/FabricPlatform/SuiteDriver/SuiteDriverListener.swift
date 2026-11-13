@@ -41,7 +41,7 @@ package final class SuiteDriverListener: Sendable {
         case notATestCopy
         /// The bundle runs under an identifier a person runs (the release or development channel's).
         case personalIdentity
-        /// The data root is a channel's default one, where a person's data lives.
+        /// The data root is a real channel's default one, where a person's data lives.
         case defaultDataRoot
         /// The socket's path is not strictly inside the data root, or lies in an account directory.
         case outsideDataRoot
@@ -74,7 +74,7 @@ package final class SuiteDriverListener: Sendable {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             throw .notATestCopy
         }
-        guard !Channel.allCases.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
+        guard !Channel.real.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
             throw .personalIdentity
         }
         return try SuiteDriverListener(socket: socket, root: root, attention: attention)
@@ -85,7 +85,7 @@ package final class SuiteDriverListener: Sendable {
     init(socket: URL, root: URL, attention: AttentionReading) throws(Refusal) {
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
-        let defaults = Channel.allCases.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
+        let defaults = Channel.real.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
             .map { $0.hasSuffix("/") ? $0 : $0 + "/" }
         guard !defaults.contains(prefix) else {
             throw .defaultDataRoot

@@ -439,7 +439,7 @@ class SignpostWatch(kit.LogWatch):
     def __init__(self) -> None:  # noqa: super().__init__ is replaced: the command differs
         self.entries = []
         self.lock = threading.Lock()
-        predicate = ('subsystem BEGINSWITH "app.fabric.mac" AND (eventType == "signpostEvent" OR '
+        predicate = (f'subsystem == "{kit.SUBSYSTEM}" AND (eventType == "signpostEvent" OR '
                      'eventMessage CONTAINS "no display refresh")')
         self.process = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "debug",
                                          "--signpost", "--predicate", predicate], stdout=subprocess.PIPE,

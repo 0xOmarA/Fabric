@@ -12,9 +12,9 @@ package import Foundation
 /// let store = paths.account(key).store
 /// ```
 package struct FabricPaths: Sendable, Equatable {
-    /// The data root (`~/Library/Application Support/Fabric` or `Fabric Dev`).
+    /// The data root (`~/Library/Application Support/Fabric`, `Fabric Dev` or `Fabric Tests`).
     package let root: URL
-    /// The cache root (`~/Library/Caches/Fabric` or `Fabric Dev`): re-downloadable media only.
+    /// The cache root (`~/Library/Caches/Fabric`, `Fabric Dev` or `Fabric Tests`): re-downloadable media only.
     package let cachesRoot: URL
 
     /// Paths under a data root, with the cache root inside it (tests).

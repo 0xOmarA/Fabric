@@ -528,6 +528,50 @@ class NotifyIdentity(Guarded):
         self.assertTrue(self.executable.exists())
         self.assertFalse(any(kit.LSREGISTER in str(call) for call in ran.call_args_list))
 
+    def fake_app(self, path: Path, values: dict, executable: bytes = b"request-notification-permission\0") -> Path:
+        (path / "Contents" / "MacOS").mkdir(parents=True)
+        (path / "Contents" / "MacOS" / "Fabric").write_bytes(executable)
+        with open(path / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump(values, handle)
+        return path
+
+    def test_the_shared_app_is_admitted_only_compiled_as_the_tests_channel(self) -> None:
+        work = self.base / "work"
+        shared = work / "bundle" / "Fabric.app"
+        values = {"FabricTestSuite": kit.SUITE, "CFBundleIdentifier": kit.SHARED, "CFBundleDisplayName": "Fabric Dev"}
+        self.fake_app(shared, values)
+        with mock.patch.object(kit, "WORK", work), mock.patch.object(kit, "queue", side_effect=AssertionError("built")):
+            with self.assertRaises(kit.SetupError) as refused:
+                kit.build_shared(skip_build=True)
+            self.assertIn("not compiled as the tests channel", str(refused.exception))
+            self.assertIn("without --no-build", str(refused.exception))
+            with open(shared / "Contents" / "Info.plist", "wb") as handle:
+                plistlib.dump(dict(values, FabricBuildChannel="tests", CFBundleDisplayName="Fabric Tests"), handle)
+            self.assertEqual(kit.build_shared(skip_build=True), shared)
+
+    def test_a_test_identity_not_compiled_as_the_tests_channel_is_replaced_in_place(self) -> None:
+        source = self.fake_app(self.base / "new" / "Fabric.app", {
+            "FabricBuildID": "same", "CFBundleIdentifier": kit.SHARED, "FabricBuildChannel": "tests"})
+        target = self.fake_app(self.base / "fixed" / "Fabric Notify Test.app", {
+            "FabricBuildID": "same", "CFBundleIdentifier": kit.NOTIFYING, "CFBundleDisplayName": kit.NOTIFY_NAME})
+        derived = []
+
+        def derive(src, staging, identifier, display_name=None):
+            derived.append((identifier, display_name))
+            self.fake_app(staging, {"FabricBuildID": "same", "CFBundleIdentifier": identifier,
+                                    "CFBundleDisplayName": display_name, "FabricBuildChannel": "tests"})
+
+        with mock.patch.object(kit, "NOTIFY_BUNDLE", target), mock.patch.object(kit, "derive_identity", side_effect=derive), \
+                mock.patch.object(kit, "run"):
+            self.assertEqual(kit.install_notify_identity(source), target)
+            self.assertEqual(kit.install_notify_identity(source), target)
+            unmarked = self.fake_app(self.base / "old" / "Fabric.app", {"FabricBuildID": "older", "CFBundleIdentifier": kit.SHARED})
+            with self.assertRaises(kit.SetupError):
+                kit.install_notify_identity(unmarked)
+        self.assertEqual(derived, [(kit.NOTIFYING, kit.NOTIFY_NAME)])
+        self.assertEqual(kit.plist_value(target, "FabricBuildChannel"), "tests")
+        self.assertEqual(kit.plist_value(target, "CFBundleDisplayName"), kit.NOTIFY_NAME)
+
     def test_no_row_runs_under_the_owners_identities(self) -> None:
         instance = types.SimpleNamespace(folder=self.root / "7", number=7, label="app.fabric.acceptance.7.agent")
         for identity in kit.OWNER_IDENTITIES:
