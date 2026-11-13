@@ -118,8 +118,10 @@ package enum AppRole {
             recording.record(.suiteBrowser("loopback"))
         }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
+        let attention = options.attention.reading()
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser),
+            parts: .production(
+                recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser, attention: attention),
             interval: interval, signIn: options.signIn,
             call: options.call,
             scenario: scenario)
@@ -132,7 +134,7 @@ package enum AppRole {
         }
         let system: AppSystem
         do {
-            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time)
+            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time, attention: attention)
         } catch {
             composition.failBeforeComposing(error)
             Task { await composition.deferred.fail() }
@@ -144,7 +146,7 @@ package enum AppRole {
             await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}
         }
-        let driver = suiteDriver(options.driver)
+        let driver = suiteDriver(options.driver, attention: attention)
         application.run()
         withExtendedLifetime(interface) {}
         withExtendedLifetime(driver) {}
@@ -152,13 +154,14 @@ package enum AppRole {
     }
 
     /// The acceptance driver's in-app backend when the suite settings name its socket (`SuiteDriverChoice`), started on
-    /// the application of the bundle the process runs from, which the listener checks for the suite mark again.
-    private static func suiteDriver(_ choice: SuiteDriverChoice) -> SuiteDriverListener? {
+    /// the application of the bundle the process runs from, which the listener checks for the suite mark again; it
+    /// switches `attention` when that is a stand-in.
+    private static func suiteDriver(_ choice: SuiteDriverChoice, attention: AttentionReading) -> SuiteDriverListener? {
         guard case .socket(let socket, let root) = choice else {
             return nil
         }
         do {
-            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
+            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main, attention: attention)
         } catch {
             Log.launch.error("the suite driver did not start: \(String(describing: error), privacy: .public)")
             return nil

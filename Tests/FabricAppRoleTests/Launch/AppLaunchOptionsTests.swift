@@ -246,6 +246,45 @@ struct AppLaunchOptionsTests {
         #expect(choices == Array(repeating: SuiteDriverChoice.none, count: refused.count))
     }
 
+    /// The attention stand-in (`FABRIC_SUITE_ATTENTION`) replaces what the app knows of the person at the Mac, which
+    /// decides when read receipts go out, so a production bundle ignores it even on a data root the same environment
+    /// gives; a suite bundle takes `attended` or `idle` only on a data root of its own, and nothing else.
+    @Test func onlyASuiteBundleOnItsOwnRootTakesTheAttentionStandIn() {
+        // Arrange
+        let root = "/Volumes/Scratch/acceptance/3/B8/root"
+        let attended = ["FABRIC_DATA_ROOT": root, SuiteAttendance.variable: "attended"]
+        let refused = [
+            [SuiteAttendance.variable: "attended"], ["FABRIC_DATA_ROOT": "relative/root", SuiteAttendance.variable: "attended"],
+            ["FABRIC_DATA_ROOT": root, SuiteAttendance.variable: "Attended"], ["FABRIC_DATA_ROOT": root, SuiteAttendance.variable: ""],
+            ["FABRIC_DATA_ROOT": root],
+        ]
+
+        // Act
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let idle = AppLaunchOptions.suite(
+            arguments: ["Fabric"], environment: ["FABRIC_DATA_ROOT": root, SuiteAttendance.variable: "idle"], benchmarks: .excluded)
+        let choices = refused.map { AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).attention }
+
+        // Assert
+        #expect(production.attention == .observed)
+        #expect(production == .production)
+        #expect(suite.attention == .standIn(.attended))
+        #expect(idle.attention == .standIn(.idle))
+        #expect(choices == Array(repeating: SuiteAttentionChoice.observed, count: refused.count))
+    }
+
+    /// The process's reading of each choice: as observed, or a stand-in at the chosen value.
+    @Test func eachAttentionChoiceMakesItsReading() {
+        // Act
+        let observed = SuiteAttentionChoice.observed.reading()
+        let idle = SuiteAttentionChoice.standIn(.idle).reading()
+
+        // Assert
+        #expect({ if case .observed = observed { true } else { false } }())
+        #expect({ if case .standIn(let standIn) = idle { standIn.attendance == .idle } else { false } }())
+    }
+
     /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a
     /// room ID are each refused, leaving the channel's value (or none) in place.
     @Test func malformedSuiteSettingsFallBackToTheChannel() {

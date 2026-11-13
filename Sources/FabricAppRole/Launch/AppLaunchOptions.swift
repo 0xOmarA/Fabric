@@ -67,6 +67,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
     package let driver: SuiteDriverChoice
+    /// Whether a stand-in replaces the window, session and input facts (`FABRIC_SUITE_ATTENTION`, `SuiteAttentionChoice`).
+    package let attention: SuiteAttentionChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -79,8 +81,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
-        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, attention: SuiteAttentionChoice = .observed
     ) {
+        self.attention = attention
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -158,7 +161,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
-            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root))
+            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
+            attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root))
     }
 
     /// The data root's paths.

@@ -110,9 +110,10 @@ nonisolated package struct AppSystem: Sendable {
     /// The parts of the running bundle under `options` on the role's clocks `time` (the system's, chosen once by the
     /// role's entry point, which hands the same `TimeSource` to `InterfaceParts`); `presenter` is the bundle's one
     /// notification presenter, created by the role's entry point before `finishLaunching` so its response delegate is
-    /// installed in time.
+    /// installed in time. The input idle source is the system's, unless `attention` is a test copy's stand-in, which the
+    /// role's entry point shares with the window.
     package static func production(
-        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource
+        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource, attention: AttentionReading = .observed
     ) throws(AppCompositionFailure) -> AppSystem {
         let paths: FabricPaths
         do {
@@ -139,7 +140,8 @@ nonisolated package struct AppSystem: Sendable {
         return AppSystem(
             paths: paths, namespace: options.namespace, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths),
             transport: systemTransport(appVersion: version, census: census),
-            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(),
+            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
+            inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: CoreLocationSource(time: time), census: census)
     }

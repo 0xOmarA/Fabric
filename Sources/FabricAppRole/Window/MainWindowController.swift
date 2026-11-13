@@ -299,7 +299,7 @@ package final class MainWindowController: NSWindowController {
         window.contentView = content
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
-        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
+        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
