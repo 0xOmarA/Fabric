@@ -171,12 +171,12 @@ private final class WindowQueues: WindowSheets {
     private var queues: [ObjectIdentifier: WindowQueue] = [:]
 
     /// Queues `sheet` on `window`.
-    func begin(_ sheet: NSWindow, on window: NSWindow) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow) {
         queue(of: window).sheets.append(sheet)
     }
 
     /// Queues `sheet` on `window`.
-    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         queue(of: window).sheets.append(sheet)
     }
 
