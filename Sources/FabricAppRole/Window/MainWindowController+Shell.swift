@@ -86,7 +86,7 @@ extension MainWindowController: MenuBarFacts {
     /// the rest of the shell is not redrawn every second, and the toolbar, which draws nothing for a call, is not touched.
     func refreshCallSurfaces() {
         applyCallSurfaces()
-        if let shown = shownCallItem, shown != menuRules.callItem {
+        if let shown = shownCallItem, shown != drawnCallItem {
             refreshShell()
         }
     }
@@ -288,7 +288,7 @@ extension MainWindowController: MenuBarFacts {
         }
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         let content = Self.headerContent(
-            name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
+            name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: drawnCallItem, peer: presence,
             images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified)
         header.show(content)
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
@@ -1093,10 +1093,17 @@ extension MainWindowController: MenuBarFacts {
     /// The header's call segment (3.25.1): places a voice call while the button is ready, or answers or shows the call
     /// while it reads Join or the call is under way.
     func pressCall() {
-        switch menuRules.callItem {
+        let rules = menuRules
+        let drawn = drawnCallItem
+        switch drawn {
         case .menu(.enabled): perform(.startVoiceCall)
         case .join: pressJoin()
-        case .menu(.disabled), .hidden: return
+        case .menu(.disabled), .hidden:
+            // The header drew the button from the rules of its last refresh; these are the rules now, which refuse it.
+            Log.voip.notice(
+                "the call button's press placed no call: the call item is \(cases: drawn), the conversation \(cases: rules.facts.conversation), calls \(cases: rules.facts.calls), connection \(cases: rules.facts.connection)")
+            refreshShell()
+            explainRefusedCall(rules)
         }
     }
 

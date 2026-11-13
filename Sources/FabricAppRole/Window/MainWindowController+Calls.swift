@@ -2,7 +2,7 @@ internal import AppKit
 internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
-internal import FabricUI
+package import FabricUI
 internal import FabricStrings
 internal import FabricVoIP
 internal import os
@@ -49,24 +49,95 @@ extension MainWindowController {
         }
     }
 
+    /// The call button as the header and the profile panel draw it: the call rule's item, and while the rule offers a
+    /// call, enabled only once the press's own facts are in too (`canPerformCall`: who the call would go to, read after the
+    /// conversation opens, and the account's calls), drawn disabled until then. A click right after a conversation opens
+    /// therefore meets a button that shows it cannot place a call yet, never one that drops the press.
+    package var drawnCallItem: CallToolbarItem {
+        let item = menuRules.callItem
+        guard case .menu(.enabled) = item, !canPerformCall(.startVoiceCall) else {
+            return item
+        }
+        return .menu(.disabled)
+    }
+
+    /// Follows whether `session`'s account is offered calls, which changes without the shown conversation changing (its
+    /// server facts or registry row read again, a guest upgrading, ES 1.4.7): the header's call button is drawn from the
+    /// call rule, which reads it, so the button never offers a press the rule then refuses.
+    func followCallCapability(of session: AccountSession) {
+        _ = withObservationTracking {
+            session.capabilities.availability(of: .placeCall)
+        } onChange: { [weak self, weak session] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self, weak session] in
+                    guard let self, let session, self.session === session else {
+                        return
+                    }
+                    self.refreshShell()
+                    self.followCallCapability(of: session)
+                }
+            }
+        }
+    }
+
+    /// Tells the person why the call button's press placed no call, in the words the window has for the call rule's
+    /// reason: a guest that is not offered calls, another call under way, no network. Every other refusal (the room is
+    /// not one to one, its power levels refuse the invite, its state is not read yet) is shown by the button itself,
+    /// which the press redrew hidden or disabled, as the rule now reads.
+    func explainRefusedCall(_ rules: ConversationMenuRules) {
+        if rules.facts.capabilities.availability(of: .placeCall) == .needsFullAccount {
+            explainNeedsFullAccount(.placeCall)
+        } else if case .elsewhere = rules.facts.calls {
+            session?.ui.inform(L10n.callAnotherCallReason(), on: window)
+        } else if rules.facts.connection == .offline {
+            session?.ui.inform(BannerCopy.text(of: .offline), on: window)
+        }
+    }
+
     /// Places a call of `media` in the shown room, as work of the account's scope: the account's departure cancels it,
     /// and its calls place nothing once it left.
     private func startCall(_ media: FabricVoIP.CallMedia, in session: AccountSession) {
         guard let room = session.shownRoom else {
+            Log.voip.notice("a call was asked for with no conversation shown")
             return
         }
         let calls = session.calls
-        session.ui.spawn { _ in
-            switch await calls.start(media, in: room) {
-            case .placed: break
-            case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
-            case .needsFullAccount: Log.voip.notice("a call was asked for by an account not offered calls")
-            case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
-            case .refused(let refusal): Log.voip.notice("a call was refused: \(cases: refusal)")
-            case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(cases: failure)")
-            case .accountLeft: Log.voip.notice("a call was not placed: its account left")
+        session.ui.spawn { [weak self] ui in
+            let outcome = await calls.start(media, in: room)
+            guard ui.isLive else {
+                return
             }
+            self?.callStartEnded(outcome, in: room)
         }
+    }
+
+    /// A call the window asked for (the header's button, Conversation › Start Voice Call or Start Video Call) ended
+    /// with `outcome`: every refusal is logged, said in the window's words where it has them (a guest is not offered
+    /// calls; another call is under way), shown by bringing the room's own call forward when it already has one, and
+    /// otherwise shown by the header, redrawn as the call rule now reads (the room stopped being one to one, its power
+    /// levels now refuse the invite).
+    private func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
+        switch outcome {
+        case .placed:
+            return
+        case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
+        case .needsFullAccount:
+            Log.voip.notice("a call was asked for by an account not offered calls")
+            explainNeedsFullAccount(.placeCall)
+        case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
+        case .refused(let refusal):
+            Log.voip.notice("a call was refused: \(cases: refusal)")
+            switch refusal {
+            case .anotherCallActive: session?.ui.inform(L10n.callAnotherCallReason(), on: window)
+            case .sessionInRoom: session?.calls.reopenWindow(preferring: room)
+            case .identifierUnavailable: break
+            }
+        case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(cases: failure)")
+        case .accountLeft:
+            Log.voip.notice("a call was not placed: its account left")
+            return
+        }
+        refreshShell()
     }
 
     /// Places a call sharing the screen or window the user picks in the shown room (3.25.6): a refusal by the system's
