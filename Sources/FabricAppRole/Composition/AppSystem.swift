@@ -70,6 +70,9 @@ nonisolated package struct AppSystem: Sendable {
     /// send pipeline's upload plaintext (ES 1.5.6, DC 12.5): the process's temporary folder in production, a scratch
     /// folder in tests (BB 1.7).
     package let temporary: TemporaryPlaintextRoot
+    /// When the runtime's launch sweep of ended processes' decrypted files starts: at once, beside the account loop; a
+    /// test holds it open to show that a sign-in's ownership does not wait for it.
+    package var plaintextSweep = PlaintextSweepStart.atLaunch
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.

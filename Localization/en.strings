@@ -3074,6 +3074,9 @@
 /* @args key:text */
 "actionsReactWith" = "React with %1$@";
 
+/* Said when an emoji the person chose for a message could not be saved to be sent. */
+"reactionNotRecorded" = "Fabric couldn't add your reaction. Try again.";
+
 /* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
 /* @args action:text, keys:text */
 "actionsTooltipWithKeys" = "%1$@  %2$@";

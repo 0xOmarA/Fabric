@@ -392,6 +392,8 @@ package final class AccountUIScope {
         let prompt = show { [weak self] deliver in
             entry.end()
             guard self?.isLive == true else {
+                // Never quietly: an answer the person gave that is not acted on leaves a line in the log.
+                Log.ui.notice("an answer the person gave arrived after its account left; not acted on")
                 return
             }
             deliver()
