@@ -178,7 +178,8 @@ package final class SetupFlowController: NSViewController {
             if let url = URL(string: address), url.scheme == "https" || url.scheme == "http" {
                 NSWorkspace.shared.open(url)
             }
-        case .register, .skipStep, .verifyWithAnotherDevice, .verifyWithRecoveryKey, .copyRecoveryKey, .saveRecoveryKey, .keyWasSaved,
+        // First run's actions belong to `FirstRunController`, which the window shows once the account is signed in.
+        case .register, .skipStep, .verifyWithAnotherDevice, .verifyWithRecoveryKey, .copyRecoveryKey, .saveRecoveryKey, .keyWasSaved, .submitRecoveryKey, .makeRecoveryKey,
             .turnOnNotifications, .allowBackgroundItem, .finish, .submitStage, .toggleAgreement:
             break
         }

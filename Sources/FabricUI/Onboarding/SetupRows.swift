@@ -692,7 +692,7 @@ extension SetupField {
         case .password: .password
         case .newPassword, .verifyPassword: .newPassword
         case .signInCode, .code, .lastGroup: .oneTimeCode
-        case .guestName, .registrationToken: nil
+        case .guestName, .registrationToken, .recoveryKey: nil
         case .resetContact, .emailAddress: .emailAddress
         case .phoneNumber: .telephoneNumber
         }

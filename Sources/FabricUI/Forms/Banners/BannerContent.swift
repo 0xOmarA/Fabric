@@ -25,6 +25,10 @@ nonisolated package enum BannerButton: Sendable, Equatable {
     case contactAdministrator(URL)
     /// Opens the server notices conversation at the notice (3.20.5's Show Notice).
     case showNotice(room: RoomId, event: EventId)
+    /// Starts verifying this Mac as Privacy & Security's This Mac row does: with another device, or with the recovery key.
+    case verifyThisMac
+    /// Opens Privacy & Security's Set Up Recovery sheet.
+    case setUpRecovery
 }
 
 /// How loudly a banner speaks.
@@ -73,6 +77,12 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .identityChanged:
             severity = .attention
             button = .showSettings(.privacyAndSecurity)
+        case .thisMacUnverified:
+            severity = .attention
+            button = .verifyThisMac
+        case .recoveryNotSetUp:
+            severity = .attention
+            button = .setUpRecovery
         }
     }
 

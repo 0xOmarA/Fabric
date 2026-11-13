@@ -1421,6 +1421,42 @@
 /* Timeline row of a message that was deleted (Slack's tombstone), also the preview of one. */
 "timelineRedacted" = "This message was deleted.";
 
+/* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
+"firstRunRecoveryTitle" = "Enter your recovery key";
+
+/* First run's recovery key page: what to type. */
+"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+
+/* First run's recovery key field placeholder, also its VoiceOver label. */
+"firstRunRecoveryField" = "Recovery key or passphrase";
+
+/* First run's recovery key page while the key is being checked. */
+"firstRunRecoveryChecking" = "Checking your recovery key…";
+
+/* First run's Verify This Mac page while the user's other device is asked. */
+"firstRunVerifyWaiting" = "Accept the request on your other device, then compare the emoji.";
+
+/* First run's Keep Your Messages Safe page while the recovery key is being made. */
+"firstRunMakingKey" = "Making your recovery key…";
+
+/* First run's Keep Your Messages Safe page when the recovery key could not be made. */
+"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security.";
+
+/* The Back button of a first-run page. */
+"firstRunBack" = "Back";
+
+/* The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages. */
+"bannerThisMacUnverified" = "This Mac isn't verified, so it can't read your earlier encrypted messages.";
+
+/* The link of the foot banner of an unverified Mac, which starts verifying it. */
+"bannerVerifyThisMac" = "Verify…";
+
+/* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
+"bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet. */
+"bannerSetUpRecovery" = "Set Up Recovery…";
+
 /* Timeline row of an encrypted message whose key has not arrived yet. */
 "timelineAwaitingDecryption" = "Waiting for this message";
 

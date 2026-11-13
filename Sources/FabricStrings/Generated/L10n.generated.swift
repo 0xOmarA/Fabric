@@ -1328,6 +1328,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of a message that was deleted (Slack's tombstone), also the preview of one.
     case timelineRedacted
 
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    case firstRunRecoveryTitle
+
+    /// First run's recovery key page: what to type.
+    case firstRunRecoveryBody
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    case firstRunRecoveryField
+
+    /// First run's recovery key page while the key is being checked.
+    case firstRunRecoveryChecking
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    case firstRunVerifyWaiting
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    case firstRunMakingKey
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    case firstRunKeyFailed
+
+    /// The Back button of a first-run page.
+    case firstRunBack
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    case bannerThisMacUnverified
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    case bannerVerifyThisMac
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    case bannerRecoveryNotSetUp
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    case bannerSetUpRecovery
+
     /// Timeline row of an encrypted message whose key has not arrived yet.
     case timelineAwaitingDecryption
 
@@ -4825,6 +4861,54 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineRedacted:
             L10nTemplate(segments: [
                 .literal("This message was deleted."),
+            ])
+        case .firstRunRecoveryTitle:
+            L10nTemplate(segments: [
+                .literal("Enter your recovery key"),
+            ])
+        case .firstRunRecoveryBody:
+            L10nTemplate(segments: [
+                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+            ])
+        case .firstRunRecoveryField:
+            L10nTemplate(segments: [
+                .literal("Recovery key or passphrase"),
+            ])
+        case .firstRunRecoveryChecking:
+            L10nTemplate(segments: [
+                .literal("Checking your recovery key…"),
+            ])
+        case .firstRunVerifyWaiting:
+            L10nTemplate(segments: [
+                .literal("Accept the request on your other device, then compare the emoji."),
+            ])
+        case .firstRunMakingKey:
+            L10nTemplate(segments: [
+                .literal("Making your recovery key…"),
+            ])
+        case .firstRunKeyFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security."),
+            ])
+        case .firstRunBack:
+            L10nTemplate(segments: [
+                .literal("Back"),
+            ])
+        case .bannerThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("This Mac isn't verified, so it can't read your earlier encrypted messages."),
+            ])
+        case .bannerVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify…"),
+            ])
+        case .bannerRecoveryNotSetUp:
+            L10nTemplate(segments: [
+                .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerSetUpRecovery:
+            L10nTemplate(segments: [
+                .literal("Set Up Recovery…"),
             ])
         case .timelineAwaitingDecryption:
             L10nTemplate(segments: [
@@ -10876,6 +10960,102 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineRedacted(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineRedacted, arguments: [])
+    }
+
+    /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryTitle, arguments: [])
+    }
+
+    /// First run's recovery key page: what to type.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// First run's recovery key field placeholder, also its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryField(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryField, arguments: [])
+    }
+
+    /// First run's recovery key page while the key is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunRecoveryChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunRecoveryChecking, arguments: [])
+    }
+
+    /// First run's Verify This Mac page while the user's other device is asked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunVerifyWaiting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunVerifyWaiting, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page while the recovery key is being made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunMakingKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunMakingKey, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page when the recovery key could not be made.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunKeyFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunKeyFailed, arguments: [])
+    }
+
+    /// The Back button of a first-run page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunBack, arguments: [])
+    }
+
+    /// The window's foot banner while the Mac the user signed in on is not verified: it cannot read earlier encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerThisMacUnverified, arguments: [])
+    }
+
+    /// The link of the foot banner of an unverified Mac, which starts verifying it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerVerifyThisMac, arguments: [])
+    }
+
+    /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSetUpRecovery, arguments: [])
     }
 
     /// Timeline row of an encrypted message whose key has not arrived yet.

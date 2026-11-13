@@ -203,6 +203,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var settings: SettingsWindowController?
     /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
     package let settingsModel: SettingsModel
+    /// First run of the account this window just signed in (`FirstRunCoordinator`), while it runs.
+    package var firstRun: FirstRunCoordinator?
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
