@@ -331,6 +331,30 @@ def download(server: Server, user: matrix.User, mxc: str) -> Tuple[bytes, str]:
         raise Fail(f"downloading {mxc} as {user.user_id}: HTTP {error.code}") from None
 
 
+# What each server answers for the media address of an upload the app cut (`POST /upload` never finished): tuwunel
+# knows no such media; Synapse created the address for an asynchronous upload and, once its wait for the bytes runs
+# out, says they never came. Any refusal means the media is not served; a different answer is reported as a change in
+# that server's behaviour, so it shows in the evidence.
+CUT_MEDIA_ANSWER = {"tuwunel": (404, "M_NOT_FOUND"), "synapse": (504, "M_NOT_YET_UPLOADED")}
+
+
+def media_answer(server: Server, user: matrix.User, mxc: str) -> Tuple[int, str, int]:
+    """The server's answer to `user`'s authenticated download of `mxc`: HTTP status, errcode ("" for none) and the
+    number of bytes served."""
+    origin, media = mxc[len("mxc://"):].split("/", 1)
+    request = urllib.request.Request(f"{server.url}/_matrix/client/v1/media/download/{origin}/{media}")
+    request.add_header("Authorization", "Bearer " + user.token)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, "", len(response.read())
+    except urllib.error.HTTPError as error:
+        try:
+            errcode = json.loads(error.read() or b"{}").get("errcode", "")
+        except ValueError:
+            errcode = ""
+        return error.code, errcode, 0
+
+
 def media_events(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
     """`sender`'s m.room.message events in `room`, oldest first."""
     found = [e for e in user.messages(room, 100) if e.get("type") == "m.room.message" and e.get("sender") == sender]
@@ -943,11 +967,21 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
         for upload in uploads:
             found = re.match(r"/_matrix/media/v\d+/upload/([^/?]+)/([^/?]+)", upload.path)
             if found:
-                try:
-                    data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
-                    served.append(f"mxc://{found.group(1)}/{found.group(2)} ({len(data)} bytes)")
-                except Fail as refused:
-                    t.note(f"the server serves none of the cut upload's media: {refused}")
+                mxc = f"mxc://{found.group(1)}/{found.group(2)}"
+                status, errcode, size = media_answer(server, bob, mxc)
+                if status == 200:
+                    served.append(f"{mxc} ({size} bytes)")
+                    continue
+                kind = t.instance.homeserver
+                said = f"HTTP {status} {errcode or '(no errcode)'}"
+                known = CUT_MEDIA_ANSWER.get(kind)
+                if known == (status, errcode):
+                    t.note(f"{kind} serves none of the cut upload's media: {mxc} answers {said}, {kind}'s known answer "
+                           f"for an address whose bytes never arrived")
+                else:
+                    t.note(f"CHANGED: {kind} serves none of the cut upload's media, but {mxc} answers {said} where it "
+                           f"answered HTTP {known[0]} {known[1]} until now" if known else
+                           f"{kind} serves none of the cut upload's media: {mxc} answers {said}")
         landed = named(bob, room, alice.user_id, source.name)
         nio.sync()
         seen = nio.messages_named(room, source.name)

@@ -136,7 +136,7 @@ final class CapabilityApp {
         alone.host.end()
         let app = try CapabilityApp(
             server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
-            location: FixedLocationSource(.refused(.restricted)))
+            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport })
         try await quit.server.join(app.host, through: quit.listener)
         return app
     }

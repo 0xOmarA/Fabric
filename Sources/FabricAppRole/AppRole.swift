@@ -51,7 +51,7 @@ package enum AppRole {
         } catch {
             SuiteIsolation.refuse(error)
         }
-        let application = NSApplication.shared
+        let application = FabricApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)
         if let selfTest = SelfTest(options.selfTest) {
@@ -136,6 +136,7 @@ package enum AppRole {
             scenario: scenario)
         let interface = AppInterface(composition: composition)
         application.delegate = interface.delegate
+        (application as? FabricApplication)?.quitPreparation = composition
         let responses = interface.responses
         BlockingWait.value(within: delegateWait, on: bound, orElse: ()) {
             await presenter.registerCategories(vocabulary: .base)

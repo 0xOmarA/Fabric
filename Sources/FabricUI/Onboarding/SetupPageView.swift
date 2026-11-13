@@ -454,7 +454,7 @@ package final class SetupPageView: NSView {
         }
         let view: NSTextField
         if field.kind == .secure {
-            let secure = AccessibleSecureField()
+            let secure = SetupSecureInput()
             if let limit = field.limit {
                 let id = field.id
                 secure.entryLimit = EntryLimit(characters: limit) { [weak self] refused in
@@ -463,7 +463,7 @@ package final class SetupPageView: NSView {
             }
             view = secure
         } else {
-            view = AccessibleTextField()
+            view = SetupTextInput()
         }
         view.isEditable = true
         view.isSelectable = true
