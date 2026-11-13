@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
+import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -34,17 +35,37 @@ struct RecoveryFromAnotherClientCapabilityTests {
             let entered = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.app.open(other.room)
-            try? await other.app.settle("diag") { false }
-            Issue.record("DIAG texts=\(try other.app.shownMessages().map { "[\($0.text)]" })")
-            try await other.app.settle("the backed-up message decrypted") {
+            try? await other.app.settle("the backed-up message decrypted") {
                 (try? other.app.shownMessages().contains { $0.text == OtherClientRecovery.body }) == true
             }
+            Issue.record("DIAG \(try await other.diagnosis())")
             let published = try await scenario.server.publishedKeys(of: other.alice.userID, device: try other.app.device, as: other.alice)
 
             // Assert
             #expect(entered == .completed(.recoveryUnlocked))
             #expect(published.deviceSignedBySelfSigning)
             #expect(published.master?.key == other.master)
+        }
+    }
+
+    /// Control: the backed-up session names a device Fabric lists (Alice's nio phone), so its owner is known without a
+    /// waiting message.
+    @Test func aBackedUpSessionFromAKnownDeviceIsRestored() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, knownSender: true)
+
+            // Act
+            let entered = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
+            try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
+            try await other.app.open(other.room)
+            try? await other.app.settle("the backed-up message decrypted") {
+                (try? other.app.shownMessages().contains { $0.text == OtherClientRecovery.body }) == true
+            }
+            Issue.record("DIAG \(try await other.diagnosis())")
+
+            // Assert
+            #expect(entered == .completed(.recoveryUnlocked))
         }
     }
 
@@ -59,9 +80,10 @@ struct RecoveryFromAnotherClientCapabilityTests {
             let entered = try await other.app.perform(.enterRecovery(.passphrase(Passphrase(OtherClientRecovery.passphrase))))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
             try await other.app.open(other.room)
-            try await other.app.settle("the backed-up message decrypted") {
+            try? await other.app.settle("the backed-up message decrypted") {
                 (try? other.app.shownMessages().contains { $0.text == OtherClientRecovery.body }) == true
             }
+            Issue.record("DIAG \(try await other.diagnosis())")
             let published = try await scenario.server.publishedKeys(of: other.alice.userID, device: try other.app.device, as: other.alice)
 
             // Assert
@@ -88,12 +110,16 @@ struct OtherClientRecovery {
     let room: RoomId
     /// The recovery key the other client showed.
     let recoveryKey: RecoveryKeyText
+    /// The backup version the other client created.
+    let version: String
+    /// The message whose session only the backup holds.
+    let event: EventId
     /// Alice's master key, unpadded Base64.
     let master: String
 
     /// Sets the account up as the other client would, the key derived from `passphrase` when given, and signs the new
     /// Mac in, settled unverified with recovery set up.
-    static func setUp(_ scenario: CapabilityScenario, _ peers: SecurityPeers, passphrase: String?) async throws -> OtherClientRecovery {
+    static func setUp(_ scenario: CapabilityScenario, _ peers: SecurityPeers, passphrase: String?, knownSender: Bool = false) async throws -> OtherClientRecovery {
         let alice = try await scenario.server.registerUser(prefix: "alice")
         let bob = try await peers.person(prefix: "bob")
         let room = try await bob.createRoom(named: "History", encryption: .encrypted, members: [alice])
@@ -127,11 +153,12 @@ struct OtherClientRecovery {
                     "name": "m.megolm_backup.v1", "key_id": .string(keyID), "key": .string(secretKey),
                     "secret": .string(try backup.decode(String.self, at: "private_key")),
                 ])
-            try await driver.send(
+            let sent = try await driver.send(
                 "send_backed_up_message",
                 [
                     "room": .string(room.rawValue), "body": .string(body), "version": .string(try backup.decode(String.self, at: "version")),
                     "public_key": .string(try backup.decode(String.self, at: "public_key")), "device_id": .string(phone.device.rawValue),
+                    "sender_device": knownSender ? .string(phone.device.rawValue) : .null,
                 ])
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -139,8 +166,23 @@ struct OtherClientRecovery {
                 if case .thisDeviceUnverified(let options) = $0 { options.recovery == .configured } else { false }
             }
             return OtherClientRecovery(
-                app: app, alice: alice, room: room, recoveryKey: RecoveryKeyText(try key.decode(String.self, at: "recovery_key")), master: master)
+                app: app, alice: alice, room: room, recoveryKey: RecoveryKeyText(try key.decode(String.self, at: "recovery_key")),
+                version: try backup.decode(String.self, at: "version"), event: try sent.decode(EventId.self, at: "event_id"), master: master)
         }
+    }
+}
+
+extension OtherClientRecovery {
+    /// What the app holds of the backup's restore and of the backed-up message: the restore's totals for the version
+    /// and the message's row as the timeline shows it.
+    func diagnosis() async throws -> String {
+        let version = try BackupVersion(self.version)
+        let summary = try await app.session.surface.readers.read { snapshot throws(StoreFailure) in
+            try RestoreProgressStore.summary(version, in: snapshot)
+        }.value
+        let row = try app.window.timeline.displayed.first { TimelineRowHeader.header(of: $0.content)?.event == event }
+        let texts = try app.shownMessages().map(\.text)
+        return "restore \(summary) texts \(texts) row \(row.map { String(describing: $0.content).suffix(300) } ?? "none")"
     }
 }
 

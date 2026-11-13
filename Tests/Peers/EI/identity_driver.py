@@ -169,6 +169,13 @@ class Driver:
         session = vodozemac.GroupSession()
         exported = vodozemac.InboundGroupSession(session.session_key).export_at(0).to_base64()
         sender_key = b64(os.urandom(32))
+        claimed = b64(os.urandom(32))
+        if args.get("sender_device"):
+            # A device the server lists for this user: the session names its real keys, as a real client's does.
+            _, answer = self.request("POST", "/_matrix/client/v3/keys/query", {"device_keys": {self.user: [args["sender_device"]]}})
+            keys = answer["device_keys"][self.user][args["sender_device"]]["keys"]
+            sender_key = keys[f"curve25519:{args['sender_device']}"]
+            claimed = keys[f"ed25519:{args['sender_device']}"]
         plaintext = json.dumps({"type": "m.room.message", "content": {"msgtype": "m.text", "body": args["body"]}, "room_id": room})
         message = session.encrypt(plaintext.encode("utf-8"))
         content = {
@@ -179,7 +186,7 @@ class Driver:
         _, sent = self.request("PUT", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/send/m.room.encrypted/{txn}", content)
         backed = json.dumps({
             "algorithm": "m.megolm.v1.aes-sha2", "sender_key": sender_key, "session_key": exported,
-            "sender_claimed_keys": {"ed25519": b64(os.urandom(32))}, "forwarding_curve25519_key_chain": [],
+            "sender_claimed_keys": {"ed25519": claimed}, "forwarding_curve25519_key_chain": [],
         }).encode("utf-8")
         sealed = vodozemac.PkEncryption.from_key(vodozemac.Curve25519PublicKey.from_base64(args["public_key"])).encrypt(backed)
         ephemeral = sealed.ephemeral_key
