@@ -27,6 +27,8 @@
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
 //   axdrive focus <pid> <query>             sets its AXFocused
+//   axdrive insert <pid> <query> <text>     sets its AXFocused, then inserts <text> at the selection of the element
+//                                           that then has focus (a field's editor), as assistive tools type
 //   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"; never
@@ -739,7 +741,7 @@ case "audit":
         fail(64, "usage: axdrive audit <pid> [depth]")
     }
     audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
-case "press", "action", "set", "focus", "select":
+case "press", "action", "set", "focus", "insert", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
     }
@@ -755,6 +757,12 @@ case "press", "action", "set", "focus", "select":
         report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, arguments[3] as CFString), "set")
     case "focus":
         report(AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue), "focus")
+    case "insert":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive insert <pid> <query> <text>") }
+        _ = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        let focused = attribute(AXUIElementCreateApplication(pid), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+        report(AXUIElementSetAttributeValue(focused ?? element, kAXSelectedTextAttribute as CFString, arguments[3] as CFString),
+               "insert into \(focused.map { text($0, kAXRoleAttribute) + "/" + text($0, kAXSubroleAttribute) } ?? "the match")")
     default:
         var row: AXUIElement? = element
         while let current = row, text(current, kAXRoleAttribute) != "AXRow" {

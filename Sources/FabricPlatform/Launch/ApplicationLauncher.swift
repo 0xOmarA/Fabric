@@ -147,7 +147,10 @@ package enum ActivatorOutcome: Sendable, Equatable {
 /// The open configuration of a cold launch: always a new instance, always activating, with the activation argument and
 /// this process's window-screen request and signpost switch (`LaunchForwarding`: LaunchServices passes none of the
 /// caller's environment on, so without them a UI role the headless role starts would open its windows on the main
-/// display and signpost in a quiet test run; nothing when they are unset).
+/// display and signpost in a quiet test run; nothing when they are unset), and the suite run's data root, Keychain run
+/// and agent job (`LaunchdJobRegistration.forwardedVariables`), which a suite's agent job carries: without them the UI
+/// role a suite agent starts for a notification click would open the channel's own data root and Keychain items and
+/// register the bundle's login item. The shipping agent's job sets none of them, and a production bundle ignores them.
 package struct LaunchConfiguration: Sendable, Equatable {
     /// `createsNewApplicationInstance`: the headless role is a running instance of the same bundle, so without a new
     /// instance LaunchServices hands the open to it (F-PN23).
@@ -157,7 +160,7 @@ package struct LaunchConfiguration: Sendable, Equatable {
     /// The launch arguments.
     package let arguments: [String]
     /// The variables set in the launched process: the window-screen request and signpost switch of `environment`
-    /// (`LaunchForwarding`).
+    /// (`LaunchForwarding`) and its suite run's settings (`LaunchdJobRegistration.forwarded(from:)`).
     package let environment: [String: String]
 
     /// The configuration of a launch naming `launch`, from a process whose environment is `environment` (a launcher's,
@@ -166,7 +169,9 @@ package struct LaunchConfiguration: Sendable, Equatable {
         instance = .newInstance
         activation = .activates
         arguments = ActivationArgument.arguments(for: launch)
-        self.environment = LaunchForwarding.variables(from: environment)
+        self.environment = LaunchForwarding.variables(from: environment).merging(LaunchdJobRegistration.forwarded(from: environment)) { forwarded, _ in
+            forwarded
+        }
     }
 
     /// The configuration as `NSWorkspace` takes it.

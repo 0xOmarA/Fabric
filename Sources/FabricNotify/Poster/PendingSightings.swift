@@ -130,3 +130,73 @@ private struct ClockReading<C: Clock<Duration>>: AwakeReading {
         start.duration(to: clock.now)
     }
 }
+
+/// What one reconciler instance knows of the delivered rows the delivered list lacks, so that only a notification the
+/// user really removed is recorded as dismissed (PN 1.8.3 step 4).
+///
+/// macOS lists an add some time after the add completed: 0.1 s at rest, 2.5 s under load on the owner's Mac (acceptance
+/// E8, 2026-11-13). A notification the previous owner added just before it let the account go can therefore be missing
+/// from the new owner's first listings, and reading it as dismissed made the new owner record a dismissal and then remove
+/// the notification once macOS listed it. So a missing row counts as dismissed at once only when this instance knows the
+/// notification reached the list: it was in the delivered list of this instance's previous pass, or this instance added
+/// it (its own presenter reports its unlisted adds, `UnlistedAdds`). A missing row this instance never saw listed is a
+/// dismissal only once every pass for `confirmAfter` of awake time has found it missing; one that appears is forgotten.
+///
+/// ```swift
+/// var absences = AbsenceSightings()
+/// let missing = absences.sort(summary.dismissed, at: now)   // .confirmed are dismissals, .unconfirmed wait
+/// absences.passed(listed: delivered, added: adds)
+/// ```
+struct AbsenceSightings: Sendable {
+    /// How long a row this instance never saw listed must stay missing before it is a dismissal.
+    static let confirmAfter: Duration = .seconds(10)
+
+    /// The delivered list of the previous pass.
+    private var listed = DeliveredList.empty
+    /// The identifiers this instance added since that listing.
+    private var added: Set<NotificationIdentifier> = []
+    /// When this instance first found each row it never saw listed missing.
+    private var missingSince: [NotificationIdentifier: Duration] = [:]
+
+    /// Splits `missing` (delivered rows the delivered list lacks) at `now` into dismissals and rows still waiting, and
+    /// starts the wait of each row found missing for the first time; rows no longer missing are forgotten.
+    mutating func sort(_ missing: [NotificationIdentifier], at now: Duration) -> MissingRows {
+        var confirmed: [NotificationIdentifier] = []
+        var waiting: [NotificationIdentifier] = []
+        var still: [NotificationIdentifier: Duration] = [:]
+        for identifier in missing {
+            if listed.contains(identifier) || added.contains(identifier) {
+                confirmed.append(identifier)
+                continue
+            }
+            let since = missingSince[identifier] ?? now
+            if now - since >= Self.confirmAfter {
+                confirmed.append(identifier)
+            } else {
+                waiting.append(identifier)
+                still[identifier] = since
+            }
+        }
+        missingSince = still
+        return MissingRows(confirmed: confirmed, waiting: waiting)
+    }
+
+    /// Notes what a pass learned: the delivered list it read and the identifiers it added.
+    mutating func passed(listed: DeliveredList, added: [NotificationIdentifier]) {
+        self.listed = listed
+        self.added = Set(added)
+    }
+
+    /// The awake instant at which the earliest waiting row becomes a dismissal, if any waits.
+    var nextConfirmation: Duration? {
+        missingSince.values.min().map { $0 + Self.confirmAfter }
+    }
+}
+
+/// The delivered rows a pass found missing from the delivered list, sorted by `AbsenceSightings`.
+struct MissingRows: Sendable, Equatable {
+    /// Dismissed by the user.
+    let confirmed: [NotificationIdentifier]
+    /// Not listed yet as far as this instance knows: neither recorded nor re-added this pass.
+    let waiting: [NotificationIdentifier]
+}

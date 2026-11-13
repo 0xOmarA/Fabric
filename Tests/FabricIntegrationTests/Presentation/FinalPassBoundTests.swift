@@ -16,6 +16,28 @@ struct FinalPassBoundTests {
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
 
+    /// The yielding owner's last pass adds what is pending and then waits for the center to list its adds before it
+    /// returns (acceptance E8, 2026-11-13): macOS lists an add some time after it completes, and the next owner's first
+    /// pass read the yielding owner's last notification, recorded delivered but not listed yet, as dismissed by the user
+    /// and removed it.
+    @Test func finalPassWaitsForTheCenterToListItsAdds() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.reconciler.prepare()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
+
+        // Act
+        await fixture.reconciler.finalPass()
+        let waits = await fixture.presenter.listingWaits
+        let adds = try fixture.center.state().adds
+
+        // Assert
+        #expect(adds.count == 1)
+        #expect(waits == [1])
+        await fixture.release()
+    }
+
     /// While the delivered list is held, 999 ms of manual time leave the last pass running with its bound parked; the
     /// next millisecond fires the bound, which cancels the held listing, so `finalPass()` has returned by the time the
     /// clock is quiescent, without adding or recording, and the row stays pending for the next owner. The hold is never

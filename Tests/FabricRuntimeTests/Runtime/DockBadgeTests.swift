@@ -2,66 +2,133 @@ import FabricRuntime
 import FabricSync
 import Testing
 
-/// PN-T8 (R2-NOTIFICATIONS-14, U8): the Dock badge follows the one formula of PN 1.11.2 for random room states:
-/// rooms with notifications or highlights (a lower bound above zero counts) plus pending invites not from ignored
-/// users, shown as the number, "99+" above 99 and hidden at zero. ES's rendering test calls the same function.
+/// The Dock badge follows Slack's (owner decision, 2026-11-12): a number for unread mentions, unread direct messages
+/// and invites, a dot for any other unread activity, nothing when everything is read, the mute settings followed. The
+/// account menu's badges call the same function.
 struct DockBadgeTests {
-    /// Two thousand seeded random states, each with up to 150 rooms of every kind, against the formula written out
-    /// independently here; plus the fixed boundaries 0, 1, 99, 100.
-    @Test func badgeAndAggregatesFollowFormulas() {
+    /// Two thousand seeded random states, each with up to 150 rooms of every kind, against the rules written out
+    /// independently here.
+    @Test func badgeFollowsTheRulesForRandomRooms() {
         // Arrange
         var generator = SplitMix64(seed: 0x5EED_BAD6E)
-        let states = (0..<2_000).map { _ in RandomRooms.make(using: &generator) } + [[], RandomRooms.counting(1), RandomRooms.counting(99), RandomRooms.counting(100)]
+        let states = (0..<2_000).map { _ in RandomRooms.make(using: &generator) }
 
         // Act
         let mismatches = states.filter { rooms in
             let value = DockBadge.value(rooms)
             return value != BadgeOracle.value(rooms) || value.label != BadgeOracle.label(rooms)
         }
-        let boundaries = states.suffix(4).map { DockBadge.value($0).label }
 
         // Assert
         #expect(mismatches.isEmpty)
-        #expect(boundaries == ["", "1", "99", "99+"])
+    }
+
+    /// One case of each rule, in order: nothing read; group messages show the dot, not their count; a direct chat's
+    /// messages and a mention are counted; a muted direct chat and a muted group show nothing, a muted room's mention
+    /// still counts; a room marked unread shows the dot, not when muted; an invite counts one, an ignored inviter's
+    /// none; a lower bound counts its value; 99 shows as a number and 100 as "99+".
+    @Test func eachRuleOnItsOwn() {
+        // Arrange
+        let cases: [[BadgeRoom]] = [
+            [],
+            [.joined(Room.group(notifications: 7))],
+            [.joined(Room.direct(notifications: 3)), .joined(Room.group(notifications: 7))],
+            [.joined(Room.group(notifications: 2, highlights: 1))],
+            [.joined(Room.direct(notifications: 3, alerts: .hidden)), .joined(Room.group(notifications: 7, alerts: .hidden))],
+            [.joined(Room.group(notifications: 0, highlights: 2, alerts: .hidden))],
+            [.joined(Room.group(notifications: 0, marked: .markedUnread))],
+            [.joined(Room.group(notifications: 0, marked: .markedUnread, alerts: .hidden))],
+            [.invited(.notIgnored), .invited(.ignored), .other],
+            [.joined(JoinedBadgeRoom(
+                notifications: .atLeast(4, UnreadUncertainty(causes: [.ownReceiptUnknown])), highlights: .exact(0), conversation: .direct,
+                alerts: .shown, marked: .notMarked))],
+            [.joined(Room.direct(notifications: 99))],
+            [.joined(Room.direct(notifications: 99)), .invited(.notIgnored)],
+        ]
+
+        // Act
+        let labels = cases.map { DockBadge.value($0).label }
+
+        // Assert
+        #expect(labels == ["", "•", "3", "1", "", "2", "•", "", "1", "4", "99", "99+"])
     }
 }
 
-/// The formula of PN 1.11.2, written out as the specification states it.
+/// Rooms of the shapes the cases use.
+private enum Room {
+    /// A direct chat.
+    static func direct(
+        notifications: Int, highlights: Int = 0, alerts: BadgeAlerts = .shown, marked: BadgeMark = .notMarked
+    ) -> JoinedBadgeRoom {
+        JoinedBadgeRoom(
+            notifications: .exact(notifications), highlights: .exact(highlights), conversation: .direct, alerts: alerts, marked: marked)
+    }
+
+    /// A group room.
+    static func group(
+        notifications: Int, highlights: Int = 0, marked: BadgeMark = .notMarked, alerts: BadgeAlerts = .shown
+    ) -> JoinedBadgeRoom {
+        JoinedBadgeRoom(
+            notifications: .exact(notifications), highlights: .exact(highlights), conversation: .group, alerts: alerts, marked: marked)
+    }
+}
+
+/// The badge's rules, written out as the owner's decision states them.
 private enum BadgeOracle {
-    /// The number of rooms the badge counts.
-    static func count(_ rooms: [BadgeRoom]) -> Int {
-        var count = 0
+    /// The number: mentions in every room, notifying messages in direct chats whose alerts are shown, one per invite
+    /// from someone not ignored.
+    static func number(_ rooms: [BadgeRoom]) -> Int {
+        var total = 0
         for room in rooms {
             switch room {
-            case .joined(let notifications, let highlights):
-                if amount(notifications) > 0 || amount(highlights) > 0 {
-                    count += 1
+            case .joined(let joined):
+                let mentions = amount(joined.highlights)
+                if joined.conversation == .direct && joined.alerts == .shown {
+                    total += max(amount(joined.notifications), mentions)
+                } else {
+                    total += mentions
                 }
             case .invited(.notIgnored):
-                count += 1
+                total += 1
             case .invited(.ignored), .other:
                 break
             }
         }
-        return count
+        return total
+    }
+
+    /// Whether any room whose alerts are shown has notifying messages or is marked unread.
+    static func activity(_ rooms: [BadgeRoom]) -> Bool {
+        rooms.contains { room in
+            guard case .joined(let joined) = room, joined.alerts == .shown else {
+                return false
+            }
+            return amount(joined.notifications) > 0 || joined.marked == .markedUnread
+        }
     }
 
     /// The expected value.
     static func value(_ rooms: [BadgeRoom]) -> BadgeValue {
-        let total = count(rooms)
-        if total == 0 {
-            return .hidden
+        let total = number(rooms)
+        if total > 99 {
+            return .overflow
         }
-        return total > 99 ? .overflow : .count(total)
+        if total > 0 {
+            return .count(total)
+        }
+        return activity(rooms) ? .activity : .hidden
     }
 
     /// The expected label.
     static func label(_ rooms: [BadgeRoom]) -> String {
-        let total = count(rooms)
-        if total == 0 {
-            return ""
+        let total = number(rooms)
+        if total > 99 {
+            return "99+"
         }
-        return total > 99 ? "99+" : "\(total)"
+        if total > 0 {
+            return "\(total)"
+        }
+        return activity(rooms) ? "•" : ""
     }
 
     /// The number a count states, exact or a lower bound.
@@ -80,17 +147,17 @@ private enum RandomRooms {
         return (0..<size).map { _ in room(using: &generator) }
     }
 
-    /// `count` rooms that each count once.
-    static func counting(_ count: Int) -> [BadgeRoom] {
-        Array(repeating: .joined(notifications: .exact(1), highlights: .exact(0)), count: count)
-    }
-
     /// One random room.
     private static func room(using generator: inout SplitMix64) -> BadgeRoom {
-        switch generator.next() % 5 {
+        switch generator.next() % 6 {
         case 0: .invited(generator.next() % 2 == 0 ? .ignored : .notIgnored)
         case 1: .other
-        default: .joined(notifications: count(using: &generator), highlights: count(using: &generator))
+        default:
+            .joined(
+                JoinedBadgeRoom(
+                    notifications: count(using: &generator), highlights: count(using: &generator),
+                    conversation: generator.next() % 2 == 0 ? .direct : .group, alerts: generator.next() % 3 == 0 ? .hidden : .shown,
+                    marked: generator.next() % 4 == 0 ? .markedUnread : .notMarked))
         }
     }
 

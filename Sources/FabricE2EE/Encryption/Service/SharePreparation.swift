@@ -33,7 +33,7 @@ package enum SharePreparation: Sendable, Equatable {
 /// | `gateUnconfirmed` | identity gate `confirmed` (1.7) | the gate's intent |
 /// | `ownMembershipPending` | DC's store shows our join (C35) | DC's observation deadline |
 /// | `membersIncomplete` | DC's member list is complete | DC's member fetch |
-/// | `homeserverTimeUnknown` | a response carried a `Date` | the next response |
+/// | `homeserverTimeUnknown` | a response was answered (its `Date`, or the Mac's clock standing in) | the next response |
 /// | `deviceListsQuerying` | every recipient's list is fresh | 10 s, then known devices, `m.no_olm` for the rest |
 /// | `olmSessionsClaiming` | sessions exist or the claims ended | 10 s, then `m.no_olm` and a later share |
 ///
@@ -45,7 +45,8 @@ package enum ShareWait: Sendable, Hashable, JSONCodable {
     case ownMembershipPending
     /// The member list is not complete.
     case membersIncomplete
-    /// No response has told the homeserver's time yet, which session creation and rotation need (E9).
+    /// No response was answered yet, so neither the homeserver's time nor the Mac's standing in for it is known,
+    /// which session creation and rotation need (E9).
     case homeserverTimeUnknown
     /// These users' device lists are being queried.
     case deviceListsQuerying([UserId])

@@ -103,7 +103,7 @@ package enum AppRole {
         WindowScreenWatch.installForProcess()
         let presenter: UserNotificationPresenter
         do {
-            presenter = try UserNotificationPresenter(bundle: .main)
+            presenter = try UserNotificationPresenter(bundle: .main, time: time)
         } catch {
             Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)

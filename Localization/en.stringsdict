@@ -1,0 +1,498 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Plural forms of the base strings (ES 1.8.13), in Apple's .stringsdict format. A key here is also a key of
+  en.strings, whose value is the key's `other` form; this file adds the forms English needs for other counts, so a
+  count of one reads "1 conversation", not "1 conversations". scripts/gen-strings.rb reads both files (see its header
+  for what it accepts) and generates L10nKey.pluralForms.
+
+  Every key has one plural variable over the counting argument, %N$#@count@ with N its position, value type d, and
+  forms `other` (exactly the en.strings value) and `one`, plus `zero` when a count of zero reads differently. A
+  string with a counted word ("%1$d members", "%1$d replies") belongs here. Tests/FabricStringsTests checks that
+  every base string with a count argument either has its forms here or is listed there as reading the same for
+  every count ("Seen by %1$d").
+-->
+<plist version="1.0">
+<dict>
+	<key>a11yListSectionCollapsed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@, %2$d conversation, collapsed</string>
+			<key>other</key>
+			<string>%1$@, %2$d conversations, collapsed</string>
+		</dict>
+	</dict>
+	<key>a11yListSectionExpanded</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@, %2$d conversation, expanded</string>
+			<key>other</key>
+			<string>%1$@, %2$d conversations, expanded</string>
+		</dict>
+	</dict>
+	<key>a11yThreadReplies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d reply in thread</string>
+			<key>other</key>
+			<string>%1$d replies in thread</string>
+		</dict>
+	</dict>
+	<key>actionsLastReplyDaysAgo</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d day ago</string>
+			<key>other</key>
+			<string>%1$d days ago</string>
+		</dict>
+	</dict>
+	<key>actionsLastReplyMonthsAgo</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d month ago</string>
+			<key>other</key>
+			<string>%1$d months ago</string>
+		</dict>
+	</dict>
+	<key>actionsLastReplyYearsAgo</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d year ago</string>
+			<key>other</key>
+			<string>%1$d years ago</string>
+		</dict>
+	</dict>
+	<key>actionsPeopleReactedWith</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d person reacted with %2$@</string>
+			<key>other</key>
+			<string>%1$d people reacted with %2$@</string>
+		</dict>
+	</dict>
+	<key>actionsReplies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d reply</string>
+			<key>other</key>
+			<string>%1$d replies</string>
+		</dict>
+	</dict>
+	<key>agentsResultRepeated</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@, %2$d time</string>
+			<key>other</key>
+			<string>%1$@, %2$d times</string>
+		</dict>
+	</dict>
+	<key>agentsResultTimes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Done %1$d time</string>
+			<key>other</key>
+			<string>Done %1$d times</string>
+		</dict>
+	</dict>
+	<key>announceNewMessages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d new message</string>
+			<key>other</key>
+			<string>%1$d new messages</string>
+		</dict>
+	</dict>
+	<key>announceNewMessagesFrom</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%2$d new message from %1$@</string>
+			<key>other</key>
+			<string>%2$d new messages from %1$@</string>
+		</dict>
+	</dict>
+	<key>composerUploadingMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Uploading %1$d file</string>
+			<key>other</key>
+			<string>Uploading %1$d files</string>
+		</dict>
+	</dict>
+	<key>designNewMessagesCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d New Message</string>
+			<key>other</key>
+			<string>%1$d New Messages</string>
+		</dict>
+	</dict>
+	<key>headerMemberCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d member</string>
+			<key>other</key>
+			<string>%1$d members</string>
+		</dict>
+	</dict>
+	<key>headerMemberCountWithRequests</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d member, %2$d asked to join</string>
+			<key>other</key>
+			<string>%1$d members, %2$d asked to join</string>
+		</dict>
+	</dict>
+	<key>joinLinkAddressAndCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@ · %2$d person</string>
+			<key>other</key>
+			<string>%1$@ · %2$d people</string>
+		</dict>
+	</dict>
+	<key>joinLinkCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d person</string>
+			<key>other</key>
+			<string>%1$d people</string>
+		</dict>
+	</dict>
+	<key>roomTitleNamesAndOthers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@ and %2$d other</string>
+			<key>other</key>
+			<string>%1$@ and %2$d others</string>
+		</dict>
+	</dict>
+	<key>searchCoverageConversationsIndexingMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d conversation is still being indexed.</string>
+			<key>other</key>
+			<string>%1$d conversations are still being indexed.</string>
+		</dict>
+	</dict>
+	<key>searchCoverageIndexingMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d is still being indexed.</string>
+			<key>other</key>
+			<string>%1$d are still being indexed.</string>
+		</dict>
+	</dict>
+	<key>searchMembersMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d member</string>
+			<key>other</key>
+			<string>%1$d members</string>
+		</dict>
+	</dict>
+	<key>searchResultCountMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d result</string>
+			<key>other</key>
+			<string>%1$d results</string>
+		</dict>
+	</dict>
+	<key>searchSpaceConversations</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Space · %1$d conversation</string>
+			<key>other</key>
+			<string>Space · %1$d conversations</string>
+		</dict>
+	</dict>
+	<key>timelineMentionsAboveMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d unseen mention</string>
+			<key>other</key>
+			<string>%1$d unseen mentions</string>
+		</dict>
+	</dict>
+	<key>timelineNotSentNewDeviceMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Not sent · %1$d person has a new device</string>
+			<key>other</key>
+			<string>Not sent · %1$d people have new devices</string>
+		</dict>
+	</dict>
+	<key>timelineReasonNewDeviceMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d person has a new device, so Fabric paused this message until you review their devices.</string>
+			<key>other</key>
+			<string>%1$d people have new devices, so Fabric paused this message until you review their devices.</string>
+		</dict>
+	</dict>
+	<key>timelineRunNamesMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@ and %2$d other</string>
+			<key>other</key>
+			<string>%1$@ and %2$d others</string>
+		</dict>
+	</dict>
+	<key>timelineSendAnywayVerifiedMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>You verified %1$d person in this conversation, but their identity has changed.</string>
+			<key>other</key>
+			<string>You verified %1$d people in this conversation, but their identities have changed.</string>
+		</dict>
+	</dict>
+	<key>timelineUnreadAboveMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d new message</string>
+			<key>other</key>
+			<string>%1$d new messages</string>
+		</dict>
+	</dict>
+</dict>
+</plist>
