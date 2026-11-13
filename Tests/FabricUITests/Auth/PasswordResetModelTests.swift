@@ -7,8 +7,8 @@ import Testing
 @testable import FabricAccount
 @testable import FabricUI
 
-/// "Forgot Password?" of the sign-in sheet: offered exactly where the reset probe of a page with the password method
-/// finds a reset (decision 15, DESIGN 3.22), and `PasswordResetModel` walking from the address to the code or link to the new password, with
+/// "Forgot Password?" of the sign-in sheet: offered exactly where a page has the password method, without asking the
+/// server anything (decision 15, DESIGN 3.22), and `PasswordResetModel` walking from the address to the code or link to the new password, with
 /// every way a step can end.
 @MainActor
 struct PasswordResetModelTests {
@@ -28,18 +28,14 @@ struct PasswordResetModelTests {
             contact: .email("alice@example.org"), validation: validation, hosts: ValidationHosts(passwordServer), interactiveSession: nil)
     }
 
-    /// The methods page of the password server once its probe found a reset by email and phone (and the scripted
-    /// registration probe found registration open).
-    nonisolated private static let offeredOptions = SignInOptions(passwordServer).applying(.offered(.emailAndPhone), gaveUp: false)
+    /// The methods page of the password server once the scripted registration probe found registration open.
+    nonisolated private static let offeredOptions = SignInOptions(passwordServer)
         .applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
 
-    /// A sign-in sheet on the methods screen of `profile`, over `script`, whose reset probe answers `probe`.
-    private static func signIn(
-        _ script: ScriptedSignInBackend.Script, profile: HomeserverProfile, probe: ResetProbeAnswer = .offered(.emailAndPhone)
-    ) async -> ResetHarness {
+    /// A sign-in sheet on the methods screen of `profile`, over `script`.
+    private static func signIn(_ script: ScriptedSignInBackend.Script, profile: HomeserverProfile) async -> ResetHarness {
         var script = script
         script.discovery = { _ in .ready(profile) }
-        script.resetProbe = { _ in probe }
         let backend = ScriptedSignInBackend(script)
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
@@ -47,49 +43,50 @@ struct PasswordResetModelTests {
         return ResetHarness(signIn: model, backend: backend)
     }
 
-    /// The reset is offered where a page with the password method (with or without OAuth beside it) has a probe that
-    /// found a reset, with the media it found; a probe that found none draws no link, and a page that offers only
-    /// single sign-on or only OAuth, or whose `m.login.sso` sets `oauth_aware_preferred` beside `m.login.password` (with
-    /// or without the OAuth API), is never probed and has no reset: no model is made there.
-    @Test func passwordResetIsOfferedExactlyWhereTheResetProbeFindsOne() async throws {
+    /// The reset is offered wherever a page has the password method (with or without OAuth beside it), for an email
+    /// address or a phone number, and the server is asked nothing to decide it; a page that offers only single
+    /// sign-on or only OAuth, or whose `m.login.sso` sets `oauth_aware_preferred` beside `m.login.password` (with or
+    /// without the OAuth API), has no reset: no model is made there.
+    @Test func passwordResetIsOfferedExactlyWhereThePasswordMethodIs() async throws {
         // Arrange
-        let cases: [(HomeserverProfile, ResetProbeAnswer)] = [
-            (Self.passwordServer, .offered(.phone)),
-            (try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]), .offered(.email)),
-            (Self.passwordServer, .notOffered),
-            (AuthFixtures.legacyProfile([LoginFlow(type: .sso)]), .offered(.email)),
-            (try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true), .offered(.email)),
-            (AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]), .offered(.email)),
-            (try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]), .offered(.email)),
+        let profiles: [HomeserverProfile] = [
+            Self.passwordServer,
+            try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)]),
+            AuthFixtures.legacyProfile([LoginFlow(type: .sso)]),
+            try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true),
+            AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]),
+            try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]),
         ]
 
         // Act
         var media: [ResetMedia?] = []
-        var probes: [Int] = []
-        for (profile, probe) in cases {
-            let harness = await Self.signIn(ScriptedSignInBackend.Script(), profile: profile, probe: probe)
+        var calls: [[BackendCall]] = []
+        for profile in profiles {
+            let harness = await Self.signIn(ScriptedSignInBackend.Script(), profile: profile)
             media.append(harness.signIn.makePasswordReset()?.media)
-            probes.append(harness.backend.calls.filter { $0 == .resetProbe(.failImmediately) }.count)
+            calls.append(harness.backend.calls)
         }
 
         // Assert
-        #expect(media == [.phone, .email, nil, nil, nil, nil, nil])
-        #expect(probes == [1, 1, 1, 0, 0, 0, 0])
+        let lookUp = BackendCall.discover(.serverName(try ServerName("example.org")))
+        #expect(media == [.emailAndPhone, .emailAndPhone, nil, nil, nil, nil])
+        #expect(calls.allSatisfy { $0 == [lookUp] })
         #expect(Self.offeredOptions.passwordReset.offer?.hosts == ValidationHosts(Self.passwordServer))
     }
 
-    /// The reset page asks only for the media the server resets by: on an email-only server a phone request is
-    /// never sent, and on a phone-only server an email request is never sent.
-    @Test func resetRequestsOnlyTheMediaTheServerResetsBy() async throws {
+    /// A reset page that asks for one medium only never sends a request by the other: by email, a phone request is
+    /// never sent, and by phone, an email request is never sent.
+    @Test func resetRequestsOnlyTheMediaThePageAsksFor() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
         }
-        let emailOnly = await Self.signIn(script, profile: Self.passwordServer, probe: .offered(.email))
-        let phoneOnly = await Self.signIn(script, profile: Self.passwordServer, probe: .offered(.phone))
-        let byEmail = try #require(emailOnly.signIn.makePasswordReset())
-        let byPhone = try #require(phoneOnly.signIn.makePasswordReset())
+        let emailBackend = ScriptedSignInBackend(script)
+        let phoneBackend = ScriptedSignInBackend(script)
+        let hosts = ValidationHosts(Self.passwordServer)
+        let byEmail = PasswordResetModel(backend: emailBackend, offer: PasswordResetOffer(hosts: hosts, media: .email))
+        let byPhone = PasswordResetModel(backend: phoneBackend, offer: PasswordResetOffer(hosts: hosts, media: .phone))
         let number = try PhoneNumber(country: "GB", number: "07700900000")
 
         // Act
@@ -103,8 +100,8 @@ struct PasswordResetModelTests {
 
         // Assert
         #expect(untouched == [.askingContact(nil), .askingContact(nil)])
-        #expect(emailOnly.backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org"))])
-        #expect(phoneOnly.backend.calls.dropFirst(2) == [.resetRequest(.phone(number))])
+        #expect(emailBackend.calls == [.resetRequest(.email("alice@example.org"))])
+        #expect(phoneBackend.calls == [.resetRequest(.phone(number))])
     }
 
     /// Without a `submit_url` the sheet goes from the address to "Check Your Email", where it waits until the user says
@@ -142,7 +139,7 @@ struct PasswordResetModelTests {
         #expect(resetBeforeContinuing == following)
         #expect(choosing == .choosingPassword(Self.session(Self.linkValidation), nil))
         #expect(finished == .changed)
-        #expect(backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org")), .reset("New-secret-1", .signOut)])
+        #expect(backend.calls.dropFirst(1) == [.resetRequest(.email("alice@example.org")), .reset("New-secret-1", .signOut)])
         #expect(signIn.state == .choosing(Self.offeredOptions, nil))
     }
 
@@ -255,7 +252,7 @@ struct PasswordResetModelTests {
         #expect(noPassword == .choosingPassword(Self.session(Self.linkValidation), .passwordEmpty))
         #expect(tooWeak == .choosingPassword(Self.session(Self.linkValidation), .passwordWeak(missing)))
         #expect(weak == .choosingPassword(Self.session(Self.linkValidation), .weakPassword))
-        #expect(backend.calls.dropFirst(2).count == 3)
+        #expect(backend.calls.dropFirst(1).count == 3)
     }
 
     /// A phone number is read by the one `PhoneNumber` rule: an empty number is the empty field, a country that is not
@@ -267,7 +264,7 @@ struct PasswordResetModelTests {
         script.resetRequest = { contact, hosts in
             .sent(PasswordResetSession(contact: contact, validation: Self.codeValidation, hosts: hosts, interactiveSession: nil))
         }
-        let harness = await Self.signIn(script, profile: Self.passwordServer, probe: .offered(.phone))
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
         let reset = try #require(harness.signIn.makePasswordReset())
         let number = try PhoneNumber(country: "GB", number: "07700900000")
 
@@ -283,8 +280,8 @@ struct PasswordResetModelTests {
         // Assert
         #expect(empty == .askingContact(.contactEmpty))
         #expect(country == .askingContact(.countryUnusable))
-        #expect(callsBefore == 2)
-        #expect(harness.backend.calls.dropFirst(2) == [.resetRequest(.phone(number))])
+        #expect(callsBefore == 1)
+        #expect(harness.backend.calls.dropFirst(1) == [.resetRequest(.phone(number))])
         let session = PasswordResetSession(
             contact: .phone(number), validation: Self.codeValidation, hosts: ValidationHosts(Self.passwordServer), interactiveSession: nil)
         #expect(reset.state == .enteringCode(session, nil))
