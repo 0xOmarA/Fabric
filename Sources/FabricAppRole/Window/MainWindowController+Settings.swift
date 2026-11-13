@@ -219,7 +219,8 @@ extension MainWindowController {
     private var settingsValues: SettingsPreferenceValues {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
-        return SettingsPreferenceValues(textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera)
+        return SettingsPreferenceValues(
+            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings)
     }
 
     /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
@@ -231,6 +232,12 @@ extension MainWindowController {
         if previous.downloadLimit != next.downloadLimit {
             downloadLimit.bytes = next.downloadLimit
             parts.preferences.automaticDownloadLimit = next.downloadLimit
+        }
+        if previous.linkPreviews != next.linkPreviews {
+            linkPreviewSettings.settings = next.linkPreviews
+            parts.preferences.linkPreviewSettings = next.linkPreviews
+            timeline.linkPreviewSettingsChanged()
+            threadCard.timeline.linkPreviewSettingsChanged()
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera

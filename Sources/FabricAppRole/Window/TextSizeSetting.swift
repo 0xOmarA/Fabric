@@ -1,3 +1,4 @@
+package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
 package import FabricUI
@@ -72,6 +73,11 @@ package protocol WindowPreferences: AnyObject {
     var pinnedCamera: String? { get set }
     /// Where Settings keeps its chosen row and each account's last tab, so they come back after a relaunch (3.24).
     var settingsMemory: any SettingsMemory { get }
+    /// Settings › Messages & Media › Link previews (ES 1.5.8): shown by default, and in encrypted conversations only when
+    /// the person turns that on; one choice for every account, kept beside the text size.
+    var linkPreviewSettings: LinkPreviewSettings { get set }
+    /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
+    var hiddenLinkPreviewKeys: [String] { get set }
 }
 
 /// The running app's preferences in its user defaults.
@@ -117,6 +123,35 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the pinned camera's `uniqueID`.
     private static let cameraKey = "FabricPinnedCamera"
+    /// The key of "Show link previews".
+    private static let linkPreviewsKey = "FabricLinkPreviewsShown"
+    /// The key of "Also in encrypted conversations".
+    private static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
+    /// The key of the hidden link previews' digests.
+    private static let hiddenLinkPreviewsKey = "FabricHiddenLinkPreviews"
+
+    /// The stored link preview settings: shown, and not in encrypted conversations, unless the person chose otherwise.
+    package var linkPreviewSettings: LinkPreviewSettings {
+        get {
+            let shown = defaults.object(forKey: Self.linkPreviewsKey) == nil || defaults.bool(forKey: Self.linkPreviewsKey)
+            let encrypted = defaults.bool(forKey: Self.encryptedLinkPreviewsKey)
+            return LinkPreviewSettings(shown: shown ? .on : .off, inEncryptedRooms: encrypted ? .on : .off)
+        }
+        set {
+            defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
+            defaults.set(newValue.inEncryptedRooms == .on, forKey: Self.encryptedLinkPreviewsKey)
+        }
+    }
+
+    /// The hidden link previews' digests.
+    package var hiddenLinkPreviewKeys: [String] {
+        get {
+            defaults.stringArray(forKey: Self.hiddenLinkPreviewsKey) ?? []
+        }
+        set {
+            defaults.set(newValue, forKey: Self.hiddenLinkPreviewsKey)
+        }
+    }
 
     /// The pinned camera, or nil for the system's default.
     package var pinnedCamera: String? {
@@ -181,6 +216,10 @@ package final class MemoryWindowPreferences: WindowPreferences {
 
     /// The pinned camera.
     package var pinnedCamera: String?
+    /// The link preview settings.
+    package var linkPreviewSettings = LinkPreviewSettings.standard
+    /// The hidden link previews' digests.
+    package var hiddenLinkPreviewKeys: [String] = []
     /// Settings' chosen row and tabs, kept as long as these preferences, so a relaunch over the same preferences finds them.
     package let settingsMemory: any SettingsMemory = MemorySettingsMemory()
 
@@ -231,3 +270,9 @@ nonisolated package final class MemoryQuitSuppression: QuitPromptSuppression {
         codes.withLock { $0.formUnion(added) }
     }
 }
+
+/// The app's user defaults keep the hidden link previews.
+extension DefaultsWindowPreferences: HiddenLinkPreviewStore {}
+
+/// In-process tests keep them in memory.
+extension MemoryWindowPreferences: HiddenLinkPreviewStore {}
