@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Assembles the owner's own build of Fabric (the development identity app.fabric.mac.dev, release configuration, no
-# test suite) from a commit of develop, then checks it on disk. It never launches the bundle: a bundle assembled
+# Assembles the owner's own build of Fabric (a real channel's identity, release configuration, no test suite) from a commit of develop, then checks it on disk. It never launches the bundle: a bundle assembled
 # without --suite is the real app, and only the owner starts it.
 #
 # Usage:
-#   scripts/preview.sh build [--ref REF] [--channel C] [--proof]
+#   scripts/preview.sh build [--ref REF] [--channel C] [--priority P] [--proof]
 #                                       build REF (default develop) as channel C and check it
 #   scripts/preview.sh check APP SOURCE [--channel C]
 #                                       check an assembled bundle against the checkout it came from
@@ -12,10 +11,14 @@
 # C is development (default: app.fabric.mac.dev, "Fabric Dev") or release (app.fabric.mac, "Fabric").
 #
 # build checks out REF, detached, in a checkout of its own (.build/preview-source in the main repository, kept between
-# runs so its build folder stays warm), assembles there through the machine limiter at priority 9 and puts the
-# bundle at build/preview/Fabric.app of the main repository with BUILD-INFO.txt beside it. With --proof the bundle
-# goes to build/preview/NOT-FOR-USE-pipeline-proof/ (NOT-FOR-USE-release-channel/ for the release channel) instead, its executable loses its execute bit after the checks
-# and LaunchServices forgets it: it proves the pipeline and warms the build folder, and nobody runs it.
+# runs), assembles there through the machine limiter (priority P, default 9) and puts the bundle at
+# build/preview/Fabric.app of the main repository with BUILD-INFO.txt beside it. Each channel has a build folder of its
+# own in that checkout (release .build/b, development .build/b-development): the channel is compiled into the lowest
+# module, so one folder for both would recompile nearly everything at every switch. The builds of both channels take
+# turns (one limiter group for the checkout), since a development build rewrites BuildIdentity.swift while it runs.
+# With --proof the bundle goes to build/preview/NOT-FOR-USE-pipeline-proof/ (NOT-FOR-USE-release-channel/ for the
+# release channel) instead, its executable loses its execute bit after the checks and LaunchServices forgets it: it
+# proves the pipeline and warms the channel's build folder, and nobody runs it.
 #
 # Exit status: 0 built and every check passed, 1 a step or a check failed, 64 bad arguments.
 set -uo pipefail
@@ -49,17 +52,23 @@ esac
 
 REF=develop
 CHANNEL=development
+PRIORITY=9
 PROOF=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --ref) [[ $# -ge 2 ]] || usage "--ref needs a value"; REF="$2"; shift 2 ;;
         --channel) [[ $# -ge 2 ]] || usage "--channel needs a value"; CHANNEL="$2"; shift 2 ;;
+        --priority) [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage "--priority needs a number"; PRIORITY="$2"; shift 2 ;;
         --proof) PROOF=1; shift ;;
         *) usage "unknown argument $1" ;;
     esac
 done
 
-case "$CHANNEL" in development | release) ;; *) usage "unknown channel $CHANNEL" ;; esac
+case "$CHANNEL" in
+    release) SCRATCH="$SOURCE/.build/b" ;;
+    development) SCRATCH="$SOURCE/.build/b-development" ;;
+    *) usage "unknown channel $CHANNEL" ;;
+esac
 COMMIT="$(git -C "$MAIN" rev-parse --verify "$REF^{commit}")" || fail "$REF names no commit"
 
 # 1. The checkout the build is made from: the commit alone, whatever the folder held before (a build killed before
@@ -78,9 +87,9 @@ mkdir -p "$DESTINATION" || fail "cannot create $DESTINATION"
 touch "$DESTINATION/.metadata_never_index"
 STAGING="$(mktemp -d "$DESTINATION/.staging.XXXXXX")" || fail "cannot create a staging folder"
 trap 'rm -rf "$STAGING"' EXIT
-JOB="$(q submit --class build --priority 9 --label preview-build --cwd "$SOURCE" --group "$SOURCE/.build/b" -- \
+JOB="$(q submit --class build --priority "$PRIORITY" --label "preview-build-$CHANNEL" --cwd "$SOURCE" --group "$SOURCE" -- \
     "$SOURCE/scripts/bundle.sh" assemble --channel "$CHANNEL" --configuration release \
-    --scratch-path "$SOURCE/.build/b" --output "$STAGING" | tail -n 1 | awk '{print $1}')"
+    --scratch-path "$SCRATCH" --output "$STAGING" | tail -n 1 | awk '{print $1}')"
 [[ -n "$JOB" ]] || fail "the machine limiter took no job"
 echo "build job $JOB (log: q log $JOB)"
 while true; do
