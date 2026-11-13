@@ -830,11 +830,19 @@ def i2(t: Row) -> None:
         steps.wait_shows(t, app, f"{PREFIX} links", 60)
         app.select(f"role=AXCell;label={PREFIX} links")
 
+        seen_cell: Dict[str, Any] = {}
+
         def link_element() -> Optional[Dict[str, Any]]:
             tree = app.tree()
-            cell = next((n for n in tree if words in n.get("description", "") and n["role"] != "AXRow"), None)
+            table = next((n["path"] for n in tree if n["role"] == "AXTable" and "Messages" in n.get("description", "")),
+                         None)
+            if table is None:
+                return None
+            cell = next((n for n in tree if n["path"].startswith(table + "/") and words in n.get("description", "")
+                         and n["role"] != "AXRow"), None)
             if cell is None:
                 return None
+            seen_cell.update(cell)
             return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)
 
         try:
@@ -842,6 +850,11 @@ def i2(t: Row) -> None:
         except Fail as failure:
             dump = t.folder / "links-tree.jsonl"
             dump.write_text("\n".join(json.dumps(n) for n in app.tree()))
+            if seen_cell:
+                raise Fail(f"message 00001 cannot be opened by its permalink: the transcript shows the message "
+                           f"“{seen_cell.get('description', '')[:80]}” ({seen_cell['path']}), but its "
+                           f"{seen_cell['role']} has {seen_cell.get('children')} children and no AXLink to press "
+                           f"(known defect 1 of acceptance-defects/b7.md); the window's tree is in {dump}") from None
             raise Fail(f"{failure}; the window's tree is in {dump}") from None
         app.press(f"path={link['path']}")
         pressed = time.monotonic()
