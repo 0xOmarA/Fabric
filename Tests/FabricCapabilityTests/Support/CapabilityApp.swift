@@ -128,6 +128,19 @@ final class CapabilityApp {
         return app
     }
 
+    /// Launches the app again on the Mac of `quit`, whose agent ran alone meanwhile (`CapabilityAgent.alone(after:)`): the
+    /// agent's own host leaves the timeline and the new app joins it through `quit`'s listener, the homeserver the account
+    /// was signed in to, which the new app's and the agent's requests go through, so the new app's host carries the
+    /// agent's exchanges again, as the first app's did.
+    static func relaunch(after quit: CapabilityApp, leaving alone: AgentAlone, calls: any CallMediaMaking) async throws -> CapabilityApp {
+        alone.host.end()
+        let app = try CapabilityApp(
+            server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
+            location: FixedLocationSource(.refused(.restricted)))
+        try await quit.server.join(app.host, through: quit.listener)
+        return app
+    }
+
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
     private init(

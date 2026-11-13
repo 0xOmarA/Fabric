@@ -144,13 +144,11 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
         placement.frames.save(window, as: framedAs)
     }
 
-    /// Shows the panel in front without taking the keyboard from the window the user is typing in; a panel that
-    /// is only built (`SurfaceDisplay.held`) stays off screen.
+    /// Shows the panel in front without taking the keyboard from the window the user is typing in: in front of every
+    /// application in the shipping app, among the app's own windows in a test copy (`SurfaceDisplay.order(_:)`); a panel
+    /// that is only built (`SurfaceDisplay.held`) stays off screen.
     package func present(_ display: SurfaceDisplay) {
-        switch display {
-        case .onScreen: window?.orderFrontRegardless()
-        case .held: return
-        }
+        display.order(window)
     }
 
     /// Brings the panel back: out of the Dock when it is minimised, then in front, as Window › Call Window, the in-call
@@ -158,11 +156,11 @@ package final class CallWindowController: NSWindowController, NSWindowDelegate {
     /// change at once.
     package func bringBack(_ display: SurfaceDisplay) {
         switch display {
-        case .onScreen:
+        case .onScreen, .amongOwnWindows:
             if window?.isMiniaturized == true {
                 window?.deminiaturize(nil)
             }
-            window?.orderFrontRegardless()
+            display.order(window)
         case .held:
             minimisedChanged(room, false)
         }
