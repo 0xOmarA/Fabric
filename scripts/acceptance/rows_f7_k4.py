@@ -582,6 +582,11 @@ class Distribution:
                                                   "Download-URL")]
         fields += [u for u in (meta.get_all("Project-URL") or []) if "matrix.to/" not in u]
         self.publisher_text = " | ".join(f for f in fields if f)
+        # A package that names no author may still say where it lives in its description (signedjson does).
+        body = meta.get_payload() if isinstance(meta.get_payload(), str) else ""
+        # only a link to the package's own repository counts (`matrix-org/python-signedjson`), not one to the spec.
+        self.home_links = " ".join("github.com/" + m for m in re.findall(r"(?<![\w.-])(matrix-org/[\w.-]+)", body)
+                                   if re.sub(r"^python-", "", normal(m.split("/", 1)[1])) == self.key)
         self.requires: List[Tuple[str, str]] = []
         for requirement in meta.get_all("Requires-Dist") or []:
             match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", requirement)
@@ -609,7 +614,7 @@ class Distribution:
 
     @property
     def matrix_org(self) -> bool:
-        return bool(MATRIX_ORG_MARK.search(self.publisher_text))
+        return bool(MATRIX_ORG_MARK.search(self.publisher_text + " " + self.home_links))
 
 
 def environments(home: Path) -> List[Path]:
