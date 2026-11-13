@@ -8,7 +8,7 @@ import Testing
 @testable import FabricUI
 
 /// While something that takes the click lies over the transcript (the Delete modal's scrim, the health line's clear
-/// card layer, a jump pill), no message is hovered under it: the pointer hovers a message only where a click would reach it. Once
+/// card layer, a jump pill, the next message's hover bar over a replies bar), nothing is hovered under it: the pointer hovers a message only where a click would reach it. Once
 /// the overlay goes, the next move of the pointer hovers what is under it. Each test walks a pointer path through the
 /// real rows, bar and overlay of a timeline in a window (`PointerPath`).
 @MainActor
@@ -132,5 +132,35 @@ struct HoverThroughOverlaysTests {
         #expect(pressed.map { $0.isDescendant(of: pill) } == true, "\(String(describing: pressed))")
         #expect(performed.isEmpty, "\(performed)")
         #expect(below.hovered != nil && below.hovered == below.under, "\(below)")
+    }
+
+    /// A thread root's replies bar lies at the root's bottom, and the next message's hover bar rises over its lower part.
+    /// With the pointer inside that hover bar over the replies bar, the replies bar shows no hover (the hover bar takes
+    /// the click there); once the pointer leaves the hover bar sideways onto the uncovered part of the replies bar, the
+    /// replies bar shows its hover, and the root takes the message hover.
+    @Test(arguments: PointerPath.Order.allCases)
+    func repliesBarUnderTheNextMessagesBarShowsNoHover(order: PointerPath.Order) async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: .leftToRight, threadOnFirst: true)
+        let root = try #require(scene.row(scene.upper))
+        let replies = root.repliesBar
+        let pointer = PointerPath(window: scene.window.window, order: order)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let bar = scene.barFrame()
+        let repliesFrame = replies.convert(replies.bounds, to: nil)
+        let covered = bar.intersection(repliesFrame)
+        try #require(!replies.isHidden && !covered.isEmpty && repliesFrame.minX < bar.minX - 12, "the hover bar covers part of the replies bar: \(bar), \(repliesFrame)")
+
+        // Act
+        pointer.move(to: CGPoint(x: bar.minX + 4, y: bar.minY + 2))
+        pointer.move(to: CGPoint(x: covered.midX, y: covered.midY))
+        let underBar = (hovered: replies.hovered, state: scene.state())
+        pointer.move(to: CGPoint(x: bar.minX - 8, y: covered.midY))
+        let beside = (hovered: replies.hovered, state: scene.state())
+        await scene.close()
+
+        // Assert
+        #expect(!underBar.hovered && underBar.state == scene.hoveredLower, "\(underBar)")
+        #expect(beside.hovered && beside.state == scene.hoveredUpper, "\(beside)")
     }
 }

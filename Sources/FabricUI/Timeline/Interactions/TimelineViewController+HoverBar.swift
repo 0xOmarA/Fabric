@@ -144,13 +144,11 @@ extension TimelineViewController {
     /// row, its parts, the inline editor, the scroller), or something else lying over them or beside them. Outside a
     /// window, nothing covers the list.
     private func clickReach(at point: CGPoint) -> ClickReach {
-        guard let window = FormKit.window(of: view), let content = window.contentView else {
-            return .list
-        }
-        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
-        let local = content.convert(point, from: nil)
-        guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
-            return .elsewhere
+        let hit: NSView
+        switch view.windowHit(at: point) {
+        case .outsideWindow: return .list
+        case .nothing: return .elsewhere
+        case .view(let found): hit = found
         }
         if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) {
             return .bar
