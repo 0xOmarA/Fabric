@@ -304,34 +304,6 @@ def set_profile_name(user: matrix.User, name: str) -> None:
 # MARK: Settings › Agents
 
 
-def set_scope(t: Row, app: kit.App, mcp_client: Any, was: str, scope: str, now: str) -> None:
-    """Changes the approved client's scope in its section of Settings › Agents: chooses its row (status `was`) and
-    picks `scope` in the section's Access pop-up (an in-app step, addressed by role and label, since a path of the
-    outside driver's tree names nothing in the app's own), then waits for the row's status `now`."""
-    label = mcp_client._label
-    mcp_client.open_agents(t, app)
-
-    def with_status(status: str) -> Optional[Dict[str, Any]]:
-        return next((n for n in mcp_client.app_rows(app) if label(n).endswith(", " + status)), None)
-
-    chosen = t.wait(f"the approved client's row “…, {was}”", lambda: with_status(was), 30, interval=1.0)
-    app.press(f"path={chosen['path']}")
-    outside = t.wait("the client's section with its Access pop-up", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXPopUpButton" and label(n) == "Access"), None), 20, interval=0.5)
-    try:
-        app.in_app_menu("role=AXPopUpButton;label=Access", scope, "Access menu of the approved client")
-    except Fail as failure:
-        # The in-app walk stops at the Settings window's SwiftUI hosting views (f3.md): try the outside driver's
-        # AXValue, which a person's VoiceOver could also set when the pop-up offers it.
-        t.note(f"{failure}; the outside driver's pop-up: path {outside['path']}, value {outside.get('value')!r}, "
-               f"valueSettable {outside.get('valueSettable')}, actions {outside.get('actions')}")
-        result = app.ax("set", f"path={outside['path']}", scope, check=False)
-        t.note(f"outside set of the Access pop-up to {scope}: status {result.returncode} "
-               f"{(result.stdout + result.stderr).strip()[:200]}")
-    row_now = t.wait(f"the client's row to read “…, {now}”", lambda: with_status(now), 30, interval=1.0)
-    t.note(f"Settings › Agents: “{label(chosen)}” › Access › {scope}; the row reads “{label(row_now)}”")
-
-
 # MARK: The row
 
 
@@ -387,7 +359,7 @@ def f3(t: Row) -> None:
     shake = client.initialize()
     t.note(f"the SDK client connected at revision {shake.get('protocol_version')}")
     # Approved Read Only first (the read tools and every write's refusal), then raised to Read and Send in the app's
-    # own section for the writes. The shared approve() cannot pick Read and Send yet (f3.md).
+    # own section for the writes (the shared set_scope, through the in-app "Access menu" step).
     # F3_APPROVE="Read and Send" approves that scope in the sheet itself and skips the Read Only part.
     approve_scope = os.environ.get("F3_APPROVE", "Read Only")
     mcp_client.approve(t, app, client, approve_scope)
@@ -591,7 +563,7 @@ def f3(t: Row) -> None:
     try:
         if approve_scope != "Read Only":
             raise StopIteration  # approved Read and Send already
-        set_scope(t, app, mcp_client, "Can read", "Read and Send", "Can read and send")
+        mcp_client.set_scope(t, app, "Read and Send", status="Can read")
         t.wait("list_accounts to read access read_and_send", lambda: (tools.ok("list_accounts")["accounts"] or [{}])[
             0].get("access") == "read_and_send", 30, interval=1)
         scope["access"] = "read_and_send"
