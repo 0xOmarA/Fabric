@@ -1075,6 +1075,35 @@ class App:
     def alive(self) -> bool:
         return alive(self.pid)
 
+    # Ending or stopping the app on purpose: the one way a row signals a process. A rows file never calls os.kill, a
+    # signal function, pkill or killall, or imports _send (run.py refuses such a file, `rows_rules`).
+
+    def signal(self, sig: int) -> None:
+        """Sends `sig` to this app: only a process the row launched (`t.launch`) that still runs the row's own bundle,
+        through the runner's one signal call (`_send`, which checks the pid again). Anything else raises SignalRefused
+        and sends nothing. A process that already ended is not an error."""
+        mine = any(app is self for app in getattr(self.row, "apps", []))
+        bundle = os.path.realpath(self.row.bundle) + "/"
+        if not mine or not valid_pid(self.pid) or not executable(self.pid).startswith(bundle):
+            raise SignalRefused(f"refusing to signal pid {self.pid!r}: not a running app this row launched from {bundle}")
+        try:
+            _send(self.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def kill(self, timeout: float = 30) -> None:
+        """Ends the app at once, as `kill -9` does (SIGKILL: no clean-up of its own runs), and waits until it is gone."""
+        self.signal(signal.SIGKILL)
+        self.row.wait(f"the app (pid {self.pid}) to end after kill -9", lambda: not running(self.pid), timeout)
+
+    def freeze(self) -> None:
+        """Stops the app where it is (SIGSTOP), as a hung process: it answers nothing until `resume`."""
+        self.signal(signal.SIGSTOP)
+
+    def resume(self) -> None:
+        """Lets a frozen app run on (SIGCONT)."""
+        self.signal(signal.SIGCONT)
+
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
         asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step

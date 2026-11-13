@@ -56,6 +56,7 @@ from typing import Dict, List
 
 import backends
 import kit
+import rowcheck
 
 HERE = Path(__file__).resolve().parent
 TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
@@ -65,7 +66,14 @@ BACKEND_OF: Dict[str, str] = {}
 
 
 def load_rows() -> None:
-    for module in sorted(HERE.glob("rows_*.py")):
+    """Imports every rows file, after checking each keeps the rule on signals (`rowcheck`): a file that breaks it is
+    refused before any of its code runs."""
+    files = sorted(HERE.glob("rows_*.py"))
+    broken = [line for path in files for line in rowcheck.check_file(path)]
+    if broken:
+        raise kit.SetupError("rows files that signal processes themselves (scripts/acceptance/rowcheck.py):\n  "
+                             + "\n  ".join(broken))
+    for module in files:
         importlib.import_module(module.stem)
 
 
@@ -221,7 +229,11 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     args = parser.parse_args(argv)
 
-    load_rows()
+    try:
+        load_rows()
+    except kit.SetupError as error:
+        print(f"setup failed: {error}", file=sys.stderr)
+        return 2
     if args.list:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]

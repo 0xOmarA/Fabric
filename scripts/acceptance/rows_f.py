@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-import signal
 import subprocess
 import threading
 from typing import Any, Dict, Optional
 
 import steps
-from kit import Fail, Row, _send, plist_value, run, row
+from kit import Fail, Row, plist_value, run, row
 
 # Each revision Fabric serves (agent access 0.3) and the request that opens a session in it.
 REVISIONS = [("2025-06-18", "initialize"), ("2025-11-25", "initialize"), ("2026-07-28", "server/discover")]
@@ -37,9 +36,9 @@ def exchange(bridge: str, request: Dict[str, Any], timeout: float = 20) -> Optio
     try:
         process.wait(5)
     except subprocess.TimeoutExpired:
-        # The bridge ends within 100 ms of its stdin's end; one that does not is stopped by its recorded pid, through
-        # the runner's one guarded signal call.
-        _send(process.pid, signal.SIGKILL)
+        # The bridge ends within 100 ms of its stdin's end; one that does not is stopped (Popen signals only its own
+        # child).
+        process.kill()
         process.wait(5)
     return json.loads(answer["line"]) if "line" in answer else None
 
