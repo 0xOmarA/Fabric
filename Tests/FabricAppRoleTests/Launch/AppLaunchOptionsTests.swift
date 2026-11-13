@@ -91,7 +91,7 @@ struct AppLaunchOptionsTests {
     /// A production bundle never asks the acceptance runner to run its agent's `launchctl` commands: whatever the
     /// environment names, it registers its agent the way it ships, through Service Management. A suite bundle on its
     /// own data root that names its instance's socket hands its job's commands to the runner.
-    @Test func onlyASuiteBundleOnItsOwnRootAsksTheRunnerAndProductionRegistersAsItShips() {
+    @Test func onlyASuiteBundleOnItsOwnRootAsksTheRunnerAndProductionRegistersAsItShips() throws {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/90/B2/root", AgentJobChoice.variable: "app.fabric.acceptance.90.agent",
@@ -99,8 +99,8 @@ struct AppLaunchOptionsTests {
         ]
 
         // Act
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(environment), benchmarks: .excluded)
         let shipping = production.agentJob.registration(bundle: .main, environment: environment)
         let test = suite.agentJob.registration(bundle: .main, environment: environment) as? LaunchdJobRegistration
 
