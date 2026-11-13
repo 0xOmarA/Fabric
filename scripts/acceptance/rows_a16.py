@@ -58,7 +58,7 @@ def describe_keyboard(app: kit.App) -> str:
     return f"the keyboard is on {focused.get('role')} “{focused.get('description') or focused.get('title') or focused.get('value', '')[:40]}”"
 
 
-def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) -> None:
+def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) -> str:
     """Text into the box (Accessibility), Send pressed with a real click; the message in the timeline and at the
     server."""
     app.set(BOX, text)
@@ -76,6 +76,77 @@ def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) ->
         raise Fail(f"The message “{text}” showed in {where} but never reached the server: the other person would never get it") from None
     t.seen_events.add(found[0]["event_id"])
     t.note(f"“{text}” sent from {where} with a real click on Send: in the timeline and at the server")
+    return found[0]["event_id"]
+
+
+def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
+    """Starts an edit of the message showing `text` by a route a person has, in this order: an Edit button in its cell
+    (a real click); Edit in what a real right-click on it opens (the app's card at the pointer, or a menu); the menu
+    bar's Conversation › Edit Last Message; an Edit action of the cell. Returns the route taken, None when there is
+    none."""
+    cell = app.find(role="AXCell", label=text)
+    if cell is None:
+        return None
+    buttons = [n for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
+               and "edit" in (n.get("title", "") + n.get("description", "")).lower()]
+    if buttons:
+        app.click(f"path={buttons[0]['path']}")
+        return f"a real click on the message's {buttons[0].get('title') or buttons[0].get('description')} button"
+    before = {n["path"] for n in app.tree()}
+    app.right_click(f"role=AXCell;label={text}")
+    try:
+        offered = t.wait("Edit in what the right-click opened", lambda: [
+            n for n in app.tree() if n["role"] in ("AXButton", "AXMenuItem") and n["path"] not in before
+            and (n.get("title") or n.get("description") or "").lower().startswith("edit")], 5)
+        app.ax("press", f"path={offered[0]['path']}")
+        return f"{offered[0].get('title') or offered[0].get('description')} in what a real right-click on the message opened"
+    except Fail:
+        app.ax("action", "role=AXMenu", "AXCancel", check=False)
+    if app.ax("menu", "Conversation/Edit Last Message", check=False).returncode == 0:
+        return "the menu bar's Conversation › Edit Last Message"
+    actions = [a for a in cell.get("actions", []) if "edit" in a.lower()]
+    if actions:
+        app.ax("action", f"role=AXCell;label={text}", actions[0])
+        return f"the message's action {actions[0]!r}"
+    return None
+
+
+def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str, text: str) -> None:
+    """Edits the message `original` (event `event`) into `text` as a person would; requires the edit at the server
+    and the new text in the timeline."""
+    route = start_edit(t, app, original)
+    if route is None:
+        raise Fail(f"A person could not start editing the message “{original}”: no Edit on its bar, in what a right-click "
+                   "opens, in the menu bar (Conversation › Edit Last Message) or among its actions")
+    try:
+        editor = t.wait("the message's editor", lambda: [n for n in app.tree() if n["role"] == "AXTextArea"
+                                                         and n.get("value") == original], 10)[0]
+    except Fail:
+        raise Fail(f"A person who chose Edit on “{original}” ({route}) would see no editor holding its text") from None
+    app.set(f"path={editor['path']}", text)
+    save = app.find(role="AXButton", exact="Save")
+    if save is None:
+        raise Fail(f"A person editing “{original}” would find no Save button to finish the edit")
+    app.click("role=AXButton;exact=Save")
+
+    def replaced() -> bool:
+        for e in author.messages(room):
+            relation = e.get("content", {}).get("m.relates_to", {})
+            if relation.get("rel_type") == "m.replace" and relation.get("event_id") == event and e.get("sender") == author.user_id:
+                new = e.get("content", {}).get("m.new_content", {}).get("body")
+                return e.get("type") == "m.room.encrypted" or new == text
+        return False
+
+    try:
+        t.wait(f"the edit of “{original}” at the server", replaced, 60)
+    except Fail:
+        raise Fail(f"The edit of “{original}” never reached the server: the other person would still read the old text") from None
+    try:
+        t.wait(f"“{text}” in the timeline", lambda: app.find(role="AXCell", label=text), 20)
+    except Fail:
+        raise Fail(f"A person who saved the edit would still see “{original}” in the conversation") from None
+    t.note(f"“{original}” edited into “{text}” through {route} and a real click on Save: at the server (m.replace) and in "
+           "the timeline")
 
 
 def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None:
@@ -136,7 +207,14 @@ def a16(t: Row) -> None:
                         f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}")
 
     # 3. Text in, Send with a real click: in the timeline and at the server.
-    send(t, app, first, alice, f"basic path one {int(time.time())}", f"“{FIRST}”")
+    original = f"basic path one {int(time.time())}"
+    event = send(t, app, first, alice, original, f"“{FIRST}”")
+
+    # 3b. Edit that message as a person would; the edit at the server and in the timeline.
+    try:
+        edit(t, app, first, alice, original, event, f"basic path one edited {int(time.time())}")
+    except Fail as failure:
+        failures.append(f"step 3b: {failure}")
 
     # 4. A real click on another conversation: it opens, and the box takes the keyboard without another click, as in
     # Slack, where switching channels leaves the cursor in the message box.
