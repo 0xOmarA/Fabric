@@ -1,11 +1,17 @@
 """Row A16, the basic path, with a person's own clicks: sign in, open a conversation, click the message box, type and
-send, click another conversation and send there, right-click a conversation and a message, quit.
+send, click another conversation and send there, edit and react to that message (reported), right-click a conversation
+and a message, quit and read the Dock at 2, 10 and 60 s.
 
 Every click is a real one (`app.click`, `app.right_click`): mouse-down and mouse-up posted to the test copy's own process
 at the middle of the element, so the app's own hit testing decides what is reached, as for the owner's mouse. A test copy
 is never the active application, so each click is the first click on an inactive window, as the owner's first click is
 after working in another app. Text goes in through Accessibility (`app.set`): keystrokes stay forbidden. Each failure
 says what a person would have seen.
+
+A failed click is explained by the in-app driver (`first-click`: the view the window's hit test finds and whether it takes
+a first click). The first in-app request turns on, for the rest of the run, what VoiceOver turns on in the app
+(`AXEnhancedUserInterface`), so no in-app request comes before the must-pass clicks of steps 2 and 4: step 2's
+explanation is read after step 4, and the edit and the reaction come after it.
 """
 
 from __future__ import annotations
@@ -338,6 +344,7 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
 REACTION = "👍"
 REACTION_NAME = "thumbs up"
 PICKER = "Emoji picker"
+PICKER_SEARCH = "Search all emoji"
 ADD_REACTION = "add reaction"
 
 
@@ -408,6 +415,10 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait("the emoji picker", lambda: picker_showing(app), 10)
     except Fail:
         raise Fail(f"A person who chose {choice['title']} on “{text}” would see no emoji picker") from None
+    # The grid lists every emoji; one far down is not on screen. Searching its name brings it to the top, as a person
+    # who types in the picker's search field sees.
+    app.set(f"role=AXTextField;label={PICKER_SEARCH}", REACTION_NAME)
+    time.sleep(0.5)
     picker = picker_showing(app)
     inside = [n for n in app.tree() if n["role"] == "AXButton" and any(n["path"].startswith(g["path"] + "/") for g in picker)]
     cells = [n for n in inside if REACTION_NAME in label_of(n).lower() or label_of(n).startswith(REACTION)]
@@ -478,34 +489,18 @@ def a16(t: Row) -> None:
                    f"nothing ({describe_keyboard(app)})")
     t.note(f"before the click on the message box, {elsewhere}")
     app.click(BOX)
+    # A failure's explanation is read in the app (`what_the_click_met`), which turns on what VoiceOver turns on for the
+    # rest of the run; it is read after step 4, so no in-app read comes before a must-pass click.
+    box_missed: Optional[str] = None
     try:
         evidence = t.wait("the message box to have the keyboard after a click on it", lambda: box_has_keyboard(app), 5)
         t.note(f"a real click on the message box: {evidence}")
     except Fail:
-        failures.append(f"step 2: A person who clicked the message box would have no cursor in it and their typing "
-                        f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}; {what_the_click_met(app, BOX)}")
+        box_missed = describe_keyboard(app)
 
     # 3. Text in, Send with a real click: in the timeline and at the server.
     original = f"basic path one {int(time.time())}"
-    event = send(t, app, first, alice, original, f"“{FIRST}”")
-
-    edited = f"basic path one edited {int(time.time())}"
-    # 3b. Edit that message as a person would; the edit at the server and in the timeline.
-    try:
-        edit(t, app, first, alice, original, event, edited)
-    except Fail as failure:
-        failures.append(f"step 3b: {failure}")
-
-    # 5c. React to that message with a mouse: a real right-click, Add reaction… in the menu, a real click on an emoji;
-    # the reaction at the server and its pill under the message. Reported, not must-pass.
-    if editor_open(app, original) and app.find(role="AXButton", exact="Cancel"):
-        app.press("role=AXButton;exact=Cancel")
-        t.note("step 5c: the editor 3b left open was cancelled first, so the right-click meets the message")
-    shown_text = next((n for n in (edited, original) if message_cell(app, n)), original)
-    try:
-        failures.extend(f"step 5c: {problem}" for problem in react(t, app, first, alice, shown_text, event))
-    except Fail as failure:
-        failures.append(f"step 5c: {failure}")
+    send(t, app, first, alice, original, f"“{FIRST}”")
 
     # 4. A real click on another conversation: it opens, and the box takes the keyboard without another click, as in
     # Slack, where switching channels leaves the cursor in the message box.
@@ -530,8 +525,30 @@ def a16(t: Row) -> None:
         except Fail:
             failures.append(f"step 4: A person who switched to “{SECOND}” would have to click the message box before "
                             f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}")
+    if box_missed is not None:
+        failures.append(f"step 2: A person who clicked the message box would have no cursor in it and their typing "
+                        f"would go elsewhere: after a real click on the box, {box_missed}; read after step 4 in "
+                        f"“{SECOND}”'s box: {what_the_click_met(app, BOX)}")
     last = f"basic path two {int(time.time())}"
-    send(t, app, second, alice, last, f"“{SECOND}”")
+    event = send(t, app, second, alice, last, f"“{SECOND}”")
+
+    # 3b. Edit that message as a person would; the edit at the server and in the transcript. Reported, not must-pass.
+    edited = f"basic path two edited {int(time.time())}"
+    try:
+        edit(t, app, second, alice, last, event, edited)
+    except Fail as failure:
+        failures.append(f"step 3b: {failure}")
+
+    # 5c. React to that message with a mouse: a real right-click, Add reaction… in the menu, a real click on an emoji;
+    # the reaction at the server and its pill under the message. Reported, not must-pass.
+    if editor_open(app, last) and app.find(role="AXButton", exact="Cancel"):
+        app.press("role=AXButton;exact=Cancel")
+        t.note("step 5c: the editor 3b left open was cancelled first, so the right-click meets the message")
+    last = next((n for n in (edited, last) if message_cell(app, n)), last)
+    try:
+        failures.extend(f"step 5c: {problem}" for problem in react(t, app, second, alice, last, event))
+    except Fail as failure:
+        failures.append(f"step 5c: {failure}")
 
     # 5. Right-clicks: a conversation's row and a message each open their menu with what the app claims.
     for target, what in ((f"role=AXCell;label={FIRST}", f"the sidebar row “{FIRST}”"),
