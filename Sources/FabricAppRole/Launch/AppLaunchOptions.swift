@@ -19,8 +19,11 @@ package import Foundation
 /// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
+/// | `--self-test delivered-notifications` (argument) | report every notification Notification Center holds for the bundle, with its text, and exit |
+/// | `--self-test remove-notifications` (argument) | remove every delivered and pending notification of the bundle, report what is left, and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
+/// | `FABRIC_SUITE_INPUT=attending` (environment) | the app reads the person as at the Mac (no time since the last input) instead of the session's input idle time, so a check of the real app can show a conversation in view without posting input events (`SuiteInputChoice`) |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
 ///
@@ -60,6 +63,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let devices: AppDevices
     /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
     package let attendance: PerfAttendance
+    /// Where the app reads the time since the last input.
+    package let input: SuiteInputChoice
     /// Where the window's frames come from.
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
@@ -75,8 +80,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display,
-        driver: SuiteDriverChoice = .none
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, input: SuiteInputChoice = .system,
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none
     ) {
         self.root = root
         self.keychain = keychain
@@ -89,6 +94,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.call = call
         self.devices = devices
         self.attendance = attendance
+        self.input = input
         self.frames = frames
         self.driver = driver
     }
@@ -145,10 +151,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .folder(let folder): .suite(environment: environment, root: folder)
             case .channel: .bundleItem
             }
+        let input: SuiteInputChoice = environment["FABRIC_SUITE_INPUT"] == "attending" ? .attending : .system
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames,
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, input: input, frames: frames,
             driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root))
     }
 
@@ -194,6 +201,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         switch value(after: "--self-test", in: arguments) {
         case "webrtc": .webrtc
         case "media": .media
+        case "delivered-notifications": .deliveredNotifications
+        case "remove-notifications": .removeNotifications
         case .some, .none: .none
         }
     }
@@ -278,6 +287,36 @@ nonisolated package enum SuiteCallChoice: Sendable, Equatable {
     case voice(room: RoomId)
 }
 
+/// Where the app reads the time since the last input (PN 1.3.6): the session's, or, in a suite bundle started with
+/// `FABRIC_SUITE_INPUT=attending`, none at all, as if the person had just used the Mac. A check of the real app shows
+/// a conversation in view through the real window, session and timeline, and needs only this fact, which it could
+/// otherwise get only by posting input events to the whole session.
+nonisolated package enum SuiteInputChoice: Sendable, Equatable {
+    /// The session's input idle time (`SystemInputIdle`); every production bundle.
+    case system
+    /// No time since the last input (`AttendingInputIdle`).
+    case attending
+
+    /// The source of this choice.
+    package var source: any InputIdleSource {
+        switch self {
+        case .system: SystemInputIdle()
+        case .attending: AttendingInputIdle()
+        }
+    }
+}
+
+/// The input idle source of `SuiteInputChoice.attending`: the person has just used the Mac, at every reading.
+nonisolated package struct AttendingInputIdle: InputIdleSource {
+    /// The source.
+    package init() {}
+
+    /// No time since the last input.
+    package func idleNow() -> Duration {
+        .zero
+    }
+}
+
 /// Where a window's frames come from: its display link in every production bundle, a timer in a suite bundle that
 /// asks for one, so the acceptance runner can read a window no display shows.
 nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
@@ -335,4 +374,10 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Decode the bundled ring sound and render it through an offline `AVAudioEngine`, report, exit: media playback in
     /// the hardened bundle, with no device opened.
     case media
+    /// Report every notification Notification Center holds for the bundle, with its text, exit: what a check of the real
+    /// app reads of what macOS delivered.
+    case deliveredNotifications
+    /// Remove every delivered and pending notification of the bundle, report what the center still lists, exit: how a
+    /// check of the real app takes away what it caused.
+    case removeNotifications
 }

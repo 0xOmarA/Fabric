@@ -25,6 +25,8 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case eventShown(room: RoomId, event: EventId)
     /// A suite self-test ended.
     case selfTest(SelfTestOutcome)
+    /// What Notification Center held for the bundle when a notification self-test read it.
+    case delivered([DeliveredContentEntry])
     /// Sign-in created this account for this device.
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
@@ -138,6 +140,7 @@ nonisolated extension LaunchMilestone {
         case .navigated: "navigated"
         case .eventShown: "eventShown"
         case .selfTest: "selfTest"
+        case .delivered: "delivered"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
         case .callNotOffered: "callNotOffered"
@@ -171,6 +174,8 @@ nonisolated extension LaunchMilestone {
         case .selfTest(.failed(let reason)):
             object["outcome"] = "failed"
             object["reason"] = .string(reason)
+        case .delivered(let entries):
+            object["notifications"] = .array(entries.map(\.json))
         case .signedIn(let account, let device):
             object["account"] = .string(account.rawValue)
             object["deviceId"] = .string(device.rawValue)
@@ -217,6 +222,23 @@ nonisolated extension NavigationRecord {
         case .lastState:
             object["kind"] = "lastState"
         }
+        return .object(object)
+    }
+}
+
+/// A delivered notification as the suite report writes it.
+nonisolated extension DeliveredContentEntry {
+    /// The report object of one delivered notification.
+    var json: JSONValue {
+        var object = JSONObject()
+        object["identifier"] = .string(identifier)
+        object["category"] = .string(category)
+        object["thread"] = .string(thread)
+        object["title"] = .string(title)
+        object["subtitle"] = .string(subtitle)
+        object["body"] = .string(body)
+        object["activation"] = .string(activation)
+        object["deliveredMilliseconds"] = .number(JSONNumber(Int64((delivered * 1_000).rounded())))
         return .object(object)
     }
 }
