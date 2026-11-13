@@ -332,10 +332,11 @@ package final class RepliesBarView: NSView {
         tracking = area
     }
 
-    /// The pointer is at `point` (window coordinates): the bar shows its hover where the pointer is over it and a click
-    /// there would reach it, so not under the next message's hover bar, which rises over this bar's lower part, nor under
+    /// The pointer is at `point` (window coordinates), from its own tracking or from the timeline after a scroll moved the
+    /// bar under a still pointer: the bar shows its hover where the pointer is over it and a click there would reach it
+    /// (the window's hit test runs only when the point is inside the bar), so not under the next message's hover bar, which rises over this bar's lower part, nor under
     /// anything else lying over it.
-    private func pointerIsAt(_ point: CGPoint) {
+    package func pointerIsAt(_ point: CGPoint) {
         setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point))
     }
 
