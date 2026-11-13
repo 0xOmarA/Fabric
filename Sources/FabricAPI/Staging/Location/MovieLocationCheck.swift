@@ -1,5 +1,4 @@
-internal import FabricCore
-package import FabricCrypto
+internal import FabricCrypto
 package import FabricJSON
 package import Foundation
 
@@ -78,8 +77,11 @@ package enum MediaLocationCheck {
 /// - a QuickTime metadata key that names a location (`com.apple.quicktime.location.ISO6709`, `….location.name` and the
 ///   rest of `….location.*`), in the movie's or a track's `keys` and in a timed metadata track's key table;
 /// - an XMP packet (QuickTime `XMP_`, MPEG-4's XMP `uuid` box) that names coordinates or a place (`LocationCheck`);
-/// - and, as unreadable, a file that is not an ISO base media file, an ID3 box, and a timed metadata track of a format
-///   other than Apple's (a camera's telemetry, which may hold GPS).
+/// - and, as unreadable, a file that is not an ISO base media file, an ID3 box, a Nero chapter list (`chpl`), a timed
+///   metadata track of a format other than Apple's (a camera's telemetry, which may hold GPS), and any track whose kind
+///   is not picture, sound, timecode or metadata (`trackKinds`): a subtitle, caption or text track (where drones write
+///   their GPS), a QuickTime chapter track. The kinds are read from the file's own track table, so a track AVFoundation
+///   does not list is judged too.
 ///
 /// The media data itself (`mdat`) is not read: samples carry no metadata of their own except a timed metadata track's,
 /// which is judged by its format.
@@ -189,8 +191,11 @@ private struct MovieWalk {
                 traces.insert(.movieLocation)
             }
             switch type {
+            case "trak":
+                checkTrackKind(content, to: boxEnd)
+                walk(from: content, to: boxEnd, depth: depth + 1, handler: nil)
             case _ where Self.containers.contains(type):
-                walk(from: content, to: boxEnd, depth: depth + 1, handler: type == "trak" ? nil : trackHandler)
+                walk(from: content, to: boxEnd, depth: depth + 1, handler: trackHandler)
             case "meta":
                 let fullBox = number(at: content, 4) == 0
                 walk(from: content + (fullBox ? 4 : 0), to: boxEnd, depth: depth + 1, handler: trackHandler)
@@ -206,6 +211,8 @@ private struct MovieWalk {
                 if read(content..<content + 16) == Self.xmpUUID {
                     checkXMP(content + 16..<boxEnd)
                 }
+            case "chpl":
+                traces.insert(.unreadableMetadata(.movieTrack))
             case "ID32":
                 traces.insert(.unreadableMetadata(.id3))
             default:
@@ -213,6 +220,36 @@ private struct MovieWalk {
             }
             offset = boxEnd
         }
+    }
+
+    /// The track kinds (handler types) a sent video or recording may hold: picture (`vide`, and `auxv` for depth or
+    /// alpha), sound (`soun`), timecode (`tmcd`) and metadata (`meta`, whose format `checkSampleEntries` judges). Every
+    /// other kind (text, subtitles, captions, chapters, hints, a maker's own) may carry words or coordinates the check
+    /// does not read.
+    static let trackKinds: Set<String> = ["vide", "auxv", "soun", "tmcd", "meta"]
+
+    /// Records an unreadable track when the track between `start` and `end` has no media handler or one whose kind is
+    /// not in `trackKinds`, read from the file's own track table (`trak/mdia/hdlr`), whatever AVFoundation lists.
+    mutating func checkTrackKind(_ start: Int, to end: Int) {
+        guard let media = child("mdia", from: start, to: end), let handler = child("hdlr", from: media.lowerBound, to: media.upperBound),
+            let kind = read(handler.lowerBound + 8..<handler.lowerBound + 12).map({ String(decoding: $0, as: Unicode.ASCII.self) }),
+            Self.trackKinds.contains(kind)
+        else {
+            traces.insert(.unreadableMetadata(.movieTrack))
+            return
+        }
+    }
+
+    /// The content of the first child box of `type` between `start` and `end`.
+    func child(_ type: String, from start: Int, to end: Int) -> Range<Int>? {
+        var offset = start
+        while offset + 8 <= end, let size = number(at: offset, 4), size >= 8, offset + size <= end, let kind = read(offset + 4..<offset + 8) {
+            if String(decoding: kind, as: Unicode.ASCII.self) == type {
+                return offset + 8..<offset + size
+            }
+            offset += size
+        }
+        return nil
     }
 
     /// Checks a QuickTime `keys` table (after its version, flags and count): each key is a size, a namespace and the
@@ -296,22 +333,8 @@ private struct MovieWalk {
     }
 }
 
-extension MediaLocationCheck {
-    /// What the check finds in the plaintext of `staged`, read back from its file through the attachment's key after the
-    /// file's hash matched.
-    package static func traces(ofStaged staged: StagedCiphertext) throws(AttachmentRangeFailure) -> Set<LocationTrace> {
-        let source: FileByteSource
-        do {
-            source = try FileByteSource(url: staged.file.url)
-        } catch {
-            throw .unreadable
-        }
-        return traces(in: StagedPlaintextSource(reader: try AttachmentRangeReader(source: source, encryption: staged.encryption)))
-    }
-}
-
 /// Staged ciphertext read as plaintext by range.
-private struct StagedPlaintextSource: JSONByteSource {
+struct StagedPlaintextSource: JSONByteSource {
     /// The decrypting reader.
     let reader: AttachmentRangeReader
 

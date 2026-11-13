@@ -193,6 +193,8 @@ nonisolated package enum AppCopy {
         case .locationNotCheckable(.picture): "Fabric can't check this kind of picture for location details yet, so it wasn't sent."
         case .locationNotCheckable(.video): "Fabric can't check this kind of video for location details yet, so it wasn't sent."
         case .locationNotCheckable(.recording): "Fabric can't check this kind of recording for location details yet, so it wasn't sent."
+        case .locationNotRemovable(.file): "Fabric couldn't remove where this file was made, so it wasn't sent."
+        case .locationNotCheckable(.file): "Fabric can't check this kind of file for location details yet, so it wasn't sent."
         }
     }
 

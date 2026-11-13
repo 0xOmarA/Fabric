@@ -211,7 +211,7 @@ import Testing
     @Test(arguments: [
         SignatureCase(bytes: [0, 0, 0, 0x18] + Array("ftypmp42".utf8) + Array(repeating: 0, count: 64), mimeType: "video/mp4"),
         SignatureCase(bytes: Array("%PDF-1.7\n".utf8) + Array(repeating: 0x20, count: 64), mimeType: "application/pdf"),
-        SignatureCase(bytes: Array("ID3".utf8) + Array(repeating: 1, count: 64), mimeType: "audio/mpeg"),
+        SignatureCase(bytes: [0xFF, 0xFB, 0x90, 0x64] + Array(repeating: 0, count: 64), mimeType: "audio/mpeg"),
         SignatureCase(bytes: Array(repeating: 7, count: 80), mimeType: "application/octet-stream"),
     ])
     func stagedFileIsSentAsAFileTypedByItsSignature(_ sample: SignatureCase) async throws {
