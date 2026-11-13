@@ -9,7 +9,8 @@ for every window (measured 2026-11-13: the app's window list comes back empty). 
 window today. A row's window gets its frames from a timer of the suite bundle, so it updates hidden or covered by other
 windows, unless its check says "display frames": those rows run on the window's real display link, and the runner
 places and raises their window on the built-in display before each read. `--when-locked` waits for a locked screen and
-runs the rows that are not marked as one batch.
+runs the rows that are not marked as one batch; a row that launches the app while the screen is locked ends as skipped,
+never as failed, whatever its marks say.
 
 ## A. Launch and accounts
 
@@ -25,6 +26,7 @@ runs the rows that are not marked as one batch.
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | `scripts/acceptance.sh --only A10`; needs an unlocked screen (Accessibility). tuwunel issues 40 s access tokens; the app signs in through a recording proxy that sees each request's token: refreshes by the app and by the agent alone, sync and send on the new tokens, old tokens refused, none reused, refresh before expiry, no token, password or message text in the app's or agent's unified log |
+| A11 | The window's frames come from its display link, and they arrive (the shipping app's path; every other row runs on a timer). | `scripts/acceptance.sh --only A11`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 
 ## B. Rooms and messages
 

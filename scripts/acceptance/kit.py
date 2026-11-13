@@ -473,9 +473,17 @@ class App:
         self.shown = ""
 
     def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
-        result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
+        command = [str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]]
+        result = run(command, check=False, timeout=60)
+        # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
+        for _ in range(3):
+            if result.returncode != 5:
+                break
+            time.sleep(1)
+            result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
-            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+            state = "still running" if alive(self.pid) else "no longer running"
+            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()} (pid {self.pid} {state})")
         return result
 
     def place(self) -> str:
@@ -496,12 +504,11 @@ class App:
             self.place()
         result = self.ax("tree", str(depth), check=False)
         if result.returncode != 0:
+            # A locked session hands out no window (the driver then answers "no windows", status 2).
+            if result.returncode == 2 and windows_unreachable():
+                self.row.blind = True
             return []
-        nodes = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-        # A locked session answers with the application element in place of every window.
-        if nodes and nodes[0].get("role") == "AXApplication" and windows_unreachable():
-            self.row.blind = True
-        return nodes
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
@@ -642,11 +649,13 @@ class Row:
         return self.root
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
-               frames: Optional[str] = None) -> App:
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
-        the window's display link, whose window is then placed and raised on the built-in display before each read."""
+        the window's display link, whose window is then placed and raised on the built-in display before each read.
+        `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
+        (`-AppleInterfaceStyle Dark`)."""
         if windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
@@ -667,6 +676,8 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
+        for argument in arguments or []:
+            command += ["--arg", argument]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
         app = App(self, pid, launched=not hidden and frames == "display")
         self.apps.append(app)
