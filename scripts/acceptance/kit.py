@@ -1840,7 +1840,8 @@ class App:
     # A test copy is never the active application, and AppKit treats a plain left click (and a double click, and a
     # drag) on a view that does not take the first click of an inactive window, a table row or text, as the click that
     # would activate the app, and drops it, as it drops a person's first click there: such a click shows nothing about
-    # the view. A button, a right click, a control-click and a command-click reach the view. They need the outside
+    # the view. A button or any view that takes the first click, a right click, a control-click and a command-click
+    # reach the view. They need the outside
     # driver: on the in-app one (a locked screen) the row is skipped.
 
     def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),

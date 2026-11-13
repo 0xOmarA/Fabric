@@ -42,6 +42,7 @@
 //   axdrive drag <pid> <query> --from X,Y --to X,Y [--modifiers ...]
 //                                           left down at --from, dragged events, left up at --to, within the match
 //   axdrive pointer                         prints where the real pointer is (x y, top-left global coordinates)
+//   axdrive sounding <pid>                  prints yes or no: whether the process plays audio output now (CoreAudio)
 //   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
 //                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
 //                                           shows no item of it
@@ -95,6 +96,7 @@
 // arguments.
 import AppKit
 import ApplicationServices
+import CoreAudio
 import Foundation
 
 /// CoreGraphics' setter of an event's point within its window (not public; looked up by name once).
@@ -1093,6 +1095,32 @@ case "click", "right-click", "drag":
         }
     }
     print("\(command): posted at \(Int(point.x)),\(Int(point.y)) in window \(number)")
+case "sounding":
+    // Whether the process is playing audio output now (CoreAudio's own record of the process): a read, for checking
+    // that a real click made no sound. "no" also for a process that never opened audio.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 0 else {
+        fail(64, "usage: axdrive sounding <pid>")
+    }
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+                                             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var target = pid
+    var object = AudioObjectID(kAudioObjectUnknown)
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &target,
+                                     &size, &object) == noErr else {
+        fail(4, "CoreAudio did not answer for pid \(pid)")
+    }
+    guard object != AudioObjectID(kAudioObjectUnknown) else {
+        print("no")
+        exit(0)
+    }
+    address.mSelector = kAudioProcessPropertyIsRunningOutput
+    var running: UInt32 = 0
+    size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &running) == noErr else {
+        fail(4, "CoreAudio did not say whether pid \(pid) plays")
+    }
+    print(running != 0 ? "yes" : "no")
 case "pointer":
     // Where the real pointer is (top-left global coordinates): a read, for checking that a real click did not move it.
     let location = CGEvent(source: nil)?.location ?? .zero

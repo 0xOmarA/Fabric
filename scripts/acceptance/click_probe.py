@@ -2,9 +2,11 @@
 
 Builds click_probe/ClickProbe.swift into an app off the Dock (LSUIElement), launches it as the runner launches a test
 copy (LaunchServices, not activated), and through the runner's driver process (`kit.drive`) posts: a left click on a
-stock button, a left click on a stock table row, a right click on another row, a control-click on a third, and a drag
-across a text view's words. Then it reads what reached the app from the app's own log, and from outside: the real
-pointer's position, the frontmost application and its front window, before and after; where the app's windows lie
+stock button, a right click and a control-click on a stock table row (its menu, for that row), a left click on a view
+in a row that takes the first click, and as measured limits a plain left click on a row and a drag across a text view,
+which arrive and which AppKit drops in an inactive app (as a person's first click there). Then it reads what reached the app from the app's own log, and from outside: the real
+pointer's position, the frontmost application and its front window, before and after; whether the app or the system's
+sound server played audio output during each click (CoreAudio, sampled every 0.1 s); where the app's windows lie
 against the built-in display. Prints one line per check and exits 1 if any failed. The app quits itself when this
 script creates its quit file; nothing is signalled.
 
@@ -63,13 +65,33 @@ def wait_for(what: str, predicate, timeout: float = 20):
     raise SystemExit(f"probe: {what} did not happen within {timeout:g} s")
 
 
+SOUNDS: list = []
+
+
+def sound(pid: int) -> None:
+    """Notes whether the probe app or the system's sound server plays audio output at this moment."""
+    for name, process in (("the probe app", pid), ("systemsoundserverd", SOUND_SERVER)):
+        if process and kit.drive(["sounding", str(process)]).stdout.strip() == "yes":
+            SOUNDS.append(f"{name} at {time.strftime('%H:%M:%S')}")
+
+
+def sound_server() -> int:
+    out = kit.run(["/bin/ps", "-axo", "pid=,comm="], check=False).stdout
+    return next((int(line.split()[0]) for line in out.splitlines() if line.strip().endswith("/systemsoundserverd")), 0)
+
+
+SOUND_SERVER = 0
+
+
 def log_lines() -> list:
     return LOG.read_text().splitlines() if LOG.exists() else []
 
 
 def main() -> int:
+    global SOUND_SERVER
     kit.build_driver()
     build()
+    SOUND_SERVER = sound_server()
     results = []
     before = (pointer(), frontmost())
     launched = kit.run([str(kit.AXDRIVE), "launch", str(BUNDLE), "--env", f"CLICK_PROBE_LOG={LOG}"], timeout=90)
@@ -79,12 +101,15 @@ def main() -> int:
                  kit.drive(["find", str(pid), "role=AXButton;exact=Probe Button"]).returncode == 0)
         steps = [
             ("a left click fires a stock button", ["click", str(pid), "role=AXButton;exact=Probe Button"], "button fired"),
-            ("a left click selects a stock table row", ["click", str(pid), "role=AXStaticText;label=Row One"], "selected row 0"),
+            ("LIMIT a plain left click on a stock table row arrives and is dropped (it would activate the app)",
+             ["click", str(pid), "role=AXStaticText;label=Row One"], "selected row 0"),
             ("a right click opens the row's menu for that row", ["right-click", str(pid), "role=AXStaticText;label=Row Two"],
              "menu opened for row 1"),
             ("a control-click opens the row's menu for that row",
              ["click", str(pid), "role=AXStaticText;label=Row Three", "--modifiers", "control"], "menu opened for row 2"),
-            ("a drag selects text", ["drag", str(pid), "role=AXTextArea", "--from", "4,8", "--to", "150,8"], "text selected"),
+            ("a left click reaches a view in a table row that takes the first click",
+             ["click", str(pid), "label=First Click Target"], "first-click view mouse down"),
+            ("LIMIT a drag across a stock text view arrives and is dropped (it would activate the app)", ["drag", str(pid), "role=AXTextArea", "--from", "4,8", "--to", "150,8"], "text selected"),
         ]
         for what, argv, expected in steps:
             seen = len(log_lines())
@@ -93,9 +118,16 @@ def main() -> int:
             reached = []
             while not reached and time.monotonic() < deadline:
                 reached = [line for line in log_lines()[seen:] if line.startswith(expected)]
-                time.sleep(0.2)
+                sound(pid)
+                time.sleep(0.1)
+            for _ in range(5):
+                sound(pid)
+                time.sleep(0.1)
             arrived = [line for line in log_lines()[seen:] if line.startswith("event ")]
-            ok = answer.returncode == 0 and bool(reached)
+            # A limit is measured, not wished away: its events arrive and AppKit drops them, as it drops a person's first
+            # click on an inactive app; if they ever take effect, the line says so and WORKING.md's rule can change.
+            limit = what.startswith("LIMIT ")
+            ok = answer.returncode == 0 and (bool(arrived) and not reached if limit else bool(reached))
             results.append((ok, what, f"{answer.stdout.strip() or answer.stderr.strip()}; the app received "
                                        f"{len(arrived)} mouse events and logged {reached or 'nothing for it'}"))
             time.sleep(0.6)
@@ -104,6 +136,8 @@ def main() -> int:
         own = [w for w in kit.windows() if w["pid"] == pid]
         outside = [w for w in own if not (area[0] <= w["x"] and area[1] <= w["y"] and w["x"] + w["width"] <= area[0] + area[2]
                                           and w["y"] + w["height"] <= area[1] + area[3])]
+        results.append((not SOUNDS, "no sound: neither the probe app nor the system's sound server played output while it was clicked",
+                        f"sampled every 0.1 s during and after each click; heard {SOUNDS or 'nothing'} (systemsoundserverd {SOUND_SERVER})"))
         results.append((after[0] == before[0], "the real pointer did not move", f"before {before[0]}, after {after[0]}"))
         results.append((after[1] == before[1], "the frontmost application and its front window did not change",
                         f"before {before[1]}, after {after[1]}"))

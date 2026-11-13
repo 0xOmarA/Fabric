@@ -19,11 +19,42 @@ func log(_ line: String) {
     }
 }
 
+/// A view that takes the first click of an inactive window and logs its mouse-down, as the app's own click targets over
+/// a message's picture and name do (`acceptsFirstMouse` true, inside a table row).
+final class FirstClickView: NSView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        log("first-click view mouse down")
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    override func accessibilityLabel() -> String? {
+        "First Click Target"
+    }
+}
+
+/// A table that lets a first-click view in a row take the click, as the app's timeline table does.
+final class ProbeTable: NSTableView {
+    override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+        responder is FirstClickView || super.validateProposedFirstResponder(responder, for: event)
+    }
+}
+
 final class Probe: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate, NSTextViewDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
-    let table = NSTableView()
+    let table = ProbeTable()
     let text = NSTextView(frame: NSRect(x: 20, y: 20, width: 320, height: 40))
-    let rows = ["Row One", "Row Two", "Row Three"]
+    let rows = ["Row One", "Row Two", "Row Three", "Row Four"]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
@@ -82,6 +113,12 @@ final class Probe: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTab
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if row == 3 {
+            let cell = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 17))
+            let target = FirstClickView(frame: NSRect(x: 0, y: 0, width: 120, height: 17))
+            cell.addSubview(target)
+            return cell
+        }
         let field = NSTextField(labelWithString: rows[row])
         field.identifier = NSUserInterfaceItemIdentifier(rows[row])
         return field
