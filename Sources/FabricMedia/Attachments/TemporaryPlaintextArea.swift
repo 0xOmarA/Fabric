@@ -1,8 +1,9 @@
 internal import FabricAPI
+package import FabricCore
 package import Foundation
 internal import Synchronization
 
-/// `TMPDIR/Fabric-<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
+/// `TMPDIR/Fabric/<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
 ///
 /// The folder is `0700` and every file in it `0600` with a random name. Files are deleted when their consumer
 /// closes them (`TemporaryPlaintext.close()`: a viewer window closing, a decode or a save ending), and every file one
@@ -21,32 +22,31 @@ internal import Synchronization
 /// defer { file.close() }
 /// ```
 package struct TemporaryPlaintextArea: Sendable, Equatable {
-    /// The folder of this process.
+    /// The folder of this process, `<root>/Fabric/<pid>/` (`PlaintextFolders`).
     package let directory: URL
-    /// The folder the per-process folders live in.
-    let root: URL
+    /// The layout the folder belongs to, inside the temporary folder.
+    let folders: PlaintextFolders
+    /// The process the folder is of.
+    let processID: Int32
     /// The files this area made that are still open, shared by every copy of the area.
     private let ledger = PlaintextLedger()
-
-    /// The prefix of every per-process folder.
-    static let prefix = "Fabric-"
 
     /// The area of this process in the user's temporary folder.
     package static var current: TemporaryPlaintextArea {
         TemporaryPlaintextArea(root: FileManager.default.temporaryDirectory, processID: ProcessInfo.processInfo.processIdentifier)
     }
 
-    /// The area of process `processID` under `root` (tests pass a scratch root).
-    package init(root: URL, processID: Int32) {
-        self.root = root
-        directory = root.appending(path: "\(Self.prefix)\(processID)", directoryHint: .isDirectory)
+    /// The area of process `processID` under `root` (tests pass a scratch root), listing folders through `listing`.
+    package init(root: URL, processID: Int32, listing: DirectoryListing = .system) {
+        folders = PlaintextFolders(root: root, listing: listing)
+        self.processID = processID
+        directory = folders.process(processID)
     }
 
     /// A new empty `0600` file with a random name, in a `0700` folder.
     package func create() throws(MediaStorageFailure) -> TemporaryPlaintext {
         do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try folders.ensureProcessFolder(processID)
         } catch {
             throw MediaStorageFailure(fileError: error)
         }
@@ -70,8 +70,7 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
         var removed = 0
         for file in files {
             let name = file.lastPathComponent
-            let derived = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)))?
-                .filter { $0.hasPrefix(name + ".") } ?? []
+            let derived = folders.listing.names(directory).filter { $0.hasPrefix(name + ".") }
             for url in [file] + derived.map({ directory.appending(path: $0, directoryHint: .notDirectory) }) {
                 if (try? FileManager.default.removeItem(at: url)) != nil {
                     removed += 1
@@ -88,21 +87,14 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
 
     /// Two areas are the same folder of the same root.
     package static func == (lhs: TemporaryPlaintextArea, rhs: TemporaryPlaintextArea) -> Bool {
-        lhs.directory == rhs.directory && lhs.root == rhs.root
+        lhs.directory == rhs.directory
     }
 
-    /// Deletes the folders of processes that no longer run (the launch sweep); returns how many it deleted.
+    /// Deletes the folders in `Fabric/` of processes that no longer run (the launch sweep), listing that folder only,
+    /// never the temporary folder itself; returns how many it deleted.
     @discardableResult
     package func sweepStale() -> Int {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
-        let stale = names.filter { name in
-            guard name.hasPrefix(Self.prefix), let pid = Int32(name.dropFirst(Self.prefix.count)) else {
-                return false
-            }
-            return ProcessLiveness.of(pid) == .gone
-        }
-        stale.forEach { try? FileManager.default.removeItem(at: root.appending(path: $0, directoryHint: .isDirectory)) }
-        return stale.count
+        folders.sweepEnded()
     }
 }
 
@@ -174,18 +166,3 @@ final class PlaintextLedger: Sendable {
     }
 }
 
-/// Whether a process still runs.
-enum ProcessLiveness: Equatable {
-    /// It runs (or exists under another user).
-    case running
-    /// No process has the ID.
-    case gone
-
-    /// The liveness of `pid`, by `kill(pid, 0)`: `ESRCH` is the only answer that proves it is gone.
-    static func of(_ pid: Int32) -> ProcessLiveness {
-        guard pid > 0 else {
-            return .running
-        }
-        return kill(pid, 0) == 0 || errno != ESRCH ? .running : .gone
-    }
-}

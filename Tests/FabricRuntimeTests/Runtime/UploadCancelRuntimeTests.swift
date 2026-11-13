@@ -197,8 +197,8 @@ struct UploadPlaintextLifetimeTests {
         // Arrange
         let unit = try await RuntimeUnit.make()
         let root = unit.environment.temporary.url
-        let ended = root.appending(path: "Fabric-\(Self.endedProcess)", directoryHint: .isDirectory)
-        let own = root.appending(path: "Fabric-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+        let ended = root.appending(path: "Fabric/\(Self.endedProcess)", directoryHint: .isDirectory)
+        let own = root.appending(path: "Fabric/\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
         for folder in [ended, own] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("plaintext".utf8).write(to: folder.appending(path: "left", directoryHint: .notDirectory))
