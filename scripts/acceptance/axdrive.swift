@@ -1111,8 +1111,10 @@ case "click", "right-click", "drag":
             }
             setWindowLocation(event, CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y))
             event.postToPid(pid)
-            // A right button is held as a person holds it (about 120 ms), so the menu its down opens is tracking before
-            // the up arrives; an up 20 ms after the down reached the app before its menu showed (2026-11-13, A16).
+            // A right button is held as a person holds it (about 120 ms), so the menu its down opens is on screen and
+            // tracking before the up arrives, as with a person's click. What lost a click on 2026-11-13 (A16) was not the
+            // release: a click posted while a menu was still closing is the click that dismisses it, and AppKit swallows
+            // it; a row waits for a menu's end (its window gone) before its next click.
             usleep(right && type == .rightMouseDown ? rightHold : 20_000)
         }
     }

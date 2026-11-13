@@ -510,6 +510,7 @@ def a16(t: Row) -> None:
     t.note(f"signed in; “{FIRST}” is open and “{SECOND}” is in the sidebar")
 
     failures: List[str] = []
+    t.note(f"the copy was built from {kit.built_from(t.bundle)}")
     t.note(FIRST_CLICKS)
 
     # 2. The first click on the message box gives it the keyboard. Before it, the keyboard is moved off the box, so the
