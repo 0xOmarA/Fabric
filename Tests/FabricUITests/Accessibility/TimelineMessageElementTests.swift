@@ -113,7 +113,7 @@ struct TimelineMessageElementTests {
         #expect(performed == [PerformedAction(action: .replyInThread, row: Self.row("$root"))])
     }
     /// A received file's message offers Open first among its actions and a press, and both open it in its viewer, as a
-    /// double click does, once they have answered; a text message offers no Open and no press (a press that did nothing
+    /// double click does, once they have answered; its message menu, as Slack's, has no Open (Save to File… stays); a text message offers no Open and no press (a press that did nothing
     /// would read as broken).
     @Test func aFilesMessageOpensFromItsActionAndItsPressAndATextHasNoPress() async throws {
         // Arrange
@@ -127,12 +127,14 @@ struct TimelineMessageElementTests {
         let model = await window.show(Self.room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused }
         window.layout()
-        let file = try #require(Self.element(of: Self.row("$file"), in: window)?.cell?.element)
+        let fileRow = try #require(Self.element(of: Self.row("$file"), in: window))
+        let file = try #require(fileRow.cell?.element)
         let text = try #require(Self.element(of: Self.row("$text"), in: window)?.cell?.element)
         let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
 
         // Act
         let fileActions = (file.accessibilityCustomActions() ?? []).map(\.name)
+        let menuTitles = (fileRow.row.messageMenu()?.items ?? []).map(\.title)
         let textActions = (text.accessibilityCustomActions() ?? []).map(\.name)
         let filePressOffered = file.isAccessibilitySelectorAllowed(press)
         let textPressOffered = text.isAccessibilitySelectorAllowed(press)
@@ -149,6 +151,7 @@ struct TimelineMessageElementTests {
 
         // Assert
         #expect(fileActions.first == "Open")
+        #expect(!menuTitles.isEmpty && !menuTitles.contains("Open") && menuTitles.contains("Save to File…"))
         #expect(!textActions.contains("Open"))
         #expect(filePressOffered && !textPressOffered)
         #expect(pressed && opened && !textPressed)

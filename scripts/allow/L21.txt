@@ -27,3 +27,5 @@ Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # prov
 Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
 Tests/Platform/Glass/GlassShellChecks.swift:GlassShell  # opt-in platform suite: GlassScreenCheck skips as not granted, never asking, while the driver lacks Screen Recording (product owner 2026-11-09)
 Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:quitAlwaysAnswers  # opt-in gui suite: AppKit attaches a sheet only through the window server

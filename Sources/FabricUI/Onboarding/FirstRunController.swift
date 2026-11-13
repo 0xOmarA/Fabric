@@ -81,6 +81,12 @@ package final class FirstRunController: NSViewController {
             self?.values[field] = text
             self?.redraw()
         }
+        pageView.onRefused = { [weak self] field, refused in
+            guard field == .recoveryKey else {
+                return
+            }
+            self?.refuseEntry(refused)
+        }
         redraw()
     }
 
@@ -104,6 +110,10 @@ package final class FirstRunController: NSViewController {
     package func perform(_ action: SetupAction) {
         switch (step, action) {
         case (.verify, .verifyWithAnotherDevice):
+            // One request at a time: a second press while the first is being asked for sends nothing.
+            guard stage != .waitingForOtherDevice else {
+                return
+            }
             stage = .waitingForOtherDevice
             refusal = nil
             handler?.verifyWithAnotherDevice()
@@ -115,6 +125,10 @@ package final class FirstRunController: NSViewController {
         case (.verify, .submitRecoveryKey):
             let typed = (values[.recoveryKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !typed.isEmpty else {
+                return
+            }
+            if let keys = ExportedKeysText(typed) {
+                refuseEntry(.exportedKeys(keys))
                 return
             }
             stage = .checkingKey
@@ -154,6 +168,17 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// The request went out and its flow shows as the verification sheet in front of the page, which carries it from
+    /// here: the page drops its waiting line and offers its buttons again for when the sheet closes without this Mac
+    /// verified (cancelled, declined, timed out).
+    package func verificationHandedOver() {
+        guard step == .verify, stage == .waitingForOtherDevice else {
+            return
+        }
+        stage = .page
+        redraw()
+    }
+
     /// No other device was asked (none can verify this one, or the request could not start): Verify This Mac says why,
     /// and Use Recovery Key stays.
     package func verificationRefused(_ sentence: String) {
@@ -162,6 +187,17 @@ package final class FirstRunController: NSViewController {
         }
         stage = .page
         refusal = sentence
+        redraw()
+    }
+
+    /// The recovery key field refused an entry, or an exported keys file was entered: the page stays and says what it
+    /// got (an exported keys file and where it goes, or a paste far longer than a key). Nothing is sent and the file's
+    /// text is not kept.
+    private func refuseEntry(_ refused: RefusedEntry) {
+        guard step == .verify, stage == .enteringKey else {
+            return
+        }
+        refusal = RecoveryEntryWords.refusal(refused)
         redraw()
     }
 
@@ -232,7 +268,9 @@ package final class FirstRunController: NSViewController {
             return base.adding(.notice(.refusal(refusal ?? "")))
         case (.verify, .enteringKey), (.verify, .checkingKey):
             let typed = (values[.recoveryKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            var parts: [SetupPart] = [.field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure))]
+            var parts: [SetupPart] = [
+                .field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure, limit: EntryLimit.recoveryCharacters))
+            ]
             if stage == .checkingKey {
                 parts.append(.notice(.status(L10n.firstRunRecoveryChecking())))
             } else if let refusal {

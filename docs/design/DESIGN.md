@@ -3934,8 +3934,10 @@ A notifications permission problem is not a line: it is the notifications banner
   wide, its leading edge 8 pt after the row and its bottom on the row's bottom, kept 8 pt inside the window, over the
   window's content in a clear layer that closes it on any click outside it and on Escape, and whenever the lines
   change (as they do when the shown account leaves).
-- Timing on the injected clock: the offline line appears 3 s after the condition starts; every other line at once.
-  Lines arrive and leave with a `quick` fade, the same under Reduce Motion.
+- Timing on the injected clock: the offline line appears 3 s after the condition starts. A line of a delivery fact
+  (the health board's catch-up and problems, 3.20.1) appears once the fact has held 2 s and stays at least 5 s, so a
+  fact that comes and goes sooner draws nothing (`DeliveryNoticeHold`); every other line at once. Lines arrive and
+  leave with a `quick` fade, the same under Reduce Motion.
 - Icon-only pane: each line is its glyph centred in the pane with the sentence as tooltip; a click opens the
   card of all lines.
 - Accessibility: each line is a group of its text and its controls; a new tier-2 line is announced once (ES 1.8.9's
@@ -12711,7 +12713,18 @@ sentence; the sheet's own Cancel renders no failed step);
   in 3.14.9's sheet.
 - Recovery key entry: a [C67] field in SF Mono 14 pt, placeholder "Recovery key or passphrase", and Continue in
   `primaryGreen`. A key that does not open the storage shows the typed reason in 13 pt `metaText` with an outline
-  `exclamationmark.triangle` under the field, never red.
+  `exclamationmark.triangle` under the field, never red. Above the field, what a recovery key is: "Your recovery key is
+  48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security
+  Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in
+  Settings › Privacy & Security › Import Keys." Settings' Enter Recovery Key… sheet says the same above its field.
+- Both recovery key fields (first run's and Settings' Enter Recovery Key…) take at most 512 characters: a recovery
+  key is 59 with its spaces, a passphrase a sentence. A longer entry (a paste, a drop, a value set through
+  Accessibility) is refused before it reaches the field, so nothing lays out or scans it, and the line under the field
+  says what it was: an exported keys file (text that begins `-----BEGIN MEGOLM SESSION DATA-----`, pasted, or typed and
+  sent with Continue) reads "This is an exported keys file, not a recovery key. To read your older messages, import it
+  in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."; anything else
+  reads "That paste was 5000000 characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A
+  recovery key is 48 characters in groups of four." An exported keys file is never sent as a recovery key.
 - Recovery key shown (setup, from Settings and first run): a key card on `codeBlockFill` with a 1 pt `codeBlockEdge`,
   radius 12, 16 pt padding, holding the key in SF Mono 16 pt Medium in groups of four separated by spaces, four groups
   per line, centred; under it Copy (`doc.on.doc`) and Save to File… (`square.and.arrow.down`) as small outlined
@@ -14560,6 +14573,18 @@ shell:
 - The locked account is no banner: the window's locked state (3.20.6).
 - Migration: a tier-1 line "Updating your messages… 42%" with its bar (3.20.2).
 - Quit sheet: [S30], unchanged.
+- Delivery facts are held before they are drawn: the window shows the health board's facts (the delivery health,
+  every problem beside it, the catch-up) only once they have held for 2 s, and keeps what it shows at least 5 s
+  before other facts replace it, nothing included (`DeliveryNoticeHold`). The card, the footer's lines, the
+  notifications banner along the window's foot, the card's announcement (3.20.7) and the sentence of Settings ›
+  Notifications all follow the held facts, so a status line never appears for a frame, VoiceOver is never told of a
+  fact that came and went and the pane neither rewords nor rereads itself for one: on the owner's account the delivery
+  health flipped to catching up and back within a millisecond hundreds of times an hour (2026-11-13), and the window
+  drew each flip (`aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing`,
+  `aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing`, `aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive`,
+  `theNotificationsPaneSaysOnlyAHealthThatHolds`). The quit sheet alone reads the board as it stands when the user
+  quits, since it decides on what quitting would stop.
+  The offline card and line keep their own 3 s grace, and session, identity and server facts are not held.
 
 Banners and footer lines are content. They are never glass, never toasts and never float over messages. Check:
 `GlassAudit` (no glass view descends from a footer line or a banner); `errorsAreInlineNeverToasts` (03a).
@@ -15013,7 +15038,14 @@ bottom, each present only where its page says.
   (`states/030`): an `inputErrorEdge` edge with a 4 pt halo of it at 52 percent. The placeholder is the field's label and its accessibility label, as on Slack's and
   Apple's sign-in pages. Fields are 12 pt apart. A field with a suffix (Create Account's ":example.org") draws it in
   18 pt Bold `nameText` straight after the placeholder or what was typed, in the same line, so it moves as the user
-  types, as Slack's ".slack.com" (`states/004`).
+  types, as Slack's ".slack.com" (`states/004`). The text sits where Slack's does (`states/002` at 2x: the capitals'
+  top 16.5 pt under the top edge, the baseline 16.0 pt over the bottom edge) at rest, while being edited and where the
+  insertion point stands alike: the field is as tall as the field editor's line and its cell draws the resting text
+  and placeholder with the field editor's line layout (AppKit's single-line cell sets Lato's line 5 pt higher than the
+  field editor does), and the box centres the point midway between that line's centre and its capitals' centre. A
+  secure field's bullets are the system font's at 16 pt (Lato's sit off the line's centre), on the line's centre with
+  the insertion point. Every field, its placeholder, its text and bullets and its insertion point are pinned within
+  0.5 pt of the box's centre by `SetupFieldCentringTests`.
 - Region pop-up: Slack's select (`preferences/007`, `preferences/010`): a field's box (46 pt, the column's width,
   radius 12, the field's edge and focus) holding a borderless `NSPopUpButton` with no arrows, the region's name in
   18 pt `nameText` where a field's text starts, and a `chevron.down` in `nameText` whose ink ends 10.5 pt in from the
@@ -16392,7 +16424,9 @@ alert.
   talk to." (`device_management.md`, security considerations), Cancel and Save (`primaryGreen`); Save sends
   `updateDevice`. A guest renames this Mac here.
 - Legacy server: Sign Out… asks first with the [C68] alert Sign Out "Ava's iPhone"?, with Sign Out (destructive) and
-  Cancel (default), and the UIA sheet follows (MAP §22).
+  Cancel (default), and the UIA sheet follows (MAP §22). The sign-out is sent once: when the server accepted it but
+  its `/devices` still lists the device, it is not sent again (the operation ends `notConfirmed`) and the pane says
+  "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
 - OAuth with an account page: the list, Last seen and Rename… stay as above. With another device selected, its button
   opens `account_management_uri` in the default browser with the first listed of these actions, and carries
   `arrow.up.forward.app` trailing, which says the button leaves Fabric for the server's website:
@@ -18928,6 +18962,7 @@ the form that failed), `channel-management/021` (cards in a details sheet).
 | A link or a result that cannot be opened at its event | alert [S8.6] | "No Messages" |
 | A question that needs a card with several facts, a form, progress, an authentication stage or several outcomes | sheet [C67] (3.30.3) | the join-link sheets, Report Message, the departure consents, Contact Server Support, Jump to Date |
 | Quitting while it would stop an account's notifications | Slack's confirm dialog in [C67]'s anatomy, not an `NSAlert` (3.30.4) | the quit dialog |
+| Quitting while a sheet holds typed work or a choice | Slack's confirm dialog in [C67]'s anatomy, as a sheet on that sheet (3.30.4) | "Quit Fabric?" |
 | Choosing a file | the system panel | Export Logs |
 | An action whose result is visible where it happened | nothing: the result shows in place (3.30.9) | Add to Favourites, Mark as Unread, Pin to Conversation, a reaction |
 | An action whose result has no visible place | toast [C70] (3.30.9) | Copy Link, Forward… |
@@ -19071,8 +19106,8 @@ sheet, as 3.11 words them.
 Guest accounts (3.22, W14.11): the full-account sheet, one sentence naming what needs a full account ("Guest accounts
 can't change alerts.", "Guest accounts can't ask to join conversations."), Not Now and Create Account….
 
-The app (W14.13): the quit dialog, Export Logs, Report a Problem…, Contact Server Support (3.30.6) and the departure
-consents (3.30.5).
+The app (W14.13): the quit dialog, the question over an open sheet at quit (below), Export Logs, Report a Problem…,
+Contact Server Support (3.30.6) and the departure consents (3.30.5).
 
 Report Message (W14.10; `report_content.md`, `POST /rooms/{roomId}/report/{eventId}` through the production
 `ServerReporter`). Offered under 3.8.5's gate: a joined conversation, another person's message with an event ID, a
@@ -19109,6 +19144,29 @@ drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the s
   a silenced reason does not ask again; with every reason silenced ⌘Q quits at once); `quitDialogIsSlacksConfirmDialog`
   (no `NSAlert` view and no app icon; the confirm anatomy; Quit Anyway's fill and focus ring); renders, the one-reason
   dialog beside `states/046`.
+
+Quitting with a sheet open (owner's report, ⌘Q did nothing; `FabricApplication`, backbone 3.3). Quit always does
+something the person can see, by every route: ⌘Q, Fabric › Quit Fabric, the Dock's Quit, a script's quit.
+
+- A sheet that loses nothing (the verification sheet, closed through its own close, which cancels its request at the
+  other device, the quit waiting until that cancel is recorded; the first-run pages; Conversation Details; a profile
+  card; a menu; an informing message; Join Room's directory, Explore Space, a room preview) is taken down and the quit
+  goes on.
+- A sheet holding typed work or a consequential choice (New Room, Invite People, a report, an action waiting for the
+  password, a Settings sheet, a leave or delete question) comes to the front, and Quit asks once, as a sheet on top of
+  it, in Slack's confirm anatomy as the quit dialog above (`PromptSheet`, no `NSAlert`): the title "Quit Fabric?"; the
+  loss in the sheet's own words where Fabric knows them ("Your report has not been sent. If you quit, it is lost.",
+  "The room you were setting up has not been created. If you quit, it is lost.", "The people you chose have not been
+  invited yet. If you quit, no invitation is sent.", "The action waiting for your password has not been carried out. If
+  you quit, it is cancelled.") and otherwise "A sheet is still open in Fabric. If you quit, what you entered there is
+  lost.";
+  Cancel outlined, then Quit, destructive, so only a deliberate click quits. Quit ends every sheet and goes on to the
+  quit dialog's checks; Cancel, Escape and the close × leave everything as it was. A second Quit while it shows brings
+  it to the front and does nothing else.
+- Log out, restart and shut down end every sheet without asking, so Fabric never holds up the Mac's log out.
+- Check: `QuitPathGuiTests` (opt-in gui; the real key-equivalent path and the quit event, for a form, a Settings
+  sheet, an alert sheet and the first-run pages; no AppKit refusal, no beep);
+  `closingForQuitEndsWhatLosesNothingFirstAndTheRestOnlyWhenQuittingOverIt`; row A15.
 
 Export Logs (W14.13; PN 1.14). An `NSSavePanel` as a sheet on the window it was chosen from (Help: the main window;
 Settings > Advanced: the Settings window), with no sheet before it. Its accessory view holds one sentence in 12.5/17
@@ -19608,13 +19666,23 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Composer | a text field labelled with the placeholder's words; its buttons | "Message design-review, text field" | 3.11.12 |
 | Right card | a group named "Thread" or the person's name, its title a heading | "Thread" | 3.3.6, [C54] |
 | Search results | a group named "Search Results", its title a heading, a tab group, a list | "Results for glass" | 3.6.6 |
-| Alerts and sheets | dialogs, their titles first | the title | 3.30.10 |
+| Alerts and sheets | dialogs (`AXSheet`), their titles first, each named by its title (see "Sheets are named" below) | the title: "Edit Topic", "Leave design-review?" | 3.30.10 |
 | Toasts | not focusable; an announcement | "Link copied" | [C70] |
 | The field, gutters, list pane background, separators, a skeleton's parts | not exposed; a skeleton is one element | "Loading" | 3.0, [C38] |
 
 Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's elements,
 the docked call bar's and the header's plain title, `toolbarBandControlsAreTheToolbarsOwnElements`,
 `dockedCallBarNamesTheCallAndShowCallWindowItsAction` and `plainHeaderTitleIsTheConversationsHeading`.
+
+Sheets are named. AppKit gives an attached sheet no accessibility name, whatever its title (measured from outside on
+macOS 27), so VoiceOver would announce an unnamed sheet. Every sheet is therefore attached through one of four named
+paths: a `SheetWindow` (it answers its title, or its controller's, as its name), begun by `begin(on:)` or by the window's
+sheets, which take only a `SheetWindow`; an alert begun by `SheetWindow.begin(_:on:ended:)`, named by its message; a
+form sheet presented by `presentSheet(_:)`, which names the window AppKit builds by the sheet's title and follows a
+step's; and a SwiftUI sheet whose content is built on `PrefsSheet` or carries `.sheetName`. SwiftUI's own `.alert` and
+`.confirmationDialog` are not used. The system's open and save panels are AppKit's own. Check: `SheetNamesTests`
+(each path names its sheet), `SheetNamingGuardTests` (a source walk that refuses any other way of attaching a sheet,
+by file and line, with a planted-mistake self-test), and row K6N, which reads sheets' roles and names from outside.
 
 #### 3.32.3 How labels read
 

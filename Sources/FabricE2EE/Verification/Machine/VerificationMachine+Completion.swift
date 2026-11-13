@@ -182,9 +182,10 @@ extension VerificationMachine {
     }
 
     /// Signature uploads are visible: once none is pending the device lists are re-queried and the flow
-    /// finishes or asks for the secrets. This device's own signature finishes self-verification only when every
-    /// requested secret has arrived too (C68); otherwise the flow keeps waiting for the rest, and the deadline
-    /// ends it `verifiedWithoutSecrets` naming them.
+    /// finishes or asks for the secrets. This device's own signature finishes self-verification once the cross-signing
+    /// keys have arrived too (C68): the user is not kept waiting for the backup key, which the verified device may not
+    /// hold (`PendingSecrets.awaitedMissing`); otherwise the flow keeps waiting for the rest, and the deadline ends it
+    /// `verifiedWithoutSecrets` naming them.
     static func signaturesConfirmed(_ targets: [SignatureTarget], in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {
@@ -205,18 +206,23 @@ extension VerificationMachine {
         case .awaitingSecrets(let pending) where pending.selfSignature == .uploading && targets.contains(.ownDevice):
             let signed = PendingSecrets(subjects: pending.subjects, requested: pending.requested, received: pending.received, selfSignature: .confirmed)
             let refresh: [VerificationEffect] = [.refreshDeviceLists([context.own.user])]
-            guard signed.missing.isEmpty else {
+            guard signed.awaitedMissing.isEmpty else {
                 return .moving(to: .awaitingSecrets(signed), refresh)
             }
-            return .moving(to: .done(.verified(pending.subjects)), refresh)
+            return .moving(to: .done(signed.finished), refresh)
         case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .qrHeld, .awaitingSecrets, .done:
             return .ignoring(phase, .notApplicable)
         }
     }
 
     /// A requested secret was validated and stored; the self-signing key starts this device's self-signature, and
-    /// the last missing secret after a confirmed self-signature finishes the flow verified (C68).
+    /// the last awaited secret after a confirmed self-signature finishes the flow (C68).
     static func secretStored(_ name: SecretName, in phase: VerificationPhase) -> VerificationTransition {
+        // The self-signing key came after the flow ended without it (a retry asked again): this device signs itself now;
+        // the flow stays ended, and the signature's read-back finds nothing to move.
+        if case .done(.verifiedWithoutSecrets(let missing)) = phase, name == .crossSigningSelfSigning, missing.contains(name) {
+            return .moving(to: phase, [.uploadSignatures([.ownDevice])])
+        }
         guard case .awaitingSecrets(let pending) = phase, pending.requested.contains(name), !pending.received.contains(name) else {
             return .ignoring(phase, phase.isOpen ? .notApplicable : .flowClosed)
         }
@@ -224,29 +230,25 @@ extension VerificationMachine {
         let next = PendingSecrets(
             subjects: pending.subjects, requested: pending.requested, received: pending.received + [name],
             selfSignature: startsSelfSignature ? .uploading : pending.selfSignature)
-        if case .confirmed = next.selfSignature, next.missing.isEmpty {
-            return .moving(to: .done(.verified(next.subjects)))
+        if case .confirmed = next.selfSignature, next.awaitedMissing.isEmpty {
+            return .moving(to: .done(next.finished))
         }
         return .moving(to: .awaitingSecrets(next), startsSelfSignature ? [.uploadSignatures([.ownDevice])] : [])
     }
 
     /// The user retries a secret transfer after `verifiedWithoutSecrets`: the missing secrets are requested
-    /// again from the verified device; no new SAS is needed (C68).
+    /// again from the verified device; no new SAS is needed (C68). The flow stays done, as an ended flow never moves
+    /// again: a secret that answers is kept by `SecretReceipt`, which answers the outstanding requests, not the flow.
     static func retrySecrets(_ missing: Set<SecretName>, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.done(.verifiedWithoutSecrets(missing: missing))
-        guard let pinned = context.flow.pinned else {
+        guard let pinned = context.flow.pinned, !missing.isEmpty else {
             return .ignoring(phase, .notApplicable)
         }
-        let subjects = VerifiedSubjects(user: context.flow.peerUser, device: pinned.device, masterKey: pinned.masterKey)
-        let requested = missing.sorted { $0.wireValue < $1.wireValue }
-        let selfSignNow = !missing.contains(.crossSigningSelfSigning) && context.standing.selfSigning == .held
-        let pending = PendingSecrets(
-            subjects: subjects, requested: requested, received: [], selfSignature: selfSignNow ? .uploading : .waitingForKey)
-        var effects: [VerificationEffect] = requested.isEmpty ? [] : [.requestSecrets(requested, from: pinned.device)]
-        if selfSignNow {
+        var effects: [VerificationEffect] = [.requestSecrets(missing.sorted { $0.wireValue < $1.wireValue }, from: pinned.device)]
+        if !missing.contains(.crossSigningSelfSigning), context.standing.selfSigning == .held {
             effects.append(.uploadSignatures([.ownDevice]))
         }
-        return .moving(to: .awaitingSecrets(pending), effects)
+        return .moving(to: phase, effects)
     }
 
     /// Self-verification of this new device: the cross-signing keys are requested from the verified device and waited

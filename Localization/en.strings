@@ -2077,8 +2077,15 @@
 /* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
-/* First run's recovery key page: what to type. */
-"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+/* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+
+/* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+
+/* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
+/* @args count:int */
+"recoveryEntryTooLong" = "That paste was %1$d characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four.";
 
 /* First run's recovery key field placeholder, also its VoiceOver label. */
 "firstRunRecoveryField" = "Recovery key or passphrase";

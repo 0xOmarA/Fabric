@@ -203,6 +203,8 @@ def b4(t: Row) -> None:
             raise Fail(f"the server holds formatted_body “{html}” and body “{found['content'].get('body')}”, no link to {url}")
         return f"Add Link with {url}: the server holds formatted_body “{html}”"
 
+    t.note("the link part is a known defect with its own owner (Add Link sends no link: an empty formatted_body); "
+           "the rest of the row stands on its own")
     parts.run("link", link)
 
     def emote() -> str:
@@ -276,6 +278,15 @@ def b4(t: Row) -> None:
 
     parts.run("mention of a person", mention(
         "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []), f"user_ids [{bob.user_id}]"))
+    # Fabric offers @room only to someone whose mention would notify the room (`notifications.room`, 50 unless the room
+    # says otherwise), and Alice joined Bob's room at 0: Bob, its creator, gives her that power first.
+    levels_path = f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/state/m.room.power_levels/"
+    levels = bob.call("GET", levels_path)
+    needed = int((levels.get("notifications") or {}).get("room", 50))
+    users = levels.setdefault("users", {})
+    users[alice.user_id] = max(needed, int(users.get(alice.user_id, 0)))
+    bob.call("PUT", levels_path, levels)
+    t.note(f"Bob gave Alice power {users[alice.user_id]} in the room, which notifications.room ({needed}) asks for @room")
     parts.run("mention of the room", mention(
         "room", lambda c: (c.get("m.mentions") or {}).get("room") is True, "room: true"))
 

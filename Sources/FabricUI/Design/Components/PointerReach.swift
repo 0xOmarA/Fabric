@@ -18,9 +18,10 @@ extension NSView {
             return .outsideWindow
         }
         HoverWork.hitTests += 1
-        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
-        let local = content.convert(point, from: nil)
-        guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
+        /* `hitTest` takes the point in the content view's superview, the window's frame view, which lies at the window's
+           origin, unflipped and unscaled: a point in window coordinates is already in its coordinates. The content view
+           itself may be flipped (the main window's `FieldView` is), so a point converted into it is not. */
+        guard let hit = content.hitTest(point) else {
             return .nothing
         }
         return .view(hit)

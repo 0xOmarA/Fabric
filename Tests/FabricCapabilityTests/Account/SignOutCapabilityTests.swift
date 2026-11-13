@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricSQLite
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -77,6 +78,8 @@ struct SignOutCapabilityTests {
     /// under its folders or the tombstones the wipe renamed them to, so nothing of the wiped account stays readable or
     /// keeps its blocks while the app runs on.
     @Test func signOutLeavesNoDescriptorOnTheAccountsFilesWhileTheAppRuns() async throws {
+        OpenConnectionLedger.record(true)
+        defer { OpenConnectionLedger.record(false) }
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
@@ -105,11 +108,18 @@ struct SignOutCapabilityTests {
                     && !FileManager.default.fileExists(atPath: paths.cacheDirectory.path(percentEncoded: false))
             }
             let heldAfterTheWipe = try OpenFiles.named(containing: key.rawValue)
+            let windowParts = try app.window.partsHoldingAnotherSession
 
             // Assert
             #expect(!cached.isEmpty)
             #expect(heldWhileSignedIn.contains { $0.hasSuffix("/store.sqlite") }, "held while signed in: \(heldWhileSignedIn)")
-            #expect(heldAfterTheWipe.isEmpty, "held after the wipe: \(heldAfterTheWipe)")
+            #expect(windowParts.isEmpty, "the window's parts still holding the departed session: \(windowParts)")
+            #expect(
+                heldAfterTheWipe.isEmpty,
+                """
+                held after the wipe: \(heldAfterTheWipe); the connections still open and who opened them: \
+                \(OpenConnectionLedger.open(onFilesContaining: key.rawValue)); the window's parts holding the departed session: \(windowParts)
+                """)
         }
     }
 
@@ -157,3 +167,4 @@ struct SignOutCapabilityTests {
         keychain.items.filter { $0.account.contains(key.rawValue) || $0.service.contains(key.rawValue) }
     }
 }
+

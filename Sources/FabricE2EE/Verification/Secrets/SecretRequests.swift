@@ -27,16 +27,22 @@ package struct SecretRequests: Sendable {
         self.creator = creator
     }
 
-    /// Asks `target` for each secret in `names`, replacing any earlier request for the same name.
-    package func request(_ names: [SecretName], from target: DeviceId, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Asks `target` for each secret in `names`, replacing any earlier request for the same name; each request waits for
+    /// the attempts of `previous` (the flow's `done`), so it never reaches the other device before this one is verified
+    /// there.
+    package func request(_ names: [SecretName], from target: DeviceId, after previous: [IntentID] = [], in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         let outbox = ToDeviceOutbox(creator: creator)
+        let dependencies = previous.map { IntentDependency(target: $0, kind: .mustAttemptFirst) }
         for name in names {
             let requestID = TransactionId.generate().rawValue
             let content = SecretRequestContent(
                 action: .request, requestingDeviceId: device.device, requestId: requestID, name: name)
             let intents = try outbox.sendPlaintext(
                 type: try Self.eventType("m.secret.request"),
-                messages: [PlaintextToDevice(user: device.user, target: .device(target), content: content.jsonValue())], in: &txn)
+                messages: [PlaintextToDevice(user: device.user, target: .device(target), content: content.jsonValue())],
+                dependencies: dependencies, in: &txn)
             try txn.execute(
                 SecretRequestUpsert.upsert,
                 Parameters(name.wireValue, requestID, RequestState.sent, [target].jsonValue().encoded(), intents.first?.bytes),

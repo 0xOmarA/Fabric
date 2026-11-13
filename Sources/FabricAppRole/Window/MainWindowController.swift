@@ -189,6 +189,11 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The window or sheet the verification sheet is on, while one shows.
+    var verificationParent: NSWindow?
+    /// What the verification sheet's own close does (its Cancel and close ×), while one shows: it ends the sheet and
+    /// cancels its flow at the other device while the flow is open. A quit closes the sheet through it.
+    var verificationClose: (@MainActor () -> Void)?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
@@ -869,7 +874,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        window.beginSheet(SheetWindow(contentViewController: sheet))
+        SheetWindow(contentViewController: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.
@@ -881,7 +886,8 @@ package final class MainWindowController: NSWindowController {
         window.endSheet(attached)
     }
 
-    /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
+    /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
     func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
@@ -890,7 +896,7 @@ package final class MainWindowController: NSWindowController {
             guard let target = URL(string: url.rawValue) else {
                 return
             }
-            NSWorkspace.shared.open(target)
+            openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
@@ -989,6 +995,7 @@ extension MainWindowController: DestinationNavigating {
         mediaInterest.leave(session.mediaInterest)
         inlineImages.leave(session.inlineImages)
         peoplePhotos.leave(session.avatars)
+        linkPreviewSource.leave(account)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
@@ -996,6 +1003,30 @@ extension MainWindowController: DestinationNavigating {
         // After the status took the room and the thread away, which keeps an edit with typed changes.
         pane.parkedEdits.drop(account: account)
         threadCard.parkedEdits.drop(account: account)
+    }
+
+    /// The window's parts that still hold something of a session other than the shown one (tests and diagnostics): each
+    /// shared source of the window's timelines points at the shown session's own source or at nothing, and the first run
+    /// belongs to the shown account. A part named here keeps a departed account's media repository, and with it its
+    /// cache, its index and its store's readers, alive; a failing check names it.
+    package var partsHoldingAnotherSession: [String] {
+        var held: [String] = []
+        if let current = mediaInterest.current, current as AnyObject !== session?.mediaInterest {
+            held.append("mediaInterest")
+        }
+        if let current = inlineImages.current, current as AnyObject !== session?.inlineImages {
+            held.append("inlineImages")
+        }
+        if let current = peoplePhotos.current, current as AnyObject !== session?.avatars {
+            held.append("peoplePhotos")
+        }
+        if let current = linkPreviewSource.current, current.source as AnyObject !== session?.linkPreviews {
+            held.append("linkPreviews")
+        }
+        if let firstRun, firstRun.account != session?.surface.key {
+            held.append("firstRun")
+        }
+        return held
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it
