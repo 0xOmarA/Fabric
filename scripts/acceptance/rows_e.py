@@ -479,13 +479,14 @@ def e6(t: Row) -> None:
     app.set("role=AXTextField;exact=Keywords", keyword)
     app.ax("action", "role=AXTextField;exact=Keywords", "AXConfirm")
     rules = lambda: alice.call("GET", "/_matrix/client/v3/pushrules/global/")  # noqa: E731
-    t.wait("the server's rules to say group messages no longer notify",
-           lambda: "notify" not in next((r["actions"] for r in rules()["underride"] if r["rule_id"] == ".m.rule.message"), ["notify"]), 20)
+    quiet = lambda rule: not rule.get("enabled", True) or "notify" not in rule.get("actions", [])  # noqa: E731
+    t.wait("the server's rules to say group messages no longer notify (Fabric disables .m.rule.message)",
+           lambda: quiet(next((r for r in rules()["underride"] if r["rule_id"] == ".m.rule.message"), {})), 20)
     content = t.wait(f"the server's rules to hold the keyword {keyword}",
                      lambda: [r for r in rules().get("content", []) if r.get("pattern") == keyword and "notify" in r["actions"]], 20)
     notify.give_back(before)
     t.note(f"Settings › Notifications: “Mentions and keywords only” and the keyword “{keyword}” set through the window; "
-           f"the server's .m.rule.message no longer notifies and content rule {content[0]['rule_id']} notifies")
+           f"the server's .m.rule.message no longer notifies (disabled) and content rule {content[0]['rule_id']} notifies")
 
     quit_to_agent(t, app)
     not_notified(t, log, lambda: bob.send_text(group, f"plain group {secrets.token_hex(2)}"),
