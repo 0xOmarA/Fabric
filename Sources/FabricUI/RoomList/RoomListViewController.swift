@@ -171,6 +171,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.backgroundColor = .clear
         table.selectionHighlightStyle = .regular
+        // Letters typed while the list has the keyboard never pick a conversation by name, as Slack's sidebar never does:
+        // the window hands them to the composer (`ShellWindow.typing`).
+        table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
         table.target = self

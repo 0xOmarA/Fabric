@@ -429,6 +429,10 @@ package final class MainWindowController: NSWindowController {
             placeCards()
             self?.search?.presenter.followLayout()
         }
+        let typingFocus = focus
+        window.typing = { event in
+            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
+        }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
         }
