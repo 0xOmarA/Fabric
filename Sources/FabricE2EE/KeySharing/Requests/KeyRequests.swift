@@ -15,7 +15,8 @@ internal import os
 /// verified (`KeyReRequests`), and until then its rows show their own reason, never that a key is being asked for. The `e2ee.requestKey` intent
 /// waits 10 s for the key to arrive by itself, then asks only the own devices cross-signed by the current
 /// self-signing key (spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
-/// the key arrives after the request went out, a `request_cancellation` goes to every own device.
+/// the key arrives after the request went out, a `request_cancellation` is owed to every own device, which
+/// `KeyCancellations` sends at a bounded pace.
 ///
 /// ```swift
 /// try requests.ensure(session, room: room, roomNid: nid, in: &txn)   // from a UTD
@@ -82,9 +83,9 @@ struct KeyRequests: Sendable {
         case .pending:
             try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
         case .sent:
-            try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
-            try cancelOnTheWire(requestID: request.requestID, in: &txn)
-        case .fulfilled, .cancelled:
+            try KeyRequestStore.setState(.cancelling, of: session, in: &txn)
+            try KeyCancellations.schedule(in: &txn)
+        case .fulfilled, .cancelled, .cancelling:
             break
         }
     }
@@ -102,7 +103,7 @@ struct KeyRequests: Sendable {
             case .pending, .awaitingObservation, .parked: return true
             case .succeeded, .failed, .cancelled: return false
             }
-        case (.pending, .none), (.fulfilled, _), (.cancelled, _):
+        case (.pending, .none), (.fulfilled, _), (.cancelled, _), (.cancelling, _):
             return false
         }
     }
@@ -116,16 +117,6 @@ struct KeyRequests: Sendable {
             return nil
         }
         return request.room
-    }
-
-    /// Queues a `request_cancellation` of `requestID` to every own device.
-    func cancelOnTheWire(requestID: String, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let content: JSONValue = [
-            "action": "request_cancellation", "requesting_device_id": device.device.jsonValue(), "request_id": .string(requestID),
-        ]
-        try ToDeviceOutbox(creator: creator).sendPlaintext(
-            type: try Self.eventType(), messages: [PlaintextToDevice(user: device.user, target: .allDevices, content: content)],
-            in: &txn)
     }
 
     /// `m.room_key_request`.
