@@ -679,6 +679,12 @@ package nonisolated final class TextRegionElement: NSAccessibilityElement {
         setAccessibilityLabel(label)
     }
 
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed" and a
+    /// strict client refuses to press; a link or pill always takes its press.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
+    }
+
     /// Activates the link or pill.
     package override func accessibilityPerformPress() -> Bool {
         let view = view

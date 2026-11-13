@@ -247,14 +247,10 @@ enum SetupNoticeRow {
     private static func calloutLinks(_ links: [SetupLink], host: SetupPageView) -> [NSButton] {
         var buttons: [NSButton] = []
         for item in links {
-            let button = NSButton(title: item.title, target: nil, action: nil)
-            button.isBordered = false
-            button.bezelStyle = .inline
-            button.setButtonType(.momentaryChange)
-            button.attributedTitle = SetupText.plain(item.title, font: SetupText.lineFont, colour: .link, alignment: .left)
+            let button = ContentLinkButton(title: item.title, font: SetupText.lineFont)
+            button.contrast = host.contrast
             button.isEnabled = item.isEnabled
             host.bind(button, to: item.action)
-            button.sizeToFit()
             buttons.append(button)
         }
         return buttons
@@ -308,14 +304,10 @@ enum SetupNoticeRow {
         let textWidth = host.rowWidth - labelX
         let textHeight = max(SetupText.fieldLineHeight, label.height(forWidth: textWidth))
         let buttons: [NSButton] = links.map { link in
-            let button = NSButton(title: link.title, target: nil, action: nil)
-            button.isBordered = false
-            button.bezelStyle = .inline
-            button.setButtonType(.momentaryChange)
-            button.attributedTitle = SetupText.plain(link.title, font: font, colour: .link, alignment: .left)
+            let button = ContentLinkButton(title: link.title, font: font)
+            button.contrast = host.contrast
             button.isEnabled = link.isEnabled
             host.bind(button, to: link.action)
-            button.sizeToFit()
             return button
         }
         let origins = SetupButtonFlow.origins(of: buttons, from: labelX, to: host.rowWidth, gap: 8, rowGap: 4)

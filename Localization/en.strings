@@ -1968,6 +1968,9 @@
 /* Accessibility label and tooltip of the composer's add button. */
 "composerAdd" = "Add";
 
+/* Tooltip and accessibility label of the formatting bar's "⋯" cell in a narrow box, which opens the formats that do not fit. */
+"composerMoreFormatting" = "More Formatting";
+
 /* Accessibility label of the composer's formatting button; its tooltip says what a click does. */
 "composerFormatting" = "Formatting";
 
@@ -3055,6 +3058,9 @@
 /* The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51). */
 /* @args key:text */
 "actionsReactWith" = "React with %1$@";
+
+/* Said when an emoji the person chose for a message could not be saved to be sent. */
+"reactionNotRecorded" = "Fabric couldn't add your reaction. Try again.";
 
 /* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
 /* @args action:text, keys:text */

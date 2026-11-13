@@ -2033,6 +2033,7 @@ class App:
         self.menu(f"{name}/Quit {name}")
         deadline = time.monotonic() + timeout
         answered: List[str] = []
+        unanswered: List[str] = []
         while self.alive():
             # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
             # look that meets the end costs a second, not the driver's whole patience (7 s measured).
@@ -2043,8 +2044,10 @@ class App:
                     sheet = self.find(role="AXSheet", exact=title, quick=True)
                     if not sheet:
                         continue
+                    # The sheet's title is its name, which Accessibility does not list among its texts.
                     words = self.sheet_words(sheet["path"])
-                    self.press(f"role=AXButton;exact={button};within={sheet['path']}")
+                    words = words if title in words else [title] + words
+                    complaint = self.press_to_quit(f"role=AXButton;exact={button};within={sheet['path']}")
                 else:
                     found = self.find(role="AXButton", exact=button, quick=True)
                     if not found:
@@ -2053,15 +2056,29 @@ class App:
                     tree = self.tree()
                     holders = [n["path"] for n in tree if n["role"] == "AXSheet" and found["path"].startswith(n["path"] + "/")]
                     words = self.sheet_words(max(holders, key=len, default="-"), tree)
-                    self.press(f"role=AXButton;exact={button}")
+                    complaint = self.press_to_quit(f"role=AXButton;exact={button}")
                 answered.append(button)
+                if complaint:
+                    unanswered.append(f"{button}: {complaint}")
+                    self.row.note(f"the press of {button} got no answer from the app ({complaint}); the step waits for "
+                                  f"the app to end")
                 said = ' '.join(words)
                 self.asked = said if self.asked is None else f"{self.asked} {said}"
                 self.row.note(f"Quit {'first ' if len(answered) == 1 else 'then '}asked: \u201c{said}\u201d; answered {button}")
             if time.monotonic() > deadline:
-                raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
+                pressed = f" (the press of {'; '.join(unanswered)})" if unanswered else ""
+                raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s{pressed}")
             time.sleep(0.2)
         return time.monotonic() - started
+
+    def press_to_quit(self, query: str) -> str:
+        """Presses `query`, a question's quitting button, and returns the driver's complaint, empty when the app answered.
+        The press starts the app's quit, and an app inside AppKit's wait to terminate may not answer it within the
+        driver's timeout (AXError -25204, seen on "Quit Fabric?"'s Quit on 2026-11-13), so the step judges the press by
+        whether the process ends, as the composer's Add judges its press by the menu it opens."""
+        self.compare_query("press", query)
+        result = self.ax("press", query, check=False)
+        return "" if result.returncode == 0 else result.stderr.strip()
 
     def sheet_words(self, sheet: str, tree: Optional[List[Dict[str, Any]]] = None) -> List[str]:
         """The texts the sheet at the path `sheet` shows, in the tree's order (read now unless `tree` is given)."""
