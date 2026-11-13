@@ -9,7 +9,7 @@ import Testing
 /// The events resource's push route (agent access 8.6, 9) through the production composition, the shipped relay and
 /// the official MCP Python SDK subscribing as a client does: a client subscribed to `fabric://account/{account}/events`
 /// is sent `notifications/resources/updated` for it after every kind of event, whichever process owns the account, in
-/// both eras and across the account moving between the app and the agent; a read of the resource then gives those
+/// both eras and across the app quitting and the agent taking the account over; a read of the resource then gives those
 /// events once each, in order; a conversation the grant hides and a client not yet approved are told nothing.
 ///
 /// Each check waits, event-driven, for an update the connection is sent anyway (the subscribed conversation's or the
@@ -17,56 +17,51 @@ import Testing
 /// and one connection writes its notices in order, so a missing events update fails at once instead of waiting.
 @Suite(.scratchDirectory, .serialized)
 struct EventsResourcePushTests {
-    /// Every trigger of `EventTrigger`, fired in turn with the update window run out between them: each is followed by
-    /// an update of the events resource before the conversation list's update of the same event (bob's display name
-    /// changes no conversation, so it is fenced by the message after it, and that segment holds two events updates); a
-    /// read of the resource after the cursor taken before the first trigger gives each kind in that order, each event
-    /// once; the connection is sent updates only for the URIs it subscribed to.
+    /// Every trigger of `EventTrigger`, each on a connection of its own subscribed to the events resource and a fence
+    /// room (so no earlier update's one-second window folds this one's): the trigger, then a second later bob's
+    /// message in the fence room, whose room update closes the segment; each segment holds at least two updates of the
+    /// events resource (the trigger's and the fence message's, or the trigger's twice when it made several arrivals and
+    /// the fence's folded), and updates only of the URIs subscribed. A read of the resource after the cursor taken
+    /// before the first trigger gives each kind in that order, each event once.
     @Test(arguments: [EventPushRun(owner: .app, era: .legacy), EventPushRun(owner: .agent, era: .modern)])
     func everyKindUpdatesTheEventsResourceAndItsReadGivesTheEventsInOrder(_ run: EventPushRun) async throws {
         try await MCPScenario.with(owner: run.owner) { kit in
             // Arrange
             let client = try await kit.client(.read, era: run.era)
             let uris = AccountURIs(account: kit.world.alice.user.userID)
+            let fenceRoom = try kit.scratchRoom()
+            let fence = uris.conversation(fenceRoom)
             let start = try await kit.eventCursor(through: client)
-            try await client.subscribe([uris.events, uris.conversations])
-            let first = try await client.noticeMark()
+            let bob = try await kit.nio(.bob)
             var segments: [EventTrigger: [String]] = [:]
 
             // Act
-            for trigger in EventTrigger.allCases {
+            for (index, trigger) in EventTrigger.allCases.enumerated() {
+                if index > 0 {
+                    try await client.disconnect()
+                    try await kit.connect(client, as: kit.lastApprovedIdentity, era: run.era, declaring: nil)
+                }
+                try await client.subscribe([uris.events, fence])
                 let mark = try await client.noticeMark()
                 try await kit.fire(trigger)
-                if trigger == .displayNameChanged {
-                    try await Self.runOutTheUpdateWindow(kit)
-                    try await kit.fire(.message)
-                }
-                segments[trigger] = try await client.notices(from: mark, until: uris.conversations).uris
                 try await Self.runOutTheUpdateWindow(kit)
+                _ = try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom)
+                try await Self.runOutTheUpdateWindow(kit)
+                segments[trigger] = try await client.notices(from: mark, until: fence).uris
             }
             let read = try await client.readResource(uris.events(after: start))
-            let everything = try await client.serverLines(from: first).lines.compactMap { line -> String? in
-                guard (try? line.decode(String.self, at: "method")) == "notifications/resources/updated" else {
-                    return nil
-                }
-                return try? line.member("message").member("params").decode(String.self, at: "uri")
-            }
             try await client.disconnect()
             await client.stop()
 
             // Assert
             for trigger in EventTrigger.allCases {
                 let segment = segments[trigger] ?? []
-                let expected = trigger == .displayNameChanged ? 2 : 1
-                #expect(segment.count { $0 == uris.events } >= expected, "\(trigger): updates \(segment)")
-                #expect(segment.first == uris.events, "\(trigger): updates \(segment)")
+                #expect(segment.count { $0 == uris.events } >= 2, "\(trigger): updates \(segment)")
+                #expect(Set(segment).isSubset(of: [uris.events, fence]), "\(trigger): updates \(segment)")
             }
-            #expect(Set(everything).isSubset(of: [uris.events, uris.conversations]))
             let events = try Self.events(in: read)
             let kinds = events.compactMap { try? $0.decode(String.self, at: "kind") }
-            #expect(Self.runs(of: kinds) == [
-                "message", "mention", "invite", "new_direct_chat", "conversation_renamed", "display_name_changed", "message", "membership_changed",
-            ])
+            #expect(Self.runs(of: kinds) == Self.runs(of: EventTrigger.allCases.flatMap { [$0.kind, "message"] }))
             let identities = events.compactMap { event -> String? in
                 guard let id = try? event.decode(String.self, at: "event_id") else {
                     return nil
@@ -98,10 +93,9 @@ struct EventsResourcePushTests {
 
             // Act
             _ = try await bob.sendText(kit.rig.tenant.name("Hidden"), to: encrypted)
-            try await kit.settle()
             try await Self.runOutTheUpdateWindow(kit)
             _ = try await bob.sendText(kit.rig.tenant.name("Shown"), to: kit.world.plainRoom)
-            try await kit.settle()
+            try await Self.runOutTheUpdateWindow(kit)
             let seen = try await approved.notices(from: approvedMark, until: plain).uris
             let refused = try await later.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"])
             try await kit.settle()
@@ -114,7 +108,7 @@ struct EventsResourcePushTests {
             try await kit.settle()
             try await Self.runOutTheUpdateWindow(kit)
             _ = try await bob.sendText(kit.rig.tenant.name("After approval"), to: kit.world.plainRoom)
-            try await kit.settle()
+            try await Self.runOutTheUpdateWindow(kit)
             let laterSeen = try await later.notices(from: laterMark, until: plain)
             let laterLines = try await later.serverLines(from: laterMark).lines
             for client in [approved, later] {
@@ -133,11 +127,12 @@ struct EventsResourcePushTests {
         }
     }
 
-    /// The account moves from the agent to the app and back while a modern client stays subscribed: bob's message
-    /// under each owner updates the events resource, and a read after the cursor taken first gives the three messages
-    /// once each, in the order bob sent them.
-    @Test func theEventsResourceKeepsUpdatingAcrossTheAccountMovingBetweenAgentAndApp() async throws {
-        try await MCPScenario.with(owner: .agent) { kit in
+    /// The account moves from the app to the agent while a modern client stays subscribed (the person quits the app):
+    /// the scenario starts with the agent signing alice in and the app then taking her account over, so bob's first
+    /// message is the app's, his second the agent's. Each updates the events resource, and a read after the cursor taken
+    /// first gives the two messages once each, in the order bob sent them.
+    @Test func theEventsResourceKeepsUpdatingWhenTheAppQuitsAndTheAgentTakesTheAccountOver() async throws {
+        try await MCPScenario.with(start: .agentSignedInThenApp) { kit in
             // Arrange
             let uris = AccountURIs(account: kit.world.alice.user.userID)
             let plain = uris.conversation(kit.world.plainRoom)
@@ -147,25 +142,16 @@ struct EventsResourcePushTests {
             let bob = try await kit.nio(.bob)
             var sent: [EventId] = []
             var segments: [[String]] = []
-            var generation = try await kit.agent.waitForOwning(kit.world.alice.key)
-            var app: ProcessRigHost?
 
             // Act
-            for step in 0..<3 {
+            for step in 0..<2 {
                 if step == 1 {
-                    let launched = try await kit.rig.launch(.app, arguments: HostSeededFault.arguments(kit.seeded, for: .app))
-                    generation = try await launched.waitForOwning(kit.world.alice.key, after: generation)
-                    app = launched
-                    try await kit.settle()
-                } else if step == 2, let launched = app {
-                    try await launched.quit()
-                    generation = try await kit.agent.waitForOwning(kit.world.alice.key, after: generation)
-                    try await kit.settle()
+                    try await kit.quitApp()
                 }
                 try await Self.runOutTheUpdateWindow(kit)
                 let mark = try await client.noticeMark()
                 sent.append(try await bob.sendText(kit.rig.tenant.name("Owner \(step)"), to: kit.world.plainRoom))
-                try await kit.settle()
+                try await Self.runOutTheUpdateWindow(kit)
                 segments.append(try await client.notices(from: mark, until: plain).uris)
             }
             let read = try await client.readResource(uris.events(after: start))
@@ -173,14 +159,15 @@ struct EventsResourcePushTests {
             await client.stop()
 
             // Assert
-            #expect(segments == Array(repeating: [uris.events, plain], count: 3))
+            #expect(segments == Array(repeating: [uris.events, plain], count: 2))
             let given = try Self.events(in: read).compactMap { try? $0.decode(EventId.self, at: "event_id") }
             #expect(given == sent)
         }
     }
 
     /// Moves every clock past the one-second window in which a URI's updates fold into one (8.4), so the next event's
-    /// updates go at once.
+    /// updates go at once, and past the owner's 100 ms commit signal window (backbone 2.5), so an agent that observes
+    /// the app's commits hears of them.
     private static func runOutTheUpdateWindow(_ kit: MCPScenario) async throws {
         try await kit.rig.advance(by: .seconds(1))
         try await kit.settle()

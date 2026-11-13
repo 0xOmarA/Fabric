@@ -236,6 +236,7 @@ def note_server_line(line):
         return
     method = message.get("method") or ORACLE.requests.get(json.dumps(message.get("id")))
     SERVER_LINES.append({"method": method, "message": message})
+    LOG.info("server line %d %s %s", len(SERVER_LINES) - 1, method, json.dumps(message.get("params", {}))[:200])
     if LINE_KEPT is not None:
         LINE_KEPT.set()
 
@@ -782,6 +783,7 @@ async def serve(peer):
         if not line:
             break
         request = json.loads(line)
+        LOG.info("command %s %s", request.get("cmd"), json.dumps(request.get("args", {}))[:300])
         try:
             result = await peer.call(request["cmd"], request.get("args", {}))
             emit({"id": request["id"], "ok": True, "result": result})
@@ -804,6 +806,12 @@ def main():
     parser.add_argument("--log-dir")
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+    if options.log_dir:
+        # Every command and every server line also go to peer.log in the log folder, so a test that waits for good
+        # shows what it waits for and what the server wrote.
+        trail = logging.FileHandler(Path(options.log_dir) / "peer.log")
+        trail.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        LOG.addHandler(trail)
     global ORACLE
     ORACLE = SchemaOracle(options.schema_dir)
     tap_transport()
