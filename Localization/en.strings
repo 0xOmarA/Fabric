@@ -3978,6 +3978,24 @@
 /* The Settings pane list's row and pane title for advanced settings. */
 "settingsPaneAdvanced" = "Advanced";
 
+/* Settings › Messages & Media: the heading of the link previews section. */
+"settingsLinkPreviews" = "Link previews";
+
+/* Settings › Messages & Media: the checkbox that shows a preview card under a message with a link. */
+"settingsShowLinkPreviews" = "Show link previews";
+
+/* Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom. */
+"settingsShowLinkPreviewsHelp" = "Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.";
+
+/* Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations. */
+"settingsEncryptedLinkPreviews" = "Also in encrypted conversations";
+
+/* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
+"settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
+
+/* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
+"settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";
+
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
@@ -4019,6 +4037,19 @@
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
 
+/* A link preview card under a message, as VoiceOver names it: the page's title, then its site. */
+/* @args title:text, site:text */
+"linkPreviewLabel" = "%1$@, %2$@";
+
+/* A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description. */
+/* @args title:text, site:text, description:text */
+"linkPreviewLabelWithDescription" = "%1$@, %2$@, %3$@";
+
+/* A link preview card's role as VoiceOver says it. */
+"linkPreviewRole" = "link preview";
+
+/* The button on a link preview card that hides that preview; also its tooltip. */
+"linkPreviewHide" = "Hide Preview";
 /* Title row of the New Message pane over the conversation card. */
 "newMessagePaneTitle" = "New Message";
 

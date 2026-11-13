@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
@@ -192,6 +193,7 @@ extension MainWindowController {
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             openSession: process.openSession,
+            linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
@@ -215,11 +217,21 @@ extension MainWindowController {
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
     }
 
+    /// Whether Settings offers the link preview rows: for the accounts the window opened, with their token access and
+    /// what their servers showed of previews.
+    private var linkPreviewReach: LinkPreviewReach {
+        let accounts = openedSessions().map { session in
+            (account: session.surface.key, access: session.capabilities.current.tokenAccess)
+        }
+        return LinkPreviewReach.of(accounts, support: linkPreviewSource.support)
+    }
+
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.
     private var settingsValues: SettingsPreferenceValues {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
-        return SettingsPreferenceValues(textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera)
+        return SettingsPreferenceValues(
+            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings)
     }
 
     /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
@@ -231,6 +243,12 @@ extension MainWindowController {
         if previous.downloadLimit != next.downloadLimit {
             downloadLimit.bytes = next.downloadLimit
             parts.preferences.automaticDownloadLimit = next.downloadLimit
+        }
+        if previous.linkPreviews != next.linkPreviews {
+            linkPreviewSettings.settings = next.linkPreviews
+            parts.preferences.linkPreviewSettings = next.linkPreviews
+            timeline.linkPreviewSettingsChanged()
+            threadCard.timeline.linkPreviewSettingsChanged()
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera

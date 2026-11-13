@@ -3662,6 +3662,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for advanced settings.
     case settingsPaneAdvanced
 
+    /// Settings › Messages & Media: the heading of the link previews section.
+    case settingsLinkPreviews
+
+    /// Settings › Messages & Media: the checkbox that shows a preview card under a message with a link.
+    case settingsShowLinkPreviews
+
+    /// Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom.
+    case settingsShowLinkPreviewsHelp
+
+    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
+    case settingsEncryptedLinkPreviews
+
+    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
+    case settingsEncryptedLinkPreviewsHelp
+
+    /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.
+    case settingsLinkPreviewsNotOffered
+
     /// Settings › Messages & Media: the heading of the media section.
     case settingsMedia
 
@@ -3700,6 +3718,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The setup window's primary footer button on most pages.
     case setupContinue
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, then its site.
+    case linkPreviewLabel
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description.
+    case linkPreviewLabelWithDescription
+
+    /// A link preview card's role as VoiceOver says it.
+    case linkPreviewRole
+
+    /// The button on a link preview card that hides that preview; also its tooltip.
+    case linkPreviewHide
 
     /// Title row of the New Message pane over the conversation card.
     case newMessagePaneTitle
@@ -9107,6 +9137,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Advanced"),
             ])
+        case .settingsLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Link previews"),
+            ])
+        case .settingsShowLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Show link previews"),
+            ])
+        case .settingsShowLinkPreviewsHelp:
+            L10nTemplate(segments: [
+                .literal("Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it."),
+            ])
+        case .settingsEncryptedLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Also in encrypted conversations"),
+            ])
+        case .settingsEncryptedLinkPreviewsHelp:
+            L10nTemplate(segments: [
+                .literal("Your server sees every link it previews, so with this on it learns the links in your encrypted messages."),
+            ])
+        case .settingsLinkPreviewsNotOffered:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't offer link previews."),
+            ])
         case .settingsMedia:
             L10nTemplate(segments: [
                 .literal("Media"),
@@ -9162,6 +9216,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .linkPreviewLabel:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .linkPreviewLabelWithDescription:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .linkPreviewRole:
+            L10nTemplate(segments: [
+                .literal("link preview"),
+            ])
+        case .linkPreviewHide:
+            L10nTemplate(segments: [
+                .literal("Hide Preview"),
             ])
         case .newMessagePaneTitle:
             L10nTemplate(segments: [
@@ -19681,6 +19757,54 @@ package enum L10n {
         resolver.render(.settingsPaneAdvanced, arguments: [])
     }
 
+    /// Settings › Messages & Media: the heading of the link previews section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox that shows a preview card under a message with a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowLinkPreviewsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsEncryptedLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsEncryptedLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsEncryptedLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsEncryptedLinkPreviewsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLinkPreviewsNotOffered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLinkPreviewsNotOffered, arguments: [])
+    }
+
     /// Settings › Messages & Media: the heading of the media section.
     ///
     /// - Parameters:
@@ -19785,6 +19909,43 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, then its site.
+    ///
+    /// - Parameters:
+    ///   - title: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - site: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewLabel(title: String, site: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewLabel, arguments: [.plain(title), .plain(site)])
+    }
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description.
+    ///
+    /// - Parameters:
+    ///   - title: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - site: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - description: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewLabelWithDescription(title: String, site: String, description: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewLabelWithDescription, arguments: [.plain(title), .plain(site), .plain(description)])
+    }
+
+    /// A link preview card's role as VoiceOver says it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewRole(resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewRole, arguments: [])
+    }
+
+    /// The button on a link preview card that hides that preview; also its tooltip.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewHide(resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewHide, arguments: [])
     }
 
     /// Title row of the New Message pane over the conversation card.
