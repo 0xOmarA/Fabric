@@ -146,7 +146,20 @@ package enum SuiteDriverCommands {
         entry["actions"] = element.actions
         entry["valueSettable"] = element.valueSettable
         entry["children"] = element.children.count
+        if let frame = frame(of: element) {
+            entry["frame"] = frame
+        }
         return entry
+    }
+
+    /// The element's frame as a client reads it (`AXPosition` and `AXSize`): x, y from the top left of the primary
+    /// display, width, height; nil for an element without one.
+    static func frame(of element: AccessibilityElement) -> [Double]? {
+        guard let frame = element.modern?.accessibilityFrame(), !frame.isEmpty || frame.origin != .zero else {
+            return nil
+        }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        return [Double(frame.minX), Double(top - frame.maxY), Double(frame.width), Double(frame.height)]
     }
 
     /// The `tree` command's answer.
