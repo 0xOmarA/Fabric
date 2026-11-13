@@ -12,6 +12,18 @@ import steps
 from kit import Fail, Row, row
 
 
+def act(t: Row, app: kit.App, command: str, query: str, *extra: str) -> None:
+    """`app.<command>(query, ...)`, tried again while the driver answers "no windows" (exit 2): on a Mac at full load the
+    app can be too busy to answer Accessibility for a moment. Any other failure of the action fails at once."""
+    def attempt() -> bool:
+        result = app.ax(command, query, *extra, check=False)
+        if result.returncode not in (0, 2):
+            raise Fail(f"axdrive {command} {query}: {result.stderr.strip()}")
+        return result.returncode == 0
+
+    t.wait(f"the app to answer {command} {query}", attempt, 30, interval=1.0)
+
+
 def account_tile(app: kit.App, user: matrix.User) -> Optional[Dict]:
     """The rail's account tile: the button whose label is exactly the Matrix ID of the account the window shows."""
     return app.find(role="AXButton", exact=user.user_id)
@@ -79,7 +91,7 @@ def shows_account(t: Row, app: kit.App, user: matrix.User, own_room: str, other_
     steps.wait_shows(t, app, own_room, timeout=30)
     t.check(not steps.shows(app, other_room),
             f"with {user.user_id} in view the sidebar lists “{own_room}” and not the other account's “{other_room}”")
-    app.select(f"role=AXCell;label={own_room}")
+    act(t, app, "select", f"role=AXCell;label={own_room}")
     app.wait_for(f"the composer of “{own_room}”", 15, role="AXTextArea", label="Message")
     steps.wait_shows(t, app, own_text, timeout=30)
     t.check(not steps.shows(app, other_text),
@@ -91,8 +103,8 @@ def send_from(t: Row, app: kit.App, sender: matrix.User, reader: matrix.User, ro
               other_reader: matrix.User) -> None:
     """Sends a text from the open conversation and checks on the server that `sender` sent it, once, into `room` only."""
     text = f"from {sender.localpart} {secrets.token_hex(4)}"
-    app.set("role=AXTextArea;label=Message", text)
-    app.press("role=AXButton;exact=Send")
+    act(t, app, "set", "role=AXTextArea;label=Message", text)
+    act(t, app, "press", "role=AXButton;exact=Send")
     found = t.wait(f"“{text}” on the server", lambda: [m for m in reader.texts(room) if m["body"] == text], 20)
     t.check([m["sender"] for m in found] == [sender.user_id],
             f"the server holds “{text}” once, sent by {sender.user_id} ({[m['sender'] for m in found]})")
@@ -169,7 +181,7 @@ def a6(t: Row) -> None:
     carol.send_text(alice_room, last)
     t.wait("the window to show alice", lambda: account_tile(second, alice), 30)
     steps.wait_shows(t, second, alice_name, timeout=30)
-    second.select(f"role=AXCell;label={alice_name}")
+    act(t, second, "select", f"role=AXCell;label={alice_name}")
     steps.wait_shows(t, second, last, timeout=30)
     t.note(f"alice's conversation still receives: “{last}” arrived after bob was removed")
     titles = account_menu(t, second, alice)
@@ -209,8 +221,8 @@ def remove_account(t: Row, app: kit.App, user: matrix.User) -> None:
         return False
 
     t.wait(f"Settings to show {user.user_id}'s pane with Sign Out…", ready, 60, interval=1.0)
-    app.press(f"path={pressable(app, 'Sign Out…')['path']}")
+    act(t, app, "press", f"path={pressable(app, 'Sign Out…')['path']}")
     confirm = t.wait("the sign-out question's Sign Out", lambda: pressable(app, "Sign Out"), 20)
-    app.press(f"path={confirm['path']}")
+    act(t, app, "press", f"path={confirm['path']}")
     t.note(f"signed {user.user_id} out from Settings (sidebar row {tried[-1] if tried else 'shown'}) > Sign Out… > "
            f"Sign Out")
