@@ -4,14 +4,15 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked]
                              [--configuration debug|release] [--record] [--list]
                              [--server tuwunel|synapse]
-       scripts/acceptance.sh --request-notification-permission
+       scripts/acceptance.sh --prepare-notification-identity [--no-build] [--configuration debug|release]
+       scripts/acceptance.sh --request-notification-permission | --check-notification-permission
 
   --only ROW...   the rows to run (default: every automated row)
   --configuration debug|release
                   the SwiftPM configuration of the test copy (default debug); release is the optimised build the
                   owner's app is made with, still a --suite gui copy, in its own folders beside the debug one's
-  --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
-                  number's windows have their own place on the built-in display
+  --instance N    the instance number, 1 to 3054 (default 1, and 3054 for the permission commands); runs with
+                  different numbers never meet, and each number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
   --keep          keep the instance's folder (data root, server logs, bundle copy) for a failed row's evidence
   --hidden        launch every window hidden: no display shows it, so a window on the display link gets no refreshes,
@@ -38,16 +39,25 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
                   template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
 
+  --prepare-notification-identity
+                  build the app (unless --no-build) and install it as the notification test identity's one bundle
+                  (app.fabric.mac.notifytest, "Fabric Notify Test", in .tools/notify-identity/), under the
+                  notification turn. Launches nothing and asks nothing: run it before the owner's step below
   --request-notification-permission
-                  for the owner, at the Mac, once: make or refresh the notification test identity's bundle
-                  (app.fabric.mac.notifytest, "Fabric Notify Test", in .tools/notify-identity/) and ask macOS for its
-                  notification permission. macOS shows its prompt while the permission is undecided, and the owner
-                  answers it within five minutes. Prints the permission and runs no row. Every notification row reads
-                  the permission first and is skipped while it is not given. Nothing else in the runner can show
-                  that prompt
+                  for the owner, at the Mac, once, after --prepare-notification-identity: read the test identity's
+                  notification permission and, only while macOS has had no answer, ask for it. macOS shows its
+                  request as a notification at the top right of the screen, and the owner clicks Allow; the command
+                  waits up to 30 minutes and says what to do in every case (a refused permission is switched on in
+                  System Settings > Notifications, since macOS never asks twice). Builds nothing and runs no row.
+                  Every notification row reads the permission first and is skipped while it is not given. Nothing
+                  else in the runner can show that request
+  --check-notification-permission
+                  read the test identity's notification permission and say whether the notification rows can run;
+                  asks nothing
 
 Exit status: 0 every row passed, 1 a row failed, 2 the runner could not set up. With
---request-notification-permission: 0 the permission is given, 1 it is not.
+--request-notification-permission or --check-notification-permission: 0 the permission is given, 1 it is not, 2 it
+could not be read (or the test identity is not prepared).
 """
 
 from __future__ import annotations
@@ -56,13 +66,14 @@ import argparse
 import os
 import importlib
 import inspect
+import json
 import re
 import sys
 import time
 import traceback
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import backends
 import kit
@@ -245,46 +256,140 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     return "pass" if passed else "fail"
 
 
-def request_permission(args: argparse.Namespace) -> int:
-    """The owner's one grant: reads the notification test identity's permission, asks for it only while it is not
-    given (macOS shows its prompt), and prints it. Returns 0 when it is given."""
-    instance = kit.Instance(args.instance)
+NAME = f"“{kit.NOTIFY_NAME}”"
+# What the owner's command says, by outcome (`kit.permission_step`).
+ALLOWED = (f"Allowed: {NAME} may send notifications. The notification checks can run now; nothing more is needed "
+           f"from you.")
+TO_SETTINGS = (f"{NAME} is not allowed to send notifications, and macOS will not ask again. To allow it: System "
+               f"Settings > Notifications > {kit.NOTIFY_NAME} > switch on Allow notifications, with the Banners style. "
+               f"Then run this command again; it only reads the setting and asks nothing.")
+ASKING = (f"Asking macOS whether {NAME} may send notifications. Within a few seconds a notification titled "
+          f"“{NAME} Notifications” appears at the top right of the screen. Click Allow (if it shows Options, click "
+          f"Options, then Allow). Keep this window open until you have clicked; it waits up to "
+          f"{kit.PERMISSION_ANSWER_SECONDS // 60} minutes.")
+NOT_PREPARED = (f"{NAME} is not installed yet, or its copy is older than this check: run scripts/acceptance.sh "
+                f"--prepare-notification-identity first (it builds and installs it, and asks nothing). Nothing was "
+                f"asked.")
+HIDDEN = (f"macOS has not shown the request as a banner (a Focus may be holding it). Click the date and time at the "
+          f"right of the menu bar to open Notification Center, find {NAME} and click Allow there.")
+
+
+class PromptWatch:
+    """While the owner's command waits for his answer: says once whether the request is on screen as a banner (read
+    through Notification Center's Accessibility tree, only when this shell may use Accessibility; nothing is pressed),
+    and every five minutes that it is still waiting."""
+
+    def __init__(self, readable: bool, show: Callable[[str], None] = print) -> None:
+        self.readable = readable
+        self.show = show
+        self.seen = False
+        self.hinted = not readable
+        self.next_look = 2.0
+        self.next_reminder = 300.0
+
+    def __call__(self, waited: float) -> None:
+        if not self.seen and not self.hinted and waited >= self.next_look:
+            self.next_look = waited + 2
+            if self.on_screen():
+                self.seen = True
+                self.show("The request is on screen at the top right.")
+            elif waited >= 15:
+                self.hinted = True
+                self.show(HIDDEN)
+        if waited >= self.next_reminder:
+            self.next_reminder += 300
+            self.show(f"Still waiting for your answer ({waited / 60:.0f} minutes so far).")
+
+    def on_screen(self) -> bool:
+        listed = kit.run([str(kit.AXDRIVE), "banners"], check=False).stdout.splitlines()
+        banners = [json.loads(line) for line in listed if line.startswith("{")]
+        return any(kit.NOTIFY_NAME in text for banner in banners for text in banner.get("texts", []))
+
+
+def prepare_identity(args: argparse.Namespace) -> int:
+    """Builds the driver and the shared app (unless --no-build) and installs the test identity's fixed bundle; launches
+    nothing and asks nothing, so the owner's command afterwards only reads and asks."""
+    started = time.monotonic()
     try:
-        instance.acquire()
         kit.build_driver()
-        bundles = kit.build_bundles(args.no_build, instance, args.configuration, notifying=True)
+        bundle = kit.prepare_notify_identity(args.no_build, args.configuration)
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
-        instance.release(keep=False)
         return 2
-    given = False
+    print(f"{NAME} ({kit.NOTIFYING}) is ready at {bundle}, build {kit.plist_value(bundle, 'FabricBuildID')}, after "
+          f"{time.monotonic() - started:.0f} s. Nothing was launched or asked. The owner's step now only asks: "
+          f"scripts/acceptance.sh --request-notification-permission", flush=True)
+    return 0
+
+
+def permission_command(args: argparse.Namespace, ask: bool) -> int:
+    """`--request-notification-permission` (`ask`): reads the test identity's permission and asks for it only while
+    macOS has had no answer, then says what to do next; `--check-notification-permission`: reads it and asks nothing.
+    Neither builds anything. Returns 0 when the permission is given, 1 when it is not, 2 when it could not be read."""
+    if not kit.NOTIFY_BUNDLE.exists() or not kit.supports_permission_self_tests(kit.NOTIFY_BUNDLE):
+        print(NOT_PREPARED, flush=True)
+        return 2
+    instance = kit.Instance(args.instance or kit.PERMISSION_INSTANCE)
+    step = "unknown"
     try:
+        if not kit.driver_fresh():
+            print("Compiling the runner's driver first (about a minute).", flush=True)
+        instance.acquire()
+        kit.build_driver()
         with kit.NotificationLock():
             t = None
             try:
-                t = kit.Row(instance, "PERMISSION", kit.NOTIFYING, bundles, hidden=True)
+                t = kit.Row(instance, "PERMISSION", kit.NOTIFYING, {kit.NOTIFYING: kit.NOTIFY_BUNDLE}, hidden=True,
+                            place=False)
                 permission = t.notification_permission()
-                given = kit.permission_given(permission)
-                if not given:
-                    print(f"{kit.NOTIFYING} ({kit.NOTIFY_BUNDLE}): status {permission.get('status', '?')}, alerts "
-                          f"{permission.get('alerts', '?')}. Asking now: macOS shows its prompt for "
-                          f"“{kit.NOTIFY_NAME}”; choose Allow (waits up to {kit.PERMISSION_ANSWER_SECONDS // 60} "
-                          f"minutes)", flush=True)
-                    permission = t.request_notification_permission()
-                    given = kit.permission_given(permission)
-                print(f"{kit.NOTIFYING}: status {permission.get('status', '?')}, alerts "
-                      f"{permission.get('alerts', '?')}, alert style {permission.get('alertStyle', '?')}: "
-                      + ("notification rows can run" if given else "notification rows are skipped"), flush=True)
+                step = kit.permission_step(permission)
+                if step == "ask" and ask:
+                    print(ASKING, flush=True)
+                    try:
+                        permission = t.request_notification_permission(waiting=PromptWatch(accessibility()))
+                    except kit.Fail as failure:
+                        print(f"No answer arrived ({failure}).", flush=True)
+                        permission = t.notification_permission()
+                    step = kit.permission_step(permission)
+                report(step, permission, ask)
+            except KeyboardInterrupt:
+                print("Stopped before an answer. If macOS still shows the request, click Allow and run this again.",
+                      flush=True)
             except (kit.Fail, kit.SetupError) as error:
-                print(f"the permission could not be read or asked for: {error}", file=sys.stderr)
+                print(f"The permission could not be read: {error}. Nothing was changed.", file=sys.stderr)
             finally:
                 if t is not None:
-                    t.clean(False)
+                    try:
+                        t.clean(False)
+                    except (kit.Fail, kit.SetupError, kit.SignalRefused) as error:
+                        print(f"Clean-up after the check: {error}", file=sys.stderr)
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
     finally:
         instance.release(False)
-    return 0 if given else 1
+    return {"given": 0, "unknown": 2}.get(step, 1)
+
+
+def accessibility() -> bool:
+    """Whether this shell may read other processes' windows through Accessibility (never prompts)."""
+    return kit.run([str(kit.AXDRIVE), "trusted"], check=False).stdout.strip() == "yes"
+
+
+def report(step: str, permission: Dict[str, Any], asked: bool) -> None:
+    """The one line the permission commands end with."""
+    state = (f"(status {permission.get('status', '?')}, alerts {permission.get('alerts', '?')}, alert style "
+             f"{permission.get('alertStyle', '?')})")
+    if step == "given":
+        print(f"{ALLOWED} {state}", flush=True)
+    elif step == "settings":
+        print(f"{TO_SETTINGS} {state}", flush=True)
+    elif step == "ask":
+        print(f"{NAME} has not been asked yet {state}. The owner's step asks: scripts/acceptance.sh "
+              f"--request-notification-permission" if not asked else
+              f"No answer yet {state}. If the request is still in Notification Center, click Allow there and run "
+              f"this again.", flush=True)
+    else:
+        print(f"The permission could not be read {state}. Nothing was changed.", flush=True)
 
 
 def wait_for_load(limit: float = 600) -> None:
@@ -300,7 +405,7 @@ def wait_for_load(limit: float = 600) -> None:
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(add_help=True, usage=__doc__)
     parser.add_argument("--only", nargs="+", default=[])
-    parser.add_argument("--instance", type=int, default=1)
+    parser.add_argument("--instance", type=int, default=None)
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--record", action="store_true")
@@ -313,6 +418,8 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     parser.add_argument("--request-notification-permission", action="store_true")
+    parser.add_argument("--check-notification-permission", action="store_true")
+    parser.add_argument("--prepare-notification-identity", action="store_true")
     args = parser.parse_args(argv)
 
     try:
@@ -328,15 +435,17 @@ def main(argv: List[str]) -> int:
                      + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
-    if args.request_notification_permission:
-        return request_permission(args)
+    if args.prepare_notification_identity:
+        return prepare_identity(args)
+    if args.request_notification_permission or args.check_notification_permission:
+        return permission_command(args, ask=args.request_notification_permission)
     selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)
     unknown = [r for r in selected if r not in kit.ROWS]
     if unknown:
         print(f"not automated yet: {', '.join(unknown)} (scripts/acceptance.sh --list)", file=sys.stderr)
         return 2
 
-    instance = kit.Instance(args.instance)
+    instance = kit.Instance(args.instance or 1)
     instance.homeserver = args.server
     try:
         instance.acquire()
