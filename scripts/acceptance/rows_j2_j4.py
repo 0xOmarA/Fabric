@@ -18,6 +18,7 @@ import http.client
 import http.server
 import io
 import json
+import os
 import queue
 import re
 import secrets
@@ -529,23 +530,33 @@ def private_bundle(t: Row) -> None:
     on the Mac: the preferences live in this copy's Info.plist and apply to its processes alone.
 
     Then shows that it took: the copy's executable, given a refused role argument, logs that argument as a private
-    value and exits before any role code runs; the unified log must show the argument in clear."""
+    value and exits before any role code runs; the unified log must show the argument in clear. The executable starts
+    with the row's data root, keychain run and agent label, as every launch of the row does: without them the copy
+    refuses earlier, at its isolation check ("refused to start"), and never reads its arguments."""
     info = t.bundle / "Contents" / "Info.plist"
     kit.run(["/usr/bin/plutil", "-replace", "OSLogPreferences", "-json", json.dumps(PRIVATE_LOGGING), str(info)])
     kit.run([str(kit.REPO / "scripts" / "bundle.sh"), "sign", str(t.bundle)], timeout=300)
     canary = f"role-canary-{secrets.token_hex(4)}"
+    isolation = {"FABRIC_DATA_ROOT": str(t.root), "FABRIC_KEYCHAIN_RUN": t.keychain_run, "FABRIC_AGENT_LABEL": t.instance.label}
+    t.refuse_unless_contained(isolation)
     since = datetime.now()
     probe = subprocess.Popen([str(t.bundle / "Contents" / "MacOS" / "Fabric"), canary], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, **isolation})
     try:
         probe.wait(180)  # a freshly signed executable's first start waits for the system's code check
     except subprocess.TimeoutExpired:
         probe.kill()
         t.note("the copy's executable had not exited 180 s after it was started with a refused role argument; stopped it")
-    refused = t.wait("the refused role argument in the unified log",
-                     lambda: [e.get("eventMessage", "") for e in
-                              log_show(since, f'subsystem == "{SUBSYSTEM}" AND eventMessage CONTAINS "refused role argument"',
-                                       timeout=120) if e.get("eventMessage")], 120, interval=3)
+    try:
+        refused = t.wait("the refused role argument in the unified log",
+                         lambda: [e.get("eventMessage", "") for e in
+                                  log_show(since, f'processID == {probe.pid} AND subsystem == "{SUBSYSTEM}" AND '
+                                                  'eventMessage CONTAINS "refused role argument"', timeout=120)
+                                  if e.get("eventMessage")], 120, interval=3)
+    except Fail:
+        said = [e.get("eventMessage", "") for e in log_show(since, f"processID == {probe.pid}", timeout=120) if e.get("eventMessage")]
+        raise Fail(f"the copy started with a refused role argument (pid {probe.pid}, exit {probe.returncode}) logged no "
+                   f"refused role argument; it logged: {said[-3:] or 'nothing'}") from None
     t.check(any(canary in line for line in refused),
             f"private values of the row's processes are shown: the copy logged its refused argument as “{refused[-1]}”")
 

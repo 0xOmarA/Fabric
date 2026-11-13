@@ -1,8 +1,8 @@
 """The type-check pass of scripts/typecheck-tests.sh: every test target's function bodies type-checked against the
 modules a build folder holds, with no code generation and no linking.
 
-Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2] [--slots N]
-                          [--flags-from-library]
+Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2]... [--slots N]
+                          [--flags-from-library] [--changed FILE] [--select-to FILE]
 
 The compiler flags come from the build folder's newest build description that holds a test target's compile task (its
 `task-store.msgpack`, the driver arguments the build service ran): every flag that makes an output (objects, the
@@ -20,6 +20,10 @@ since that description was written is checked too; with `--sources TARGET=FOLDER
 Swift file under FOLDER instead (the tooling test's planted breaks). A target with many files is split into parallel
 batches; the targets run largest first within a budget of `--slots` compiler processes. Each target's compiler error
 lines are printed as the compiler wrote them, without colour codes, and the pass exits 1 when any target fails.
+
+With `--changed FILE` (changed paths relative to the package root, one per line) only the test targets `affected`
+names are checked; with `--select-to FILE` the pass writes the names of the targets it would check to FILE, comma
+separated, and checks nothing.
 """
 import argparse
 import concurrent.futures
@@ -275,12 +279,41 @@ class Slots:
             self.condition.notify_all()
 
 
+def affected(package, changed):
+    """The test targets a change can break and why: `None` (every test target) when the change touches the manifest or a
+    Swift file outside every target, else the test targets that hold a changed file or depend, directly or not, on a
+    target that does. `package` is `swift package describe`'s output, `changed` the changed paths relative to its root."""
+    targets = {t["name"]: t for t in package["targets"]}
+    folders = sorted(((t["path"].rstrip("/") + "/", name) for name, t in targets.items()), reverse=True)
+    touched = set()
+    for path in changed:
+        if os.path.basename(path) in ("Package.swift", "Package.resolved") and "/" not in path:
+            return None, f"{path} changed"
+        owner = next((name for folder, name in folders if path.startswith(folder)), None)
+        if owner:
+            touched.add(owner)
+        elif path.endswith(".swift") and path.split("/")[0] in ("Sources", "Tests"):
+            return None, f"{path} lies in no target"
+
+    def reaches(name, seen):
+        for dependency in targets[name].get("target_dependencies", []):
+            if dependency in targets and dependency not in seen:
+                seen.add(dependency)
+                reaches(dependency, seen)
+        return seen
+
+    tests = {name for name, t in targets.items() if t["type"] == "test" and ({name} | reaches(name, set())) & touched}
+    return tests, "changed: " + (", ".join(sorted(touched)) or "no target")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch-path", required=True)
     parser.add_argument("--describe")
     parser.add_argument("--sources", action="append", default=[])
-    parser.add_argument("--only")
+    parser.add_argument("--changed")
+    parser.add_argument("--select-to")
+    parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--slots", type=int, default=12)
     parser.add_argument("--working-directory", default=os.getcwd())
     parser.add_argument("--flags-from-library", action="store_true")
@@ -289,15 +322,28 @@ def main():
     overrides = dict(item.split("=", 1) for item in options.sources)
     describe = {}
     package = None
+    selected = None
     if options.describe:
         package = json.load(open(options.describe))
+        if options.changed:
+            changed = [line.strip() for line in open(options.changed) if line.strip()]
+            selected, reason = affected(package, changed)
+            count = sum(t["type"] == "test" for t in package["targets"])
+            print(f"typecheck-tests: {len(changed)} changed files ({reason}); checking "
+                  f"{count if selected is None else len(selected)} of {count} test targets", flush=True)
         describe = {t["name"]: t for t in package["targets"] if t["type"] == "test"}
         root = os.path.dirname(os.path.abspath(options.describe)) if "path" not in package else package["path"]
         for entry in describe.values():
             entry["path"] = os.path.join(root, entry["path"])
     targets = sorted(set(describe) | set(overrides))
-    if options.only:
-        targets = [t for t in targets if t in options.only.split(",")]
+    if selected is not None:
+        targets = [t for t in targets if t in selected or t in overrides]
+    for only in options.only:
+        targets = [t for t in targets if t in only.split(",")]
+    if options.select_to:
+        with open(options.select_to, "w") as handle:
+            handle.write(",".join(targets))
+        sys.exit(0)
     if not targets:
         raise SystemExit("typecheck-tests: no test target to check")
     template, template_name, origin = template_from(scratch, set(targets) | set(describe), options.flags_from_library)

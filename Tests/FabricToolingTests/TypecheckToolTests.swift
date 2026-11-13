@@ -14,6 +14,7 @@ import Testing
 /// library's flags taken on purpose, the tool's path when SwiftPM keeps no test target's task. Both targets depend only
 /// on modules this bundle depends on, so the folder holds them whenever this test runs, whatever else was built there.
 /// A folder with no usable description fails the test with the tool's reason in the issue, never passes it.
+/// `--changed`'s choice of test targets is checked on a small package description of its own.
 @Suite(.scratchDirectory)
 struct TypecheckToolTests {
     /// Gives the bundle this test runs from, whose build folder the tool checks against.
@@ -113,6 +114,56 @@ struct TypecheckToolTests {
             URL(filePath: "/bin/bash"),
             arguments: [Tooling.script("typecheck-tests.sh").path(percentEncoded: false), "--no-build", "--scratch-path", scratchPath, "--slots", "4"] + arguments)
         return (result.status, result.standardOutput + result.standardError)
+    }
+
+    /// A package description of three library targets and four test targets: `Base` at the bottom, `Middle` on it,
+    /// `Side` alone; `BaseTests` on `Base`, `MiddleTests` on `Middle`, `SideTests` on `Side`, `LoneTests` on nothing.
+    static let package = """
+        {"path": "/package", "targets": [
+          {"name": "Base", "type": "library", "path": "Sources/Base", "sources": ["Base.swift"], "target_dependencies": []},
+          {"name": "Middle", "type": "library", "path": "Sources/Middle", "sources": ["Middle.swift"], "target_dependencies": ["Base"]},
+          {"name": "Side", "type": "library", "path": "Sources/Side", "sources": ["Side.swift"]},
+          {"name": "BaseTests", "type": "test", "path": "Tests/BaseTests", "sources": ["A.swift"], "target_dependencies": ["Base"]},
+          {"name": "MiddleTests", "type": "test", "path": "Tests/MiddleTests", "sources": ["A.swift"], "target_dependencies": ["Middle"]},
+          {"name": "SideTests", "type": "test", "path": "Tests/SideTests", "sources": ["A.swift"], "target_dependencies": ["Side"]},
+          {"name": "LoneTests", "type": "test", "path": "Tests/LoneTests", "sources": ["A.swift"], "target_dependencies": []}
+        ]}
+        """
+
+    /// `--changed` checks the test targets that hold a changed file or depend on one through any chain, every test
+    /// target when the manifest or a Swift file of `Sources` or `Tests` in no target changed, and none for a change
+    /// outside the package's targets.
+    @Test(arguments: [
+        (["Sources/Middle/Middle.swift"], "MiddleTests"),
+        (["Sources/Base/Base.swift"], "BaseTests,MiddleTests"),
+        (["Tests/LoneTests/A.swift", "docs/WORKING.md"], "LoneTests"),
+        (["Sources/Side/Side.swift", "Sources/Middle/Middle.swift"], "MiddleTests,SideTests"),
+        (["Package.swift"], "BaseTests,LoneTests,MiddleTests,SideTests"),
+        (["Sources/Orphan/Stray.swift"], "BaseTests,LoneTests,MiddleTests,SideTests"),
+        (["scripts/acceptance/axdrive.swift", "docs/WORKING.md"], ""),
+        (["Sources/MiddleExtra/Other.swift"], "BaseTests,LoneTests,MiddleTests,SideTests"),
+    ])
+    func changedFilesSelectTheTestTargetsThatCanBreak(changed: [String], expected: String) async throws {
+        // Arrange
+        let folder = try Tooling.makeScratchDirectory()
+        let description = folder.appending(path: "package.json")
+        let list = folder.appending(path: "changed.txt")
+        let selected = folder.appending(path: "selected")
+        try Self.package.write(to: description, atomically: true, encoding: .utf8)
+        try (changed.joined(separator: "\n") + "\n").write(to: list, atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: [
+                "-I", Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false), "--scratch-path", folder.path(percentEncoded: false),
+                "--describe", description.path(percentEncoded: false), "--changed", list.path(percentEncoded: false),
+                "--select-to", selected.path(percentEncoded: false),
+            ])
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardOutput)\(result.standardError)")
+        #expect(try String(contentsOf: selected, encoding: .utf8) == expected, "\(result.standardOutput)")
     }
 
     /// The SwiftPM build folder of this bundle: the folder holding the `out` folder the bundle lies in.

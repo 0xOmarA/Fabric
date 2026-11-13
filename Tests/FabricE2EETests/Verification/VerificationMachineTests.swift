@@ -273,7 +273,8 @@ struct VerificationMachineTests {
     }
 
     /// Self-verification without the secrets: the deadline ends it `verifiedWithoutSecrets` naming the missing
-    /// secrets, and a retry asks the verified device again without a new SAS (C68).
+    /// secrets, and a retry asks the verified device again without a new SAS (C68), the flow staying ended: an ended
+    /// flow never moves again (the owner's log: a retried flow went from done back to waiting for secrets).
     @Test func secretsDeadlineEndsTypedAndRetryAsksAgain() throws {
         // Arrange
         var generator = SplitMix(seed: 9)
@@ -294,10 +295,41 @@ struct VerificationMachineTests {
         // Assert
         #expect(timedOut.phase == .done(.verifiedWithoutSecrets(missing: [.crossSigningSelfSigning, .crossSigningUserSigning])))
         #expect(retried.effects == [.requestSecrets([.crossSigningSelfSigning, .crossSigningUserSigning], from: other.device)])
-        guard case .awaitingSecrets(let pending) = retried.phase else {
-            Issue.record("the retry did not wait for secrets")
+        #expect(retried.phase == timedOut.phase)
+    }
+
+    /// A new Mac verified by another of its user's devices finishes as soon as its own signature is confirmed and the
+    /// three cross-signing keys arrived, whether or not the backup key came: the owner's Element sent the cross-signing
+    /// keys and never the backup key, and the box said "Finishing verification…" for 64 seconds more. Without the
+    /// backup key it ends `verifiedWithoutSecrets` naming only that key (the sheet then says the recovery key restores
+    /// the older messages); with it, `verified`. A secret that comes later is still kept (`SecretReceipt`).
+    @Test func selfVerificationFinishesWithoutWaitingForTheBackupKey() throws {
+        // Arrange
+        var generator = SplitMix(seed: 11)
+        let alice = try MachineFixtures.alice(using: &generator)
+        let other = PartyKeys(user: alice.user, device: try DeviceId("OTHERDEV"), deviceKey: alice.deviceKey, master: alice.master)
+        let pinned = PinnedKeys(device: other.device, deviceKey: other.deviceKey.publicKey, masterKey: alice.master.publicKey)
+        let subjects = VerifiedSubjects(user: alice.user, device: other.device, masterKey: alice.master.publicKey)
+        let requested: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning, .megolmBackupV1]
+        let signing = VerificationPhase.awaitingSecrets(
+            PendingSecrets(
+                subjects: subjects, requested: requested, received: [.crossSigningSelfSigning, .crossSigningUserSigning], selfSignature: .uploading))
+        var withoutBackup = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: pinned, phase: signing, using: &generator)
+        var withBackup = try MachineFixtures.party(alice, peer: other, peerDevice: other.device, pinned: pinned, phase: signing, using: &generator)
+
+        // Act
+        let signed = withoutBackup.apply(.signaturesConfirmed([.ownDevice]))
+        let lastKey = withoutBackup.apply(.secretStored(.crossSigningMaster))
+        _ = withBackup.apply(.secretStored(.megolmBackupV1))
+        _ = withBackup.apply(.signaturesConfirmed([.ownDevice]))
+        let complete = withBackup.apply(.secretStored(.crossSigningMaster))
+
+        // Assert
+        guard case .awaitingSecrets = signed.phase else {
+            Issue.record("the flow ended before the master key came: \(signed.phase)")
             return
         }
-        #expect(pending.requested == [.crossSigningSelfSigning, .crossSigningUserSigning])
+        #expect(lastKey.phase == .done(.verifiedWithoutSecrets(missing: [.megolmBackupV1])))
+        #expect(complete.phase == .done(.verified(subjects)))
     }
 }

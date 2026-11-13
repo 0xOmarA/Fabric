@@ -88,3 +88,4 @@ Tests/FabricCapabilityTests/:TransportResponse  # boundary: the identity server 
 Tests/FabricCapabilityTests/:ResponseHeaders  # boundary: the identity server stand-in's answer headers on the app's transport seam
 Tests/FabricCapabilityTests/:ResponseHeaders.Field  # boundary: one header field of the identity server stand-in's answers
 Tests/FabricCapabilityTests/:LogExportEntry  # value: one unified-log entry the secrets checks write through the export format, as the export makes one of each entry it reads
+Tests/FabricCapabilityTests/:OpenConnectionLedger  # boundary: the debug build's record of the process's open SQLite connections, read by the sign-out check to name who opened a file it finds still held; it observes the app and is none of its subjects
