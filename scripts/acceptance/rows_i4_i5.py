@@ -216,12 +216,33 @@ def proxy_for(t: Row, server: Any) -> HoldingProxy:
 # MARK: I4
 
 
+BIDI_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def plain(text: str) -> str:
+    """`text` without the invisible direction marks the app wraps names and numbers in (U+2068 ... U+2069)."""
+    return text.translate(BIDI_MARKS)
+
+
+def label_of(node: Dict[str, Any]) -> str:
+    return plain(" ".join(node.get(k, "") or "" for k in ("title", "description", "value")))
+
+
 def echo_rows(app: Any, text: str) -> List[Dict[str, Any]]:
-    """The conversation rows that carry `text`: timeline rows are single Accessibility groups whose label is the
-    sender, the time, the text and the send state (TimelineRowDescription). The room list's preview and the composer
-    are other roles, so they never count."""
-    return [n for n in app.tree() if n["role"] == "AXGroup"
-            and text in (n.get("title", "") + " " + n.get("description", "") + " " + n.get("value", ""))]
+    """The conversation's rows that carry `text`: timeline messages are `AXCell`s inside the table labelled
+    "Messages", each labelled with the sender, the time, the text and the send state (TimelineRowDescription). The
+    room list ("Rooms") shows a preview of the same text in its own cells, and the composer holds it before Send, so
+    only cells under the Messages table count."""
+    tree = app.tree()
+    tables = [n["path"] for n in tree if plain(n.get("description", "") or n.get("title", "")) == "Messages"
+              and n["role"] in ("AXTable", "AXOutline", "AXList", "AXScrollArea", "AXGroup")]
+    return [n for n in tree if n["role"] == "AXCell" and text in label_of(n)
+            and (not tables or any(n["path"].startswith(path + "/") for path in tables))]
+
+
+def shows(app: Any, text: str) -> bool:
+    """Whether any node of the window carries `text`, direction marks ignored."""
+    return any(text in label_of(n) for n in app.tree())
 
 
 class Sampler:
@@ -234,7 +255,7 @@ class Sampler:
 
     def read(self) -> List[str]:
         start = time.monotonic()
-        labels = [n.get("description") or n.get("title") or "" for n in echo_rows(self.app, self.text)]
+        labels = [label_of(n) for n in echo_rows(self.app, self.text)]
         self.readings.append((start, time.monotonic(), labels))
         return labels
 
@@ -260,21 +281,19 @@ def echo_while_held(t: Row, app: Any, proxy: HoldingProxy, hold: Hold, text: str
         t.wait(f"the echo of “{text}” in the conversation", lambda: sampler.read(), 30, interval=0)
     except Fail as failure:
         tree = app.tree()
-        carrying = [f"{n['role']}/{n.get('subrole', '')} at {n['path']}" for n in tree
-                    if text in " ".join(n.get(k, "") or "" for k in ("title", "description", "value"))]
-        groups = [(n.get("description") or n.get("title") or "")[:90] for n in tree if n["role"] == "AXGroup"
-                  and (n.get("description") or n.get("title"))][-6:]
+        carrying = [f"{n['role']}/{n.get('subrole', '')} at {n['path']}" for n in tree if text in label_of(n)]
+        groups = [label_of(n).strip()[:90] for n in tree if n["role"] == "AXCell" and label_of(n).strip()][-6:]
         # Tell an echo that waits for the network from a message the window never exposes: answer the send and see
         # whether the message appears then.
         hold.released.set()
         try:
-            t.wait("the message to appear once the send was answered", lambda: steps.shows(app, text), 30)
+            t.wait("the message to appear once the send was answered", lambda: shows(app, text), 30)
             after = "it appeared only after the send was answered: the echo waits for the network"
         except Fail:
             after = "it did not appear after the answer either: the window does not expose the message at all"
         raise Fail(f"{failure}; the send {'had reached the proxy' if hold.exchange else 'had not reached the proxy'} "
                    f"after {sampler.readings and len(sampler.readings)} readings; nodes carrying the text: "
-                   f"{carrying or 'none'}; the window's last labelled groups: {groups or 'none'}; {after}") from None
+                   f"{carrying or 'none'}; the window's last labelled cells: {groups or 'none'}; {after}") from None
     start, end, _ = sampler.readings[-1]
     answered = hold.exchange is not None and hold.exchange.answered is not None
     t.check(not answered, f"the echo stood in the conversation while the server's answer to the send was held "
