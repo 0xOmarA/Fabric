@@ -22,6 +22,7 @@ import subprocess
 import threading
 import time
 import urllib.parse
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -66,6 +67,7 @@ class HoldingProxy:
         self.url = f"http://127.0.0.1:{port}"
         self.sends: List[Dict[str, Any]] = []
         self.requests = 0
+        self.recent: deque = deque(maxlen=400)
         self.hold: Optional[Hold] = None
         self.lock = threading.Lock()
         self.connections: Set[socket.socket] = set()
@@ -166,6 +168,7 @@ class HoldingProxy:
         send = parse_send(handler.command, path)
         with self.lock:
             self.requests += 1
+            self.recent.append(entry)
         if send:
             entry.update(send)
             entry["pid"], entry["command"] = client_process(handler.client_address[1])
@@ -248,6 +251,13 @@ class HoldingProxy:
             handler.connection.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
+    def recent_requests(self, since: float, skip: Tuple[str, ...] = ("/sync",)) -> List[str]:
+        """The requests since `since` other than those whose path holds one of `skip`, as "METHOD path -> status"."""
+        with self.lock:
+            entries = [dict(e) for e in self.recent if e["at"] >= since]
+        return [f"{e['method']} {urllib.parse.urlparse(e['path']).path} -> {e.get('status', 'open')}"
+                for e in entries if not any(word in e["path"] for word in skip)]
 
     def sends_into(self, room: str, since: float = 0.0) -> List[Dict[str, Any]]:
         with self.lock:
@@ -423,9 +433,16 @@ WAITING = ("sending",)
 FAILED = ("not sent", "not delivered")
 
 
+def timeline_cells(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The cells of the window's tables except the room list's, top to bottom. A timeline message's cell is labelled
+    "sender, time, text[, state]"; a room-list cell starts with the room's name, and every room of these rows is named
+    "L1 …" or "L2 …", which no sender's name is."""
+    return [n for n in tree if n["role"] == "AXCell" and not label(n).startswith(("L1 ", "L2 "))]
+
+
 def message_rows(app: kit.App, text: str) -> List[Dict[str, Any]]:
-    """The timeline rows whose label holds `text`, top to bottom."""
-    return [n for n in app.tree() if n["role"] == "AXRow" and text in (n.get("description", "") + n.get("title", ""))]
+    """The timeline cells whose label holds `text`, top to bottom."""
+    return [n for n in timeline_cells(app.tree()) if text in label(n)]
 
 
 def label(node: Dict[str, Any]) -> str:
@@ -439,6 +456,19 @@ def state_of(node: Dict[str, Any], text: str) -> str:
         if word in tail:
             return tail.strip(", ")
     return "sent"
+
+
+def wait_rows(t: Row, app: kit.App, what: str, predicate: Callable[[], Any], timeout: float) -> Any:
+    """`t.wait`, failing with the labels of the timeline's rows as the window last showed them."""
+    try:
+        return t.wait(what, predicate, timeout)
+    except Fail as failure:
+        tree = app.tree()
+        rows = [label(n) for n in timeline_cells(tree)]
+        holding = [{k: n.get(k) for k in ("path", "role", "subrole", "title", "description", "value")}
+                   for n in tree if any(word in (n.get(k) or "") for word in ("L1 ", "L2 ")
+                                        for k in ("title", "description", "value"))]
+        raise Fail(f"{failure}; the window's rows: {rows[-8:]}; elements holding the row's texts: {holding[:12]}") from None
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
@@ -514,13 +544,23 @@ def l1(t: Row) -> None:
     app: Optional[kit.App] = None
     signed_in = False
     failures: List[str] = []
-    sent: List[Tuple[str, str, str]] = []  # (case, room, text)
+    sent: List[Tuple[str, str, str]] = []  # (case, room, text) of the cases that passed
+    typed: List[Tuple[str, str, str]] = []  # of every case that reached the composer
     for point, how in POINTS:
         for kind in ("plain", "encrypted"):
             case = f"{kind} room, {point}"
             name, room = rooms[kind]
             env = {"FABRIC_CRASH_POINTS": "send.afterFreezeBeforePut=terminate"} if point == "before" else {}
             if app is None or env or not app.alive():
+                if env:
+                    # A launch with the crash point would die on any earlier send still on its way.
+                    on_server = lambda c, r, x: server_copies(alice, bob, nio, peer, r, x,  # noqa: E731
+                                                              r == rooms["encrypted"][1]) >= 1
+                    if not poll(lambda: all(on_server(*entry) for entry in typed), 120):
+                        pending = [c for c, r, x in typed if not on_server(c, r, x)]
+                        failures.append(f"{case}: not run, since the sends of {pending} never reached the server")
+                        t.note(f"NOT RUN {case}: the sends of {pending} never reached the server")
+                        continue
                 if app is not None and app.alive():
                     kill9(t, app)  # the previous case's checker, with nothing left to send
                 app = t.launch(extra_env=env)
@@ -533,6 +573,7 @@ def l1(t: Row) -> None:
                 signed_in = True
             try:
                 text = f"L1 {case} {secrets.token_hex(4)}"
+                typed.append((case, room, text))
                 result = l1_case(t, app, proxy, agents, apps, alice, bob, nio, peer, point, kind, name, room, text)
                 sent.append((case, room, text))
                 t.note(f"{case}: {result}")
@@ -547,7 +588,7 @@ def l1(t: Row) -> None:
         if copies != 1:
             failures.append(f"{case}: at the end the server holds “{text}” {copies} times")
     pids = list(apps) + sorted(agents.pids)
-    found = leaks(t, pids, [text for _, _, text in sent] + [alice.password])
+    found = leaks(t, pids, [text for _, _, text in typed] + [alice.password])
     if found:
         failures.append(f"message text or the password in the unified log: {found[:3]}")
     else:
@@ -573,7 +614,12 @@ def l1_case(t: Row, app: kit.App, proxy: HoldingProxy, agents: AgentWatch, apps:
     before = {e["event_id"] for e in events_from(bob, room, alice.user_id)}
     started = time.monotonic()
     hold = proxy.arm(room, "request" if point == "in flight" else "answer") if point != "before" else None
-    send(app, text)
+    try:
+        send(app, text)
+    except Fail:
+        if point != "before" or app.alive():
+            raise
+        # The crash point killed the app while the driver was still pressing Send (AXError -25204).
     killed = app.pid
     if point == "before":
         t.wait("the app to end itself at send.afterFreezeBeforePut", lambda: not app.alive(), 90)
@@ -582,7 +628,11 @@ def l1_case(t: Row, app: kit.App, proxy: HoldingProxy, agents: AgentWatch, apps:
             raise Fail(f"the app sent {len(early)} request(s) into the room before it died at the crash point: {early}")
     else:
         assert hold is not None
-        t.wait(f"the proxy to hold the send's {hold.stage}", hold.holding.is_set, 90)
+        try:
+            t.wait(f"the proxy to hold the send's {hold.stage}", hold.holding.is_set, 90)
+        except Fail as failure:
+            raise Fail(f"{failure}; the window shows {[label(n) for n in message_rows(app, text)]}; the requests "
+                       f"since Send: {proxy.recent_requests(started)[-25:]}") from None
         if hold.entry and hold.entry.get("pid") != killed:
             raise Fail(f"the held send came from {who(hold.entry.get('pid'), apps, agents)}, not the app")
         if point == "answered":
@@ -655,6 +705,7 @@ def l2(t: Row) -> None:
     apps = {app.pid: "the app"}
     steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
     open_room(t, app, name)
+    t.wait("the window to show no out-of-reach line while the server answers", lambda: offline_said(app) is None, 60)
 
     proxy.down()
     went = time.monotonic()
@@ -669,11 +720,12 @@ def l2(t: Row) -> None:
         rows = [message_rows(on, text) for text in texts]
         if not all(len(r) == 1 and state_of(r[0], text) == "sending" for r, text in zip(rows, texts)):
             return None
-        tree = [label(n) for n in on.tree() if n["role"] == "AXRow"]
+        tree = [label(n) for n in timeline_cells(on.tree())]
         order = [next(i for i, words in enumerate(tree) if text in words) for text in texts]
         return [label(r[0]) for r in rows] if order == sorted(order) else None
 
-    shown = t.wait("the three messages to stand in the conversation as sending, in order", lambda: waiting(app), 60)
+    shown = wait_rows(t, app, "the three messages to stand in the conversation as sending, in order",
+                      lambda: waiting(app), 60)
     t.note(f"offline, the conversation shows the three sends in order as waiting: {shown}")
     t.check(not proxy.sends_into(room), "nothing reached the server while it was out of reach")
 
@@ -682,7 +734,8 @@ def l2(t: Row) -> None:
     second = t.launch()
     apps[second.pid] = "the relaunched app"
     open_room(t, second, name)
-    shown = t.wait("the three messages to stand as sending, in order, after the relaunch", lambda: waiting(second), 90)
+    shown = wait_rows(t, second, "the three messages to stand as sending, in order, after the relaunch",
+                      lambda: waiting(second), 90)
     t.note(f"after Quit and relaunch, still offline, the conversation shows them in order as waiting: {shown}")
     said = t.wait("the relaunched window to say the server is out of reach", lambda: offline_said(second), 120)
     t.note(f"the relaunched window says “{said}”")
@@ -704,7 +757,7 @@ def l2(t: Row) -> None:
             return [label(r[0]) for r in rows]
         return None
 
-    shown = t.wait("the window to show each message once, as sent", delivered, 60)
+    shown = wait_rows(t, second, "the window to show each message once, as sent", delivered, 60)
     t.note(f"the window shows each once, as sent: {shown}")
     bodies = [e.get("content", {}).get("body") for e in events_from(bob, room, alice.user_id)]
     ours = [b for b in bodies if b in texts]
