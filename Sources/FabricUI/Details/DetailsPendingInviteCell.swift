@@ -52,9 +52,13 @@ final class DetailsPendingInviteCell: NSView {
         for view in [glyph, name, kind, revoke] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel([invite.name, L10n.detailsInvitedByEmail()].joined(separator: ", "))
+        // VoiceOver reads the invitation through a target inside the cell (`RowPressTarget`): AppKit serves this view as
+        // the row's cell, and a name on the cell itself is read again over what it holds. Revoke is a button of its own.
+        let spoken = [invite.name, L10n.detailsInvitedByEmail()].joined(separator: ", ")
+        let target = RowPressTarget()
+        target.install(in: self)
+        target.role = .staticText
+        target.read = { spoken }
     }
 
     /// Rows are built in code only.

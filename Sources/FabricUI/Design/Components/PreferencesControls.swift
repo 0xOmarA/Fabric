@@ -509,9 +509,83 @@ package struct PrefsSecureInput: View {
         self.content = content
     }
 
-    /// The field.
+    /// The field: AppKit's secure field inside Slack's chrome, since SwiftUI's `SecureField` never hands a value set
+    /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
+    /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        SecureField(text: $text, prompt: Text(verbatim: "")) { Text(label) }.labelsHidden().textContentType(content).focused($focused).prefsField(focused: focused).accessibilityLabel(label)
+        PrefsSecureField(label: label, text: $text, content: content, focused: $focused).prefsField(focused: focused)
+    }
+}
+
+/// The secure field of `PrefsSecureInput`: an `AccessibleSecureField`, borderless, in the chrome's font and ink, whose
+/// typed and Accessibility-set text reach `text` alike, and whose editing reaches `focused`.
+struct PrefsSecureField: NSViewRepresentable {
+    /// What VoiceOver reads it as.
+    let label: String
+    /// The text.
+    @Binding var text: String
+    /// The content type the system's password suggestions read.
+    let content: NSTextContentType?
+    /// Whether the field is being edited, which draws the chrome's focus look.
+    var focused: FocusState<Bool>.Binding
+
+    /// The field.
+    func makeNSView(context: Context) -> AccessibleSecureField {
+        let field = AccessibleSecureField()
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = FabricFont.font(.prefsBody)
+        field.textColor = FabricColor.color(.bodyText)
+        field.contentType = content
+        field.cell?.isScrollable = true
+        field.setVoiceOverLabel(label)
+        field.delegate = context.coordinator
+        field.stringValue = text
+        return field
+    }
+
+    /// Follows `text` when the sheet changes it (a cleared field after a failure).
+    func updateNSView(_ field: AccessibleSecureField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text {
+            field.stringValue = text
+        }
+    }
+
+    /// The field's delegate, which hands its edits to `text`.
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    /// Hands the field's edits and editing state to the SwiftUI side.
+    @MainActor
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        /// The representable, kept current by `updateNSView`.
+        var parent: PrefsSecureField
+
+        /// A delegate for `parent`.
+        init(_ parent: PrefsSecureField) {
+            self.parent = parent
+        }
+
+        /// A typed or Accessibility-set change.
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else {
+                return
+            }
+            parent.text = field.stringValue
+        }
+
+        /// The edit began.
+        func controlTextDidBeginEditing(_ notification: Notification) {
+            parent.focused.wrappedValue = true
+        }
+
+        /// The edit ended.
+        func controlTextDidEndEditing(_ notification: Notification) {
+            parent.focused.wrappedValue = false
+        }
     }
 }
 

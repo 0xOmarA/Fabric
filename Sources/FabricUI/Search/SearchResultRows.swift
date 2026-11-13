@@ -145,10 +145,30 @@ func searchLabel(_ font: NSFont, lines: Int = 1) -> NSTextField {
 /// The base of every row of the results list: flipped, drawing no table selection, its colours re-resolved when the
 /// appearance changes.
 package class SearchRowView: NSTableRowView {
+    /// The element VoiceOver reads and presses for the row (`RowPressTarget`), installed once the row says what it reads
+    /// as: a press on the cell AppKit makes of the row view answers failure out of process although it acts.
+    package let pressTarget = RowPressTarget()
+    /// What the row reads.
+    private var spoken = ""
+
     /// A row.
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+    }
+
+    /// Whether the row reads through its target: it said what it reads as.
+    private(set) var readsThroughTarget = false
+
+    /// Makes the row read as `role` named `label`, through its target.
+    func reads(as role: NSAccessibility.Role, _ label: String) {
+        if !readsThroughTarget {
+            readsThroughTarget = true
+            pressTarget.install(in: self)
+            pressTarget.read = { [weak self] in self?.spoken }
+        }
+        pressTarget.role = role
+        spoken = label
     }
 
     /// Rows are built in code only.
@@ -202,9 +222,7 @@ final class SearchNoteRowView: SearchRowView {
         text.textColor = FabricColor.color(.metaText)
         addSubview(shield)
         addSubview(text)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text.stringValue)
+        reads(as: .staticText, text.stringValue)
     }
 
     /// Notes are built in code only.
@@ -249,9 +267,7 @@ final class SearchGroupHeaderView: SearchRowView {
         showAll.target = target
         showAll.action = action
         addSubview(showAll)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(title.stringValue)
+        reads(as: .group, title.stringValue)
     }
 
     /// Headers are built in code only.
@@ -325,9 +341,7 @@ final class SearchConversationRowView: SearchRowView {
         for view in [name, shield, line] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel("\(conversation.name), \(line.stringValue)")
+        reads(as: .cell, "\(conversation.name), \(line.stringValue)")
         refreshColours()
     }
 
@@ -435,9 +449,7 @@ package final class SearchMessageCardView: SearchRowView {
         for view in [contextGlyph, context, chip, time, avatar, name, body] as [NSView] {
             surface.addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(SearchWords.spoken(card))
+        reads(as: .cell, SearchWords.spoken(card))
         refreshColours()
     }
 
@@ -668,9 +680,7 @@ final class SearchDocumentRowView: SearchRowView {
         for view in [tile, name, line] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel("\(file.name), \(line.stringValue)")
+        reads(as: .cell, "\(file.name), \(line.stringValue)")
         refreshColours()
     }
 
@@ -769,9 +779,7 @@ package final class SearchEmptyRowView: SearchRowView {
         for view in [title, hint] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel("\(title.stringValue). \(hint.stringValue)")
+        reads(as: .staticText, "\(title.stringValue). \(hint.stringValue)")
     }
 
     /// Rows are built in code only.
@@ -903,15 +911,14 @@ package final class SearchServerRowView: SearchRowView {
             sentence.isHidden = false
             sentence.stringValue = SearchWords.serverRow(state)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(sentence.isHidden ? button.title : sentence.stringValue)
+        reads(as: .button, sentence.isHidden ? button.title : sentence.stringValue)
+        pressTarget.press = { [weak self] in self?.pressShown() ?? false }
         needsLayout = true
     }
 
     /// VoiceOver's press on the row presses the button it shows (Search Older Messages on the Server, or Try Again); a
     /// row showing only its sentence does nothing.
-    override package func accessibilityPerformPress() -> Bool {
+    func pressShown() -> Bool {
         guard let shown = [button, retry].first(where: { !$0.isHidden && $0.isEnabled }) else {
             return false
         }
@@ -960,9 +967,7 @@ final class SearchFootnoteRowView: SearchRowView {
         text.textColor = FabricColor.color(.metaText)
         text.alignment = .center
         addSubview(text)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text.stringValue)
+        reads(as: .staticText, text.stringValue)
     }
 
     /// Rows are built in code only.
@@ -998,9 +1003,7 @@ final class SearchUnavailableRowView: SearchRowView {
         for view in [triangle, sentence, retry] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(sentence.stringValue)
+        reads(as: .staticText, sentence.stringValue)
     }
 
     /// Rows are built in code only.

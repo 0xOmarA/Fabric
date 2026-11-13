@@ -77,6 +77,9 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     }
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
+    /// The element VoiceOver reads and presses for the row: its name, its press, which opens the conversation as a
+    /// click does (ES 1.8.9), and its accessibility focus.
+    package let pressTarget = RowPressTarget()
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
     /// conversation.
     package var onPress: () -> Bool = { false }
@@ -93,8 +96,20 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         // line is clipped, never truncated.
         preview.lineBreakMode = .byClipping
         identifier = RoomListRowView.reuseIdentifier
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        // VoiceOver reads and presses the row through its target (`RowPressTarget`): a press on the cell AppKit makes
+        // of the row view answers failure out of process although it acts.
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { [weak self] in self?.spokenLabel }
+        pressTarget.press = { [weak self] in self?.onPress() ?? false }
+        pressTarget.focused = { [weak self] in self?.accessibilityFocus == .focused }
+        pressTarget.onFocus = { [weak self] focused in
+            guard let self else {
+                return
+            }
+            accessibilityFocus = focused ? .focused : .unfocused
+            onAccessibilityFocus(accessibilityFocus)
+        }
     }
 
     /// Views are built in code only.
@@ -735,26 +750,9 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         return x
     }
 
-    /// The row's label.
-    package override func accessibilityLabel() -> String? {
+    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"), through its target.
+    package var spokenLabel: String? {
         item.map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
-    }
-
-    /// Whether accessibility focus sits on the row.
-    package override func isAccessibilityFocused() -> Bool {
-        accessibilityFocus == .focused
-    }
-
-    /// Records accessibility focus set by an assistive application.
-    package override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
-        accessibilityFocus = accessibilityFocused ? .focused : .unfocused
-        onAccessibilityFocus(accessibilityFocus)
-    }
-
-    /// An assistive application's press opens the row's conversation, as a click does (ES 1.8.9: every row VoiceOver
-    /// reaches does what it reads as).
-    package override func accessibilityPerformPress() -> Bool {
-        onPress()
     }
 
     /// Forgets the item and its avatar before reuse.
