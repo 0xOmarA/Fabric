@@ -179,7 +179,7 @@ struct AppRoleGuiTests {
         let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
 
         // Act
-        let outcome = try ToolRun.run(executable, ["--self-test", "webrtc"], environment: ["FABRIC_APP_REPORT": report.file.path(percentEncoded: false)])
+        let outcome = try ToolRun.run(executable, ["--self-test", "webrtc"], environment: try AppBundleRig.selfTestEnvironment(report: report.file))
         let line = report.lines().first
 
         // Assert
