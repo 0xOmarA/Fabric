@@ -863,7 +863,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        window.beginSheet(SheetWindow(contentViewController: sheet))
+        SheetWindow(contentViewController: sheet).begin(on: window)
     }
 
     /// Ends the Export Logs sheet.
@@ -984,6 +984,7 @@ extension MainWindowController: DestinationNavigating {
         mediaInterest.leave(session.mediaInterest)
         inlineImages.leave(session.inlineImages)
         peoplePhotos.leave(session.avatars)
+        linkPreviewSource.leave(account)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
@@ -991,6 +992,30 @@ extension MainWindowController: DestinationNavigating {
         // After the status took the room and the thread away, which keeps an edit with typed changes.
         pane.parkedEdits.drop(account: account)
         threadCard.parkedEdits.drop(account: account)
+    }
+
+    /// The window's parts that still hold something of a session other than the shown one (tests and diagnostics): each
+    /// shared source of the window's timelines points at the shown session's own source or at nothing, and the first run
+    /// belongs to the shown account. A part named here keeps a departed account's media repository, and with it its
+    /// cache, its index and its store's readers, alive; a failing check names it.
+    package var partsHoldingAnotherSession: [String] {
+        var held: [String] = []
+        if let current = mediaInterest.current, current as AnyObject !== session?.mediaInterest {
+            held.append("mediaInterest")
+        }
+        if let current = inlineImages.current, current as AnyObject !== session?.inlineImages {
+            held.append("inlineImages")
+        }
+        if let current = peoplePhotos.current, current as AnyObject !== session?.avatars {
+            held.append("peoplePhotos")
+        }
+        if let current = linkPreviewSource.current, current.source as AnyObject !== session?.linkPreviews {
+            held.append("linkPreviews")
+        }
+        if let firstRun, firstRun.account != session?.surface.key {
+            held.append("firstRun")
+        }
+        return held
     }
 
     /// The live UI scope of `account`: its session's when one is open, else the one the window keeps for it until it

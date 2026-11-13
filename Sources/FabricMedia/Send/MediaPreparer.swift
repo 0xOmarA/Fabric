@@ -109,7 +109,9 @@ package struct MediaPreparer: Sendable {
     /// attachment key by `MediaLocationCheck` (not by AVFoundation), carry no location; otherwise each export in turn,
     /// staged and checked the same way, a result that still carries one deleted. When none is clean nothing stays
     /// staged and the preparation fails: `locationNotRemovable` when a location was found, `locationNotCheckable` when
-    /// the check could only not read the file.
+    /// the check could only not read the file. A video holding a track of words (text, chapters, subtitles, captions) is
+    /// refused at once with `locationNotCheckable`: the check cannot read the words, and an export would either keep them
+    /// or drop them (a passthrough to MPEG-4 drops a chapter track), changing what the person meant to send.
     private func stageWithoutLocation(
         _ source: URL, sniffed: SniffedType, name: String, located: LocatedMedia
     ) async throws(MediaPreparationFailure) -> CleanMedia {
@@ -119,6 +121,10 @@ package struct MediaPreparer: Sendable {
             return CleanMedia(content: original, type: sniffed, name: SafeFileName(untrusted: name, sniffedExtension: sniffed.pathExtension))
         case .refused(let refusal):
             found = refusal.found
+            if refusal.holdsWords {
+                Log.media.error("a video was not sent: it holds a track of words the location check cannot read")
+                throw .locationNotCheckable(located)
+            }
         }
         let type = try? source.resourceValues(forKeys: [.contentTypeKey]).contentType
         var tried = 0
@@ -149,8 +155,8 @@ package struct MediaPreparer: Sendable {
         } catch {
             staged.remove()
             switch error {
-            case .found: return .refused(Refusal(found: true))
-            case .unreadable: return .refused(Refusal(found: false))
+            case .found(let traces): return .refused(Refusal(found: true, holdsWords: traces.contains(.unreadableMetadata(.textTrack))))
+            case .unreadable(let traces): return .refused(Refusal(found: false, holdsWords: traces.contains(.unreadableMetadata(.textTrack))))
             case .file(let failure): throw failure == .hashMismatch ? .cipher : .unreadable
             }
         }
@@ -307,4 +313,6 @@ private enum Admission {
 private struct Refusal {
     /// Whether a location was found, rather than metadata the check cannot read.
     let found: Bool
+    /// Whether the file holds a track of words (text, chapters, subtitles, captions).
+    let holdsWords: Bool
 }

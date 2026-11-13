@@ -23,10 +23,8 @@ struct FormSheetNameTests {
         let untitled = MainWindowController.formSheet(for: report, titled: nil)
 
         // Assert
-        #expect(titled is SheetWindow)
         #expect(titled.accessibilityTitle() == "Conversation Preview")
         #expect(titled.accessibilityLabel() == "Conversation Preview")
-        #expect(untitled is SheetWindow)
         #expect(untitled.accessibilityTitle() == "Report Message")
     }
 }

@@ -2643,10 +2643,16 @@ class LogWatch:
 # MARK: Rows
 
 
+# The debug-only facility a row may need: fault injection (`FABRIC_CRASH_POINTS`, CrashPoint.swift), which `#if DEBUG`
+# leaves out of a release build, so a row that needs it cannot run on a `--configuration release` copy.
+FAULT_INJECTION = "fault injection (FABRIC_CRASH_POINTS), which only a debug build compiles in"
+
+
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False, measures: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False, debug_only: str = ""):
         self.frames = frames
+        self.debug_only = debug_only
         self.pixels = pixels
         self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
@@ -2665,7 +2671,7 @@ MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
         frames: str = "timer", pixels: bool = False,
-        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        measures: bool = False, debug_only: str = "") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2675,7 +2681,10 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
     `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
     window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
-    keeps the real display link, for the few rows that prove the display path."""
+    keeps the real display link, for the few rows that prove the display path.
+    `debug_only`: the debug-only facility the row needs (`FAULT_INJECTION`); on a `--configuration release` copy the
+    runner does not run it and counts it as not applicable, with this reason. rowcheck.py refuses a rows file whose row
+    names such a facility without declaring it."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
@@ -2684,7 +2693,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only)
         return body
 
     return register

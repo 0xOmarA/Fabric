@@ -86,7 +86,7 @@ package final class RingMirrorPanel {
             let screenOrigin = parent.convertPoint(toScreen: origin)
             panel.setFrameOrigin(screenOrigin)
             host = parent
-            if case .onScreen = display, panel.parent !== parent {
+            if display.isOnScreen, panel.parent !== parent {
                 panel.parent?.removeChildWindow(panel)
                 parent.addChildWindow(panel, ordered: .above)
             }
@@ -101,12 +101,10 @@ package final class RingMirrorPanel {
         }
     }
 
-    /// Shows the panel in front; a panel that is only built (`SurfaceDisplay.held`) stays off screen.
+    /// Shows the panel in front: of every application in the shipping app, of the app's own windows in a test copy
+    /// (`SurfaceDisplay.order(_:)`); a panel that is only built (`SurfaceDisplay.held`) stays off screen.
     package func present(_ display: SurfaceDisplay) {
-        switch display {
-        case .onScreen: panel.orderFrontRegardless()
-        case .held: return
-        }
+        display.order(panel)
     }
 
     /// Closes the panel.
