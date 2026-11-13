@@ -2,11 +2,18 @@
 modules a build folder holds, with no code generation and no linking.
 
 Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2] [--slots N]
+                          [--flags-from-library]
 
 The compiler flags come from the build folder's newest build description that holds a test target's compile task (its
 `task-store.msgpack`, the driver arguments the build service ran): every flag that makes an output (objects, the
-module, dependency files, diagnostics files, the index, incremental state) is dropped, `-typecheck` and a batch count
-are added, and the template's own module name and folders are replaced by each target's. The sources are what
+module, dependency files, diagnostics files, the index, incremental state, symbol graphs, the Objective-C header) is
+dropped, `-typecheck` and a batch count are added, and the template's own module name and folders are replaced by each
+target's. SwiftPM keeps only its last four build descriptions, so after a run of `scripts/test.sh unit` (whose last
+builds are lint's library build and the bridge program) none may hold a test target's compile task; then the flags are
+a library's compile task from the newest description, with every C module map, C include folder and framework folder
+any compile task of that description names, and without the library's `-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE`.
+Library and test compile tasks differ in nothing else (2026-11-13), and `--flags-from-library` takes a library's even
+when a test target's is kept, which is how the full pass was checked against them. The pass prints whose flags it took. The sources are what
 `swift package describe` lists for each test target (the manifest's own exclusions applied), so a test file added
 since that description was written is checked too; with `--sources TARGET=FOLDER` one target's sources are every
 Swift file under FOLDER instead (the tooling test's planted breaks). A target with many files is split into parallel
@@ -31,6 +38,9 @@ OUTPUT_FLAGS = {
     "-serialize-diagnostics": 0, "-emit-const-values": 0, "-experimental-emit-module-separately": 0,
     "-output-file-map": 1, "-emit-module-path": 1, "-dependency-scan-serialize-diagnostics-path": 1,
     "-const-gather-protocols-list": 1, "-index-store-path": 1, "-driver-batch-count": 1,
+    "-emit-symbol-graph": 0, "-emit-symbol-graph-dir": 1, "-symbol-graph-minimum-access-level": 1,
+    "-symbol-graph-skip-synthesized-members": 0, "-emit-extension-block-symbols": 0, "-emit-objc-header": 0,
+    "-emit-objc-header-path": 1, "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE": 0,
 }
 # A target with at least this many files is split into `LARGE_BATCHES` parallel batches, one with at least
 # `MEDIUM_FILES` into `MEDIUM_BATCHES`; any other runs as one batch.
@@ -112,32 +122,79 @@ def string_arrays(value):
             stack.extend(item.values())
 
 
-def template_from(scratch, test_targets):
-    """The driver arguments of a test target's compile task in the newest build description that has one, and that
-    target's name."""
+def compile_tasks(store):
+    """Each Swift compile task of a build description's task store: module name to the driver arguments from `swiftc`."""
+    data = open(store, "rb").read()
+    i, values = 0, []
+    while i < len(data):
+        value, i = unpack(data, i)
+        values.append(value)
+    tasks = {}
+    for array in string_arrays(values):
+        if "-module-name" not in array or "-typecheck" in array:
+            continue
+        start = next((k for k, arg in enumerate(array) if arg.endswith("/swiftc")), None)
+        if start is not None:
+            tasks.setdefault(array[array.index("-module-name") + 1], array[start:])
+    return tasks
+
+
+def search_paths(arguments):
+    """The C module maps, C include folders and framework folders `arguments` name, as the argument groups that name
+    them."""
+    groups = []
+    for k, arg in enumerate(arguments[:-1]):
+        value = arguments[k + 1]
+        if arg == "-Xcc" and (value.startswith("-fmodule-map-file=") or (value.startswith("-I") and value.endswith("/include"))):
+            groups.append(("-Xcc", value))
+        elif arg == "-F":
+            groups.append(("-F", value))
+    return groups
+
+
+def template_from(scratch, test_targets, from_library=False):
+    """The driver arguments of a compile task to take every test target's flags from, that task's module name, and a
+    line saying where they came from: a test target's task (one of `test_targets`, or a module the folder holds a test
+    bundle of) in the newest build description that keeps one, else a library's in the newest description, completed
+    with the search paths of every task of that description."""
     descriptions = os.path.join(scratch, "out", "Intermediates.noindex", "XCBuildData")
     folders = sorted(
         (os.path.join(descriptions, name) for name in os.listdir(descriptions) if name.endswith(".xcbuilddata")),
-        key=os.path.getmtime, reverse=True)
-    for folder in folders:
-        store = os.path.join(folder, "task-store.msgpack")
-        if not os.path.exists(store):
+        key=os.path.getmtime, reverse=True) if os.path.isdir(descriptions) else []
+    stores = [(os.path.basename(f), os.path.join(f, "task-store.msgpack")) for f in folders]
+    stores = [(name, store, compile_tasks(store)) for name, store in stores if os.path.exists(store)]
+    products = os.path.join(scratch, "out", "Products", "Debug")
+
+    def is_test(module):
+        return module in test_targets or os.path.isdir(os.path.join(products, f"{module}.xctest"))
+
+    def is_library(module, arguments):
+        return any(arg.startswith("@") and f"/{module}-t.build/" in arg for arg in arguments)
+
+    if not from_library:
+        for name, _, tasks in stores:
+            test = next((module for module in sorted(tasks) if is_test(module)), None)
+            if test:
+                return tasks[test], test, f"test target {test}'s compile task in build description {name}"
+    for name, _, tasks in stores:
+        libraries = [module for module in sorted(tasks) if is_library(module, tasks[module])]
+        if not libraries:
             continue
-        data = open(store, "rb").read()
-        i, values = 0, []
-        while i < len(data):
-            value, i = unpack(data, i)
-            values.append(value)
-        for array in string_arrays(values):
-            if "-module-name" not in array or "-typecheck" in array:
-                continue
-            name = array[array.index("-module-name") + 1]
-            start = next((k for k, arg in enumerate(array) if arg.endswith("/swiftc")), None)
-            if name in test_targets and start is not None:
-                return array[start:], name
+        library = max(libraries, key=lambda module: (len(search_paths(tasks[module])), module))
+        arguments = list(tasks[library])
+        present = set(search_paths(arguments))
+        for arguments_of in tasks.values():
+            for group in search_paths(arguments_of):
+                if group not in present:
+                    present.add(group)
+                    arguments.extend(group)
+        arguments = [arg.replace(f"/{library}-t.build/", f"/{library}-p.build/") for arg in arguments]
+        return arguments, library, (
+            f"library {library}'s compile task in build description {name} (no kept description holds a test target's)"
+            if not from_library else f"library {library}'s compile task in build description {name} (--flags-from-library)")
     raise SystemExit(
-        "typecheck-tests: no build description in this folder holds a test target's compile task; build one test target "
-        "first (scripts/test-target.sh <Target> --build-only)")
+        f"typecheck-tests: no build description in {descriptions} holds a Swift compile task; build the package first "
+        "(swift build --scratch-path ...)")
 
 
 def command_for(template, template_name, target, filelist, batches, jobs):
@@ -203,6 +260,7 @@ def main():
     parser.add_argument("--only")
     parser.add_argument("--slots", type=int, default=12)
     parser.add_argument("--working-directory", default=os.getcwd())
+    parser.add_argument("--flags-from-library", action="store_true")
     options = parser.parse_args()
     scratch = os.path.abspath(options.scratch_path)
     overrides = dict(item.split("=", 1) for item in options.sources)
@@ -218,7 +276,8 @@ def main():
         targets = [t for t in targets if t in options.only.split(",")]
     if not targets:
         raise SystemExit("typecheck-tests: no test target to check")
-    template, template_name = template_from(scratch, set(targets) | set(describe))
+    template, template_name, origin = template_from(scratch, set(targets) | set(describe), options.flags_from_library)
+    print(f"typecheck-tests: compiler flags from {origin}", flush=True)
     work = tempfile.mkdtemp(prefix="typecheck-tests-")
     plans = []
     for target in targets:
