@@ -7,7 +7,7 @@ internal import FabricSync
 /// its name and body, its box's top level with the avatar's and its edge on the text column; the row takes the editor's
 /// height and Slack's yellow across its whole width and height; the avatar stays in its column. The editor's cover lies in the clip view above the table, in the table's
 /// coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each time the
-/// table tiles its rows; VoiceOver finds the editor among the table's rows, right after the edited row. As Slack does,
+/// table tiles its rows; VoiceOver finds the editor as the last part of the edited message. As Slack does,
 /// the list scrolls the edited row into view when the editor opens and each time it grows, so typing never goes into a
 /// box out of sight; a list following the newest message keeps following it while the row grows or shrinks.
 extension TimelineViewController {
@@ -30,8 +30,7 @@ extension TimelineViewController {
         inlineEdit?.cover.removeFromSuperview()
         inlineEdit = InlineEditPlacement(item: item, cover: cover)
         scrollView.contentView.addSubview(cover, positioned: .above, relativeTo: table)
-        editor.setAccessibilityParent(table)
-        table.inlineEditor = (row: { [weak self] in self?.inlineEditRow }, element: editor as NSView)
+        listEditorInItsRow()
         table.onTile = { [weak self] in
             self?.placeInlineEditor()
         }
@@ -53,10 +52,21 @@ extension TimelineViewController {
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
-        table.inlineEditor = nil
+        listEditorInItsRow()
         remeasure(inlineEdit.item)
         if pinned {
             scrollToLiveEdge()
+        }
+    }
+
+    /// Gives each loaded row view the editor when it is the edited row, so the message's element lists the editor
+    /// among its parts, and takes it from the others.
+    func listEditorInItsRow() {
+        table.enumerateAvailableRowViews { view, row in
+            guard let view = view as? TimelineRowView else {
+                return
+            }
+            view.inlineEditor = displayed.indices.contains(row) && displayed[row].id == inlineEdit?.item ? inlineEdit?.cover.editor : nil
         }
     }
 
@@ -247,8 +257,9 @@ final class InlineEditCover: NSView {
         return editor.hitTest(local) ?? self
     }
 
-    /// The editor is the cover's one accessibility child.
+    /// The cover lists nothing: the editor is a part of the edited message's element (`TimelineRowView.inlineEditor`),
+    /// right where VoiceOver reads the message, and is not listed a second time over the rows.
     override func accessibilityChildren() -> [Any]? {
-        [editor]
+        []
     }
 }

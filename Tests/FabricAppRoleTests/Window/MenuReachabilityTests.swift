@@ -23,20 +23,25 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MenuReachabilityTests {
-    /// Items shown and disabled in the richest state the scene builds, each for its reason: a temporary state, or a
-    /// responder another package owes (3.29.10). Every other shown Fabric item is enabled.
+    /// Items shown and disabled in the richest state the scene builds, each for a temporary state of the scene. Every
+    /// other shown Fabric item is enabled: an item disabled for want of a responder is a control that does nothing, which
+    /// Fabric never shows (owner's rule), so there is no list of owed responders.
     static let disabledInTheRichState: [String: String] = [
         "Forward": "nothing ahead in the history",
         "Call Window": "no call",
-    ].merging(owedResponders) { first, _ in first }
+    ].merging(openUntilTheirBranchesLand.filter { $0.key == contactServerSupport }) { first, _ in first }
 
-    /// The items no responder answers yet, so they reach nothing and are disabled (3.29.10's stubs), each with the
-    /// package that owes its responder.
-    static let owedResponders: [String: String] = [
-        "Mentions": "W14.4's Mentions view",
-        "Show Times": "C40's continuation times",
-        "Contact Server Support…": "W14.13's responder",
+    /// The only shown controls that do nothing yet, each with the branch that makes it act or hides it; when that
+    /// branch lands its entry goes, and no entry may be added: a new control with no responder fails these tests by
+    /// name. Help › Contact Server Support… is shown with no responder; Conversation › Tags › opens an empty submenu.
+    static let openUntilTheirBranchesLand: [String: String] = [
+        contactServerSupport: "the suspension notice's branch (the server's support page or email)",
+        tagsSubmenu: "the sidebar row's context menu branch (DESIGN.md's Tags)",
     ]
+    /// Help › Contact Server Support…'s title.
+    static let contactServerSupport = "Contact Server Support…"
+    /// Conversation › Tags ›'s title.
+    static let tagsSubmenu = "Tags"
 
     /// Items hidden in the rich state, each by its fact.
     static let hiddenInTheRichState: [String: String] = [
@@ -72,13 +77,17 @@ struct MenuReachabilityTests {
         let shownTitles = Set(fabric.filter { !$0.hidden }.map(\.item.title))
         #expect(Set(fabric.filter(\.hidden).map(\.item.title)) == Set(Self.hiddenInTheRichState.keys))
         #expect(Set(fabric.filter { !$0.hidden && !$0.enabled }.map(\.item.title)) == Set(Self.disabledInTheRichState.keys))
+        let services = open.window.menuBar.servicesMenu
+        let emptySubmenus = composer.filter { $0.action == nil && $0.item.submenu != nil && $0.item.submenu !== services && !$0.hidden && !$0.enabled }
+            .map(\.item.title)
+        #expect(Set(emptySubmenus).isSubset(of: Set(Self.openUntilTheirBranchesLand.keys)), "shown submenus with nothing in them: \(emptySubmenus)")
         let verify = L10n.menuVerifyPerson(name: UserText("Alice"))
         #expect(shownTitles.isSuperset(of: ["Team", verify, "Mark as Unread", "Pin", "Share My Screen…", "Edit Last Message"]), "\(shownTitles.sorted())")
         let fromComposer = Set(fabric.filter { $0.action?.routing == .registered && !$0.hidden && $0.enabled }.map(\.path))
         for (name, entries) in readings {
             for entry in entries where !entry.hidden {
                 switch entry.action?.routing {
-                case .registered? where Self.owedResponders[entry.item.title] != nil:
+                case .registered? where Self.openUntilTheirBranchesLand[entry.item.title] != nil:
                     #expect(entry.target == nil, "from the \(name): \(entry)")
                 case .registered?:
                     #expect(entry.target is FabricMenuRouter, "from the \(name): \(entry)")
@@ -248,14 +257,14 @@ struct MenuReachabilityTests {
         "Help › Contact Server Support…",
     ]
 
-    /// The shown Fabric items of `entries` that reach something other than the window's router (an owed responder
-    /// reaches nothing, as its stub should).
+    /// The shown Fabric items of `entries` that reach something other than the window's router (an item still open
+    /// until its branch lands reaches nothing).
     static func strayTargets(_ entries: [MenuSweep.Entry]) -> [String] {
         entries.filter { entry in
             guard !entry.hidden, entry.action?.routing == .registered else {
                 return false
             }
-            if owedResponders[entry.item.title] != nil {
+            if openUntilTheirBranchesLand[entry.item.title] != nil {
                 return entry.target != nil
             }
             return !(entry.target is FabricMenuRouter)

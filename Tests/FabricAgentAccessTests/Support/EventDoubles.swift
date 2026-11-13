@@ -187,7 +187,7 @@ enum ProbeMessage: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -219,7 +219,7 @@ enum ProbeMention: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -246,7 +246,7 @@ enum ProbeEdit: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -273,7 +273,7 @@ enum ProbeRefinedEdit: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -300,7 +300,7 @@ enum ProbePlain: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -401,7 +401,7 @@ enum ProbeRename: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -428,7 +428,7 @@ enum ProbeMembership: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -455,7 +455,7 @@ enum ProbeToDevice: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }
@@ -503,7 +503,7 @@ enum ProbeDirectMembership: AccessEventKind {
     }
 
     /// Never pushed.
-    static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }

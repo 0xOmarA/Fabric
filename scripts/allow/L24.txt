@@ -83,3 +83,4 @@ Tests/Platform/Glass/GlassShellChecks.swift:open  # opt-in: the platform suite o
 Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's process runner
 Tests/Platform/Support/Processes.swift:start  # opt-in: the platform suite's process starter
 Tests/Platform/Support/Skeleton.swift:measure  # opt-in: the platform suite measures the skeleton executable
+Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:run  # real-process: AppKit's terminate: on the shared application object is the subject; each quit case runs in a process of its own so ⌘Q never ends the test runner

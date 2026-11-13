@@ -64,6 +64,19 @@ package enum ClientHostKinds {
         "com.apple.sshd": KnownClient(kind: .remoteSession, name: "a remote session (SSH)"),
     ]
 
+    /// The signing identifiers of Claude Code, the only client that reads Claude Code channel pushes (agent access 8.7,
+    /// 16): Settings offers the push options only for an app measured as signed code with one of them (owner decision
+    /// 15: no control the client cannot honour). It grants nothing; the server decides each push from the grant.
+    package static let claudeCode: Set<String> = ["com.anthropic.claude-code", "claude"]
+
+    /// Whether `code` is Claude Code as the measurement names it: signed code with one of `claudeCode`'s identifiers.
+    package static func isClaudeCode(_ code: ClientCode) -> Bool {
+        guard case .signed(_, let identifier) = code else {
+            return false
+        }
+        return claudeCode.contains(identifier.rawValue)
+    }
+
     /// Platform binaries the walk steps over to their parent: shells, `env` and `login` (Terminal and iTerm2 start
     /// every shell under `login`). `sudo` is never stepped over.
     package static let wrappers: Set<String> = [

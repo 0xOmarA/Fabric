@@ -13,7 +13,7 @@ revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violati
 schema_report, which tests read at teardown.
 
 Commands: connect, list_tools, list_tools_page, call_tool, list_resources, list_resource_templates, read_resource, raw,
-status, schema_report, validate, same_json, server_lines, disconnect; start_call, call_progress, cancel_call and finish_call drive one
+status, schema_report, validate, same_json, server_lines, subscribe, notices, disconnect; start_call, call_progress, cancel_call and finish_call drive one
 call in the background with a progress token, so a test moves the server's clock while the call runs and reads the progress
 the server wrote for it; call_tool_rounds makes one round of a tools/call that may answer input_required, with the state
 and answer it is given. A connect with "elicitation": "accept" or "decline" declares form elicitation and answers every form so.
@@ -21,6 +21,13 @@ and answer it is given. A connect with "elicitation": "accept" or "decline" decl
 `server_lines {"from": n}` answers every line the server wrote to the SDK from the n-th on, oldest first, each as
 `{"method": <the request it answers, or the notification's own method>, "message": <the JSON value>}`, and `next`,
 the index to read from next time: what an agent's model is shown besides the answers' data, which AA-G17 reads.
+
+`subscribe {"uris": [...]}` subscribes as the negotiated era does: `resources/subscribe` for each URI on a 2025 session,
+one `subscriptions/listen` stream naming them on a 2026-07-28 one (held until disconnect); it answers once the server
+acknowledged. `notices {"from": n, "method": m, "until": uri, "count": k}` answers, once it has been read, the first
+notification of `method` from the n-th server line on whose `params.uri` is `until` (any, without `until`; the k-th such,
+with `count`): every notification of `method` read from line n up to and including it, and `next`. It waits for the
+line to be read, never on a clock.
 
 `raw` drives the server command without the SDK (17.2): `{"action": "start", "command", "args", "env"}` starts it,
 `{"action": "line", "text" | "base64" | "filler", "answers": n}` writes one line as given (bad JSON, batches, unknown
@@ -183,6 +190,8 @@ WRITE_HOOKS = []
 LISTING_LINES = []
 # Every line the server wrote to the SDK's session, oldest first, as `{"method", "message"}` (`server_lines`).
 SERVER_LINES = []
+# Set whenever a server line is kept, so `notices` waits for the next line instead of a clock.
+LINE_KEPT = None
 
 
 def note_listing(line):
@@ -227,6 +236,9 @@ def note_server_line(line):
         return
     method = message.get("method") or ORACLE.requests.get(json.dumps(message.get("id")))
     SERVER_LINES.append({"method": method, "message": message})
+    LOG.info("server line %d %s %s", len(SERVER_LINES) - 1, method, json.dumps(message.get("params", {}))[:200])
+    if LINE_KEPT is not None:
+        LINE_KEPT.set()
 
 
 def tap_transport():
@@ -509,6 +521,43 @@ class Peer:
         start = int(args.get("from", 0))
         return {"lines": SERVER_LINES[start:], "next": len(SERVER_LINES)}
 
+    async def cmd_subscribe(self, args):
+        """Subscribes to `uris` as the negotiated era does and answers once the server acknowledged: one
+        `resources/subscribe` per URI on a 2025 session, one `subscriptions/listen` stream on a 2026-07-28 one, held
+        until disconnect (the SDK keeps its events; the tap keeps every line for `notices`)."""
+        uris = [str(uri) for uri in args["uris"]]
+        if self.client.protocol_version in ("2025-11-25", "2025-06-18"):
+            for uri in uris:
+                await self.client.session.subscribe_resource(uri)
+            return {"era": "legacy", "honored": uris}
+        subscription = await self.stack.enter_async_context(self.client.listen(resource_subscriptions=uris))
+        return {"era": "modern", "honored": list(subscription.honored.resource_subscriptions or [])}
+
+    async def cmd_notices(self, args):
+        """Once read, the `count`-th notification of `method` from server line `from` on whose `params.uri` is `until`
+        (any, without `until`): every notification of `method` read from `from` up to and including it, and the index
+        after it."""
+        global LINE_KEPT
+        if LINE_KEPT is None:
+            LINE_KEPT = asyncio.Event()
+        start = int(args.get("from", 0))
+        method = args.get("method", "notifications/resources/updated")
+        until = args.get("until")
+        count = int(args.get("count", 1))
+        while True:
+            seen = 0
+            for index in range(start, len(SERVER_LINES)):
+                line = SERVER_LINES[index]
+                params = line["message"].get("params") or {}
+                if line["method"] != method or (until is not None and params.get("uri") != until):
+                    continue
+                seen += 1
+                if seen == count:
+                    picked = [kept["message"] for kept in SERVER_LINES[start:index + 1] if kept["method"] == method]
+                    return {"notices": picked, "next": index + 1}
+            LINE_KEPT.clear()
+            await LINE_KEPT.wait()
+
     async def cmd_raw(self, args):
         """A raw connection (17.2): `start` launches `command`, `line` writes one line and reads its answers, `end`
         closes stdin and reads stdout and stderr to their end."""
@@ -734,6 +783,7 @@ async def serve(peer):
         if not line:
             break
         request = json.loads(line)
+        LOG.info("command %s %s", request.get("cmd"), json.dumps(request.get("args", {}))[:300])
         try:
             result = await peer.call(request["cmd"], request.get("args", {}))
             emit({"id": request["id"], "ok": True, "result": result})
@@ -756,6 +806,12 @@ def main():
     parser.add_argument("--log-dir")
     options = parser.parse_args()
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+    if options.log_dir:
+        # Every command and every server line also go to peer.log in the log folder, so a test that waits for good
+        # shows what it waits for and what the server wrote.
+        trail = logging.FileHandler(Path(options.log_dir) / "peer.log")
+        trail.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+        LOG.addHandler(trail)
     global ORACLE
     ORACLE = SchemaOracle(options.schema_dir)
     tap_transport()

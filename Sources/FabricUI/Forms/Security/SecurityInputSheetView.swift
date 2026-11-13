@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricStrings
 package import Foundation
 package import SwiftUI
 internal import AppKit
@@ -76,6 +77,8 @@ package struct SecurityInputSheetView: View {
     @State private var file: URL?
     /// The window the sheet is in, which the file's panel is a sheet on.
     @State private var host = HostWindow()
+    /// What the recovery key field last refused (an exported keys file, a paste far longer than a key), said under it.
+    @State private var refused: RefusedEntry?
 
     /// The sheet `sheet`, starting its action through `actions`, choosing files with `chooser`, closed by `close`.
     package init(sheet: SecurityInputSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void) {
@@ -119,9 +122,32 @@ package struct SecurityInputSheetView: View {
         }
     }
 
-    /// The recovery key or passphrase field.
+    /// The recovery key or passphrase field, at most `EntryLimit.recoveryCharacters` long; on Enter Recovery Key what a
+    /// recovery key looks like and what an exported keys file is above it, and what it refused under it.
     private var recoveryEntry: some View {
-        field(SecurityCopy.recoveryKeyField, $secret, content: .password)
+        VStack(alignment: .leading, spacing: 8) {
+            if sheet == .enterRecovery {
+                PrefsText(L10n.firstRunRecoveryBody(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(SecurityCopy.recoveryKeyField, role: .prefsLabel, colour: .fixed(.bodyText))
+                PrefsSecureInput(
+                    SecurityCopy.recoveryKeyField, text: $secret, content: .password,
+                    limit: EntryLimit(characters: EntryLimit.recoveryCharacters) { entry in refused = entry })
+            }
+            if let shown = Self.refusal(refused, secret: secret) {
+                PrefsText(shown, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
+        }
+    }
+
+    /// What the recovery key field says under it: the entry it refused, or that what it holds is an exported keys file;
+    /// nil otherwise.
+    package static func refusal(_ refused: RefusedEntry?, secret: String) -> String? {
+        if let keys = ExportedKeysText(secret) {
+            return RecoveryEntryWords.refusal(.exportedKeys(keys))
+        }
+        return refused.map(RecoveryEntryWords.refusal)
     }
 
     /// The recovery key or passphrase the new backup key is stored under, with what going on without it means.
@@ -221,7 +247,10 @@ package struct SecurityInputSheetView: View {
     }
 
     /// A recovery key when the text looks like one (groups of letters and digits), otherwise a passphrase.
-    private static func entry(_ text: String) -> RecoveryEntry {
+    private static func entry(_ text: String) -> RecoveryEntry? {
+        guard ExportedKeysText(text) == nil else {
+            return nil
+        }
         let compact = text.filter { !$0.isWhitespace }
         let looksLikeKey = compact.count >= 48 && compact.allSatisfy { $0.isLetter || $0.isNumber }
         return looksLikeKey ? .recoveryKey(RecoveryKeyText(text)) : .passphrase(Passphrase(text))

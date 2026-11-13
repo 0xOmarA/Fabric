@@ -26,6 +26,8 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case home
     /// View › Direct Messages, and the rail's DMs tab: the list shows the direct messages.
     case directMessages
+    /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions: the list pane shows the account's mentions.
+    case mentions
     /// View › Show Sidebar.
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.

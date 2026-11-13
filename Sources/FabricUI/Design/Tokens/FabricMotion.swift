@@ -112,3 +112,21 @@ nonisolated package enum FabricMotion {
         return animation
     }
 }
+
+/// The tooltip delay of the whole app (DESIGN 2.10 `tooltipDelay`): every tooltip shows 0.5 s after the pointer stops
+/// over its control, the hover bar's and the rail's as DESIGN names them and every other's with them, set once at start-up
+/// in the process's registration defaults, which AppKit reads and nothing writes to the person's preferences.
+nonisolated package enum TooltipDelay {
+    /// AppKit's default that holds the initial tooltip delay, in milliseconds.
+    package static let defaultsKey = "NSInitialToolTipDelay"
+
+    /// The delay in milliseconds: `MotionToken.tooltipDelay`.
+    package static var milliseconds: Int {
+        Int((MotionToken.tooltipDelay.seconds * 1000).rounded())
+    }
+
+    /// Registers the delay in `defaults`' registration domain (the app's standard defaults at start-up).
+    package static func register(in defaults: UserDefaults) {
+        defaults.register(defaults: [defaultsKey: milliseconds])
+    }
+}

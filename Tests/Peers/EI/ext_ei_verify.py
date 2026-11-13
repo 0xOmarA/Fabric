@@ -31,6 +31,8 @@ ext_ei_sas_check_mac      {"txn", "sender", "receiver", "mac", "expected": {id: 
                                               of each listed key against our copy and of KEY_IDS; {"accepted": bool}.
 ext_ei_secret_request     {"name", "user", "device"}  a plaintext m.secret.request; {"request_id"}.
 ext_ei_secret_send        {"request_id", "name", "user", "device"}  an Olm-encrypted m.secret.send with the held seed.
+ext_ei_nio_forget         {"txn"}              drop nio's own SAS for a flow this driver speaks itself: nio makes one from
+                                              every to-device start it receives and asserts on that flow's later MAC.
 ext_ei_secret_received    {"request_id"}       sync once (no long poll) and say whether the secret answering the request
                                               arrived: {"received": bool, "secret": b64?}. The caller settles its own
                                               side first, so an absence is read after the answer would have been sent.
@@ -315,6 +317,12 @@ async def ext_ei_secret_send(peer, args):
     response = await peer.client.to_device(message, str(uuid.uuid4()))
     if isinstance(response, nio.ErrorResponse):
         raise RuntimeError(f"to-device send failed: {response}")
+    return {}
+
+
+async def ext_ei_nio_forget(peer, args):
+    state(peer)
+    peer.client.key_verifications.pop(args["txn"], None)
     return {}
 
 

@@ -43,3 +43,4 @@ Tests/Platform/Support/TestDriver.swift  # opt-in platform check (scripts/test.s
 Tests/FabricCapabilityTests/Rooms/SlidingSyncProbeReportTests.swift  # report suite (scripts/test.sh report): wall-clock server times of a first room list, classic against sliding sync, that never gate (docs/TESTING.md rule 4)
 Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures of the first sync on a large Synapse account that never gate (docs/TESTING.md rule 4)
 Tests/FabricCapabilityTests/Rooms/LargeRoomSendReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures of messages into a company-sized room on Synapse that never gate (docs/TESTING.md rule 4)
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift  # the opt-in gui suite's child process: AppKit's own run loop must turn for its sheets, menus and Apple events, and the case is AppKit's real terminate:, which no manual clock drives
