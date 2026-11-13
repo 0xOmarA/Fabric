@@ -1103,6 +1103,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Conversation menu item that asks for a date and shows the conversation there.
     case menuJumpToDate
 
+    /// Last item of a Tags submenu: asks for a new tag's name and tags the conversation with it.
+    case menuNewTag
+
+    /// Sidebar row menu item on a room the user asked to join: withdraws the request.
+    case sidebarCancelRequest
+
+    /// Sidebar row menu item that opens the conversation with its details.
+    case sidebarViewDetails
+
+    /// Sidebar section header menu item that marks every unread conversation of the section read.
+    case sidebarMarkAllAsRead
+
+    /// Title of the question that asks for a new tag's name.
+    case sidebarNewTagQuestion
+
+    /// What adding a new tag does.
+    case sidebarNewTagDetail
+
+    /// The button that adds the new tag.
+    case sidebarNewTagConfirm
+
+    /// Placeholder of the new tag's name field.
+    case sidebarNewTagPlaceholder
+
     /// Title of the sheet Jump to Date… opens, over a calendar.
     case jumpToDateTitle
 
@@ -2701,6 +2725,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
     case actionsShowOriginal
+
+    /// The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3).
+    case actionsShowProfile
 
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
     case actionsQuoteUnverified
@@ -5613,6 +5640,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Jump to Date…"),
             ])
+        case .menuNewTag:
+            L10nTemplate(segments: [
+                .literal("New Tag…"),
+            ])
+        case .sidebarCancelRequest:
+            L10nTemplate(segments: [
+                .literal("Cancel Request"),
+            ])
+        case .sidebarViewDetails:
+            L10nTemplate(segments: [
+                .literal("View Details"),
+            ])
+        case .sidebarMarkAllAsRead:
+            L10nTemplate(segments: [
+                .literal("Mark All as Read"),
+            ])
+        case .sidebarNewTagQuestion:
+            L10nTemplate(segments: [
+                .literal("New tag"),
+            ])
+        case .sidebarNewTagDetail:
+            L10nTemplate(segments: [
+                .literal("The conversation is tagged with it, and the tag shows as a section of the sidebar."),
+            ])
+        case .sidebarNewTagConfirm:
+            L10nTemplate(segments: [
+                .literal("Add Tag"),
+            ])
+        case .sidebarNewTagPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Tag name"),
+            ])
         case .jumpToDateTitle:
             L10nTemplate(segments: [
                 .literal("Jump to date"),
@@ -7991,6 +8050,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsShowOriginal:
             L10nTemplate(segments: [
                 .literal("Show Original"),
+            ])
+        case .actionsShowProfile:
+            L10nTemplate(segments: [
+                .literal("Show Profile"),
             ])
         case .actionsQuoteUnverified:
             L10nTemplate(segments: [
@@ -13281,6 +13344,70 @@ package enum L10n {
         resolver.render(.menuJumpToDate, arguments: [])
     }
 
+    /// Last item of a Tags submenu: asks for a new tag's name and tags the conversation with it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuNewTag(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuNewTag, arguments: [])
+    }
+
+    /// Sidebar row menu item on a room the user asked to join: withdraws the request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarCancelRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarCancelRequest, arguments: [])
+    }
+
+    /// Sidebar row menu item that opens the conversation with its details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarViewDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarViewDetails, arguments: [])
+    }
+
+    /// Sidebar section header menu item that marks every unread conversation of the section read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMarkAllAsRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMarkAllAsRead, arguments: [])
+    }
+
+    /// Title of the question that asks for a new tag's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagQuestion, arguments: [])
+    }
+
+    /// What adding a new tag does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagDetail, arguments: [])
+    }
+
+    /// The button that adds the new tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagConfirm, arguments: [])
+    }
+
+    /// Placeholder of the new tag's name field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarNewTagPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarNewTagPlaceholder, arguments: [])
+    }
+
     /// Title of the sheet Jump to Date… opens, over a calendar.
     ///
     /// - Parameters:
@@ -17734,6 +17861,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsShowOriginal(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsShowOriginal, arguments: [])
+    }
+
+    /// The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsShowProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsShowProfile, arguments: [])
     }
 
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).

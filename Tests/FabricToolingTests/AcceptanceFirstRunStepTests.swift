@@ -10,7 +10,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AcceptanceFirstRunStepTests {
     /// The number of checks `test_first_run.py` holds.
-    static let checks = 4
+    static let checks = 7
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func firstRunStepChecksPassEveryCheck() async throws {

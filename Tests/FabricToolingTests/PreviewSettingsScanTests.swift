@@ -32,6 +32,7 @@ struct PreviewSettingsScanTests {
         "test_the_app_modules_follow_the_package_graph",
         "test_the_compiled_channel_is_read_from_the_getter_and_a_tests_copy_fails",
         "test_the_debug_only_code_is_named_in_an_executable_and_what_stays_is_not",
+        "test_the_test_copys_crash_file_is_named_in_an_executable_and_its_empty_installer_is_not",
     ]
 
     /// Every named check of the module runs and passes, and the module passes as a whole.
