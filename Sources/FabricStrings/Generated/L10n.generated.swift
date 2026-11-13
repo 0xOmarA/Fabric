@@ -4016,6 +4016,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
     case actionOpen
 
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    case actionOpenLink
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    case actionCopyLinkAddress
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
@@ -9886,6 +9892,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionOpen:
             L10nTemplate(segments: [
                 .literal("Open"),
+            ])
+        case .actionOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link"),
+            ])
+        case .actionCopyLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Copy Link Address"),
             ])
         case .mediaNotSaved:
             L10nTemplate(segments: [
@@ -21307,6 +21321,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionOpen(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionOpen, arguments: [])
+    }
+
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenLink, arguments: [])
+    }
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCopyLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCopyLinkAddress, arguments: [])
     }
 
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
