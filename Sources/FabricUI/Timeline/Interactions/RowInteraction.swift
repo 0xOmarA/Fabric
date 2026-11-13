@@ -113,7 +113,7 @@ nonisolated package enum HoverBarCells {
             return false
         }
         switch item.content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             return true
         case .outgoing(let echo):
             switch echo.phase {

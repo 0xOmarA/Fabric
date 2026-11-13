@@ -206,7 +206,7 @@ class Connections:
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
-        return [p for p in kit.processes_under(self.t.folder) if kit.executable(p).startswith(prefix)]
+        return [p for p in kit.processes_under(self.t.app_folder) if kit.executable(p).startswith(prefix)]
 
     def _poll(self) -> None:
         pids: List[int] = []

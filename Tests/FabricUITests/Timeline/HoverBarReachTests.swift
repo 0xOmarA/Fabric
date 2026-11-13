@@ -172,6 +172,35 @@ struct HoverBarReachTests {
         #expect(long.hovered == under.id, "\(long.state)")
         #expect(abs(long.bar.maxY - (underFrame.maxY + FabricMetric[.hoverBarRise])) < 0.5, "\(long.bar) over \(underFrame)")
     }
+
+    /// The bar's emoji draw pressed where the account gave that reaction on the bar's own message: moving the pointer
+    /// from a message the account did not react to onto one it reacted 👀 to, and back, the same three emoji show over
+    /// each and only the reacted message's 👀 draws pressed (C51).
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func barDrawsPressedTheReactionsOfItsOwnMessage(direction: LayoutDirection) async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: direction, ownReaction: "👀")
+        let pointer = PointerPath(window: scene.window.window, order: .exitsFirst)
+        let upper = scene.upperRowFrame()
+
+        // Act
+        var seen: [String] = []
+        for (name, point) in [
+            ("lower", scene.inLowerRowAwayFromBar), ("upper", CGPoint(x: upper.midX, y: upper.maxY - 4)), ("lower again", scene.inLowerRowAwayFromBar),
+            ("upper again", CGPoint(x: upper.midX, y: upper.maxY - 4)),
+        ] {
+            pointer.move(to: point)
+            seen.append("\(name): \(scene.state()), pressed \(scene.pressedEmoji())")
+        }
+        await scene.close()
+
+        // Assert
+        #expect(
+            seen == [
+                "lower: \(scene.hoveredLower), pressed []", "upper: \(scene.hoveredUpper), pressed [\"👀\"]",
+                "lower again: \(scene.hoveredLower), pressed []", "upper again: \(scene.hoveredUpper), pressed [\"👀\"]",
+            ], "\(seen)")
+    }
 }
 
 /// Messages from two people taking turns in a timeline window; `lower` is the one at the middle of the window, far enough
@@ -183,8 +212,9 @@ struct HoverScene {
     let upper: TimelineItem
     let lower: TimelineItem
 
-    /// The scene in `direction` with `messages` messages, the rows laid out.
-    static func make(direction: LayoutDirection, messages: Int = 2) async throws -> HoverScene {
+    /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, the rows
+    /// laid out.
+    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil) async throws -> HoverScene {
         let store = try await ListsStore.make()
         let room = try RoomId("!reach:example.org")
         try await store.join(room, name: "Reach", members: [ListsStore.alice, ListsStore.bob])
@@ -192,7 +222,14 @@ struct HoverScene {
             (0..<messages).map { index in
                 ListsMessage("$m\(index)", in: room, from: index.isMultiple(of: 2) ? ListsStore.alice : ListsStore.bob, body: "message \(index)",
                     at: 1_699_950_000_000 + Int64(index) * 400_000)
-            })
+            }
+                + (ownReaction.map { key in
+                    [
+                        ListsMessage(
+                            "$own", in: room, from: ListsStore.me, type: "m.reaction",
+                            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$m0","key":"\#(key)"}}"#, at: 1_699_950_000_000 + Int64(messages) * 400_000)
+                    ]
+                } ?? []))
         let window = TimelineWindow(store: store)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         _ = await window.show(room)
@@ -217,6 +254,13 @@ struct HoverScene {
         clip.scroll(to: CGPoint(x: clip.bounds.minX, y: clip.bounds.minY - points))
         window.timeline.scrollView.reflectScrolledClipView(clip)
         window.layout()
+    }
+
+    /// The emoji cells the bar draws pressed, in its order.
+    func pressedEmoji() -> [String] {
+        window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.compactMap { button in
+            if case .emoji(let key) = button.barCell, button.isPressedLook { key } else { nil }
+        }
     }
 
     /// The item of the row under `point`.

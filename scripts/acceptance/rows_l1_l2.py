@@ -16,7 +16,6 @@ import http.client
 import json
 import os
 import secrets
-import signal
 import socket
 import subprocess
 import threading
@@ -490,11 +489,7 @@ def send(app: kit.App, text: str) -> None:
 
 
 def kill9(t: Row, app: kit.App) -> None:
-    try:
-        os.kill(app.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    t.wait(f"the app (pid {app.pid}) to end after kill -9", lambda: not app.alive(), 30)
+    app.kill()
 
 
 def poll(predicate: Callable[[], Any], timeout: float, interval: float = 0.5) -> Any:

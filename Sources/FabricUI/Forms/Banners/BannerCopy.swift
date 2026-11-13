@@ -1,3 +1,4 @@
+internal import FabricStrings
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
@@ -30,6 +31,8 @@ nonisolated package enum BannerCopy {
             case .verified: "The identity of your account changed after you had verified it. Check it in Security before trusting new devices."
             case .pinned: "The identity of your account changed. Check it in Security."
             }
+        case .thisMacUnverified: L10n.bannerThisMacUnverified()
+        case .recoveryNotSetUp: L10n.bannerRecoveryNotSetUp()
         }
     }
 
@@ -55,6 +58,8 @@ nonisolated package enum BannerCopy {
         case .reviewRetiredSession: "Review…"
         case .contactAdministrator: "Contact Administrator…"
         case .showNotice: "Show Notice"
+        case .verifyThisMac: L10n.bannerVerifyThisMac()
+        case .setUpRecovery: L10n.bannerSetUpRecovery()
         }
     }
 

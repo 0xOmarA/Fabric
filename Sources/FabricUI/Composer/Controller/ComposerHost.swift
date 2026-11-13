@@ -60,8 +60,9 @@ package protocol ComposerPrompting: AnyObject {
     func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void)
     /// "This text is too long to paste. Send it as a file?"
     func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void)
-    /// The address of a link for the selection.
-    func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void)
+    /// A link's words and address, the words starting as `text` (the selected text, empty for none): Slack's Add link
+    /// prompt.
+    func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void)
 }
 
 /// A yes-or-no answer.
@@ -74,8 +75,8 @@ nonisolated package enum PromptAnswer: Sendable, Equatable {
 
 /// The answer to a link prompt.
 nonisolated package enum LinkAnswer: Sendable, Equatable {
-    /// The user entered an address with an allowlisted scheme.
-    case link(LinkURL)
+    /// The user entered an address with an allowlisted scheme, and the words the link shows (empty: the address).
+    case link(LinkURL, text: String)
     /// The user cancelled.
     case cancelled
 }

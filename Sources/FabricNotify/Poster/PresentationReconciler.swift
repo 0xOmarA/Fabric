@@ -12,7 +12,9 @@ internal import os
 /// 1. `D` := the delivered list, filtered to the account's prefix;
 /// 2. after (1) returned, the live rows `L` in one snapshot (headers, no payloads);
 /// 3. remove `D − L`;
-/// 4. delivered rows of `L` that `D` lacks are dismissals;
+/// 4. delivered rows of `L` that `D` lacks are dismissals, at once when this instance saw them listed or added them,
+///    otherwise once they stayed missing for `AbsenceSightings.confirmAfter` (macOS lists an add some time after it
+///    completed, so a new owner can miss the previous owner's last adds);
 /// 5. pending rows, ring lane first, at most 64 adds (see `ReconcilerPlan`), whose payloads alone are opened, each
 ///    only at the revision `L` read (see `PresentedSnapshot`);
 /// 6. one write transaction records the adds, dismissals and rejections, committed without a sync of its own
@@ -74,6 +76,8 @@ package actor PresentationReconciler {
     private var preparation = Preparation.unprepared
     /// When this instance first saw each pending first present (updated in place by every pass).
     private var sightings = PendingSightings(inherited: [])
+    /// What this instance knows of the delivered rows the delivered list lacks.
+    private var absences = AbsenceSightings()
     /// The passes the presenter failed in a row.
     private var failures = FailureStreak.none
     /// The awake instant of the last pass that made progress.
@@ -171,11 +175,15 @@ package actor PresentationReconciler {
         }
     }
 
-    /// The yielding owner's last pass, bounded at one second: once the bound passes, the pass stops at its next
-    /// step (before an add or before its record), and whatever it added unrecorded is found in the delivered list
-    /// by the next owner and recorded without a second add (PN 1.8.4).
+    /// The yielding owner's last pass, bounded at one second with the wait that follows it: once the bound passes, the
+    /// pass stops at its next step (before an add or before its record), and whatever it added unrecorded is found in
+    /// the delivered list by the next owner and recorded without a second add (PN 1.8.4). After the pass it waits,
+    /// within the same bound, until the center lists this process's adds (`awaitListing()`): macOS lists an add some
+    /// time after it completes, and the next owner's first pass read a recorded notification the list did not hold yet
+    /// as dismissed by the user and removed it (acceptance E8, 2026-11-13).
     package func finalPass() async {
         let clock = continuous
+        let presenter = parts.presenter
         await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
             group.addTask("notify.reconcile.last") {
                 do {
@@ -183,6 +191,7 @@ package actor PresentationReconciler {
                 } catch {
                     Log.notifications.error("last reconciler pass failed: \(String(describing: error), privacy: .public)")
                 }
+                await presenter.awaitListing()
             }
             group.addTask("notify.reconcile.lastBound") {
                 try? await clock.sleep(for: Self.finalPassBound)
@@ -224,15 +233,18 @@ package actor PresentationReconciler {
         guard !Task.isCancelled else {
             return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
         }
-        let summary = try await scan(DeliveredList(delivered, under: prefix))
+        let listed = DeliveredList(delivered, under: prefix)
+        let summary = try await scan(listed)
         guard !Task.isCancelled else {
             return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
         }
         let now = awake.elapsed()
         sightings.observe(summary.firstPresents, at: now)
+        let missing = absences.sort(summary.dismissed, at: now)
         let posting = await posting(summary.needsPermission)
         let observed = sightings
-        let plan = try ReconcilerPlan(summary: summary, posting: posting, sightings: { observed.state(of: $0, at: now) }, under: prefix)
+        let plan = try ReconcilerPlan(
+            summary: summary, posting: posting, sightings: { observed.state(of: $0, at: now) }, under: prefix, waitingToBeListed: Set(missing.waiting))
         let opened = try await open(plan.adds)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
@@ -244,6 +256,7 @@ package actor PresentationReconciler {
             return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
         }
         let adds = await perform(opened.ready, kind: kind)
+        absences.passed(listed: listed, added: adds.completed.map(\.revision.identifier))
         var record = ReconcilerRecord()
         record.adds = plan.recordedWithoutAdd.map { CompletedAdd(revision: $0, record: .pendingRow) } + adds.completed
         record.dismissals = plan.dismissals + opened.dismissals
@@ -386,8 +399,9 @@ package actor PresentationReconciler {
         case (.none, .none): break
         }
         let prefix = prefix
-        if let stale = sightings.nextStaleness(of: plan.waiting.map { PresentedKey($0, under: prefix) }) {
-            return .at(stale)
+        let due = [sightings.nextStaleness(of: plan.waiting.map { PresentedKey($0, under: prefix) }), absences.nextConfirmation].compactMap { $0 }.min()
+        if let due {
+            return .at(due)
         }
         return .onSignal
     }

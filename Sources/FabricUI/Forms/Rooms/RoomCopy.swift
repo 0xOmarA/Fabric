@@ -4,6 +4,7 @@ internal import FabricMedia
 package import FabricSearch
 package import FabricSync
 internal import Foundation
+internal import FabricStrings
 
 /// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
 /// (ES 1.8.1), each chosen by an exhaustive switch over the form's typed state.
@@ -68,6 +69,7 @@ nonisolated package enum RoomCopy {
         case .refused(.versionNotOffered): "This server offers no room version for these choices."
         case .refused(.topicTooLong(let maximum)): "A topic can have at most \(maximum) characters."
         case .refused(.placement(let refusal)): placement(refusal)
+        case .refused(.emailInvitationsUnavailable): L10n.newRoomEmailInviteesUnavailable()
         }
     }
 
@@ -135,12 +137,24 @@ nonisolated package enum RoomCopy {
 
     /// How one invitation ended.
     package static func result(_ result: InviteResult) -> String {
-        let person = result.user.rawValue
+        let person = result.invitee.text
         switch result.outcome {
         case .invited?: return "Invited \(person)."
         case .alreadyMember?: return "\(person) is already in the room."
         case .failed(let failure)?: return "\(person): " + RoomAdminCopy.failure(failure)
+        case .invitedByEmail?: return "\(person): " + L10n.inviteSentByEmail()
+        case .notInvitedByEmail(let refusal)?: return "\(person): " + emailRefusal(refusal)
         case nil: return "\(person): the invitation did not finish in time."
+        }
+    }
+
+    /// Why an email address was not invited (DESIGN 3.17.4).
+    package static func emailRefusal(_ refusal: EmailInviteRefusal) -> String {
+        switch refusal {
+        case .identityServerOff: L10n.inviteEmailIdentityServerOff()
+        case .termsNotAccepted: L10n.inviteEmailTermsNotAccepted()
+        case .refusedByServer: L10n.inviteEmailRefusedByServer()
+        case .failed: L10n.inviteEmailFailed()
         }
     }
 

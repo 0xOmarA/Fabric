@@ -40,13 +40,15 @@ package final class ContactSettings {
     /// Called after `contacts`, `changes` or `findMe` changed (the card redraws).
     package var changed: () -> Void = {}
     /// What the backend works with.
-    private let parts: ContactParts
+    let parts: ContactParts
     /// The account's addresses as last read.
     package private(set) var contacts = ContactList.notLoaded
     /// Whether the user may add and remove addresses, as last read.
     package private(set) var changes = AccountActionOffer.unknown
     /// Whether "Let people find me" is offered, as last read.
     package private(set) var findMe = FindMeOffer.unknown
+    /// Whether the chosen identity server finds the account by each listed address, as last looked up.
+    package internal(set) var findable: [String: FindMeLookup] = [:]
 
     /// The backend over `parts`.
     package init(parts: ContactParts) {
@@ -69,13 +71,14 @@ package final class ContactSettings {
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
                 reads: AccountReads(context: OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: facts)),
-                tokens: ValidationTokens(sender: sender), identity: identity, stages: stages, hosts: hosts, open: open))
+                tokens: ValidationTokens(sender: sender), identity: identity, stages: stages, hosts: hosts, open: open, user: user))
     }
 
-    /// Reads what the server allows and the account's addresses again.
+    /// Reads what the server allows and the account's addresses again, then whom the identity server finds.
     package func refresh() async {
         _ = await currentOffers()
         await reload()
+        await readFindable()
     }
 
     /// Starts adding `address`: asks the homeserver to validate it, unless the server withholds the change (an OAuth
@@ -305,13 +308,16 @@ package struct ContactParts {
     package let hosts: @Sendable () async -> ValidationHosts
     /// Opens the account page in the default browser.
     package let open: (URL) -> Void
+    /// The account's user, whom a lookup of its addresses should find.
+    package let user: UserId
 
     /// Parts of one account.
     package init(
         homeserver: HomeserverURL, access: @escaping () -> AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, reads: AccountReads,
         tokens: ValidationTokens, identity: AccountIdentity, stages: any UIAResponder, hosts: @escaping @Sendable () async -> ValidationHosts,
-        open: @escaping (URL) -> Void
+        open: @escaping (URL) -> Void, user: UserId
     ) {
+        self.user = user
         self.homeserver = homeserver
         self.access = access
         self.operations = operations
