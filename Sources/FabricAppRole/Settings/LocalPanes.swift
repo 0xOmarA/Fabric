@@ -51,6 +51,21 @@ package final class SettingsAccountModels {
     /// Server Settings' identity server section, once built.
     private var builtIdentityServer: IdentityServerPane?
 
+    /// The email and phone card's find-me boxes, once built.
+    private var builtFindMe: FindMePane?
+
+    /// The email and phone card's find-me boxes.
+    private var findMe: FindMePane {
+        if let builtFindMe {
+            return builtFindMe
+        }
+        let made = FindMePane(
+            contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks, terms: identityServer.terms,
+            redraw: { [weak self] in self?.refreshForm() })
+        builtFindMe = made
+        return made
+    }
+
     /// Server Settings' identity server section.
     private var identityServer: IdentityServerPane {
         if let builtIdentityServer {
@@ -96,6 +111,7 @@ package final class SettingsAccountModels {
         builtForm?.showDepartureSheet(nil)
         builtForm?.showUpgradeSheet(nil)
         builtForm?.showIdentityServerSheet(nil)
+        builtForm?.showFindMeSheet(nil)
         builtPrivacy?.showSheet(nil)
     }
 
@@ -369,6 +385,7 @@ package final class SettingsAccountModels {
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
             removesContacts: !guest && settings.contacts.changes == .native)
         facts.identityServer = guest ? nil : identityServer.facts
+        facts.findMe = guest ? nil : findMe.facts
         return facts
     }
 
@@ -609,6 +626,12 @@ package final class SettingsAccountModels {
             parts.addAccount()
         case .identityServer(let action):
             identityServer.perform(action)
+        case .findMe(let address, let on):
+            findMe.set(address, on: on)
+        case .submitFindMeCode(let code):
+            findMe.submit(code)
+        case .closeFindMeSheet:
+            findMe.cancel()
         case .readContacts:
             refreshForm()
             tasks.spawn { await settings.contacts.refresh() }

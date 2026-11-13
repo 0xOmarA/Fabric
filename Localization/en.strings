@@ -3671,6 +3671,34 @@
 /* New Room: why the room was not created when its email invitees could not be looked up or invited. */
 "newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
 
+/* Settings > Account Information: VoiceOver label of the find-me checkbox of one address. */
+/* @args address:text */
+"findMeBoxLabel" = "Let people find me by %1$@";
+
+/* Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for. */
+"findMeNotChecked" = "not checked yet";
+
+/* Settings > Account Information: the help line under the email and phone card, what the find-me boxes do. */
+"findMeHelp" = "People can find you by checked addresses.";
+
+/* Settings > Account Information: the sentence after the find-me help line while some box is not known yet. */
+/* @args server:text */
+"findMeNotCheckedYet" = "Fabric hasn't checked %1$@ yet.";
+
+/* The title of the sheet that confirms an address before people can find you by it. */
+/* @args address:text */
+"findMeConfirmTitle" = "Confirm %1$@";
+
+/* The body of the find-me confirmation sheet. */
+/* @args server:text, address:text */
+"findMeConfirmBody" = "%1$@ sent a message to %2$@. Open its link, or type the code it contains, then click Continue.";
+
+/* The find-me confirmation sheet's error when the code was not accepted. */
+"findMeWrongCode" = "That code isn't right.";
+
+/* The line under the email and phone card when letting people find you, or stopping it, failed. */
+"findMeFailed" = "Fabric couldn't change who can find you by this address.";
+
 /* Add People: the result of an email address the identity server now holds an invitation for. */
 "inviteSentByEmail" = "Invitation sent by email";
 

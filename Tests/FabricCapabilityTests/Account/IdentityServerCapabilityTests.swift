@@ -243,4 +243,47 @@ struct IdentityServerCapabilityTests {
             #expect(state.latest("m.room.name")?.string("name") == "Launch")
         }
     }
+
+    /// "Let people find me" (DESIGN 3.24.2; identity-service-api.md "Establishing associations"): Alice's address,
+    /// which tuwunel lists on her account, shows a box that is not known yet, and showing it registers nothing and looks
+    /// nothing up at the identity server (Fabric holds no token for it): its anonymous terms read is all it receives. Checking it opens a validation session at the identity server,
+    /// the confirmation sheet takes the code, and the bind goes through the homeserver: the identity server then finds
+    /// Alice by the address and the box is checked. Unchecking unbinds it, and the address stays on her account.
+    ///
+    /// tuwunel has no `/account/3pid/bind` or `/unbind`, so the stand-in plays the homeserver's half of those two
+    /// requests; the address list is tuwunel's.
+    @Test func letPeopleFindMeBindsAndUnbindsAnAddressAtTheIdentityServer() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            try await scenario.giveEmail("alice@example.org", to: alice)
+            try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
+            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice)
+            _ = try await app.signIn(alice)
+            let form = try await app.openAccountInformation()
+            try await app.settle("the find-me box") { form.facts.findMe?.boxes["alice@example.org"] != nil }
+            let shown = form.facts.findMe
+            let sentForShowing = identity.requests
+
+            // Act
+            await app.perform(.findMe("alice@example.org", true), on: form)
+            try await app.settle("the confirmation sheet") { form.findMeSheet != nil }
+            let sheet = form.findMeSheet
+            await app.perform(.submitFindMeCode(IdentityServerStandIn.code), on: form)
+            try await app.settle("the box checked") { form.facts.findMe?.boxes["alice@example.org"] == .checked }
+            let bound = identity.bindings
+            await app.perform(.findMe("alice@example.org", false), on: form)
+            try await app.settle("the box unchecked") { form.facts.findMe?.boxes["alice@example.org"] == .unchecked }
+            let listed = try await scenario.listedAddresses(of: alice)
+
+            // Assert
+            #expect(shown == FindMeFacts(server: "id.capability.test", boxes: ["alice@example.org": .unknown]))
+            #expect(sentForShowing.allSatisfy { $0 == "GET /_matrix/identity/v2/terms" })
+            #expect(sheet == .confirming(address: "alice@example.org", server: "id.capability.test", problem: nil))
+            #expect(bound == [StandInAddress(medium: "email", address: "alice@example.org"): alice.userID.rawValue])
+            #expect(identity.bindings.isEmpty)
+            #expect(listed == ["alice@example.org"])
+            #expect(form.findMeSheet == nil)
+        }
+    }
 }

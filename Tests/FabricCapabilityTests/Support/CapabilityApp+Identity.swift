@@ -60,6 +60,24 @@ extension CapabilityScenario {
         return try JSONValue(json: answer.document().root)
     }
 
+    /// Gives `account` the email address `address` on tuwunel through the operator's admin API (`PUT
+    /// /_synapse/admin/v2/users/{userId}` with `threepids`, which tuwunel implements), as a server's administrator would.
+    func giveEmail(_ address: String, to account: TestAccount) async throws {
+        let user = account.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? account.userID.rawValue
+        let path = "/_synapse/admin/v2/users/\(user)"
+        let body: JSONValue = ["threepids": [["medium": "email", "address": .string(address)]]]
+        _ = try await server.tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: try server.tenant.operatorAccount())
+            .requiring(status: 200..<300, path: path)
+    }
+
+    /// `account`'s addresses as tuwunel lists them (`GET /account/3pid`).
+    func listedAddresses(of account: TestAccount) async throws -> [String] {
+        let path = "/_matrix/client/v3/account/3pid"
+        let root = try await server.tenant.request(RawAdminRequest(method: .get, path: path), as: account).requiring(status: 200..<300, path: path)
+            .document().root
+        return try (root["threepids"]?.elements() ?? []).map { item throws(JSONDecodingError) in try item.decode(String.self, at: "address") }
+    }
+
     /// Sets `account`'s global account data of `type` straight at tuwunel, as another client of the same person does.
     func setAccountData(_ type: String, to content: JSONValue, of account: TestAccount) async throws {
         let user = account.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? account.userID.rawValue

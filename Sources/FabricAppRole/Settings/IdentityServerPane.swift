@@ -24,8 +24,8 @@ final class IdentityServerPane {
     private var check: ModelTask?
     /// The line under the pop-up after a write that failed, until the next choice.
     private var failure: String?
-    /// The terms sheet's presenter, which the identity session asks.
-    private lazy var terms = IdentityTermsAsk { [weak self] shown in self?.form()?.showTermsSheet(shown) }
+    /// The terms sheet's presenter, which the identity session asks (the find-me boxes share it).
+    lazy var terms = IdentityTermsAsk { [weak self] shown in self?.form()?.showTermsSheet(shown) }
 
     /// The section of `settings` drawn in `form`, redrawn through `redraw`, its work in `tasks`.
     init(settings: IdentityServerSettings, form: @escaping () -> AccountFormModel?, tasks: ModelTasks, redraw: @escaping () -> Void) {

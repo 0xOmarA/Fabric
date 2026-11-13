@@ -3374,6 +3374,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// New Room: why the room was not created when its email invitees could not be looked up or invited.
     case newRoomEmailInviteesUnavailable
 
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    case findMeBoxLabel
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    case findMeNotChecked
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    case findMeHelp
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    case findMeNotCheckedYet
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    case findMeConfirmTitle
+
+    /// The body of the find-me confirmation sheet.
+    case findMeConfirmBody
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    case findMeWrongCode
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    case findMeFailed
+
     /// Add People: the result of an email address the identity server now holds an invitation for.
     case inviteSentByEmail
 
@@ -8385,6 +8409,45 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .newRoomEmailInviteesUnavailable:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them."),
+            ])
+        case .findMeBoxLabel:
+            L10nTemplate(segments: [
+                .literal("Let people find me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeNotChecked:
+            L10nTemplate(segments: [
+                .literal("not checked yet"),
+            ])
+        case .findMeHelp:
+            L10nTemplate(segments: [
+                .literal("People can find you by checked addresses."),
+            ])
+        case .findMeNotCheckedYet:
+            L10nTemplate(segments: [
+                .literal("Fabric hasn't checked "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" yet."),
+            ])
+        case .findMeConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Confirm "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeConfirmBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Open its link, or type the code it contains, then click Continue."),
+            ])
+        case .findMeWrongCode:
+            L10nTemplate(segments: [
+                .literal("That code isn't right."),
+            ])
+        case .findMeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't change who can find you by this address."),
             ])
         case .inviteSentByEmail:
             L10nTemplate(segments: [
@@ -17838,6 +17901,75 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newRoomEmailInviteesUnavailable(resolver: L10nResolver = .main) -> String {
         resolver.render(.newRoomEmailInviteesUnavailable, arguments: [])
+    }
+
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeBoxLabel(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeBoxLabel, arguments: [.plain(address)])
+    }
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotChecked, arguments: [])
+    }
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeHelp, arguments: [])
+    }
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotCheckedYet(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotCheckedYet, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmTitle(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmTitle, arguments: [.plain(address)])
+    }
+
+    /// The body of the find-me confirmation sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - address: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmBody(server: String, address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmBody, arguments: [.plain(server), .plain(address)])
+    }
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeWrongCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeWrongCode, arguments: [])
+    }
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeFailed, arguments: [])
     }
 
     /// Add People: the result of an email address the identity server now holds an invitation for.

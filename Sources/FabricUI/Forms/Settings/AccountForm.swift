@@ -374,6 +374,8 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var failure: AccountFormFailure?
     /// Server Settings' identity server section, when the account may use one (3.24.4); nil while absent.
     package var identityServer: IdentityServerFacts?
+    /// "Let people find me" on the email and phone card (3.24.2); nil while the boxes are not drawn.
+    package var findMe: FindMeFacts?
 
     /// Facts of their parts.
     package init(
@@ -481,6 +483,12 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case closeContactSheet
     /// The identity server section's pop-up and sheet (3.24.4).
     case identityServer(IdentityServerAction)
+    /// A find-me box: lets people find the account by the address (true) or stops it (false).
+    case findMe(String, Bool)
+    /// The find-me sheet's Continue with the typed code, empty when none was typed.
+    case submitFindMeCode(String)
+    /// The find-me sheet's Cancel or close ×.
+    case closeFindMeSheet
 }
 
 /// Which address the email and phone card's pull-down adds (3.24.2).
@@ -548,6 +556,8 @@ package final class AccountFormModel: Observable {
     private var storedIdentityServerSheet: IdentityServerSheetState?
     /// The identity server's terms sheet, while it shows.
     private var storedTermsSheet: IdentityTermsShown?
+    /// The find-me confirmation sheet, while it shows.
+    private var storedFindMeSheet: FindMeSheetState?
     /// Carries out an action.
     package let perform: (AccountFormAction) -> Void
     /// Asks for Choose Photo…'s picture.
@@ -688,6 +698,22 @@ package final class AccountFormModel: Observable {
         }
     }
 
+    /// The find-me confirmation sheet, while it shows.
+    package var findMeSheet: FindMeSheetState? {
+        registrar.access(self, keyPath: \.findMeSheet)
+        return storedFindMeSheet
+    }
+
+    /// Shows the find-me confirmation sheet in `state`, or closes it.
+    package func showFindMeSheet(_ state: FindMeSheetState?) {
+        guard state != storedFindMeSheet else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.findMeSheet) {
+            storedFindMeSheet = state
+        }
+    }
+
     /// The identity server's terms sheet, while it shows.
     package var termsSheet: IdentityTermsShown? {
         registrar.access(self, keyPath: \.termsSheet)
@@ -771,7 +797,7 @@ struct AccountInformationTab: View {
                         removal: facts.removesContacts
                             ? PrefsRowRemoval(label: { L10n.contactRemoveLabel(address: $0) }, action: { model.perform(.removeContact($0)) }) : nil
                     ) { address in
-                        PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
+                        FindMeAddressRow(model: model, address: address, findMe: facts.findMe)
                     }
                     .padding(.bottom, contacts == .failed ? 8 : 10)
                     if contacts == .failed {
@@ -779,6 +805,9 @@ struct AccountInformationTab: View {
                     }
                     failureLine(facts, .contacts)
                     AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
+                    if let findMe = facts.findMe {
+                        FindMeHelp(findMe: findMe)
+                    }
                 }
             }
             if let password = facts.password {
@@ -806,6 +835,15 @@ struct AccountInformationTab: View {
         }
         .sheet(isPresented: Binding(get: { model.upgradeSheet != nil }, set: { if !$0 { model.perform(.closeUpgradeSheet) } })) {
             GuestUpgradeSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.findMeSheet != nil }, set: { if !$0 { model.perform(.closeFindMeSheet) } })) {
+            FindMeSheet(model: model)
+        }
+        .sheet(isPresented: Binding(get: { model.termsSheet != nil }, set: { if !$0 { model.perform(.identityServer(.declineTerms)) } })) {
+            if let terms = model.termsSheet {
+                IdentityTermsSheet(
+                    terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) })
+            }
         }
     }
 
