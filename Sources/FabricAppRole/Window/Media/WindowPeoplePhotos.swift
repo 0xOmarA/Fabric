@@ -39,6 +39,19 @@ package final class WindowPeoplePhotos: RoomAvatarImages {
         return token
     }
 
+    /// `source`'s account left (signed out or removed): later requests go nowhere until another account is shown, and
+    /// every one still registered with `source` is released there, so the window keeps nothing of the departed account's
+    /// media repository (its cache, its index and its store's readers).
+    package func leave(_ source: any RoomAvatarImages) {
+        if let current, current as AnyObject === source as AnyObject {
+            self.current = nil
+        }
+        for (token, photo) in issued where photo.source as AnyObject === source as AnyObject {
+            issued[token] = nil
+            photo.source.release(photo.token)
+        }
+    }
+
     /// Releases `token` with the source that issued it.
     package func release(_ token: MediaInterestToken) {
         guard let photo = issued.removeValue(forKey: token) else {

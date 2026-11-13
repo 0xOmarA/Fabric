@@ -60,7 +60,8 @@ package final class ProfileSettings {
     package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
         self.parts = parts
         tasks = ModelTasks(census: parts.feed.census)
-        self.reads = reads ?? OwnProfileReads(feed: parts.feed, read: { await parts.readProfile() }, storedName: { await parts.storedMemberName() })
+        self.reads = reads ?? OwnProfileReads(
+                feed: parts.feed, read: { await parts.readProfile() }, stored: { await parts.storedMemberProfile() }, activations: .notFollowed)
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the
@@ -364,11 +365,11 @@ nonisolated package struct ProfileParts: Sendable {
         await OwnProfileReads.profile(of: user, account: account, sender: sender)
     }
 
-    /// The display name the user's own stored member events state; none when they cannot be read.
-    func storedMemberName() async -> StoredMemberName? {
+    /// The display name and photo the user's own stored member events state; none when they cannot be read.
+    func storedMemberProfile() async -> StoredMemberProfile? {
         let user = self.user
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot) }.value
         } catch {
             Log.ui.error("the own member events could not be read: \(cases: error)")
             return nil

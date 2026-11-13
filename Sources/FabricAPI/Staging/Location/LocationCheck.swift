@@ -48,6 +48,8 @@ package enum LocationTrace: Sendable, Hashable, CustomStringConvertible {
     case iptcPlace
     /// A maker note of a format that may hold a place.
     case makerNote
+    /// A video's or a recording's location: QuickTime `©xyz`, 3GPP `loci` or a `location` metadata key.
+    case movieLocation
     /// Metadata the check cannot read, so cannot clear.
     case unreadableMetadata(UnreadableMetadata)
 
@@ -58,8 +60,19 @@ package enum LocationTrace: Sendable, Hashable, CustomStringConvertible {
         case .xmp(let kind): "XMP \(kind.rawValue)"
         case .iptcPlace: "IPTC place"
         case .makerNote: "maker note"
+        case .movieLocation: "movie location"
         case .unreadableMetadata(let what): "unreadable \(what.rawValue)"
         }
+    }
+}
+
+extension LocationTrace {
+    /// Whether the trace is a location found, rather than metadata the check could not read.
+    package var isFound: Bool {
+        if case .unreadableMetadata = self {
+            return false
+        }
+        return true
     }
 }
 
@@ -83,6 +96,12 @@ package enum UnreadableMetadata: String, Sendable, Hashable {
     case tiffHeaders
     /// Bytes of a TIFF file that nothing in it references (metadata a copy unlinked but left).
     case tiffUnreferenced
+    /// A video or audio file in a container the check does not read, or whose structure does not parse.
+    case mediaContainer
+    /// A timed metadata track in a format other than Apple's.
+    case movieTrack
+    /// ID3 tags in a movie file.
+    case id3
 }
 
 /// One run of the check over one source.

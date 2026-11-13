@@ -16,7 +16,7 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-HEADER = re.compile(r"^(.+), (\d+) conversations, (expanded|collapsed)$")
+HEADER = re.compile(r"^(.+), (\d+) conversations?, (expanded|collapsed)$")  # "1 conversation" is singular
 PICKER = "Emoji picker"
 
 
@@ -248,7 +248,11 @@ def b16(t: Row) -> None:
     t.check(isinstance(order, (int, float)) and 0 <= order <= 1,
             f"the header's Add to Favourites: the server holds m.favourite on “{fav_name}” with order {order} "
             f"(inside [0, 1])")
-    t.wait(f"“{fav_name}” under Favourites", lambda: section_of(app, fav_name) == "Favourites", 20)
+    try:
+        t.wait(f"“{fav_name}” under Favourites", lambda: section_of(app, fav_name) == "Favourites", 20)
+    except Fail:
+        t.note(f"the sidebar then: {describe(app)}")
+        raise
     t.wait("the star to read Remove from Favourites", lambda: app.find(role="AXButton", exact="Remove from Favourites"),
            20)
     t.note(f"the sidebar shows “{fav_name}” under Favourites and the star reads Remove from Favourites: "

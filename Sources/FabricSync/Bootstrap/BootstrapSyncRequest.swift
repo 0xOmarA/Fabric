@@ -3,7 +3,12 @@ package import FabricCore
 internal import FabricProtocol
 
 /// The request of one bootstrap chunk (DC 6.5): `GET /_matrix/client/v3/sync` without `since`, filtered to the
-/// chunk's rooms, asking the server not to wait.
+/// chunk's rooms when it names them (`BootstrapChunk.filter`), asking the server not to wait.
+///
+/// A chunk asked again after a failure is the identical request (the same filter, `set_presence` and parameters; only
+/// its `attempt` grows the client's deadline, which the server never sees), so a server that finished the first
+/// computation late can answer the repeat from its cache (Synapse keeps a finished `/sync` answer under the same
+/// request for `sync_response_cache_duration`, two minutes by default) instead of starting again.
 ///
 /// It acknowledges nothing (D1): no `since` is sent and the response's `next_batch`, to-device, device-list and global
 /// account-data sections are ignored. It is a separate endpoint type from the stream's `Sync` because it belongs to
@@ -16,7 +21,7 @@ internal import FabricProtocol
 /// presence the user chose (a fixed `offline` made every chunk turn the user offline until the next poll).
 ///
 /// ```swift
-/// let request = BootstrapSyncRequest(rooms: rooms, presence: .online, attempt: 0)
+/// let request = BootstrapSyncRequest(chunk: chunk, presence: .online, attempt: 0)
 /// let received = try await sender.send(request, scope: scope, options: options)
 /// ```
 package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
@@ -39,14 +44,17 @@ package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
 
     /// The chunk's rooms.
     package let rooms: [RoomId]
+    /// The filter: the rooms named, or every room for a chunk larger than an address can name.
+    package let filter: SyncFilter
     /// The `set_presence` the stream's request would send in the same snapshot: the user's choice in the app.
     package let presence: SyncSetPresence
     /// Consecutive first-byte timeouts of chunk requests, which grow the computed deadline.
     package let attempt: Int
 
-    /// The request of a chunk of `rooms`, sending `presence` as `set_presence`.
-    package init(rooms: [RoomId], presence: SyncSetPresence, attempt: Int) {
-        self.rooms = rooms
+    /// The request of `chunk`, sending `presence` as `set_presence`.
+    package init(chunk: BootstrapChunk, presence: SyncSetPresence, attempt: Int) {
+        rooms = chunk.rooms
+        filter = chunk.filter
         self.presence = presence
         self.attempt = attempt
     }
@@ -59,7 +67,7 @@ package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
     /// The inline snapshot filter, `timeout=0`, the role's `set_presence` and `use_state_after=true`.
     package var query: [QueryItem] {
         [
-            QueryItem(name: "filter", value: SyncFilter.snapshot(rooms).text), QueryItem(name: "set_presence", value: presence.wireValue),
+            QueryItem(name: "filter", value: filter.text), QueryItem(name: "set_presence", value: presence.wireValue),
             QueryItem(name: "timeout", value: "0"), QueryItem(name: "use_state_after", value: "true"),
         ]
     }

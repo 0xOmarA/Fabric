@@ -28,12 +28,22 @@ package struct SasEmoji: Sendable, Hashable {
     }
 
     /// The name in the first of `languages` (BCP 47 identifiers such as `pt-BR` or `zh-Hans-CN`, most
-    /// preferred first) that has a translation, else the English name.
+    /// preferred first) that has a translation, else the English name. English is the table's base text, which has no
+    /// entry of its own: a preferred English (`en`, `en-GB`) without its own translation is the base name, so a Mac set to
+    /// English then Arabic shows English names, never the second language's.
     ///
     /// For each language the full identifier is tried, then shorter prefixes (`zh_Hans_CN`, `zh_Hans`, `zh`),
     /// then any translation of the same base language (`nb` finds `nb_NO`).
     package func name(preferring languages: [String]) -> String {
-        languages.lazy.compactMap(translation(for:)).first ?? name
+        for language in languages {
+            if let translated = translation(for: language) {
+                return translated
+            }
+            if language.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() == "en" {
+                return name
+            }
+        }
+        return name
     }
 
     /// The translation that best matches one language identifier.

@@ -67,7 +67,8 @@ struct VoiceOverSweepTests {
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
     /// header's tabs as "Conversation Views" with Messages selected; choosing DMs and the Threads tab moves the
-    /// selection VoiceOver reads.
+    /// selection VoiceOver reads. The header's group holds the tabs the window serves (Messages and Threads): Pins and
+    /// Files are hidden until their lists are connected, and a hidden tab is not read.
     @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)

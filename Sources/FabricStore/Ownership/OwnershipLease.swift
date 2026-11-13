@@ -68,13 +68,13 @@ final class LockDescriptor: Sendable {
     private let holder: ProcessIdentity
 
     /// Takes ownership of an open lock file at `path` whose descriptor holds the lock for `holder`, booked as held in the
-    /// process's `OwnerLockBook`; in a debug build the calling task's crash world records it, so abandoning that world
-    /// (an in-process rig member that is gone) releases it as a dead process's lock is released.
+    /// `OwnerLockBook` the build keeps (a debug build's); in a debug build the calling task's crash world records it, so
+    /// abandoning that world (an in-process rig member that is gone) releases it as a dead process's lock is released.
     init(_ handle: FileHandle, path: String, holder: ProcessIdentity) {
         state = Mutex(.open(handle))
         self.path = path
         self.holder = holder
-        OwnerLockBook.process.held(path, by: holder)
+        OwnerLockBook.kept?.held(path, by: holder)
         #if DEBUG
             CrashPoints.scope?.hold(self)
         #endif
@@ -97,7 +97,7 @@ final class LockDescriptor: Sendable {
             return handle
         }
         if let handle {
-            OwnerLockBook.process.released(path)
+            OwnerLockBook.kept?.released(path)
             LockFile.unlock(handle)
         }
     }

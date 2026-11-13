@@ -153,7 +153,9 @@ package final class DetailsMembersFeed: FrameClient {
         let led = Set(leading.map(\.id))
         let joined = leading + zip(items, members).filter { $0.0.membership == .join && !led.contains($0.0.id) }.map(\.1)
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
-        let knocking = output.knocking.filter { $0.membership == .knock }.map { member(of: $0, facts: facts, presence: presence, verified: verified) }
+        let knocking = output.knocking.filter { $0.membership == .knock }.map { item in
+            member(of: item, facts: facts, presence: presence, verified: verified).answering(DetailsRequestAnswers.of(item.id, capabilities: facts.capabilities))
+        }
         let ranked = joined.enumerated().sorted { left, right in
             let leftRank = rank(of: left.element.id, facts: facts)
             let rightRank = rank(of: right.element.id, facts: facts)

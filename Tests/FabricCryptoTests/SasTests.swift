@@ -72,4 +72,20 @@ struct SasTests {
         #expect(names == ["Hund", "Cachorro", "Cão", "Hund", "狗", "Chien", "Dog", "Aydi"])
         #expect(missing == "Unicorno")
     }
+
+    /// English is the table's base text and has no entry of its own: a Mac set to English then Arabic (the owner's order)
+    /// shows the English names, as does any English variant first, while Arabic first shows Arabic.
+    @Test func englishFirstShowsTheBaseNamesNotTheNextLanguage() {
+        // Arrange
+        let dog = SasEmojiTable.entries[0]
+        let arabic = dog.name(preferring: ["ar"])
+
+        // Act
+        let names = [["en-US", "ar"], ["en", "ar-SA"], ["en-GB", "ar"]].map(dog.name(preferring:))
+
+        // Assert
+        #expect(names == ["Dog", "Dog", "Dog"])
+        #expect(arabic != "Dog")
+        #expect(dog.name(preferring: ["ar", "en-US"]) == arabic)
+    }
 }

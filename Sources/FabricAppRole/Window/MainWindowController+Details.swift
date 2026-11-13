@@ -68,6 +68,9 @@ package final class WindowDetails {
     package internal(set) weak var encryptionPage: DetailsCardsPageView?
     /// The Shared Conversations page's list, while the page is pushed.
     var shared: SharedConversationsFeed?
+    /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
+    /// follow.
+    var memberships: [UserId: Membership] = [:]
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
@@ -230,6 +233,10 @@ extension MainWindowController {
                 return
             }
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            if let settingsTab = settings?.controller as? RoomSettingsTabController {
+                settingsTab.roomRules = facts.capabilities
+                self.loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
             if let command, self.details.sheet != nil {
                 self.handleDetails(command, room: room)
             }
@@ -463,8 +470,17 @@ extension MainWindowController {
         guard let session, details.room == room else {
             return
         }
+        let rulesBefore = details.facts?.capabilities
         details.facts = facts
         redrawDetails(in: session)
+        // The Settings tab's controls follow the room's rules: a power-level change while it is open redraws them, and
+        // the Permissions, Roles, Addresses and Upgrade cards are read again.
+        if let settingsTab = details.sheet?.settings as? RoomSettingsTabController {
+            settingsTab.roomRules = facts.capabilities
+            if rulesBefore != facts.capabilities {
+                loadRoomAdmin(into: settingsTab, room: room, session: session)
+            }
+        }
         if details.sheet != nil {
             details.feed?.facts = memberFacts(facts, in: session)
             requestRoomPhoto(facts, in: session)

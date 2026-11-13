@@ -1,5 +1,8 @@
 internal import AppKit
+package import FabricAPI
 internal import FabricCore
+internal import FabricMedia
+internal import FabricRichText
 package import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
@@ -16,6 +19,25 @@ extension TimelineViewController {
         askForHistory()
         prepareVisibleText()
         environment.media?.viewportChanged(frames: rowFrames(in: mediaRange), viewport: scrollView.contentView.documentVisibleRect)
+        followPreviews()
+    }
+
+    /// Asks for the link previews of the messages near the viewport, in the shown room's encryption and for the shown
+    /// account's access (a guest's rows never ask, ES 1.4.7).
+    func followPreviews() {
+        guard let previews = environment.previews, model != nil else {
+            return
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let near = viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens)
+        let access: TokenAccess = rowContext.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
+        previews.viewportChanged(frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption), access: access)
+    }
+
+    /// The person changed the link preview settings: every card goes or comes under the new settings.
+    package func linkPreviewSettingsChanged() {
+        environment.previews?.settingsChanged()
+        followPreviews()
     }
 
     /// Reports the rows at least half visible, with the instants they became so, and whether the newest row is visible
@@ -189,10 +211,23 @@ extension TimelineViewController: TimelineRowHandling {
                 return
             }
             model.showFromUnverifiedDevice(event)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendAsFile, .learnMore,
             .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload:
             environment.actions.perform(action, on: item, in: model.key)
         }
+    }
+
+    /// Opens a preview's link through the app, as a click on the same link in the message's text does.
+    package func openPreview(_ url: PreviewURL, on item: TimelineItem) {
+        guard let link = try? LinkURL(url.text), case .link(let target, _) = RichInline.link(link, [.text(url.text)]) else {
+            return
+        }
+        open(.link(target))
+    }
+
+    /// Hides one preview of `item`'s message for good.
+    package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {
+        environment.previews?.hide(url, in: item.id)
     }
 
     /// Opens a link or pill through the app.

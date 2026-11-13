@@ -147,12 +147,15 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let status: String?
     /// The role words trailing ("Admin"), if any.
     package let role: String?
+    /// The answers the user may give a person asking to join (Approve, Decline); none for anyone else.
+    package let answers: DetailsRequestAnswers
 
     /// A member row.
     package init(
         id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
-        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil
+        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none
     ) {
+        self.answers = answers
         self.id = id
         self.name = name
         self.avatar = avatar

@@ -21,6 +21,10 @@ internal import Synchronization
 ///    removed only when it is a socket;
 /// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
+/// The first request that reads or acts on the accessibility tree tells the application an assistive client reads it,
+/// as VoiceOver does, and is answered once SwiftUI has built the tree of its hosted content
+/// (`SuiteDriverCommands.prepare`); until such a request, the test copy runs as it would with no client.
+///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
 /// order it arrived; an action that follows its answer runs in the main queue's next turn, so the next request sees
@@ -184,14 +188,22 @@ package final class SuiteDriverListener: Sendable {
     /// Answers the request `line` on the main thread and sends the answer.
     private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t, attention: AttentionReading) {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
+        let readsTree = argv.count >= 2 && SuiteDriverCommands.treeCommands.contains(argv[0]) && argv[1] == String(pid)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
-                send(outcome.answer, on: connection)
-                if let then = outcome.then {
-                    DispatchQueue.main.async {
-                        MainActor.assumeIsolated { then() }
+                let answer = {
+                    let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
+                    send(outcome.answer, on: connection)
+                    if let then = outcome.then {
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated { then() }
+                        }
                     }
+                }
+                if readsTree {
+                    SuiteDriverCommands.prepare(NSApplication.shared) { _ in answer() }
+                } else {
+                    answer()
                 }
             }
         }

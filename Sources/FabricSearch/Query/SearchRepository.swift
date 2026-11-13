@@ -120,8 +120,8 @@ struct SearchRepository {
     }
 }
 
-/// Whether an event's sender is one the account ignores.
-private enum IgnoredSenderOfEventQuery: StoreQuery {
+/// Whether an event's sender is one the account ignores (local and server hits alike).
+enum IgnoredSenderOfEventQuery: StoreQuery {
     /// One event.
     case ofEvent
 

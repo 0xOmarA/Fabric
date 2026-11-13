@@ -34,6 +34,9 @@ struct LogCasesTests {
         #expect(shown.allSatisfy { !$0.contains("planted") })
     }
 
+    // The test reads `LogTap`, which exists in debug builds only (backbone 7.6); the report suites' release build
+    // compiles this file without it.
+    #if DEBUG
     /// An account folder that cannot be made (its account directory is read-only) logs the failure with its domain and
     /// code: the line's public text holds neither the path of the folder nor the home folder above it, which the
     /// error's description quotes.
@@ -54,6 +57,7 @@ struct LogCasesTests {
         #expect(!lines.isEmpty)
         #expect(lines.allSatisfy { !$0.publicText.contains("planted") && !$0.publicText.contains(NSHomeDirectory()) }, "\(lines.map(\.publicText))")
     }
+    #endif
 }
 
 /// The shapes `aValueShowsItsCasesAndNumbersAndHidesWhatItCarries` renders.

@@ -41,8 +41,9 @@ struct InactiveAppCommandsTests {
         }
     }
 
-    /// The list header's New Message button, which sends its command with no target, asks for the person.
-    @Test func listNewMessageButtonOpensItsSheetWhileTheAppIsNotActive() async throws {
+    /// The list header's New Message button, which sends its command with no target, opens the New Message pane over
+    /// the conversation card.
+    @Test func listNewMessageButtonOpensItsPaneWhileTheAppIsNotActive() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let app = InactiveApp(open)
@@ -51,12 +52,14 @@ struct InactiveAppCommandsTests {
         // Act
         app.withDelegate { button.performClick(nil) }
         await open.commandsSettled()
-        let asked = open.scene.prompts.personPrompts
+        let pane = open.window.newMessage?.pane
+        let overCard = pane.map { open.window.conversationCard.slots.controller(in: .overlay) === $0 } ?? false
         await open.close()
 
         // Assert
         #expect(open.window.window?.contentView.map { button.isDescendant(of: $0) } == true)
-        #expect(asked == 1)
+        #expect(pane != nil)
+        #expect(overCard)
     }
 
     /// View › Show Details opens the shown conversation's details.
@@ -102,10 +105,10 @@ struct InactiveAppCommandsTests {
     }
 
     /// The Dock menu's New Message, one of the two ways a person reaches a command of an app that is not active, runs the
-    /// window's command through its item's own target, never AppKit's search, so it asks for the person whatever the
-    /// delegate answers. (The other way, a notification's action, never reaches AppKit's search either: its response
+    /// window's command through its item's own target, never AppKit's search, so it opens the New Message pane whatever
+    /// the delegate answers. (The other way, a notification's action, never reaches AppKit's search either: its response
     /// becomes a command or an activation destination, `NotificationResponseRouter`.)
-    @Test func dockMenusNewMessageAsksForThePersonWhileTheAppIsNotActive() async throws {
+    @Test func dockMenusNewMessageOpensItsPaneWhileTheAppIsNotActive() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let app = InactiveApp(open)
@@ -116,13 +119,15 @@ struct InactiveAppCommandsTests {
         // Act
         let pressed = app.press(MenuPlace(menu: menu, item: item))
         await open.commandsSettled()
-        let asked = open.scene.prompts.personPrompts
+        let pane = open.window.newMessage?.pane
+        let overCard = pane.map { open.window.conversationCard.slots.controller(in: .overlay) === $0 } ?? false
         await open.close()
 
         // Assert
         #expect(item.target != nil)
         #expect(pressed)
-        #expect(asked == 1)
+        #expect(pane != nil)
+        #expect(overCard)
     }
 
     /// While Fabric is active, and with no primary window (closed, or in the Dock), the delegate answers no window

@@ -86,6 +86,8 @@ package final class AccountSession {
     package let mediaInterest: RepositoryMediaInterest
     /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
     package let inlineImages: RepositoryInlineImages
+    /// The timeline's link previews and their images, from the account's media repository (ES 1.5.8).
+    package let linkPreviews: RepositoryLinkPreviews
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
@@ -214,6 +216,8 @@ package final class AccountSession {
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
+        linkPreviews = RepositoryLinkPreviews(
+            previews: surface.media.repository, files: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
@@ -496,8 +500,8 @@ package final class AccountSession {
 
     /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the
     /// launch sends nothing. The name comes from the account's shared profile reads (`AccountSettings.ownProfile`),
-    /// which read the profile when they start and again whenever a commit changes the name the user's own member events
-    /// state (a rename on another device), once for this name and Settings' profile together.
+    /// which read the profile when they start and again whenever a commit changes the name or photo the user's own
+    /// member events state (a change on another device), once for this name and Settings' profile together.
     package func startFollowingOwnName() {
         guard !followingOwnName, !stopped else {
             return
@@ -511,6 +515,16 @@ package final class AccountSession {
             ownProfileRead(reads.latest)
         }
         reads.startFollowing()
+    }
+
+    /// The app became active: the own profile is read again, at most once per `OwnProfileReads.activationSpacing`, for
+    /// what another device may have changed that no member event carries (`m.tz`); nothing before the session follows
+    /// its own name or after it stopped.
+    package func activated() {
+        guard followingOwnName, !stopped else {
+            return
+        }
+        settings.reread(.activated)
     }
 
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
@@ -825,7 +839,33 @@ package final class AccountSession {
                     }
                     self.askAgainShown = popover
                     self.showAsk(popover, anchor)
+                },
+                goToNewRoom: { [weak self] in
+                    self?.goToSuccessor(of: room, inform: inform)
                 }))
+    }
+
+    /// Go to New Room on the replaced `room`: the successor at once when the account is in it, otherwise joined through
+    /// the tombstone sender's server first, then shown (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said.
+    private func goToSuccessor(of room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self] in
+            let navigation = await upgrades.goToSuccessor(from: room, access: access)
+            guard let self, self.shownRoom == room else {
+                return
+            }
+            switch navigation {
+            case .open(.successor(let successor)), .joined(.successor(let successor)):
+                self.open(successor, origin: .keyboard)
+            case .refused(let refusal):
+                inform(GuestCopy.joinRefusal(refusal))
+            case .notRecorded:
+                inform(RoomAdminCopy.failure(.storage))
+            case .open, .joined, .stoppedWaiting, .noLink:
+                break
+            }
+        }
     }
 
     /// Returns once every Accept and Decline the standing bar started has ended, the ones started meanwhile included:
@@ -863,7 +903,22 @@ package final class AccountSession {
         guard case .room(let room, _, let composer) = shown, room == model.room, services.pane.composer === composer else {
             return
         }
-        services.pane.showStanding(RoomStandingBar.content(of: standing))
+        guard case .replaced = standing else {
+            services.pane.showStanding(RoomStandingBar.content(of: standing))
+            return
+        }
+        // Go to New Room only where it can work (`RoomUpgradeNavigation.offer`, its one gate): the new room is joined, or
+        // the account may join it; otherwise the line says why, with no button.
+        services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self, weak model] in
+            let offer = await upgrades.offer(for: room, access: access)
+            guard let self, let model, self.standing === model, case .replaced = model.standing, self.shownRoom == room else {
+                return
+            }
+            self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: offer))
+        }
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.

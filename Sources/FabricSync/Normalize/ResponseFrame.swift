@@ -61,4 +61,7 @@ package enum RoomOrdering: Sendable, Equatable {
     /// on the homeserver's clock (when the response carried a `Date`), then by room ID, so the room list renders
     /// each committed skeleton segment most active first and a forged future timestamp cannot jump the queue.
     case activityRank(receivedAt: Knowledge<ServerInstant>)
+    /// Only these rooms, in this order (a bootstrap chunk's rooms by plan priority, the skeleton's activity order): a
+    /// room of the response not listed is not applied, and a listed room the response lacks is skipped.
+    case chosen([RoomId])
 }

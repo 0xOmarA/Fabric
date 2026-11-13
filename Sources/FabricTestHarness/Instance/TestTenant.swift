@@ -140,7 +140,12 @@ package actor TestTenant {
         guard configuration.adminRoom == .created else {
             throw .invalidVariant(reason: "this configuration has no admin room, so no user is admin")
         }
-        return server.operatorAccount
+        switch server.operatorAccount {
+        case .registered(let account):
+            return account
+        case .unknown:
+            throw .invalidVariant(reason: "a server started from a seeded database names no operator account")
+        }
     }
 
     /// Runs `command` in the admin room as the operator: tuwunel executes admin-room messages that start with

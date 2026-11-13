@@ -185,6 +185,8 @@ package final class RepliesBarView: NSView {
     package private(set) var countText = ""
     /// The last reply's words.
     package private(set) var lastReplyText = ""
+    /// Whether the thread has replies the user has not read: a dot before the count, the mention ink for a mention.
+    package private(set) var unread = ThreadUnreadMark.read
     /// The repliers' avatars.
     private var avatars: [AvatarView] = []
     /// Whether the pointer is over the bar.
@@ -232,6 +234,7 @@ package final class RepliesBarView: NSView {
         setAccessibilityRole(style == .bar ? .button : .staticText)
         countText = RowInteractionsLayout.repliesText(replies)
         lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
+        unread = style == .bar ? summary?.unread ?? .read : .read
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
@@ -241,7 +244,8 @@ package final class RepliesBarView: NSView {
         for (avatar, replier) in zip(avatars, repliers) {
             avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
-        setAccessibilityLabel(lastReplyText.isEmpty ? countText : "\(countText), \(lastReplyText)")
+        let unreadWords = ThreadUnreadWords.of(unread)
+        setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         needsDisplay = true
     }
@@ -258,14 +262,24 @@ package final class RepliesBarView: NSView {
         }
     }
 
-    /// Where the count starts.
-    private var countStart: CGFloat {
+    /// Where the unread dot starts, after the avatars.
+    private var dotStart: CGFloat {
         guard !avatars.isEmpty else {
             return 3
         }
         let side = RowInteractionsLayout.replierSide
         return 3 + CGFloat(avatars.count) * side + CGFloat(avatars.count - 1) * FabricMetric[.repliersGap] + FabricMetric[.repliesGap]
     }
+
+    /// Where the count starts: after the unread dot when the thread has unread replies.
+    private var countStart: CGFloat {
+        unread == .read ? dotStart : dotStart + Self.unreadDot + Self.unreadDotGap
+    }
+
+    /// The unread dot's side.
+    static let unreadDot: CGFloat = 8
+    /// The gap between the unread dot and the count.
+    static let unreadDotGap: CGFloat = 6
 
     /// The hover fill, the count, the last reply and, hovered, "View thread ›"; or the thread card's divider. Each is
     /// placed from the leading edge, the right one in a right-to-left language, where the chevron points left.
@@ -288,6 +302,11 @@ package final class RepliesBarView: NSView {
             FabricColor.color(.hairline).setStroke()
             shape.lineWidth = 1
             shape.stroke()
+        }
+        if unread != .read {
+            FabricColor.color(unread == .mentioned ? .newLine : .link).setFill()
+            let dot = mirror(CGRect(x: dotStart, y: (bounds.height - Self.unreadDot) / 2, width: Self.unreadDot, height: Self.unreadDot))
+            NSBezierPath(ovalIn: dot).fill()
         }
         let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
         let countSize = count.size()
@@ -312,7 +331,7 @@ package final class RepliesBarView: NSView {
         }
     }
 
-    /// Shows or hides the hover state (the row also calls this for a keyboard-selected root).
+    /// Shows or hides the hover state.
     package func setHovered(_ hovered: Bool) {
         guard hovered != self.hovered, style == .bar || !hovered else {
             return
@@ -327,14 +346,27 @@ package final class RepliesBarView: NSView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
 
+    /// The pointer is at `point` (window coordinates), from its own tracking or from the timeline after a scroll moved the
+    /// bar under a still pointer: the bar shows its hover where the pointer is over it and a click there would reach it
+    /// (the window's hit test runs only when the point is inside the bar), so not under the next message's hover bar, which rises over this bar's lower part, nor under
+    /// anything else lying over it.
+    package func pointerIsAt(_ point: CGPoint) {
+        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point))
+    }
+
     /// The pointer entered.
     override package func mouseEntered(with event: NSEvent) {
-        setHovered(true)
+        pointerIsAt(event.locationInWindow)
+    }
+
+    /// The pointer moved over the bar, onto or off a part something else covers.
+    override package func mouseMoved(with event: NSEvent) {
+        pointerIsAt(event.locationInWindow)
     }
 
     /// The pointer left.
@@ -374,4 +406,17 @@ nonisolated package enum RepliesBarStyle: Sendable, Hashable {
     case bar
     /// The divider under the root in its own thread card.
     case divider
+}
+
+
+/// The words of a thread's unread mark, for VoiceOver and the thread list: none for a read thread.
+package enum ThreadUnreadWords {
+    /// "Unread replies", "Unread replies that mention you", or nothing.
+    package static func of(_ mark: ThreadUnreadMark) -> String {
+        switch mark {
+        case .read: ""
+        case .unread: L10n.threadNewReplies()
+        case .mentioned: L10n.threadMentionsYou()
+        }
+    }
 }

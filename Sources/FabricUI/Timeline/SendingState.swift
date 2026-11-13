@@ -72,9 +72,9 @@ nonisolated package enum SendingState: Equatable {
     private static func held(by people: [UserText]) -> String {
         switch people.count {
         case 0: L10n.timelineNotSent()
-        case 1: L10n.timelineNotSentNewDeviceOne(person: people[0])
-        case 2: L10n.timelineNotSentNewDeviceTwo(first: people[0], second: people[1])
-        default: L10n.timelineNotSentNewDeviceMany(count: people.count)
+        case 1: L10n.timelineNotSentIdentityChangedOne(person: people[0])
+        case 2: L10n.timelineNotSentIdentityChangedTwo(first: people[0], second: people[1])
+        default: L10n.timelineNotSentIdentityChangedMany(count: people.count)
         }
     }
 

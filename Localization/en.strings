@@ -1207,6 +1207,264 @@
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
 
+/* Title of the sheet Jump to Date… opens, over a calendar. */
+"jumpToDateTitle" = "Jump to date";
+
+/* What choosing a day in Jump to Date… does. */
+"jumpToDateDetail" = "The conversation opens at the first message sent on or after the day you choose.";
+
+/* The button of the Jump to Date… sheet that shows the conversation at the chosen day. */
+"jumpToDateConfirm" = "Jump";
+
+/* Accessibility label of the Jump to Date… sheet's calendar. */
+"jumpToDateCalendar" = "Day to jump to";
+
+/* Message when no message was sent on or after the day the user chose to jump to. */
+"jumpToDateNothingAfter" = "There are no messages on or after that day.";
+
+/* Message when the jump to a date could not be done. */
+"jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
+
+/* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
+"threadNewReplies" = "Unread replies";
+
+/* Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar. */
+"threadMentionsYou" = "Unread replies that mention you";
+
+/* Person menu item that removes the person from the conversation, offered where the user's power level allows it. */
+"detailsRemovePerson" = "Remove from Conversation…";
+
+/* Person menu item that bans the person from the conversation, offered where the user's power level allows it. */
+"detailsBanPerson" = "Ban from Conversation…";
+
+/* Person menu item that lifts a person's ban, offered where the user's power level allows it. */
+"detailsUnbanPerson" = "Unban…";
+
+/* The question before removing a person from the conversation. */
+/* @args name:user */
+"moderationRemoveQuestion" = "Remove %1$@ from this conversation?";
+
+/* What removing a person does. */
+"moderationRemoveDetail" = "They can join again if the conversation lets them. Everyone in it sees that they were removed.";
+
+/* The button that removes a person from the conversation. */
+"moderationRemoveConfirm" = "Remove";
+
+/* The question before banning a person from the conversation. */
+/* @args name:user */
+"moderationBanQuestion" = "Ban %1$@ from this conversation?";
+
+/* What banning a person does. */
+"moderationBanDetail" = "They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned.";
+
+/* The button that bans a person from the conversation. */
+"moderationBanConfirm" = "Ban";
+
+/* The question before lifting a person's ban. */
+/* @args name:user */
+"moderationUnbanQuestion" = "Unban %1$@?";
+
+/* What lifting a ban does. */
+"moderationUnbanDetail" = "They can join this conversation again if it lets them. They aren't invited.";
+
+/* The button that lifts a person's ban. */
+"moderationUnbanConfirm" = "Unban";
+
+/* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
+"moderationReasonPlaceholder" = "Reason (optional)";
+
+/* Message menu item that reports another person's message to the server's administrators. */
+"messageMenuReport" = "Report Message…";
+
+/* Button on a row of people asking to join that invites the person in. */
+"detailsApproveRequest" = "Approve";
+
+/* Button on a row of people asking to join that refuses the person's request, and the confirming button of its question. */
+"detailsDeclineRequest" = "Decline";
+
+/* Accessibility label of the Approve button on a person's request to join. */
+/* @args name:user */
+"detailsApproveRequestOf" = "Approve %1$@'s request to join";
+
+/* Accessibility label of the Decline button on a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestOf" = "Decline %1$@'s request to join";
+
+/* The question before declining a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestQuestion" = "Decline %1$@'s request to join?";
+
+/* What declining a request to join does. */
+"detailsDeclineRequestDetail" = "They aren't let in. They can ask again if the conversation lets them.";
+
+/* Title of Room Settings' card of who may do what. */
+"roomAdminPermissionsTitle" = "Permissions";
+
+/* What choosing who may do an action in Room Settings does. */
+"roomAdminPermissionDetail" = "Choose who in this conversation can do this.";
+
+/* Room Settings permission: sending messages. */
+"roomAdminSendMessages" = "Send messages";
+
+/* Room Settings permission: inviting people. */
+"roomAdminInvite" = "Invite people";
+
+/* Room Settings permission: removing people. */
+"roomAdminRemovePeople" = "Remove people";
+
+/* Room Settings permission: banning people. */
+"roomAdminBanPeople" = "Ban people";
+
+/* Room Settings permission: deleting other people's messages. */
+"roomAdminDeleteOthers" = "Delete other people's messages";
+
+/* Room Settings permission: changing the conversation's settings. */
+"roomAdminChangeSettings" = "Change conversation settings";
+
+/* Room Settings permission: notifying everyone with @room. */
+"roomAdminNotifyEveryone" = "Notify everyone with @room";
+
+/* Room Settings permission: changing permissions and roles. */
+"roomAdminChangePermissions" = "Change permissions and roles";
+
+/* Who may do an action: everyone in the conversation. */
+"roomAdminEveryone" = "Everyone";
+
+/* Who may do an action: moderators and admins. */
+"roomAdminModeratorsAndAdmins" = "Moderators and admins";
+
+/* Who may do an action: admins only. */
+"roomAdminAdminsOnly" = "Admins only";
+
+/* A level that is none of the named roles, with its number. */
+/* @args level:int */
+"roomAdminCustomLevel" = "Custom (level %1$d)";
+
+/* Title of Room Settings' card of the people with a role. */
+"roomAdminRolesTitle" = "Roles";
+
+/* Role: admin. */
+"roomAdminRoleAdmin" = "Admin";
+
+/* Role: moderator. */
+"roomAdminRoleModerator" = "Moderator";
+
+/* Role: member, no role. */
+"roomAdminRoleMember" = "Member";
+
+/* Link on a person of the Roles card that changes their role. */
+"roomAdminChangeRole" = "Change";
+
+/* The question that changes a person's role. */
+/* @args name:user */
+"roomAdminChangeRoleQuestion" = "Change %1$@'s role";
+
+/* What the roles mean. */
+"roomAdminRoleDetail" = "Admins can change everything. Moderators can remove and ban people and delete messages.";
+
+/* Action of the Roles card that gives someone a role. */
+"roomAdminAddRole" = "Make Someone a Moderator or Admin…";
+
+/* The question that asks whom to give a role. */
+"roomAdminAddRoleQuestion" = "Who should get a role?";
+
+/* What to type when giving someone a role. */
+"roomAdminAddRoleDetail" = "Type their Matrix ID, such as @ava:example.org.";
+
+/* Placeholder of the field that names a person by Matrix ID. */
+"roomAdminPersonPlaceholder" = "@name:example.org";
+
+/* Button that goes on to the next question. */
+"roomAdminNext" = "Next";
+
+/* Message when the typed text is not a Matrix ID. */
+"roomAdminNotAPerson" = "That isn't a Matrix ID. Matrix IDs look like @ava:example.org.";
+
+/* Title of Room Settings' card of the conversation's addresses. */
+"roomAdminAddressesTitle" = "Addresses";
+
+/* The conversation's main published address. */
+"roomAdminPublishedAddress" = "Published address";
+
+/* What the published address is for. */
+"roomAdminPublishedAddressLine" = "People can find and join the conversation with this address.";
+
+/* Shown when the conversation has no published address. */
+"roomAdminNoAddress" = "None";
+
+/* One of the conversation's alternative addresses. */
+"roomAdminAlternativeAddress" = "Alternative address";
+
+/* Action that adds an alternative address. */
+"roomAdminAddAlternative" = "Add an Alternative Address…";
+
+/* The question that asks for an alternative address. */
+"roomAdminAddAlternativeQuestion" = "Add an alternative address";
+
+/* What an address is and what saving one does. */
+"roomAdminAddressDetail" = "An address on your server, such as #design:example.org. It is created if it doesn't exist yet.";
+
+/* Placeholder of the address field. */
+"roomAdminAddressPlaceholder" = "#name:example.org";
+
+/* Message when the typed text is not a room address. */
+"roomAdminNotAnAddress" = "That isn't a room address. Addresses look like #design:example.org.";
+
+/* Link and button that remove an alternative address. */
+"roomAdminRemove" = "Remove";
+
+/* The question before removing an alternative address. */
+/* @args address:text */
+"roomAdminRemoveAddressQuestion" = "Remove %1$@?";
+
+/* What removing an alternative address does. */
+"roomAdminRemoveAddressDetail" = "The conversation stops listing this address. The address itself stays on its server.";
+
+/* Message when a permission or address change is refused. */
+"roomAdminRefused" = "Fabric couldn't make that change. You may no longer have permission to.";
+
+/* Title of Room Settings' card of the conversation's room version and its upgrade. */
+"roomUpgradeTitle" = "Upgrade";
+
+/* Label of the conversation's room version. */
+"roomUpgradeVersion" = "Room version";
+
+/* The conversation's room version. */
+/* @args version:text */
+"roomUpgradeVersionValue" = "Version %1$@";
+
+/* What upgrading the conversation does, under its room version, when an upgrade is offered. */
+/* @args version:text */
+"roomUpgradeLine" = "Version %1$@ is newer. Upgrading moves the conversation to a new one on that version, with the same name, settings and people invited.";
+
+/* Action that upgrades the conversation. */
+"roomUpgradeAction" = "Upgrade Conversation…";
+
+/* The question before upgrading the conversation. */
+"roomUpgradeQuestion" = "Upgrade this conversation?";
+
+/* What upgrading does, in the question before it. */
+/* @args version:text */
+"roomUpgradeDetail" = "Fabric creates a new conversation on room version %1$@ with the same name and settings, and takes you there. This one stays readable but closes: nobody can send to it, and everyone in it is pointed to the new one. You can't undo this.";
+
+/* The button that upgrades the conversation. */
+"roomUpgradeConfirm" = "Upgrade";
+
+/* Line in place of the message box in a conversation another member replaced with a new one. */
+"standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
+
+/* Button beside that line that joins the new conversation where needed and opens it. */
+"standingGoToNewRoom" = "Go to New Room";
+
+/* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
+"standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
+
+/* Line in place of the message box in a replaced conversation whose new conversation the user cannot join. */
+"standingReplacedClosed" = "This conversation was replaced by a new one, which you can't join from here.";
+
+/* Line in place of the message box in a conversation where the user may not send messages. */
+"standingReadOnlyLine" = "You can't send messages in this conversation.";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 
@@ -2004,15 +2262,15 @@
 
 /* Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2). */
 /* @args person:user */
-"timelineNotSentNewDeviceOne" = "Not sent · %1$@ has a new device";
+"timelineNotSentIdentityChangedOne" = "Not sent · %1$@'s identity changed";
 
 /* Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2). */
 /* @args first:user, second:user */
-"timelineNotSentNewDeviceTwo" = "Not sent · %1$@ and %2$@ have new devices";
+"timelineNotSentIdentityChangedTwo" = "Not sent · %1$@ and %2$@ changed identity";
 
 /* Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2). */
 /* @args count:int */
-"timelineNotSentNewDeviceMany" = "Not sent · %1$d people have new devices";
+"timelineNotSentIdentityChangedMany" = "Not sent · %1$d people changed identity";
 
 /* Failure line under a message or file larger than the server accepts (DESIGN 3.12). */
 "timelineNotSentTooLarge" = "Not sent · Too large";
@@ -2097,18 +2355,18 @@
 
 /* The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2). */
 /* @args person:user */
-"timelineReasonNewDeviceOne" = "%1$@ has a new device, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedOne" = "%1$@'s identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2). */
 /* @args first:user, second:user */
-"timelineReasonNewDeviceTwo" = "%1$@ and %2$@ have new devices, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedTwo" = "%1$@ and %2$@ changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2). */
 /* @args count:int */
-"timelineReasonNewDeviceMany" = "%1$d people have new devices, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedMany" = "%1$d people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
-"timelineReasonNewDeviceUnknown" = "Someone in this conversation has a new device, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedUnknown" = "Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
 /* @args person:user */
@@ -3978,6 +4236,24 @@
 /* The Settings pane list's row and pane title for advanced settings. */
 "settingsPaneAdvanced" = "Advanced";
 
+/* Settings › Messages & Media: the heading of the link previews section. */
+"settingsLinkPreviews" = "Link previews";
+
+/* Settings › Messages & Media: the checkbox that shows a preview card under a message with a link. */
+"settingsShowLinkPreviews" = "Show link previews";
+
+/* Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom. */
+"settingsShowLinkPreviewsHelp" = "Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.";
+
+/* Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations. */
+"settingsEncryptedLinkPreviews" = "Also in encrypted conversations";
+
+/* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
+"settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
+
+/* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
+"settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";
+
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
@@ -4019,6 +4295,19 @@
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
 
+/* A link preview card under a message, as VoiceOver names it: the page's title, then its site. */
+/* @args title:text, site:text */
+"linkPreviewLabel" = "%1$@, %2$@";
+
+/* A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description. */
+/* @args title:text, site:text, description:text */
+"linkPreviewLabelWithDescription" = "%1$@, %2$@, %3$@";
+
+/* A link preview card's role as VoiceOver says it. */
+"linkPreviewRole" = "link preview";
+
+/* The button on a link preview card that hides that preview; also its tooltip. */
+"linkPreviewHide" = "Hide Preview";
 /* Title row of the New Message pane over the conversation card. */
 "newMessagePaneTitle" = "New Message";
 

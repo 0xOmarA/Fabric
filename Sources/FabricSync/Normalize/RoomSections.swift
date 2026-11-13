@@ -27,6 +27,9 @@ struct RoomCatalogue {
             return RoomCatalogue(rooms: rooms)
         case .activityRank(let receivedAt):
             return RoomCatalogue(rooms: ActivityRank.sorted(rooms, reader: reader, receivedAt: receivedAt))
+        case .chosen(let chosen):
+            let byRoom = Dictionary(rooms.map { ($0.key.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
+            return RoomCatalogue(rooms: chosen.compactMap { byRoom[$0.rawValue] })
         }
     }
 }

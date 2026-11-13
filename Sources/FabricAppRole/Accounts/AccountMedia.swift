@@ -92,7 +92,7 @@ nonisolated package struct AccountMedia: Sendable {
         }
         return MediaPreparers(
             attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig, census: census),
-            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census))
+            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census, temporary: temporary))
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows

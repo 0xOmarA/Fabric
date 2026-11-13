@@ -84,8 +84,6 @@ Sources/FabricTestTime/:TimeSource  # boundary: the clocks ManualTimeSource hand
 Tests/FabricCapabilityTests/:choose  # boundary: the composer surface's system open panel (Photos… and Files…), which InterfaceParts offers no chooser for yet; the panel stands where macOS answers
 Tests/FabricCapabilityTests/:DeliveredResponse  # boundary: the response macOS hands a role's notification delegate when the user clicks, built from the delivered notification
 Tests/FabricCapabilityTests/:onTermination  # boundary: the termination hook of the event stream an answering call media double makes itself (TrackedStream, above), where WebRTC answers; never a hook the composition set
-Tests/FabricCapabilityTests/:TransportRequest  # boundary: the identity server stand-in's requests on the app's transport seam
-Tests/FabricCapabilityTests/:RequestHeader  # boundary: the identity server stand-in's request headers on the app's transport seam
 Tests/FabricCapabilityTests/:TransportResponse  # boundary: the identity server stand-in's answers on the app's transport seam
 Tests/FabricCapabilityTests/:ResponseHeaders  # boundary: the identity server stand-in's answer headers on the app's transport seam
 Tests/FabricCapabilityTests/:ResponseHeaders.Field  # boundary: one header field of the identity server stand-in's answers

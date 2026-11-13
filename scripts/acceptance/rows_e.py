@@ -9,6 +9,7 @@ and a matrix-nio peer.
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import time
 from datetime import datetime
@@ -479,9 +480,16 @@ def e6(t: Row) -> None:
 
     keyword = f"pineapple{secrets.token_hex(2)}"
     app.menu("Fabric/Settings…")
+    # Settings opens on the pane chosen last, which the identity's user defaults keep across rows and runs
+    # (FabricSettingsRow): choose Notifications in the sidebar, as K6S does.
+    app.wait_for("the Settings sidebar's Notifications row", 20, role="AXCell", exact="Notifications")
+    app.press("role=AXCell;exact=Notifications")
+    # “Mentions and keywords only” is a radio drawn by an NSButton, which Accessibility gives as AXCheckBox.
     app.wait_for("the Notifications settings", 15, role="AXCheckBox", exact="Mentions and keywords only")
     app.press("role=AXCheckBox;exact=Mentions and keywords only")
-    app.set("role=AXTextField;exact=Keywords", keyword)
+    # The keywords area is a SwiftUI text field: a value set from outside never reaches its binding, so the word is
+    # typed through the field editor (`insert`) and Return's commit asked for with AXConfirm.
+    app.ax("insert", "role=AXTextField;exact=Keywords", keyword)
     app.ax("action", "role=AXTextField;exact=Keywords", "AXConfirm")
     rules = lambda: alice.call("GET", "/_matrix/client/v3/pushrules/global/")  # noqa: E731
     quiet = lambda rule: not rule.get("enabled", True) or "notify" not in rule.get("actions", [])  # noqa: E731
@@ -532,31 +540,105 @@ def interfaces(t: Row) -> list:
             and "--self-test" not in t_run(["/bin/ps", "-o", "command=", "-p", str(pid)])]
 
 
-@row("E4", "A click opens the room, also when only the agent runs", notifications=True, unlocked=True)
-def e4(t: Row) -> None:
+def launch_services_type(pid: int) -> str:
+    """The type LaunchServices lists `pid` under as an application ("Foreground", "UIElement", "BackgroundOnly"), or ""
+    when it lists no application for it (`lsappinfo`, read only)."""
+    found = re.search(r'type="([^"]+)"', t_run(["/usr/bin/lsappinfo", "info", str(pid)]))
+    return found.group(1) if found else ""
+
+
+def windows_on_screen(pid: int) -> int:
+    """How many on-screen windows `pid` owns (`axdrive onscreen`)."""
     import kit
+    answer = t_run([str(kit.AXDRIVE), "onscreen", str(pid)]).strip()
+    return int(answer) if answer.isdigit() else 0
+
+
+def background_unlisted(t: Row, interface, agent: int) -> None:
+    """E4's third point: the background part is no application, for LaunchServices and in the Dock's tree.
+
+    - While the interface the click started runs, LaunchServices lists no application for the background part.
+    - The interface quits; with the background part running on alone, LaunchServices still lists none for it.
+    - The Dock, with the agent job tied the way the shipping app ties it: the runner's job is stopped and the copy is
+      launched to load its own (`Row.launch(own_agent_job=True)`); it runs 10 s, quits, and with that agent running on,
+      the Dock's tree holds no item of the bundle within 10 s. The job is then stopped at once, well before macOS
+      records a copy whose agent outlives it by about 30 s as an app with background activity. (A job the runner loads,
+      as every row's is, never keeps the tile, and neither does a copy that quits about a second after its launch,
+      before its agent has started: neither can measure the fix. Measured on test copies on 2026-11-13: runner's job,
+      tile gone at Quit 2 of 2; own job quit at once, gone 3 of 3; own job after 10 s, kept 10 s of 10, 4 of 4.)
+
+    Fails on the app as of 2026-11-13: LaunchServices lists the background part as BackgroundOnly, and with the copy's
+    own agent job the Dock kept the bundle's tile "running" after Quit for as long as the agent ran (test copies with
+    the shipping app's plist). It passes once the background part stops registering with
+    LaunchServices and the tile goes at Quit, the change the helper who owns Quit is making."""
+    import kit
+    beside = launch_services_type(agent)
+    took = interface.quit(timeout=120)
+    t.wait("the background part to hold the account store alone", lambda: set(t.store_writers()) == {agent}, 60)
+    alone = launch_services_type(agent)
+    kit.bootout(t.instance.label)
+    t.wait("the runner's agent job to be gone", lambda: kit.job(t.instance.label) is None and not t.agent_pid(), 30)
+    own = t.launch(own_agent_job=True)
+    tied = t.wait("the copy to load its own agent job and launchd to run it", t.agent_pid, 60)
+    t.wait("the Dock to show the copy's tile", lambda: notify.dock_badge(t) is not None, 20)
+    time.sleep(10)
+    own.quit(timeout=120)
+    quit_at = time.monotonic()
+    tile = True
+    while tile and time.monotonic() - quit_at < 10:
+        time.sleep(1)
+        tile = notify.dock_badge(t) is not None
+    tied_type = launch_services_type(tied)
+    tied_runs = t.agent_pid() == tied
+    kit.bootout(t.instance.label)
+    stopped = time.monotonic() - quit_at
+    t.check(not beside and not alone and not tied_type and not tile,
+            f"point 3: LaunchServices lists the background part (pid {agent}) as “{beside or 'no application'}” beside "
+            f"the interface and as “{alone or 'no application'}” alone after the interface quit {took:.1f} s after "
+            f"Quit; with the copy's own agent job (pid {tied}, {'running' if tied_runs else 'gone'}, listed as "
+            f"“{tied_type or 'no application'}”) the Dock's tree "
+            f"{'still held an item of the bundle 10 s after Quit' if tile else 'held no item of the bundle after Quit'}"
+            f" (job stopped {stopped:.0f} s after the quit); expected: no application listed and no item")
+
+
+@row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface and the agent "
+           "stays no application (fails today's app on that last point)", notifications=True, unlocked=True)
+def e4(t: Row) -> None:
+    """App open: a click on the banner opens the room. Agent only, three points: (1) the click starts the interface, a
+    new process, not the background part coming forward; (2) the interface opens the conversation the notification
+    was for; (3) the background part is still no application afterwards, for LaunchServices and in the Dock's tree
+    (`background_unlisted`). Point 3 fails on the app as of 2026-11-13 by design of this row: it measures the change
+    that stops the background part registering with LaunchServices, and passes only once that change is in."""
     owner_away(t)
     server, alice, bob, app, log = setup(t)
-    before = notify.int_frontmost()
-    t.cleanups.append(lambda: notify.give_back(before))
+    front = notify.int_frontmost()
+    t.cleanups.append(lambda: notify.give_back(front))
     for phase in ("app open", "agent only"):
         name = f"Click {phase} {secrets.token_hex(2)}"
         room = joined_room(t, alice, bob, name, app=app)
         if phase == "agent only":
-            quit_to_agent(t, app)
+            agent = quit_to_agent(t, app)
+            running = set(interfaces(t))
         text = f"click me {phase} {secrets.token_hex(3)}"
         post, sent = notified(t, log, lambda: bob.send_text(room, text), f"the notification ({phase})")
         t.check(post.banner, f"{phase}: {log.describe(post, sent)}")
         banner_action(t, text, "press")
         if phase == "agent only":
-            pid = t.wait("the agent to start the app", lambda: (interfaces(t) or [None])[0], 30)
+            pid = t.wait("the click to start the interface",
+                         lambda: next((p for p in interfaces(t) if p not in running and p != agent), None), 30)
+            command = t_run(["/bin/ps", "-o", "command=", "-p", str(pid)]).strip()
+            t.check(t.agent_pid() == agent and "--fabric-role=agent" not in command and windows_on_screen(agent) == 0,
+                    f"point 1: the click started a new interface process (pid {pid}, not running before the click); "
+                    f"the background part (pid {agent}) runs on as it was, with no window on screen")
             app = t.adopt(pid)
-            t.note(f"agent only: the click started a new app process (pid {pid}) beside the agent (pid {t.agent_pid()})")
         app.wait_for(f"the window to open “{name}” ({phase})", 30, role="AXTextArea", label="Message")
         shown = t.wait(f"the window to show “{name}” and the message ({phase})",
                        lambda: steps.shows(app, name) and steps.shows(app, text), 20)
-        t.check(bool(shown), f"{phase}: the window shows “{name}” with its composer and bob's message")
-        notify.give_back(before)
+        t.check(bool(shown), f"{'point 2: ' if phase == 'agent only' else ''}{phase}: the window shows “{name}”, the "
+                             f"conversation the notification was for, with its composer and bob's message")
+        notify.give_back(front)
+        if phase == "agent only":
+            background_unlisted(t, app, agent)
 
 
 @row("E5", "Reply from the notification", notifications=True, unlocked=True)

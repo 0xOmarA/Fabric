@@ -64,7 +64,7 @@ struct KeyRequests: Sendable {
             case .inserted(let inserted), .alreadyPresent(let inserted), .alreadyLive(let inserted): inserted
             }
         try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
-        Log.crypto.info("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
+        Log.crypto.debug("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
     }
 
     /// Ends the outstanding request for `session`: a pending one simply ends (its intent observes it and sends

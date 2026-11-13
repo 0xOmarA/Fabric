@@ -23,7 +23,9 @@ from typing import Callable, Dict, List, Set, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "acceptance"))
+sys.path.insert(0, str(HERE))
 import rows_k1_k2  # noqa: E402  (K1's bundle inspection; importing it starts nothing)
+import settings  # noqa: E402  (the settings of the code, scripts/preview/settings.py)
 
 # The identity each channel's bundle carries: identifier and display name (Packaging/Identity.plist).
 CHANNELS: Dict[str, Tuple[str, str]] = {"development": ("app.fabric.mac.dev", "Fabric Dev"),
@@ -37,46 +39,6 @@ SUITE_KEY = "FabricTestSuite"
 # bundle's log persistence, and LSEnvironment, which would hand every LaunchServices launch environment variables.
 FORBIDDEN_INFO_KEYS = (SUITE_KEY, "OSLogPreferences", "LSEnvironment")
 
-# Every FABRIC_* setting the app's code reads, by the file that reads it. GATED files read them only after the
-# bundle's Info.plist names a test suite (`read` returns the production options first otherwise), or only on a path
-# that a gated reader alone selects. ENVIRONMENT settings are honoured from the process environment in every build;
-# a launch from the Finder or the Dock passes no environment, and launchd starts the agent with the plist's
-# EnvironmentVariables alone, which this check reads.
-GATED: Dict[str, Set[str]] = {
-    "FabricAppRole/Launch/AppLaunchOptions.swift": {
-        "FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", "FABRIC_APP_REPORT", "FABRIC_SIGN_IN_SERVER", "FABRIC_SUITE_CALL",
-        "FABRIC_SUITE_FRAMES", "FABRIC_SUITE_BROWSER", "FABRIC_SUITE_BROWSER_ACCOUNT", "FABRIC_SUITE_DRIVER"},
-    "FabricAgentRole/AgentLaunchOptions.swift": {"FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", "FABRIC_DATA_JOB"},
-    "FabricPlatform/Registration/LaunchdJobRegistration.swift": {"FABRIC_AGENT_LABEL", "FABRIC_DATA_ROOT",
-                                                                 "FABRIC_KEYCHAIN_RUN"},
-}
-ENVIRONMENT: Dict[str, Tuple[str, str]] = {
-    "FABRIC_WINDOW_SCREEN": ("FabricCore/Launch/WindowScreenRequest.swift",
-                             "moves windows to the built-in display when another display is attached"),
-    "FABRIC_SIGNPOSTS": ("FabricCore/Observability/SignpostSwitch.swift", "turns performance signposts on or off"),
-    "FABRIC_CRASH_POINTS": ("FabricCore/Debug/CrashPoint.swift", "read by debug builds only: a release build's "
-                            "crash points always proceed"),
-}
-# The readers whose first statement must refuse the test settings when the bundle carries no suite mark.
-GATES = {
-    "FabricAppRole/Launch/AppLaunchOptions.swift": "AppLaunchOptions",
-    "FabricAgentRole/AgentLaunchOptions.swift": "AgentLaunchOptions",
-}
-GATE = re.compile(r"static func read\([^)]*\)\s*->\s*\w+\s*\{\s*guard bundle\.object\(forInfoDictionaryKey: suiteKey\) "
-                  r"is String else \{\s*return \.production")
-SETTING = re.compile(r'"(FABRIC_[A-Z_]+)"')
-# The calls that lead to the test settings, and the only files that may make them: the suite options are built only by
-# the gated `read`s, and the agent's launchd job of FABRIC_AGENT_LABEL only by AgentJobChoice.suite, which only the
-# suite options call. A definition (`func suite(`) is not a call.
-SUITE_PATHS: Dict[str, Tuple[str, Set[str]]] = {
-    r"(?<!func )\bsuite\(arguments:": ("AppLaunchOptions.suite", {"FabricAppRole/Launch/AppLaunchOptions.swift"}),
-    r"(?<!func )\bsuite\(environment:": ("AgentJobChoice.suite", set(GATES)),
-    r"\.launchdJob\(label:": ("AgentJobChoice.launchdJob", {"FabricPlatform/Registration/LaunchdJobRegistration.swift"}),
-    r"\bSuiteDriverChoice\(": ("SuiteDriverChoice (the test driver's socket)", {"FabricAppRole/Launch/AppLaunchOptions.swift"}),
-    r"SuiteDriverListener\.start\(": ("SuiteDriverListener.start", {"FabricAppRole/AppRole.swift"}),
-    r"SuiteDriverListener\(socket:": ("SuiteDriverListener's initialiser",
-                                       {"FabricPlatform/SuiteDriver/SuiteDriverListener.swift"}),
-}
 # Every file of the compiled modules that opens a listener (a network or Unix socket, or a Mach service), with what it
 # serves. The test driver's socket must refuse a bundle without the suite mark before it binds (DRIVER_GATE).
 LISTENER = re.compile(r"\b(NWListener\(|NSXPCListener\(|sockaddr_un|AF_UNIX|PF_UNIX|NWEndpoint\.unix|\.unix\(path:|"
@@ -104,11 +66,6 @@ def run(command: List[str]) -> subprocess.CompletedProcess:
 def plist(path: Path) -> dict:
     with open(path, "rb") as handle:
         return plistlib.load(handle)
-
-
-def code_lines(text: str) -> str:
-    """`text` without its comment lines, so a setting named in documentation is not taken for a read."""
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
 
 
 def check_signature(app: Path, source: Path) -> None:
@@ -192,73 +149,63 @@ def check_settings(app: Path, source: Path) -> None:
     test_modules = sorted(m for m in modules if "Test" in m or "Probe" in m)
     report(bool(modules) and not test_modules, "no test code compiled in",
            f"{len(modules)} Fabric modules in the executable" + (f"; test modules: {test_modules}" if test_modules else ""))
-    reads: Dict[str, Set[str]] = {}
-    callers: Dict[str, List[str]] = {pattern: [] for pattern in SUITE_PATHS}
-    listeners: List[str] = []
-    for module in sorted(modules):
-        for file in sorted((source / "Sources" / module).rglob("*.swift")):
-            text = code_lines(file.read_text())
-            relative = str(file.relative_to(source / "Sources"))
-            for name in SETTING.findall(text):
-                reads.setdefault(name, set()).add(relative)
-            for pattern in callers:
-                if re.search(pattern, text):
-                    callers[pattern].append(relative)
-            if LISTENER.search(text):
-                listeners.append(relative)
-    unknown = []
-    for name, files in sorted(reads.items()):
-        for file in sorted(files):
-            if name in GATED.get(file, set()):
-                continue
-            if name in ENVIRONMENT and ENVIRONMENT[name][0] == file:
-                continue
-            unknown.append(f"{name} in {file}")
-    gated = sorted({n for files in GATED.values() for n in files} & set(reads))
-    report(not unknown, "every test setting is classified",
-           f"read only behind the suite mark: {gated}; from the process environment in every build: "
-           + "; ".join(f"{n} ({why})" for n, (_, why) in sorted(ENVIRONMENT.items()) if n in reads)
-           + (f"; NOT CLASSIFIED, so not proven ignored: {unknown}" if unknown else ""))
-    for file, owner in GATES.items():
-        text = (source / "Sources" / file).read_text()
-        report(bool(GATE.search(text)), f"{owner}.read refuses the test settings",
-               f"Sources/{file}: the first statement returns the production options unless Info.plist names "
-               f"{SUITE_KEY}, and this Info.plist names none" if GATE.search(text) else f"Sources/{file} has no such gate")
-    stray = {SUITE_PATHS[p][0]: sorted(set(files) - SUITE_PATHS[p][1]) for p, files in callers.items()
-             if set(files) - SUITE_PATHS[p][1]}
-    report(not stray, "the suite paths are reached only through the gates",
-           "; ".join(f"{what} only from {sorted(where)}" for what, where in SUITE_PATHS.values())
-           + (f"; ALSO FROM {stray}" if stray else ""))
+    # The executable's type descriptors miss a module that defines no type; the package graph names every module.
+    scan = settings.Scan(source / "Sources", modules | settings.app_modules((source / "Package.swift").read_text()))
+    report(not scan.gate_problems, "the gates return the production options first",
+           "; ".join(scan.gate_problems) if scan.gate_problems else
+           "AppLaunchOptions.read and AgentLaunchOptions.read return the production options for a bundle without the "
+           f"suite mark before reading anything, ProcessIsolation.of hands only a marked bundle to SuiteIsolation.check, "
+           f"and this Info.plist names no {SUITE_KEY}")
+    by_class: Dict[str, List[str]] = {}
+    for setting in scan.settings.values():
+        by_class.setdefault(setting.classification, []).append(setting.name)
+    unclassified = scan.unclassified()
+    report(not unclassified, "every setting the app can be given is classified",
+           f"{len(scan.settings)} found in the compiled modules' code; read only on the suite path: "
+           f"{sorted(by_class.get('gated', []))}; only passed on to a child: {sorted(by_class.get('forwarded', []))}; "
+           "read in every build: " + "; ".join(f"{n} ({settings.ALWAYS[n]})" for n in sorted(by_class.get("always", [])))
+           + (f"; named but not read: {sorted(by_class['unused'])}" if by_class.get("unused") else "")
+           + (f"; UNCLASSIFIED, so not proven ignored: {unclassified}" if unclassified else ""))
+    listeners = sorted(path for path, text in scan.files.raw.items() if LISTENER.search(settings.strip_comments(text)))
     unexpected = sorted(set(listeners) - set(LISTENERS))
     report(not unexpected, "the only listeners are known",
            "; ".join(f"Sources/{f}: {LISTENERS[f]}" for f in sorted(set(listeners) & set(LISTENERS)))
            + (f"; UNKNOWN LISTENERS: {unexpected}" if unexpected else ""))
-    driver = source / "Sources" / "FabricPlatform" / "SuiteDriver" / "SuiteDriverListener.swift"
-    gated_driver = driver.is_file() and bool(DRIVER_GATE.search(driver.read_text()))
-    report(gated_driver or "FabricPlatform/SuiteDriver/SuiteDriverListener.swift" not in listeners,
-           "the test driver's socket is behind the suite gate",
-           "SuiteDriverListener.start refuses a bundle without the suite mark before it binds; its socket path comes "
-           "only from FABRIC_SUITE_DRIVER, which only the gated AppLaunchOptions read turns into SuiteDriverChoice"
-           if gated_driver else ("this commit has no test driver" if not driver.is_file()
-                                 else f"{driver} has no such refusal"))
+    driver_file = "FabricPlatform/SuiteDriver/SuiteDriverListener.swift"
+    if driver_file in listeners:
+        driver = scan.files[driver_file]
+        gate = DRIVER_GATE.search(driver.text)
+        starts = [f for f in driver.functions if f.name == "start" and f.owner == "SuiteDriverListener"]
+        inits = [f for f in driver.functions if f.name == "init" and f.owner == "SuiteDriverListener"]
+        outside = [f"Sources/{path}:{scan.files[path].line_of(at)}" for init in inits for path, at in scan.callers(init)
+                   if not any(path == driver_file and s.start <= at <= s.end for s in starts)]
+        report(bool(gate) and bool(inits) and not outside, "the test driver's socket is behind the suite gate",
+               "SuiteDriverListener.start refuses a bundle without the suite mark before anything binds, and the "
+               "listener is made only inside start; its socket path comes only from FABRIC_SUITE_DRIVER, read on the "
+               "suite path" if gate and inits and not outside else
+               ("SuiteDriverListener.start has no suite-mark refusal first" if not gate else
+                f"the listener is made outside start: {outside or 'no initialiser found'}"))
+    else:
+        report(True, "the test driver's socket is behind the suite gate", "this commit has no test driver listener")
     strings = run(["/usr/bin/strings", "-a", str(app / "Contents" / "MacOS" / "Fabric")]).stdout
     # A socket path, not a name: the driver's own usage text ("usage: axdrive --in-app <socket> ...") ships with its
     # gated command handler.
     paths = sorted(set(re.findall(r"\S*(?:fabric-acceptance\S*|\S\.sock\b|/axdrive\b)", strings)))
     report(not paths, "no test driver socket path in the executable",
            "the executable's strings name no fabric-acceptance folder, .sock file or axdrive path (the in-app driver's "
-           "command handler ships, reachable only through the gated listener)"
-           + (f"; found: {paths[:5]}" if paths else ""))
-    names = set(re.findall(r"FABRIC_[A-Z_]+", strings))
-    loose = sorted(names - set(reads))
+           "command handler ships, reachable only through the gated listener)" + (f"; found: {paths[:5]}" if paths else ""))
+    names = set(re.findall(r"FABRIC_[A-Z][A-Z0-9_]*", strings))
+    loose = sorted(names - set(scan.settings))
     report(not loose, "the executable names no other setting",
            f"setting names in the executable's strings: {sorted(names)}"
-           + (f"; not read by any source this check classified: {loose}" if loose else ""))
+           + (f"; not found in the compiled modules' code: {loose}" if loose else ""))
 
 
 def check_k1(app: Path, source: Path) -> None:
-    allowed = rows_k1_k2.allowed_dependencies((source / "docs" / "DEPENDENCIES.md").read_text())
+    text = (source / "docs" / "DEPENDENCIES.md").read_text()
+    allowed = rows_k1_k2.allowed_dependencies(text)
     problems, facts = rows_k1_k2.inspect_bundle(app, allowed)
+    problems = rows_k1_k2.in_use_problems(text) + problems
     report(not problems, "row K1 inspection (no web view, nothing made by Element)",
            (f"{facts[1]}; no WebKit, JavaScriptCore or SafariServices linked, no web view symbol, no Rust, no "
             f"vodozemac, matrix-rust-sdk, libolm or Element names" if not problems else "; ".join(problems)))
@@ -269,11 +216,19 @@ def check_subsystem(source: Path) -> None:
     identity = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
     bundle = (source / "scripts" / "bundle.sh").read_text()
     named = f'case .{CHANNEL}: "{IDENTIFIER}"' in identity
-    if CHANNEL == "development":
+    checked_in = re.search(r"^    package static let channel: Channel = \.(\w+)$", identity, re.M)
+    if checked_in and checked_in.group(1) == "tests":
+        # The checked-in channel is the tests one; bundle.sh writes a real bundle's --channel in its place for the build
+        # (`build_channel` answers it when no --suite is given, `write_build_identity` sets it) and restores the file.
+        compiled = ('echo "$CHANNEL"' in bundle and 'BUILD_CHANNEL="$(build_channel)"' in bundle
+                    and 'write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL"' in bundle)
+        how = (f"which bundle.sh compiles in for a {CHANNEL} bundle in place of the checked-in tests channel "
+               "(app.fabric.mac.tests, the one every test executable and suite bundle logs under)")
+    elif CHANNEL == "development":
         compiled = "s/channel: Channel = \\.release/channel: Channel = .development/" in bundle
         how = "which bundle.sh compiles as the development channel's identifier for this build"
     else:
-        compiled = "channel: Channel = .release" in identity and 'if [[ "$IDENTITY_KEY" == development' in bundle
+        compiled = bool(checked_in) and checked_in.group(1) == "release" and 'if [[ "$IDENTITY_KEY" == development' in bundle
         how = "the checked-in channel, which bundle.sh changes only for a development build"
     ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and compiled
     report(ok, "log subsystem", f'"{IDENTIFIER}": every log channel is OSLog(subsystem: BuildIdentity.bundleIdentifier), '

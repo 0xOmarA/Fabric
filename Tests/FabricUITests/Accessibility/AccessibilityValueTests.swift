@@ -177,3 +177,26 @@ struct ReactionGridAccessibilityTests {
         #expect(elements.allSatisfy { ($0.accessibilityParent() as AnyObject?) === grid && $0.accessibilityRole() == .button && $0.accessibilityLabel()?.isEmpty == false })
     }
 }
+
+/// Elements of the app's own (no view) answer that they are enabled: `NSAccessibilityElement` answers false by
+/// default, which VoiceOver reads as "dimmed" around controls that work (the rail's tab group "Views").
+@MainActor
+struct OwnElementsEnabledTests {
+    /// A group, a pressable part and an emoji of the reaction grid are enabled.
+    @Test func ownElementsAreEnabled() throws {
+        // Arrange
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        let member = NSButton(title: "Home", target: nil, action: nil)
+        host.addSubview(member)
+        let group = VoiceOverGroup(role: .tabGroup, label: "Views", host: host, members: [member])
+        let part = PressableElement(label: "Grinning face", frame: NSRect(x: 0, y: 0, width: 10, height: 10), in: host) {}
+        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let emoji = try #require(ReactionGridAccessibilityTests.grids(under: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
+
+        // Act
+        let enabled = [group.isAccessibilityEnabled(), part.isAccessibilityEnabled(), emoji.isAccessibilityEnabled()]
+
+        // Assert
+        #expect(enabled == [true, true, true])
+    }
+}
