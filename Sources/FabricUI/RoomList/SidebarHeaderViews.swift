@@ -639,7 +639,15 @@ package final class ListScopeButton: NSView, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         needsDisplay = true
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A button with no menu.
     package override init(frame frameRect: NSRect) {
@@ -868,7 +876,15 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         restyle()
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A plain button.
     package init() {

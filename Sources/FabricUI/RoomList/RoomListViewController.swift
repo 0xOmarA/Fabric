@@ -126,6 +126,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
     /// layout (`HoverTracker`); exactly one row shows the hover look, or none.
     package let hover: HoverTracker<SidebarRowID>
+    /// The pointer's shape over the list: the pointing hand over the hovered row or header, which a click acts on, as
+    /// Slack shows it over its rows.
+    package let pointerCursor = PointerCursor()
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
     package private(set) var heights = RowHeightCache()
     /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
@@ -700,8 +703,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return rows.indices.contains(index) ? rows[index].id : nil
     }
 
-    /// Shows the hover look on the loaded row the hover is on and on no other.
+    /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
     private func showHover() {
+        if hover.current == nil {
+            pointerCursor.leave()
+        } else {
+            pointerCursor.follow(.pointingHand)
+        }
         table.enumerateAvailableRowViews { view, index in
             (view as? any HoverLook)?.showHover(rows.indices.contains(index) && rows[index].id == hover.current)
         }

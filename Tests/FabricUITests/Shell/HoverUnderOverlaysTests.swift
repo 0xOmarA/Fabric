@@ -46,6 +46,23 @@ struct HoverUnderOverlaysTests {
         #expect(under.isEmpty, "hovered under \(overlay): \(under)")
         #expect(after == all, "\(after)")
     }
+    /// The list's scope button and header button show the pointing hand while hovered and the arrow once the pointer
+    /// leaves them.
+    @Test func listHeaderButtonsShowThePointingHand() throws {
+        // Arrange
+        let scene = try Scene()
+        let pointer = PointerPath(window: scene.window)
+        var shapes: [String: [PointerShape]] = [:]
+        scene.scope.pointerCursor.show = { shapes["scope", default: []].append($0) }
+        scene.listButton.pointerCursor.show = { shapes["list button", default: []].append($0) }
+
+        // Act
+        _ = scene.hoveredWhilePassing(pointer)
+        scene.window.close()
+
+        // Assert
+        #expect(shapes["scope"] == [.pointingHand, .arrow] && shapes["list button"] == [.pointingHand, .arrow], "\(shapes)")
+    }
 }
 
 /// A window holding one of each view: the list's scope button and a header button, the conversation header's glyph button, button
