@@ -72,13 +72,17 @@ nonisolated package struct RoomActions: Sendable {
     private let dismissal: FailedIntentDismissal
     /// The account's outgoing items not yet in the store (this process's submissions, the inbox) with the store's rows.
     private let echoes: any EchoSource
+    /// A conversation's own Send Read Receipts switch on this Mac, nil where it was never turned.
+    private let conversationReceipts: @Sendable (RoomId) -> Bool?
 
     /// The actions of the account of `user`, read through `readers` and `echoes`, submitted through `commands` and
-    /// `sends`, and followed through `feed`; a refused leave is removed through `owner`.
+    /// `sends`, and followed through `feed`; a refused leave is removed through `owner`; `conversationReceipts` answers a
+    /// conversation's own Send Read Receipts switch, which Mark as Read follows before the account's choice.
     package init(
         user: UserId, readers: ReaderPool, echoes: any EchoSource, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter,
-        owner: OwnerAccess
+        owner: OwnerAccess, conversationReceipts: @escaping @Sendable (RoomId) -> Bool? = { _ in nil }
     ) {
+        self.conversationReceipts = conversationReceipts
         self.user = user
         self.readers = readers
         self.echoes = echoes
@@ -88,9 +92,16 @@ nonisolated package struct RoomActions: Sendable {
         dismissal = FailedIntentDismissal(owner: owner)
     }
 
-    /// Room › Mark as Read: one receipt at the room's newest event.
+    /// Room › Mark as Read: one receipt at the room's newest event, private where the conversation's Send Read
+    /// Receipts is off, public where it is on, and of the account's choice where it was never turned (as reading does,
+    /// `InboxReceipts.receiptKind`).
     package func markRead(_ room: RoomId) async throws(CommandSubmitFailure) {
-        let receipt = await receiptKind()
+        let receipt: OwnReceiptKind =
+            switch conversationReceipts(room) {
+            case false?: .readPrivate
+            case true?: .read
+            case nil: await receiptKind()
+            }
         let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: .markRoomRead))
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }

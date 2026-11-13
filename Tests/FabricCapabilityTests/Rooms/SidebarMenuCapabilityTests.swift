@@ -63,6 +63,45 @@ struct SidebarMenuCapabilityTests {
         }
     }
 
+    /// Alice turned Send Read Receipts off for Plans (the details' switch, kept on this Mac): Mark as Read from the row's
+    /// menu still reads the room at tuwunel, through a private receipt and the read marker, and Bob sees no receipt of
+    /// hers there.
+    ///
+    /// Breakage (recorded 2026-11-13): Mark as Read read only the account's receipt choice, so it sent Bob a public
+    /// receipt in a conversation whose switch was off.
+    @Test func markAsReadSendsNoPublicReceiptWhereTheConversationsSwitchIsOff() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let quiet = try await bob.createRoom(named: "Quiet", members: [alice])
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let message = try await bob.sendText("Offsite agenda", to: room)
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            try await app.open(quiet)
+            try await app.settle("Plans unread in the list") { Self.unread(room, in: session) }
+            try app.window.parts.conversations.set(.readReceipts, of: room, account: session.surface.key, to: false)
+
+            // Act
+            let menu = try await app.contextMenu(ofRoom: room)
+            try await app.choose("Mark as Read", in: menu)
+            try await app.settle("Plans read at tuwunel", untilAsync: {
+                let served = try? await scenario.server.served(room, as: alice)
+                let fullyRead = try? await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
+                return served?.notifications == 0 && fullyRead?["event_id"] as? String == message.rawValue
+            })
+
+            // Assert
+            let seenByBob = try await scenario.server.served(room, as: bob.account)
+            let seenByAlice = try await scenario.server.served(room, as: alice)
+            #expect(!seenByBob.receipts.contains { $0.user == alice.userID })
+            #expect(!seenByAlice.receipts.contains { $0.user == alice.userID })
+            #expect(seenByAlice.notifications == 0)
+            #expect(!Self.unread(room, in: session))
+        }
+    }
+
     /// A Control-click opens the same menu on a room row; a direct message row has its menu; the Direct messages
     /// header's menu offers Mark All as Read while one of its conversations is unread, and it reads both at tuwunel; a
     /// right-click on a space in the rail opens the space's menu.
