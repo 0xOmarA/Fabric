@@ -233,16 +233,24 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.press("role=AXButton;exact=Next")
     app.wait_for("step 3's people field", 20, role="AXTextField", label="Name or Matrix ID")
     app.set("role=AXTextField;label=Name or Matrix ID", ", ".join(people))
-    app.press("role=AXButton;exact=Create")
+    # The workspace rail has a Create button of its own, first in the window's tree; AppKit refuses a press on it
+    # while the sheet is up (AXError -25204). Press the sheet's.
+    sheet = t.wait("the New group or room sheet in the window's tree",
+                   lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 10)
+    app.press(f"role=AXButton;exact=Create;within={sheet['path']}")
 
 
 def new_message(t: Row, app: kit.App, person: str) -> None:
-    """File › New Message: the Matrix ID into the sheet's one field, then Start Chat."""
+    """File › New Message: the pane it opens over the conversation (an AXGroup “New Message”), the Matrix ID into its
+    To field, then its Start Chat."""
     app.menu("File/New Message")
-    app.wait_for(f"the New Message sheet after File › New Message{NOT_FRONTMOST}", 30, role="AXTextField",
-                 label="@name:server")
-    app.set("role=AXTextField;label=@name:server", person)
-    app.press("role=AXButton;exact=Start Chat")
+    pane = t.wait(f"the New Message pane after File › New Message{NOT_FRONTMOST}", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "New Message"), None), 30)
+    field = f"role=AXTextField;label=Name or Matrix ID;within={pane['path']}"
+    app.wait_for("the New Message pane's To field", 20, role="AXTextField", label="Name or Matrix ID",
+                 within=pane["path"])
+    app.set(field, person)
+    app.press(f"role=AXButton;exact=Start Chat;within={pane['path']}")
 
 
 def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str, peers: List[NioPeer],
