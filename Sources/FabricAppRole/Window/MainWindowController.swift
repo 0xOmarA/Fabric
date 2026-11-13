@@ -90,6 +90,8 @@ package final class MainWindowController: NSWindowController {
     package let lockedSlots: LockedAccountSlots
     /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
     package private(set) lazy var windowHealth = WindowHealth(window: self)
+    /// The alerts of the shown account's suspension or lock (DESIGN 3.24.8).
+    private(set) lazy var restrictionAlerts = RestrictionAlerts(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).

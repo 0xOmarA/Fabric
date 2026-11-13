@@ -1042,6 +1042,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
     /// The questions and messages that stayed open (`holds`), in the order they were shown.
     private(set) var held: [HeldPrompt] = []
 
@@ -1110,6 +1114,13 @@ final class ScriptedPrompts: WindowPrompting {
     {
         conversationChoices.append(choices)
         answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
+        return .gone
+    }
+
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
         return .gone
     }
 

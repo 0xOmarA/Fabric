@@ -369,6 +369,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
@@ -391,6 +395,13 @@ final class ScriptedPrompts: WindowPrompting {
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1
         answer(person)
+        return .gone
+    }
+
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
         return .gone
     }
 

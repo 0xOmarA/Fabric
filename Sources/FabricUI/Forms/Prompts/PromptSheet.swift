@@ -79,6 +79,14 @@ package final class PromptSheet: FormSheetController {
         onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
     }
 
+    /// Slack's one-button alert with a title, its sentence under it and OK, the default; `other`, when given, is an
+    /// outlined button before OK that ends the sheet with `.alertSecondButtonReturn`. Escape answers OK.
+    package init(alert title: String, detail: String, ok: String, other: String?) {
+        kind = .alert(title, detail, ok, other)
+        super.init()
+        onCancel = { [weak self] in self?.onEnd(.alertFirstButtonReturn) }
+    }
+
     /// Controllers are built in code only.
     package required init?(coder: NSCoder) {
         nil
@@ -126,6 +134,24 @@ package final class PromptSheet: FormSheetController {
             closeLabel = question.cancel
             body = detail(question.detail) + [chooser].compactMap { $0 }
             footer(question)
+        case .alert(let alertTitle, let text, let ok, let other):
+            title = alertTitle
+            closeLabel = ok
+            body = detail(text)
+            let button = FormKit.dialogFilledButton(ok, style: .green)
+            button.target = self
+            button.action = #selector(confirmPressed)
+            button.keyEquivalent = "\r"
+            confirmButton = button
+            if let other {
+                let second = FormKit.dialogButton(other, style: .outlined)
+                second.target = self
+                second.action = #selector(otherPressed)
+                cancelButton = second
+                buttons = [second, button]
+            } else {
+                buttons = [button]
+            }
         case .message(let message, let ok):
             title = message
             closeLabel = ok
@@ -138,6 +164,9 @@ package final class PromptSheet: FormSheetController {
         }
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: field?.field)
         if case .message = kind {
+            sheet?.close.isHidden = true
+        }
+        if case .alert = kind {
             // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
             sheet?.close.isHidden = true
         }
@@ -190,6 +219,11 @@ package final class PromptSheet: FormSheetController {
     /// Cancel.
     @objc private func cancelPressed() {
         onEnd(.cancel)
+    }
+
+    /// An alert's button before OK.
+    @objc private func otherPressed() {
+        onEnd(.alertSecondButtonReturn)
     }
 
     /// The sheet's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
@@ -257,4 +291,6 @@ private enum PromptSheetKind {
     case chooser(PromptQuestion)
     /// A message with one OK.
     case message(String, String)
+    /// An alert: its title, its sentence, OK and the optional button before it.
+    case alert(String, String, String, String?)
 }
