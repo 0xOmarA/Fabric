@@ -15,6 +15,8 @@ extension EncryptionService {
     package func prepareShares(room: RoomId, purpose: SendPurpose, send: IntentID, in txn: inout WriteTransaction)
         throws(StoreFailure) -> SharePreparation
     {
+        let interval = Signposts.begin(.cryptoKeyShare)
+        defer { interval.end() }
         let preparation = try prepare(room: room, purpose: purpose, send: send, in: &txn)
         if case .waiting = preparation {
             return preparation

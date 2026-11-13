@@ -105,16 +105,21 @@ struct NoLogExport: LogExporting {
     }
 }
 
-/// The save and open panels as the test sets them: each answers the place the test chose beforehand (nothing by
-/// default, as Cancel does) and records the name the save panel offered.
+/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, the place
+/// the save panel answers when the test set one (nothing by default, as Cancel does), with the names it offered
+/// recorded; no import source.
 @MainActor
-final class ScriptedFileChooser: FileChoosing {
+final class ScriptedFiles: FileChoosing {
+    /// The picture the next Choose Photo… picks; nil cancels its panel.
+    var picture: URL?
+    /// How many times a picture was asked for.
+    private(set) var pictureAsks = 0
     /// The place the save panel answers; nil cancels.
     var destination: URL?
     /// The names the save panel offered, in order.
     private(set) var suggestedNames: [String] = []
 
-    /// None chosen yet.
+    /// Nothing scripted.
     init() {}
 
     /// Records the offered name and answers `destination`.
@@ -126,6 +131,12 @@ final class ScriptedFileChooser: FileChoosing {
     /// Nothing chosen.
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         chosen(nil)
+    }
+
+    /// The scripted picture.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        pictureAsks += 1
+        chosen(picture)
     }
 }
 
@@ -340,6 +351,8 @@ final class RefusingCallEngine: CallMediaEngine {
 
     /// Nothing muted.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Sends no tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {}
 
     /// Nothing described.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}

@@ -93,16 +93,34 @@ nonisolated package enum MessageLinePosition: Sendable, Equatable {
 
 /// One suggestion.
 nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
-    /// What the popup shows.
+    /// What the popup shows: the name, `:name:` or command.
     package let title: String
     /// What accepting it inserts.
     package let insertion: AutocompleteInsertion
+    /// The 24 pt picture before the title (C58): the emoji, the person's or the room's avatar, or none.
+    package let leading: SuggestionLeading
+    /// The grey words after the title (a person's user ID, a room's address), or nil.
+    package let detail: String?
 
     /// A suggestion from its parts.
-    package init(title: String, insertion: AutocompleteInsertion) {
+    package init(title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil) {
         self.title = title
         self.insertion = insertion
+        self.leading = leading
+        self.detail = detail
     }
+}
+
+/// The picture a suggestion row shows before its title, 24 pt (C58, Slack's `message-actions/060`, `composer/005`).
+nonisolated package enum SuggestionLeading: Sendable, Equatable {
+    /// No picture: the title starts at the row's inset.
+    case none
+    /// An emoji, drawn as text.
+    case emoji(String)
+    /// A person's avatar: Slack's default avatar coloured by their user ID (C28).
+    case person(userID: String)
+    /// A room's avatar: its monogram coloured by its room ID (C28).
+    case room(roomID: String, name: String?)
 }
 
 /// What an accepted suggestion inserts in place of the query.

@@ -123,6 +123,9 @@ extension CallSessionRegistry {
         case .setMute(let session, let track, let state):
             await engine.setMute(session, track, state)
             return nil
+        case .sendTone(let session, let tone):
+            await engine.sendTone(session, tone)
+            return nil
         case .describeRemote(let session, let description):
             await engine.describeRemoteStreams(session, description)
             return nil

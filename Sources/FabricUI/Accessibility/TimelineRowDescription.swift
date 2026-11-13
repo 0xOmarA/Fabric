@@ -28,7 +28,7 @@ package struct TimelineRowDescription {
     /// The description of `item` in `context`.
     package init(item: TimelineItem, context: TimelineRowContext) {
         label = Self.label(of: item, context: context)
-        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room, thread: context.thread)
+        actions = TimelineRowAction.available(for: item, in: context)
     }
 
     /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
@@ -143,6 +143,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// What the account may do in the room under its power rules (DC 9.7): the rows offer the actions those rules
     /// decide only once they allow them.
     package let room: RowRoomCapabilities
+    /// Whether Forward… has a conversation to send to: the rows leave it out once none qualifies (DESIGN.md 3.8.5).
+    package let forwarding: ForwardReach
     /// The timeline the rows are in: in a thread's view Reply in Thread answers within that thread on every row
     /// (`ThreadReplyRule`).
     package let thread: ThreadSelection
@@ -158,11 +160,12 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let introPresence: PresenceMark?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
-    /// not read unless `room` gives them, in the main timeline unless `thread` says otherwise, with the day not known
+    /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
     /// unless `today` gives it.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, thread: ThreadSelection = .main,
+        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, forwarding: ForwardReach = .unknown,
+        thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
         introPresence: PresenceMark? = nil
     ) {
@@ -171,6 +174,7 @@ nonisolated package struct TimelineRowContext: Equatable {
         self.introPresence = introPresence
         self.capabilities = capabilities
         self.room = room
+        self.forwarding = forwarding
         self.thread = thread
         self.today = today
         self.backward = backward
@@ -180,9 +184,10 @@ nonisolated package struct TimelineRowContext: Equatable {
         self.locale = locale
     }
 
-    /// Whether `other` offers every row the same actions: the same account capabilities, room power rules and timeline.
+    /// Whether `other` offers every row the same actions: the same account capabilities, room power rules, Forward…
+    /// destinations and timeline.
     package func offersSameActions(as other: TimelineRowContext) -> Bool {
-        capabilities == other.capabilities && room == other.room && thread == other.thread
+        capabilities == other.capabilities && room == other.room && forwarding == other.forwarding && thread == other.thread
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -193,7 +198,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, lhs.forwarding == rhs.forwarding,
+            lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
             lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
             same(lhs.backward, rhs.backward),
@@ -291,6 +297,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
+    package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
+        available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
+    }
+
     /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the
     /// account may take in this room (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete
     /// on a server before v1.18, and on a server before v1.2 reactions everywhere and Reply, Reply in Thread and Edit in
@@ -298,12 +309,17 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
     /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
-    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5).
+    /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5). Forward…
+    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known.
     package static func available(
-        for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, thread: ThreadSelection = .main
+        for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
+        thread: ThreadSelection = .main
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
             guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
+                return false
+            }
+            guard action != .forward || forwarding != .unreachable else {
                 return false
             }
             let account =

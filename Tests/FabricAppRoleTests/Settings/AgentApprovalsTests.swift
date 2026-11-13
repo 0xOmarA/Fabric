@@ -288,8 +288,8 @@ struct AgentAnswerRulesTests {
         let consented = try await world.grants().map(\.body.consentedClasses)
 
         // Assert
-        #expect(approved == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
-        #expect(widened == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.newAbilities, newAbilities: true)]))
+        #expect(approved.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
+        #expect(widened.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.newAbilities, newAbilities: true)]))
         #expect(sheet.subject == .newAbilities)
         #expect(sheet.code == client)
         #expect(sheet.initialChoice.readAndSend)
@@ -297,7 +297,7 @@ struct AgentAnswerRulesTests {
         #expect(denied == .failed)
         #expect(kept == .kept)
         #expect(consented == [[.read, .converse, .membership]])
-        #expect(after == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
+        #expect(after.withoutDetails == .listed([AgentAppRow(id: client, name: "Claude Code", status: AgentsCopy.canReadAndSend)]))
     }
 }
 
@@ -396,5 +396,16 @@ struct FixedSealingKey: SealingKeyProvider {
     /// The key, available.
     func currentSealingKey() -> SealingKeyRead {
         .available(key)
+    }
+}
+
+extension AgentAppsState {
+    /// The rows without what a decided app's section shows (signer, scope, accounts, times), for checks of the card's
+    /// rows alone.
+    var withoutDetails: AgentAppsState {
+        guard case .listed(let rows) = self else {
+            return self
+        }
+        return .listed(rows.map { AgentAppRow(id: $0.id, name: $0.name, status: $0.status, request: $0.request, newAbilities: $0.newAbilities) })
     }
 }

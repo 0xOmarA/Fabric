@@ -40,6 +40,11 @@ extension DecryptionService {
         _ events: [EncryptedEventRef], room: RoomId, prepared: PreparedDecryptions, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RoomDecryptionSummary {
         var summary = RoomDecryptionSummary()
+        guard !events.isEmpty else {
+            return summary
+        }
+        let interval = Signposts.begin(.cryptoMegolmBatch)
+        defer { interval.end() }
         for event in events {
             switch try decrypt(event, in: room, prepared: prepared.result(for: event.nid), txn: &txn) {
             case .decrypted: summary.decrypted += 1

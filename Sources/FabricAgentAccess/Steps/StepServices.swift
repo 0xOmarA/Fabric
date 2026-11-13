@@ -98,6 +98,16 @@ extension AgentStatusStore: StepStore {
 package protocol AccessServerClock: Sendable {
     /// The homeserver's time now for `account`, unknown while no response carried a `Date`.
     func now(on account: AccountKey) async -> Knowledge<ServerInstant>
+    /// The homeserver time now of the first registered account whose clock is known, for an entry that concerns no
+    /// account (agent access 11; Law 14: never a local instant); `nil` while none is known.
+    func nowOnAnyAccount() async -> ServerInstant?
+}
+
+extension AccessServerClock {
+    /// No account is registered: nothing dates an entry of no account.
+    package func nowOnAnyAccount() async -> ServerInstant? {
+        nil
+    }
 }
 
 /// The step bodies as a step's sheet opens them (agent access 4.7): the body of a row under the account's keys, `nil`

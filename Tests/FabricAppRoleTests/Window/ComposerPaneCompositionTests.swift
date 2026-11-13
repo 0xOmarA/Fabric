@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricSync
 import FabricTestScratch
@@ -132,6 +133,37 @@ struct ComposerPaneCompositionTests {
         #expect(conversation.pill == nil && conversation.uploads == 0)
     }
 
+    /// A file the thread card's box sends is noted on the thread model the box came with, which the card's upload pill
+    /// follows, even while the card's list shows no model at the moment of the send: the note never depends on what the
+    /// card's list shows.
+    @Test func threadCardSendIsNotedOnItsOwnThreadWhateverTheListShows() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        open.window.openThread(try EventId("$m0-0:fabric.test"), in: open.timelineKey)
+        let card = open.window.threadCard
+        await open.scene.settle { card.composer != nil }
+        let composer = try #require(card.composer)
+        let thread = try #require(card.composerTimeline)
+        card.timeline.hide()
+        composer.composer(composer.textView, didPasteAttachments: [.image(MediaCompositionTests.png, typeIdentifier: "public.png")], changeCount: 1)
+
+        // Act
+        composer.send()
+        _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
+        let noted = (thread: thread.notedCardUploads, conversation: open.window.timeline.model?.notedCardUploads)
+        let listShowedAModel = card.timeline.model != nil
+        open.scene.transport.answer(.put, pathPrefix: UploadProgressCompositionTests.uploadPrefix, status: 200, body: "{}")
+        await open.close()
+
+        // Assert
+        #expect(!listShowedAModel)
+        #expect(noted.thread == 1)
+        #expect(noted.conversation == 0)
+    }
+
     /// A file the conversation's box sends into a thread with Reply in Thread while that thread is open in the thread card
     /// shows in the conversation's upload pill and never in the thread card's, though its echo is a row of the card's
     /// timeline: the thread card's pill shows only the files its own box sends (DESIGN.md 3.11.8, [C56]).
@@ -226,6 +258,45 @@ struct ComposerPaneCompositionTests {
 
         // Assert
         #expect(open.scene.prompts.informations.count == 1)
+        #expect(notes == 0)
+    }
+
+    /// Send as File on a refused message whose file the preparer refuses (the server states a 4-byte upload limit, the
+    /// text is longer) leaves no note of the card's uploads behind once the user was told why: the file is never recorded,
+    /// so no record would ever end its note. The message stays where it was.
+    @Test func sendAsFileWhoseFileIsNeverPreparedLeavesNoNoteOnTheCard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in
+            Self.scriptRefusingServer(scene.transport)
+            scene.transport.answer(.get, UploadProgressCompositionTests.configPath, status: 200, body: #"{"m.upload.size":4}"#)
+        }
+        let room = open.rooms[0]
+        await open.waitUntilOwned()
+        _ = await UploadLimitCompositionTests.recordedLimit(of: open.session.surface, in: open.scene)
+        try await open.showRoomWithRows(room)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("too long for a message", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.send()
+        var refused: TimelineItem?
+        await open.scene.settle {
+            refused = open.window.timeline.displayed.first {
+                if case .outgoing(let echo) = $0.content, case .failed = echo.phase { true } else { false }
+            }
+            return refused != nil
+        }
+        let model = try #require(open.window.timeline.model)
+
+        let refusal = AppCopy.fileNotSent(.tooLarge(limit: 4))
+
+        // Act
+        open.window.pane.perform(.sendAsFile, on: try #require(refused), in: model.key)
+        await open.scene.settle { open.scene.prompts.informations.contains(refusal) }
+        let notes = model.notedCardUploads
+        let told = open.scene.prompts.informations.filter { $0 == refusal }.count
+        await open.close()
+
+        // Assert
+        #expect(told == 1)
         #expect(notes == 0)
     }
 

@@ -6,6 +6,9 @@ internal import Foundation
 /// cooperative pool. This file is the one place FabricStore uses `unsafe`: an actor's custom executor is an
 /// `UnownedSerialExecutor`, which strict memory safety treats as unsafe (backbone 1.6, lint L2), so every
 /// store actor's `unownedExecutor` is declared here.
+///
+/// Safety: an `UnownedSerialExecutor` does not keep its queue alive, so each store actor holds its `StoreQueue` in a
+/// stored constant for its whole life, and the queue holds its dispatch queue.
 final class StoreQueue: Sendable {
     /// The queue.
     private let queue: DispatchSerialQueue

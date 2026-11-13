@@ -24,7 +24,7 @@ struct SignalWireFormatTests {
             "app.fabric.mac.signal.storeCommitted", "app.fabric.mac.signal.commandsSubmitted", "app.fabric.mac.signal.yieldRequested",
             "app.fabric.mac.signal.ownershipReleased", "app.fabric.mac.signal.accountsChanged", "app.fabric.mac.signal.agentStatusChanged",
             "app.fabric.mac.signal.activationRequested", "app.fabric.mac.signal.sealingAccessRequested", "app.fabric.mac.signal.logExportRequested",
-            "app.fabric.mac.signal.agentAccessChanged",
+            "app.fabric.mac.signal.agentAccessChanged", "app.fabric.mac.signal.logExportWritten",
         ])
         #expect(wires[0].object == "0123456789abcdef|" + SignalSamples.keyText)
         #expect(wires[4].object == "0123456789abcdef")
@@ -67,7 +67,7 @@ struct SignalWireFormatTests {
 
         // Assert
         #expect(observed == encoded)
-        #expect(Set(observed).count == 10)
+        #expect(Set(observed).count == 11)
     }
 }
 
@@ -81,7 +81,7 @@ enum SignalSamples {
         let key = try AccountKey(keyText)
         return [
             .storeCommitted(key), .commandsSubmitted(key), .yieldRequested(key), .ownershipReleased(key), .accountsChanged, .agentStatusChanged,
-            .activationRequested, .sealingAccessRequested(key), .logExportRequested, .agentAccessChanged,
+            .activationRequested, .sealingAccessRequested(key), .logExportRequested, .agentAccessChanged, .logExportWritten,
         ]
     }
 }

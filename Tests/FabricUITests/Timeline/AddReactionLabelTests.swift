@@ -17,11 +17,11 @@ struct AddReactionLabelTests {
         return window
     }
 
-    /// Every cell of the hover bar carries a label, Add Reaction's included, and Add Reaction's says so.
+    /// Every cell of the hover bar carries a label, Add Reaction's included, and Add Reaction's and Forward's say so.
     @Test func hoverBarAddReactionCellIsLabelled() {
         // Arrange
         let bar = TimelineHoverBar()
-        bar.show([.emoji("🎉"), .addReaction, .reply, .replyInThread, .more], disabled: [])
+        bar.show([.emoji("🎉"), .addReaction, .reply, .replyInThread, .forward, .more], disabled: [])
         let window = Self.window(holding: bar)
 
         // Act
@@ -31,6 +31,7 @@ struct AddReactionLabelTests {
         // Assert
         #expect(report.findings.isEmpty)
         #expect(labels.contains("Add Reaction"))
+        #expect(labels.contains("Forward…"))
     }
 
     /// The Add Reaction pill that shows on a hovered row with reactions carries its label.

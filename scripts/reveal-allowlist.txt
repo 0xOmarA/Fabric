@@ -85,6 +85,8 @@ Sources/FabricRuntime/Responses/ReplyContent.swift
 
 # FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
 Sources/FabricHostKit/Environment/HostKeychain.swift
+# A test run's keychain file stores item values with withSecretBytes, so a suite bundle never reaches the login keychain.
+Sources/FabricAccount/Keychain/RunKeychain.swift
 # FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).
 Sources/FabricHostKit/Control/HostController+Identity.swift
 # FabricHost: the profile control line answers the display name a profile card shows (W12.4, ES 1.4.7).

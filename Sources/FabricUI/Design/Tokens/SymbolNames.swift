@@ -139,8 +139,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case globe = "globe"
     /// 2.8: Group mention.
     case megaphone = "megaphone"
-    /// 2.8: Save an edit.
-    case arrowTurnDownLeft = "arrow.turn.down.left"
     /// 2.8: Copy.
     case docOnDoc = "doc.on.doc"
     /// 2.8: Message menu.

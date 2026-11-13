@@ -257,7 +257,7 @@ extension MainWindowController {
         }
         let model = RoomSettingsModel(
             room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time)
-        return DetailsSettingsForm(controller: FormHosting.roomSettings(model), model: model, read: settings)
+        return DetailsSettingsForm(controller: FormHosting.roomSettings(model, chooser: parts.chooser), model: model, read: settings)
     }
 
     /// The name the details show for `room`: its summary's display name as the list formats it, read with `facts`,

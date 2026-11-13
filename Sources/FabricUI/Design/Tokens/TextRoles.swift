@@ -222,11 +222,11 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case popoverDetail
     /// popoverSentence ("Why?"): 13 regular, line height 18 ([C66]).
     case popoverSentence
-    /// pickerSection ("Frequently Used"): 12 semibold, one line ([C50]).
+    /// pickerSection ("Smileys & People"): 15 bold, one line ([C50], Slack's `composer/033`).
     case pickerSection
-    /// pickerFooterName: 13 semibold, one line ([C50]).
+    /// pickerFooterName: 15 bold, one line ([C50]).
     case pickerFooterName
-    /// pickerFooterShortcode: 12 regular, one line ([C50]).
+    /// pickerFooterShortcode: 13 regular, one line ([C50]).
     case pickerFooterShortcode
     /// profileCardName: 17 bold, two lines ([S13]; [SM60]).
     case profileCardName
@@ -417,9 +417,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .popoverRow: TextStyle(13, .regular, lines: .atMost(1))
         case .popoverDetail: TextStyle(12, .regular, lines: .atMost(1))
         case .popoverSentence: TextStyle(13, .regular, lineHeight: .exact(18))
-        case .pickerSection: TextStyle(12, .semibold, lines: .atMost(1))
-        case .pickerFooterName: TextStyle(13, .semibold, lines: .atMost(1))
-        case .pickerFooterShortcode: TextStyle(12, .regular, lines: .atMost(1))
+        case .pickerSection: TextStyle(15, .bold, lines: .atMost(1))
+        case .pickerFooterName: TextStyle(15, .bold, lines: .atMost(1))
+        case .pickerFooterShortcode: TextStyle(13, .regular, lines: .atMost(1))
         case .profileCardName: TextStyle(17, .bold, lines: .atMost(2))
         case .profilePaneName: TextStyle(22, .bold, lines: .atMost(2))
         case .profileDetail: TextStyle(12.5, .regular, lines: .atMost(1))
@@ -571,7 +571,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .popoverRow: .role(.fixed(.bodyText))
         case .popoverDetail: .role(.fixed(.metaText))
         case .popoverSentence: .role(.fixed(.bodyText))
-        case .pickerSection: .role(.fixed(.metaText))
+        case .pickerSection: .role(.fixed(.bodyText))
         case .pickerFooterName: .role(.fixed(.bodyText))
         case .pickerFooterShortcode: .role(.fixed(.metaText))
         case .profileCardName: .role(.fixed(.bodyText))

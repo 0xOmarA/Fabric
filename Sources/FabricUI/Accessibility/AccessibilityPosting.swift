@@ -11,6 +11,16 @@ package protocol AccessibilityPosting: AnyObject {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol)
     /// Asks the screen reader to speak `text` (`announcementRequested` with high priority).
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol)
+    /// Asks the screen reader to speak `text` when it is done with what it says now, a polite live region's update
+    /// (`announcementRequested` with low priority, which never interrupts).
+    func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol)
+}
+
+extension AccessibilityPosting {
+    /// A poster that knows no priorities announces politely as it announces anything else.
+    package func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        announce(text, from: element)
+    }
 }
 
 /// Posts to the system's accessibility clients.
@@ -27,6 +37,13 @@ package final class SystemAccessibilityPoster: AccessibilityPosting {
     /// for the application.
     package func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
         AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// The same request with the low speech priority, so VoiceOver finishes what it says first.
+    package func announcePolitely(_ text: String, from element: any NSAccessibilityElementProtocol) {
+        var words = AttributedString(text)
+        words.accessibilitySpeechAnnouncementPriority = .low
+        AccessibilityNotification.Announcement(words).post()
     }
 }
 

@@ -423,6 +423,19 @@ extension CapabilityCounterpart {
         try await setState("m.room.join_rules", content: ["join_rule": .string(text)], in: room)
     }
 
+    /// Asks to join `room` through nio's own client (`POST /knock/{roomIdOrAlias}`, nio's raw request with its session),
+    /// stating `reason`: a knock another client makes.
+    package func knock(on room: RoomId, reason: String) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/knock/\(CapabilityServer.escaped(room.rawValue))"
+        try await request(.post, path, body: ["reason": .string(reason)]).requiring(path: path)
+    }
+
+    /// Sets who may read `room`'s history to `visibility` (`m.room.history_visibility`: `invited`, `joined`, `shared` or
+    /// `world_readable`) through nio.
+    package func setHistoryVisibility(_ visibility: String, of room: RoomId) async throws(HarnessFailure) {
+        try await setState("m.room.history_visibility", content: ["history_visibility": .string(visibility)], in: room)
+    }
+
     /// Leaves `room` through nio.
     package func leave(_ room: RoomId) async throws(HarnessFailure) {
         try await nio.leave(room)

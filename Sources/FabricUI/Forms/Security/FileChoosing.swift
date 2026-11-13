@@ -15,6 +15,9 @@ package protocol FileChoosing {
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
     /// Asks for the file to read, as a sheet on `window`; `chosen` hears it, or nil when the user cancelled.
     func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
+    /// Asks for the picture to read (Choose Photo…, DESIGN 3.24.2), as a sheet on `window`, in an open panel for one file
+    /// that offers images only; `chosen` hears it, or nil when the user cancelled.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void)
 }
 
 /// The system open and save panels, each a sheet on the window that asked (`FilePanels`), so it shows on the display
@@ -38,6 +41,13 @@ package struct PanelFileChooser: FileChoosing {
     /// An open panel for one file, as a sheet on `window`.
     package func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         panels.choose(.openFile, on: window) { files in
+            chosen(files.first)
+        }
+    }
+
+    /// An open panel for one picture (images only), as a sheet on `window`.
+    package func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        panels.choose(.openPicture, on: window) { files in
             chosen(files.first)
         }
     }

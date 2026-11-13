@@ -1,8 +1,8 @@
 package import FabricUI
 
 /// The composer's suggestions for `/` (ES 1.8.6): the slash commands the composer understands, matched by prefix in
-/// list order. Every other kind gets none here: `ComposerSuggestions` answers `@` and `#` from the store, and `:` emoji
-/// have no source in this build (the emoji table is not generated yet), so those queries get no invented suggestions.
+/// list order. Every other kind gets none here: `ComposerSuggestions` answers `@` and `#` from the store and `:` from the
+/// emoji table.
 ///
 /// ```swift
 /// let composer = ComposerController(configuration: ComposerConfiguration(..., suggestions: SlashCommandSuggestions(), time: time, presentation: .onScreen))

@@ -13,6 +13,9 @@ internal import Foundation
 /// let loudest = SilentAudioIsland.pull(480, from: delegate, at: sampleTime)
 /// SilentAudioIsland.deliver(tone, to: delegate, at: sampleTime)
 /// ```
+///
+/// Safety: the `AudioBufferList` points into a Swift array that `withUnsafeMutableBytes` holds for the length of the
+/// block call and states that array's byte count, and the flags and time stamp are locals that outlive the call.
 enum SilentAudioIsland {
     /// Pulls `frames` samples of the mixed received audio from WebRTC into a buffer that goes nowhere and returns the
     /// magnitude of the loudest of them; a pull WebRTC refuses counts as silence.

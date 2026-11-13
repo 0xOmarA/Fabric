@@ -13,7 +13,9 @@ import Testing
 /// CAP-invite and CAP-knock): Alice signs in through the window; Bob (and Carol) are nio clients of the same server who
 /// own the rooms. Alice's membership is read where the room's members see it (tuwunel's room state as Bob, the room's
 /// history as Bob's nio reads it) and, for an invite she sends, where its invitee sees it (Carol's nio); the reverse,
-/// an invite Bob sends, is answered from the bar the window shows in the composer's place.
+/// an invite Bob sends, is answered from the bar the window shows in the composer's place, and a knock Bob sends shows
+/// under Asked to Join in Alice's Members tab. Ask to Join's popover is the composition's own: the offscreen
+/// presentation records it (`SurfaceRecorder.askToJoin`) where AppKit would show it, and the test fills and sends it.
 ///
 /// Breakages (recorded 2026-11-09), one per test: Join Room's Open no longer navigating to the address it names, Room ›
 /// Leave unwired from the window's commands, Invite People unwired from the details' commands, the standing bar's Accept
@@ -22,8 +24,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MembershipCapabilityTests {
-    /// Alice types a room's address into Join Room's address band and presses Open, then agrees to join: tuwunel holds
-    /// her join, Bob's nio reads it in the room's history, and the window shows the room after asking once.
+    /// Alice types a room's address into Join Room's address band and presses Open, which shows the room's preview with
+    /// no question, then presses its Join: tuwunel holds her join, Bob's nio reads it in the room's history, and the
+    /// window shows the room.
     @Test func joinByAddressFromJoinRoomReachesNioAndTuwunel() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -38,6 +41,8 @@ struct MembershipCapabilityTests {
 
             // Act
             await app.openAddress(alias, in: page)
+            let preview = try await app.shownPreview(showing: "Join to see messages")
+            await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the joined room shown") { (try? app.session.shownRoom) == room }
 
             // Assert
@@ -46,7 +51,7 @@ struct MembershipCapabilityTests {
             #expect(member?.string("membership") == "join")
             #expect(member?.sender == alice.userID)
             #expect(history.values("membership") == ["join"])
-            #expect(app.prompts.confirmations.count == 1)
+            #expect(app.prompts.confirmations.isEmpty)
             let listed = try app.session.listModel.content.items.map(\.id)
             #expect(listed.contains(room))
         }
@@ -185,12 +190,11 @@ struct MembershipCapabilityTests {
             _ = try await app.signIn(alice)
             let page = try await app.openDirectory()
             try await app.search(name, in: page)
-            var asked: AskToJoinPopoverController?
-            page.showAsk = { popover, _ in asked = popover }
 
             // Act
             try await app.pressRowButton(FormsCopy.askToJoin, ofRoomNamed: name, in: page)
-            guard let popover = asked else {
+            let shown = app.surfaces.isVisible(.askToJoinPopover)
+            guard let popover = app.surfaces.askToJoin else {
                 Issue.record("Ask to Join opened no popover")
                 return
             }
@@ -205,12 +209,52 @@ struct MembershipCapabilityTests {
             // Assert
             let member = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)
             let history = try await bob.stateHistory(in: room).all("m.room.member", stateKey: alice.userID.rawValue)
+            #expect(shown)
+            #expect(!app.surfaces.isVisible(.askToJoinPopover))
             #expect(member?.string("membership") == "knock")
             #expect(member?.string("reason") == "I'd like to join")
             #expect(member?.sender == alice.userID)
             #expect(history.values("membership") == ["knock"])
             #expect(history.values("reason") == ["I'd like to join"])
         }
+    }
+
+    /// Bob asks from nio to join Alice's room, which people ask to join, with a message: tuwunel holds his knock, and
+    /// Alice, the room's admin, sees him under Asked to Join in the details' Members tab, with his name and no presence.
+    @Test func knockFromNioShowsUnderAskedToJoinInTheMembersTab() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await scenario.server.createRoom(as: alice, CapabilityRoomSetup(name: "Book club", joinRule: .knock))
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let window = try app.window
+            await app.act { window.openConversationDetails(tab: .members) }
+            try await app.settle("the details' Members tab") { window.details.feed?.shown != nil }
+
+            // Act
+            try await bob.knock(on: room, reason: "I'd like to join")
+            try await app.settle("Bob under Asked to Join") {
+                Self.askedToJoin(in: window).map(\.id) == [bob.user]
+            }
+
+            // Assert
+            let member = try await scenario.server.membership(of: bob.user, in: room, as: alice)
+            let asked = Self.askedToJoin(in: window)
+            let joined = window.details.feed?.shown?.groups.first { $0.kind == .joined }?.members.map(\.id) ?? []
+            #expect(member?.string("membership") == "knock")
+            #expect(member?.sender == bob.user)
+            #expect(asked.map(\.presence) == [nil])
+            #expect(!joined.contains(bob.user))
+            #expect(window.details.feed?.shown?.groups.first { $0.kind == .askedToJoin }?.total == 1)
+        }
+    }
+
+    /// The people the open details' Members tab lists under Asked to Join.
+    static func askedToJoin(in window: MainWindowController) -> [DetailsMember] {
+        window.details.feed?.shown?.groups.first { $0.kind == .askedToJoin }?.members ?? []
     }
 
     /// Bob removes Alice from the shown room from nio, stating why: the window puts his line, with the reason, in the

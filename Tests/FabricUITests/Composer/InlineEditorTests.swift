@@ -10,9 +10,9 @@ import FabricUI
 import FabricWork
 import Testing
 
-/// Slack's edit in place (DESIGN.md C61, `composer/047`): the message is edited by a composer of its own in its row, the
-/// conversation's box stays live and keeps its draft, Return or Save Changes records one `m.replace`, an unchanged text
-/// and Escape record nothing, and the editor is Slack's small box with Cancel and Save Changes under it.
+/// Slack's edit in place (DESIGN.md C61, `message-actions/033`): the message is edited by a composer of its own in its
+/// row, the conversation's box stays live and keeps its draft, Return or Save records one `m.replace`, an unchanged text
+/// and Escape record nothing, and the editor is Slack's box with its bar on top and Cancel and Save inside at the bottom.
 @MainActor
 struct InlineEditorTests {
     /// The main timeline of the fixture's room, where the message shows.
@@ -41,7 +41,7 @@ struct InlineEditorTests {
         #expect(fixture.controller.textView.string.isEmpty)
     }
 
-    /// With a draft in the box, the edit's Save Changes records exactly one `m.replace` of the message with the edited
+    /// With a draft in the box, the edit's Save records exactly one `m.replace` of the message with the edited
     /// text and ends the edit; the box keeps its draft and its mode, and its saved draft is never deleted.
     @Test func saveRecordsOneReplacementAndLeavesTheDraftAlone() async throws {
         // Arrange
@@ -69,7 +69,7 @@ struct InlineEditorTests {
         #expect(fixture.drafts.deletes.isEmpty)
     }
 
-    /// Save Changes with the text as it was loaded records nothing and ends the edit, as Cancel does; Escape in the edit
+    /// Save with the text as it was loaded records nothing and ends the edit, as Cancel does; Escape in the edit
     /// records nothing and ends it too.
     @Test func unchangedSaveAndEscapeRecordNothing() async throws {
         // Arrange
@@ -92,11 +92,11 @@ struct InlineEditorTests {
         #expect(ends == ["unchanged", "escaped"])
     }
 
-    /// Slack's box (`composer/047`): the text 9 pt from the top and 8 pt in (the box's edge stands that far left of the
-    /// text column), 16.5 pt under the last line to the 33 pt band, Aa and Emoji at the band's trailing end 8 pt apart;
-    /// Cancel 12 pt under the box on the text column, Save Changes 10 pt after it, both 28 pt tall, Cancel outlined in
-    /// Slack's lighter grey; Save Changes is disabled while the text is empty.
-    @Test func editorDrawsSlacksBoxAndButtons() throws {
+    /// Slack's box (`message-actions/033`): 8 pt radius; the message box's 39 pt formatting bar along its top, the text
+    /// 13 pt in and 8 pt under the bar, 4 pt over a 44 pt bottom row; Aa and Emoji as the message box's 28 pt cells 8 pt
+    /// in and 4 pt apart; Save 8 pt from the trailing and bottom edges and Cancel 8 pt before it, both 28 pt tall, inside
+    /// the box; Save reads "Save", at least 56 pt wide, and is disabled while the text is empty.
+    @Test func editorDrawsSlacksBoxWithItsButtonsInside() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
@@ -113,64 +113,54 @@ struct InlineEditorTests {
 
         // Assert
         let box = view.boxHeight(cardHeight: 700)
-        #expect(abs(box - 80.5) < 0.001, "\(box)")
-        #expect(abs(view.frame.height - 120.5) < 0.001, "\(view.frame.height)")
-        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 80.5) && view.edge.radius == 6 && view.box.radius == 6)
-        #expect(text?.minX == 8 && text?.minY == 9 && text?.width == 484)
-        #expect(view.band.frame == CGRect(x: 0, y: 47.5, width: 500, height: 33))
-        #expect(view.emojiButton.frame.maxX == 500 - 8 && view.formattingButton.frame.maxX == view.emojiButton.frame.minX - 8)
-        #expect(view.emojiButton.frame.size == CGSize(width: 26, height: 24) && view.formattingButton.frame.size == CGSize(width: 26, height: 24))
-        #expect(view.cancelButton.frame.minX == 8 && view.cancelButton.frame.minY == 92.5 && view.cancelButton.frame.height == 28)
-        #expect(view.saveButton.frame.minX == view.cancelButton.frame.maxX + 10 && view.saveButton.frame.minY == 92.5)
-        #expect(FabricColor.resolved(.composerEditButtonEdge, in: .light).over(SRGBValue(red: 1, green: 1, blue: 1)).hex == 0xC9C9C9)
-        #expect(view.cancelButton.title == "Cancel" && view.saveButton.title == "Save Changes")
+        #expect(abs(box - 117) < 0.001, "\(box)")
+        #expect(abs(view.frame.height - 117) < 0.001, "\(view.frame.height)")
+        #expect(view.edge.frame == CGRect(x: 0, y: 0, width: 500, height: 117) && view.edge.radius == 8 && view.box.radius == 8)
+        #expect(view.formattingRow.frame == CGRect(x: 0, y: 0, width: 500, height: 39) && !view.formattingRow.isHidden)
+        #expect(text?.minX == 13 && text?.minY == 47 && text?.width == 474)
+        #expect(view.formattingButton.frame == CGRect(x: 8, y: 81, width: 28, height: 28))
+        #expect(view.emojiButton.frame == CGRect(x: 40, y: 81, width: 28, height: 28))
+        #expect(view.saveButton.frame.maxX == 492 && view.saveButton.frame.minY == 81 && view.saveButton.frame.height == 28)
+        #expect(view.cancelButton.frame.maxX == view.saveButton.frame.minX - 8 && view.cancelButton.frame.minY == 81)
+        #expect(view.saveButton.frame.width >= 56 && view.box.subviews.contains(view.cancelButton) && view.box.subviews.contains(view.saveButton))
+        #expect(view.cancelButton.title == "Cancel" && view.saveButton.title == "Save")
         #expect(filled && !emptied)
     }
 
-    /// The band is one grey (`composer/047`): only the band fills it, the cells lie on it with no fill and no rules of their
-    /// own, in Slack's order there (code before the lists) from 6 pt in, 26 x 24 pt and 2.5 pt apart, their glyphs and
-    /// Aa's and Emoji's about two thirds of the message box's; Aa shows Slack's pressed fill while the cells show, with no
-    /// underline.
-    @Test func editorBandIsOneGreyWithSlacksCellsAndPressedAa() throws {
+    /// The bar on top is the message box's own (its band, its cells and rules in its order); Aa is underlined while the bar
+    /// shows, as the message box's is, and hides it: the text then starts 9 pt from the top and the box is 39 pt shorter
+    /// less the 1 pt the plain top inset adds.
+    @Test func editorBarIsTheMessageBoxsBarAndAaHidesIt() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let formatting = ComposerFormattingPreference()
         let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: formatting, in: Self.key)
         let view = editor.view
         view.frame = CGRect(x: 0, y: 0, width: 500, height: view.height(cardHeight: 700))
+        view.layoutSubtreeIfNeeded()
+        let bar = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
 
         // Act
-        view.layoutSubtreeIfNeeded()
-        let row = view.formattingRow
-        let shown = (aa: view.formattingButton.isOn, fill: view.formattingButton.pressedFill, underlined: view.formattingButton.isUnderlined)
-        let cells = row.cells.map(\.frame)
-        let bar = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
-        let barHeights = Dictionary(uniqueKeysWithValues: zip(bar.formats, bar.cells.map { $0.image?.size.height ?? 0 }))
-        let shares = zip(row.formats, row.cells).map { ($1.image?.size.height ?? 0) / max(barHeights[$0] ?? 1, 1) }
-            + [(row.more.image?.size.height ?? 0) / max(bar.more.image?.size.height ?? 1, 1)]
-        let boxTools = [SymbolName.textformat, .fabricFaceSmiling].map { FabricSymbol.image(SymbolUse($0, ComposerSurfaceView.toolSymbol))?.size.height ?? 1 }
-        let tools = zip([view.formattingButton, view.emojiButton], boxTools).map { ($0.image?.size.height ?? 0) / $1 }
-        let rules = row.subviews.filter { !($0 is NSButton) && !$0.isHidden }
+        let shown = (aa: view.formattingButton.isUnderlined, box: view.boxHeight(cardHeight: 700), fill: view.formattingRow.fill)
         formatting.shown = false
+        view.frame.size.height = view.height(cardHeight: 700)
         view.layoutSubtreeIfNeeded()
-        let hidden = (aa: view.formattingButton.isOn, row: row.isHidden)
+        let hidden = (
+            aa: view.formattingButton.isUnderlined, row: view.formattingRow.isHidden, box: view.boxHeight(cardHeight: 700),
+            text: editor.composer.textView.enclosingScrollView?.frame.minY
+        )
 
         // Assert
-        #expect(view.band.fill == .composerEditBand && row.fill == nil && view.box.fill == .composerEditFill)
-        #expect(row.formats == [.bold, .italic, .underline, .strikethrough, .inlineCode, .numberedList, .bulletedList, .quote, .codeBlock])
-        #expect(rules.isEmpty, "\(rules)")
-        #expect(cells.first?.minX == 6 && cells.allSatisfy { $0.size == CGSize(width: 26, height: 24) })
-        #expect(zip(cells, cells.dropFirst()).allSatisfy { abs($1.minX - $0.maxX - 2.5) < 0.001 }, "\(cells)")
-        #expect(row.cells.allSatisfy { $0.pressedFill == .composerCellPressed })
-        #expect(shares.allSatisfy { (0.6...0.72).contains($0) }, "\(shares)")
-        #expect(tools.allSatisfy { (0.65...0.8).contains($0) }, "\(tools)")
-        #expect(shown.aa && shown.fill == .composerCellPressed && !shown.underlined)
-        #expect(!hidden.aa && hidden.row)
+        #expect(view.formattingRow.formats == bar.formats && view.formattingRow.style.groupStarts == bar.style.groupStarts)
+        #expect(shown.aa && shown.fill == .composerBand && view.box.fill == .composerEditFill)
+        #expect(!hidden.aa && hidden.row && hidden.text == 9)
+        #expect(abs(shown.box - hidden.box - 38) < 0.001, "\(shown.box) against \(hidden.box)")
     }
 
-    /// With the focus in the editor its cells' glyphs are Slack's dark focused grey, and without it they grey; the box's
-    /// edge stays Slack's light edge either way.
-    @Test func focusedEditorDarkensItsCellsAndKeepsItsLightEdge() throws {
+    /// With the focus in the editor its bar's glyphs are Slack's dark focused grey and its edge darkens to the message
+    /// box's focused edge (`message-actions/033`); without the focus the glyphs grey and the edge is the light resting
+    /// one. Both edges are opaque, so all four sides of the box read one colour.
+    @Test func focusedEditorDarkensItsBarAndItsEdge() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
@@ -185,15 +175,19 @@ struct InlineEditorTests {
         window.makeFirstResponder(nil)
         let unfocused = (tints: view.formattingRow.cells.map(\.tint), edge: view.edge.edge, state: view.textFocused)
         window.close()
+        let alphas = [ColourRole.composerEditEdge, .composerEdgeFocused].flatMap { role in
+            [DesignAppearance.light, .dark].map { FabricColor.resolved(role, in: $0).alpha }
+        }
 
         // Assert
-        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEditEdge, "\(focused)")
+        #expect(focused.state && focused.tints.allSatisfy { $0 == .composerFormatGlyph } && focused.edge == .composerEdgeFocused, "\(focused)")
         #expect(!unfocused.state && unfocused.tints.allSatisfy { $0 == .composerGlyphIdle } && unfocused.edge == .composerEditEdge, "\(unfocused)")
+        #expect(alphas.allSatisfy { $0 == 1 }, "\(alphas)")
     }
 
-    /// A save the inbox can't record keeps the editor open with the text back in it and says why under the box, above
-    /// Cancel and Save Changes, as the message box's notice row would; the view grows by the reason's line, and the
-    /// reason goes once the text changes.
+    /// A save the inbox can't record keeps the editor open with the text back in it and says why under the box, as the
+    /// message box's notice row would; the view grows by the reason's line while the box and its buttons stay where they
+    /// were, and the reason goes once the text changes.
     @Test func failedSaveShowsItsReasonUnderTheBox() async throws {
         // Arrange
         let fixture = ComposerControllerFixture(failing: .diskFull)
@@ -223,7 +217,7 @@ struct InlineEditorTests {
         #expect(failed.shown && failed.reason == L10n.composerSendFailedDiskFull())
         #expect(failed.text == "see you at nine sharp" && ends == 0)
         #expect(failed.top == view.box.frame.maxY + InlineEditorView.noticeGap)
-        #expect(failed.height > before.height && failed.cancel - before.cancel == failed.height - before.height)
+        #expect(failed.height > before.height && failed.cancel == before.cancel)
         #expect(view.notice.isHidden)
     }
 
@@ -273,7 +267,7 @@ struct InlineEditorTests {
         #expect(ends == 0 && editor.composer.model.mode == .edit(message.event, mentions: message.mentions))
     }
 
-    /// Save Changes on a formatted message left as it was records nothing, whatever form the shown revision's document
+    /// Save on a formatted message left as it was records nothing, whatever form the shown revision's document
     /// took (text split into several runs, formats nested inside each other, a list and a code block): the edit compares
     /// against the message as the editor reads it back, and ends as Cancel does.
     @Test func unchangedFormattedEditRecordsNothing() async throws {

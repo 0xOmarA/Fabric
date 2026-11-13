@@ -152,6 +152,272 @@
 /* @args client:text, room:user */
 "agentSentBody" = "%1$@ sent a message in %2$@";
 
+/* Settings › Agents: the label of the selected app's signer row. */
+"agentsSignedBy" = "Signed by";
+
+/* Settings › Agents: the signer of an app signed by a developer: the team ID, then the code's identifier. */
+/* @args team:text, identifier:text */
+"agentsSignerTeam" = "%1$@ · %2$@";
+
+/* Settings › Agents: the signer of an app that is part of macOS, with the code's identifier. */
+/* @args identifier:text */
+"agentsSignerMacOS" = "Part of macOS · %1$@";
+
+/* Settings › Agents: the signer of an unsigned program, with its path. */
+/* @args path:text */
+"agentsSignerUnsigned" = "Unsigned program · %1$@";
+
+/* Settings › Agents: the label of the accounts an approved app may use. */
+"agentsAccounts" = "Accounts";
+
+/* Settings › Agents: the label of when an app was approved. */
+"agentsApproved" = "Approved";
+
+/* Settings › Agents: the label of when an app last acted through Fabric. */
+"agentsLastUsed" = "Last used";
+
+/* Settings › Agents: the value of Last used for an app that has done nothing yet. */
+"agentsNotUsedYet" = "Not used yet";
+
+/* Settings › Agents: the value of Approved when the approval's time is not known. */
+"agentsTimeNotKnown" = "Not known";
+
+/* Settings › Agents: the label of the row that opens the activity log. */
+"agentsActivity" = "Activity";
+
+/* Settings › Agents: the button that opens the activity log. */
+"agentsShowActivity" = "Show Activity…";
+
+/* Settings › Agents: the button that takes an app's access away. */
+"agentsRemove" = "Remove…";
+
+/* Settings › Agents: the title of the alert that confirms removing an app. */
+/* @args client:text */
+"agentsRemoveTitle" = "Remove “%1$@”?";
+
+/* Settings › Agents: the message of the alert that confirms removing an app. */
+"agentsRemoveMessage" = "It loses its access and leaves this list. If it asks again, it appears here as a new request.";
+
+/* Settings › Agents: the destructive button of the alert that confirms removing an app. */
+"agentsRemoveConfirm" = "Remove";
+
+/* Settings › Agents: the cancel button of the pane's confirmation alerts. */
+"agentsCancel" = "Cancel";
+
+/* Settings › Agents: the title of the section that forgets every app. */
+"agentsForget" = "Forget";
+
+/* Settings › Agents: the button that forgets every app. */
+"agentsForgetAll" = "Forget All Apps…";
+
+/* Settings › Agents: the title of the alert that confirms forgetting every app. */
+"agentsForgetAllTitle" = "Forget all apps?";
+
+/* Settings › Agents: the message of the alert that confirms forgetting every app. */
+"agentsForgetAllMessage" = "Every app loses its access and needs your permission again. Waiting requests and the activity history are deleted.";
+
+/* Settings › Agents: the destructive button of the alert that confirms forgetting every app. */
+"agentsForgetAllConfirm" = "Forget All";
+
+/* Settings › Agents: the activity sheet's button that deletes the activity log. */
+"agentsClearHistory" = "Clear History…";
+
+/* Settings › Agents: the title of the alert that confirms clearing the activity log. */
+"agentsClearTitle" = "Clear agent activity?";
+
+/* Settings › Agents: the message of the alert that confirms clearing the activity log. */
+"agentsClearMessage" = "The record of what apps did through Fabric is deleted from this Mac.";
+
+/* Settings › Agents: the destructive button of the alert that confirms clearing the activity log. */
+"agentsClearConfirm" = "Clear";
+
+/* Settings › Agents: the line shown when a change to an app's access could not be saved. */
+"agentsChangeFailed" = "Fabric couldn't save the change. Try again.";
+
+/* Settings › Agents: the title of the activity sheet. */
+"agentsActivityTitle" = "Agent Activity";
+
+/* Settings › Agents: the label of the activity sheet's pop-up that chooses which app's activity is shown. */
+"agentsActivityApp" = "App";
+
+/* Settings › Agents: the activity sheet's pop-up item that shows every app's activity. */
+"agentsAllApps" = "All Apps";
+
+/* Settings › Agents: the activity sheet's column of when something happened. */
+"agentsColumnTime" = "Time";
+
+/* Settings › Agents: the activity sheet's column of the account used. */
+"agentsColumnAccount" = "Account";
+
+/* Settings › Agents: the activity sheet's column of what the app did. */
+"agentsColumnAction" = "Action";
+
+/* Settings › Agents: the activity sheet's column of the conversation involved. */
+"agentsColumnConversation" = "Conversation";
+
+/* Settings › Agents: the activity sheet's column of how it ended. */
+"agentsColumnResult" = "Result";
+
+/* Settings › Agents: the activity sheet's button that reads older activity. */
+"agentsShowMore" = "Show More";
+
+/* Settings › Agents: the activity sheet's button that closes it. */
+"agentsDone" = "Done";
+
+/* Settings › Agents: the activity sheet when nothing is recorded. */
+"agentsNoActivity" = "No activity yet.";
+
+/* Settings › Agents: the activity sheet while the log is read. */
+"agentsActivityReading" = "Reading the activity…";
+
+/* Settings › Agents: the activity sheet when the log could not be read. */
+"agentsActivityUnreadable" = "Fabric couldn't read the activity.";
+
+/* Settings › Agents: the activity sheet's row where older activity was lost because Fabric's agent data was reset. */
+"agentsHistoryReset" = "Earlier activity was lost when Fabric's agent data was reset.";
+
+/* Settings › Agents: the activity sheet's app of a row whose app was removed since. */
+"agentsRemovedApp" = "Removed app";
+
+/* Settings › Agents: the activity sheet's account of a row whose account is no longer signed in. */
+"agentsRemovedAccount" = "Removed account";
+
+/* Settings › Agents: the activity sheet's time of a row recorded without one. */
+"agentsNoTime" = "Time not known";
+
+/* Settings › Agents: the activity sheet's account of a row that used no account. */
+"agentsNoAccount" = "No account";
+
+/* Settings › Agents: the activity sheet's conversation of a row that involved none. */
+"agentsNoConversation" = "None";
+
+/* Agent activity: listing the accounts. */
+"agentsToolListAccounts" = "List accounts";
+
+/* Agent activity: listing the conversations. */
+"agentsToolListConversations" = "List conversations";
+
+/* Agent activity: looking at one conversation. */
+"agentsToolGetConversation" = "Look at a conversation";
+
+/* Agent activity: reading messages. */
+"agentsToolReadMessages" = "Read messages";
+
+/* Agent activity: waiting for new events. */
+"agentsToolWaitForEvents" = "Wait for new events";
+
+/* Agent activity: sending a message. */
+"agentsToolSendMessage" = "Send a message";
+
+/* Agent activity: searching for people. */
+"agentsToolSearchPeople" = "Search people";
+
+/* Agent activity: messaging a person. */
+"agentsToolMessagePerson" = "Message a person";
+
+/* Agent activity: searching public rooms. */
+"agentsToolSearchPublicRooms" = "Search public rooms";
+
+/* Agent activity: joining a conversation. */
+"agentsToolJoinConversation" = "Join a conversation";
+
+/* Agent activity: answering an invitation. */
+"agentsToolRespondToInvite" = "Answer an invitation";
+
+/* Agent activity: reading the user's own profile. */
+"agentsToolGetMyProfile" = "Read your profile";
+
+/* Agent activity: changing the user's display name. */
+"agentsToolSetDisplayName" = "Change your display name";
+
+/* Agent activity: renaming a conversation. */
+"agentsToolRenameConversation" = "Rename a conversation";
+
+/* Agent activity: checking an earlier request. */
+"agentsToolGetOperation" = "Check a request";
+
+/* Agent activity: withdrawing an earlier request. */
+"agentsToolCancelOperation" = "Withdraw a request";
+
+/* Agent activity: events pushed into the app's session. */
+"agentsToolPush" = "Push events";
+
+/* Agent activity: a tool this build has no words for, named by its catalog name. */
+/* @args tool:text */
+"agentsToolOther" = "Use %1$@";
+
+/* Agent activity: the app was approved. */
+"agentsEventApproved" = "Approved";
+
+/* Agent activity: the app's access was widened. */
+"agentsEventWidened" = "Access widened";
+
+/* Agent activity: the app's access was narrowed. */
+"agentsEventNarrowed" = "Access narrowed";
+
+/* Agent activity: the accounts the app may use changed. */
+"agentsEventAccountsChanged" = "Accounts changed";
+
+/* Agent activity: the app's access was removed. */
+"agentsEventRevoked" = "Access removed";
+
+/* Agent activity: the app was not allowed. */
+"agentsEventDenied" = "Not allowed";
+
+/* Agent activity: another change of the app's access. */
+"agentsEventOther" = "Access changed";
+
+/* Agent activity: the user approved the app, with the access granted (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventApprovedAt" = "Approved: %1$@";
+
+/* Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventChangedTo" = "Access changed to %1$@";
+
+/* Agent activity: the user cleared the activity history. */
+"agentsEventHistoryCleared" = "History cleared";
+
+/* Agent activity: the user forgot every app. */
+"agentsEventAppsForgotten" = "All apps forgotten";
+
+/* Agent activity result of a change the user made in Settings › Agents. */
+"agentsResultByYou" = "By you";
+
+/* Agent activity result: the action succeeded. */
+"agentsResultDone" = "Done";
+
+/* Agent activity result: the action waits for the user. */
+"agentsResultWaiting" = "Waiting for you";
+
+/* Agent activity result: the action failed, with Fabric's error code. */
+/* @args code:text */
+"agentsResultFailed" = "Failed (%1$@)";
+
+/* Agent activity result: refused because the app is not approved. */
+"agentsResultNotApproved" = "Refused: not approved";
+
+/* Agent activity result: refused because the app is not allowed. */
+"agentsResultDenied" = "Refused: not allowed";
+
+/* Agent activity result: refused because the app may only read. */
+"agentsResultReadOnly" = "Refused: read only";
+
+/* Agent activity result: refused because the app asked too often. */
+"agentsResultRateLimited" = "Refused: too many requests";
+
+/* Agent activity result: refused for another reason, with Fabric's error code. */
+/* @args code:text */
+"agentsResultRefused" = "Refused (%1$@)";
+
+/* Agent activity result: an action recorded as a count, with how many times it happened. */
+/* @args count:int */
+"agentsResultTimes" = "Done %1$d times";
+
+/* Agent activity result: a refusal recorded as a count, with how many times it happened. */
+/* @args result:text, count:int */
+"agentsResultRepeated" = "%1$@, %2$d times";
+
 /* Title of a room named after its members when more members exist than the names shown: the joined names, then the count of the others. */
 /* @args names:user, others:int */
 "roomTitleNamesAndOthers" = "%1$@ and %2$d others";
@@ -310,6 +576,12 @@
 
 /* The more menu's item that takes the call off hold. */
 "callResumeCall" = "Resume Call";
+
+/* The more menu's item that opens the call's keypad, which sends telephone tones (DTMF); shown only when the other side accepts them. */
+"callShowKeypad" = "Show Keypad";
+
+/* The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side. */
+"callKeypad" = "Keypad";
 
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
@@ -1162,6 +1434,18 @@
 /* Notice above the composer when a send could not be recorded because of another storage failure. */
 "composerSendFailedStorage" = "Your message wasn't sent because of a storage problem. It's back in the composer.";
 
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the disk is full. */
+"composerForwardFailedDiskFull" = "The message wasn't forwarded because the disk is full.";
+
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be recorded because the storage key is not available. */
+"composerForwardFailedKeyUnavailable" = "The message wasn't forwarded because Fabric can't unlock its storage right now.";
+
+/* Notice above the composer of the card a message was forwarded from, when the copy could not be read or recorded because of another storage failure. */
+"composerForwardFailedStorage" = "The message wasn't forwarded because of a storage problem.";
+
+/* Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made. */
+"composerForwardUnreadable" = "The message wasn't forwarded because it was removed or can't be read any more.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 
@@ -1172,7 +1456,7 @@
 "composerEditCancel" = "Cancel";
 
 /* Button under a message edited in place that saves the edit. */
-"composerEditSave" = "Save Changes";
+"composerEditSave" = "Save";
 
 /* VoiceOver label of the field that edits a message in place. */
 "composerEditLabel" = "Edit message";
@@ -1271,6 +1555,66 @@
 
 /* Accessibility label and tooltip of the composer's emoji button. */
 "composerEmoji" = "Emoji";
+
+/* Accessibility label of the emoji picker that the composer's Emoji button opens. */
+"emojiPickerLabel" = "Emoji picker";
+
+/* Placeholder of the emoji picker's search field. */
+"emojiPickerSearch" = "Search all emoji";
+
+/* Heading of the emoji picker's grid while a search is typed. */
+"emojiPickerResults" = "Search Results";
+
+/* Shown in the emoji picker's grid when no emoji matches the search. */
+"emojiPickerNoMatch" = "No emoji match your search";
+
+/* Title of the emoji picker's button that chooses the default skin tone. */
+"emojiPickerSkinTone" = "Skin Tone";
+
+/* Title over the emoji picker's six skin tones. */
+"emojiPickerChooseSkinTone" = "Choose your default skin tone";
+
+/* Emoji picker section: faces, gestures and people. */
+"emojiSectionSmileysPeople" = "Smileys & People";
+
+/* Emoji picker section: animals and plants. */
+"emojiSectionNature" = "Nature";
+
+/* Emoji picker section: food and drink. */
+"emojiSectionFoodDrink" = "Food & Drink";
+
+/* Emoji picker section: travel and places. */
+"emojiSectionTravelPlaces" = "Travel & Places";
+
+/* Emoji picker section: sports and activities. */
+"emojiSectionActivity" = "Activity";
+
+/* Emoji picker section: objects. */
+"emojiSectionObjects" = "Objects";
+
+/* Emoji picker section: symbols. */
+"emojiSectionSymbols" = "Symbols";
+
+/* Emoji picker section: flags. */
+"emojiSectionFlags" = "Flags";
+
+/* VoiceOver name of the skin tone that leaves emoji as they are drawn by default. */
+"emojiToneDefault" = "Default skin tone";
+
+/* VoiceOver name of the lightest skin tone. */
+"emojiToneLight" = "Light skin tone";
+
+/* VoiceOver name of the medium-light skin tone. */
+"emojiToneMediumLight" = "Medium-light skin tone";
+
+/* VoiceOver name of the medium skin tone. */
+"emojiToneMedium" = "Medium skin tone";
+
+/* VoiceOver name of the medium-dark skin tone. */
+"emojiToneMediumDark" = "Medium-dark skin tone";
+
+/* VoiceOver name of the darkest skin tone. */
+"emojiToneDark" = "Dark skin tone";
 
 /* Accessibility label and tooltip of the composer's mention button. */
 "composerMention" = "Mention someone";
@@ -3045,6 +3389,176 @@
 /* The space tile's menu item that opens the space's details. */
 "menuSpaceDetails" = "Space Details…";
 
+/* The title of the consent sheet that signs the account out of every device (Settings > Account Information). */
+"departureSignOutAllTitle" = "Sign Out of All Devices?";
+
+/* What signing out of all devices does, naming the account. */
+/* @args user:text */
+"departureSignOutAllBody" = "This signs %1$@ out everywhere, including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages.";
+
+/* The destructive button of the sign-out-everywhere consent. */
+"departureSignOutAllButton" = "Sign Out of All Devices";
+
+/* The title of the consent sheet that deactivates the account. */
+/* @args user:text */
+"departureDeactivateTitle" = "Deactivate %1$@?";
+
+/* What deactivating does: the loss the user consents to. */
+"departureDeactivateBody" = "You can't use this account or get its Matrix ID back. This Mac's conversations and keys for it are removed.";
+
+/* The checkbox in the deactivation consent that asks the server to erase the user's messages. */
+"departureEraseCheckbox" = "Also erase my messages";
+
+/* The help line under the erase checkbox. */
+"departureEraseHelp" = "People who join conversations later won't see what you sent.";
+
+/* The destructive button of the deactivation consent. */
+"departureDeactivateButton" = "Deactivate";
+
+/* The cancel button of the departure consents, the default button. */
+"departureCancel" = "Cancel";
+
+/* The button that closes a departure consent's outcome. */
+"departureOK" = "OK";
+
+/* The button that removes a departure request still waiting on this Mac. */
+"departureCancelRequest" = "Cancel Request";
+
+/* The progress line while every device is being signed out. */
+"departureSigningOut" = "Signing out of all devices…";
+
+/* The progress line while the account is being deactivated. */
+"departureDeactivating" = "Deactivating…";
+
+/* The outcome after the account was deactivated. */
+"departureDeactivated" = "Your account was deactivated.";
+
+/* Added to the deactivation outcome when the identity server could not unbind the user's addresses. */
+"departureUnbindMayRemain" = "Your email address or phone number may still be linked on the identity server.";
+
+/* The outcome when the server did not confirm the departure but this Mac is signed out. */
+/* @args server:text */
+"departureUnconfirmed" = "%1$@ didn't confirm it, but this Mac is signed out.";
+
+/* The second sentence of an unconfirmed sign-out-everywhere. */
+"departureUnconfirmedSessions" = "Sign in on another device to check whether your other sessions ended.";
+
+/* The second sentence of an unconfirmed deactivation. */
+"departureUnconfirmedDeactivation" = "Sign in on another device to check whether the account was deactivated.";
+
+/* The outcome when this Mac's session ended another way while signing out everywhere. */
+/* @args user:text */
+"departureSessionEndedSignOutAll" = "This Mac's session for %1$@ ended another way, so your other devices weren't signed out.";
+
+/* The outcome when this Mac's session ended another way while deactivating. */
+/* @args user:text */
+"departureSessionEndedDeactivate" = "This Mac's session for %1$@ ended another way, so the account wasn't deactivated.";
+
+/* The outcome when this Mac was already signed out before anything was sent. */
+/* @args user:text */
+"departureAlreadySignedOut" = "This Mac was already signed out of %1$@, so nothing was sent.";
+
+/* The outcome when the server ended the session but this Mac's copy could not be removed yet (sign out everywhere). */
+/* @args server:text */
+"departureJournalNotEnteredSignOutAll" = "%1$@ ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again.";
+
+/* The outcome when the server deactivated the account but this Mac's copy could not be removed yet. */
+/* @args server:text, user:text */
+"departureJournalNotEnteredDeactivate" = "%1$@ deactivated %2$@, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again.";
+
+/* The outcome when the server refused or the request failed. */
+/* @args server:text */
+"departureFailed" = "%1$@ couldn't do this, so nothing was changed.";
+
+/* The outcome when the account is held for another reason (a restriction, an ended session) and nothing was sent. */
+"departureParked" = "Fabric can't make account changes right now. Check the account's notice in the window.";
+
+/* The outcome when Fabric stopped waiting after the sign-out-everywhere request may have left. */
+/* @args server:text */
+"departureMayHaveLeftSignOutAll" = "Fabric stopped waiting, but %1$@ may already have signed out your devices. If it did, this Mac will show that it was signed out.";
+
+/* The outcome when Fabric stopped waiting after the deactivation request may have left. */
+/* @args server:text, user:text */
+"departureMayHaveLeftDeactivate" = "Fabric stopped waiting, but %1$@ may already have deactivated %2$@. If it did, this Mac will show that it was signed out.";
+
+/* The outcome when the background process owns the account. */
+/* @args user:text */
+"departureNotOwned" = "Fabric's background process is using %1$@ right now, so nothing was changed. Wait a moment, then try again.";
+
+/* The outcome when the account's data cannot be read. */
+"departureStoreUnreadable" = "Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings > Storage.";
+
+/* The outcome when the confirmation named another account (a fault). */
+"departureConsentMismatch" = "Fabric couldn't confirm which account this was for, so nothing was sent.";
+
+/* The outcome when another departure of the account is already running. */
+"departureAnotherRunning" = "Fabric is already signing this account out or deactivating it. Wait for that to finish.";
+
+/* The outcome when a sign-out-everywhere request is still queued on this Mac. */
+"departureQueuedSignOutAll" = "Fabric stopped waiting before anything was sent, but the request to sign out your devices is still on this Mac and may go out later.";
+
+/* The outcome when a deactivation request is still queued on this Mac. */
+/* @args user:text */
+"departureQueuedDeactivate" = "Fabric stopped waiting before anything was sent, but the request to deactivate %1$@ is still on this Mac and may go out later.";
+
+/* The outcome when a deactivation stopped while it waited for the user's password. */
+/* @args user:text */
+"departureAwaitingUserDeactivate" = "Fabric stopped waiting for your answer, so %1$@ wasn't deactivated.";
+
+/* Added when a waiting request could not be removed. */
+"departureRequestStays" = "The request is still on this Mac and holds back other account changes until it's removed.";
+
+/* The title of a guest's Create an Account sheet. */
+"guestUpgradeTitle" = "Create an Account";
+
+/* What creating an account keeps, naming the guest's Matrix ID. */
+/* @args user:text */
+"guestUpgradeBody" = "Your conversations stay, and your Matrix ID stays %1$@.";
+
+/* The outcome after a guest's account was created. */
+"guestUpgradeReady" = "Your account is ready.";
+
+/* The outcome when the server cannot turn guests into full accounts. */
+/* @args server:text */
+"guestUpgradeNotOffered" = "%1$@ can't turn guest accounts into full accounts.";
+
+/* The button that opens the sign-in to create a new account instead. */
+"guestUpgradeCreateNew" = "Create New Account…";
+
+/* The outcome when the server made a separate account instead of upgrading the guest. */
+/* @args user:text */
+"guestUpgradeSeparate" = "The server created a separate account, %1$@, which is now on this Mac. This guest account stays as it was.";
+
+/* The outcome when the account was created but this Mac's session could not be kept. */
+"guestUpgradeContinuityFailed" = "Your account was created, but this Mac couldn't keep its session. Sign in again to keep using it.";
+
+/* The line when creating the account failed. */
+"guestUpgradeFailed" = "Fabric couldn't create your account.";
+
+/* The progress line while the account is being created. */
+"guestUpgradeCreating" = "Creating your account…";
+
+/* The question before removing an email address or phone number from the account (Settings > Account Information). */
+/* @args address:text */
+"contactRemoveQuestion" = "Remove %1$@?";
+
+/* What removing an address from the account means. */
+/* @args server:text */
+"contactRemoveDetail" = "%1$@ won't use it to reach you or to reset your password.";
+
+/* The destructive button that removes an address from the account. */
+"contactRemoveButton" = "Remove";
+
+/* The remove button of one address in the email and phone list, read by VoiceOver and shown as its tooltip. */
+/* @args address:text */
+"contactRemoveLabel" = "Remove %1$@";
+
+/* The line when the identity server could not unbind a removed address. */
+/* @args address:text */
+"contactMayStillBeLinked" = "%1$@ may still be linked on an identity server.";
+
+/* The line when an address could not be removed. */
+"contactRemoveFailed" = "Fabric couldn't remove this address.";
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 

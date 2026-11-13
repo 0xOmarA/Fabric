@@ -5,7 +5,8 @@ internal import FabricRichText
 internal import Synchronization
 
 /// The composer's suggestions of one room (ES 1.8.6 rule 4; R027): `/` commands from `SlashCommandSuggestions`; `@` the
-/// room's members, and `@room` when the account may notify the room; `#` the account's joined rooms by alias. Choosing
+/// room's members, and `@room` when the account may notify the room; `#` the account's joined rooms by alias; `:` the
+/// emoji whose short names hold the typed text (`EmojiTable`), inserted as the emoji itself. Choosing
 /// a member, `@room` or a room inserts a pill, so the sent message's `m.mentions` names the member (or sets `room`)
 /// and its formatted body links them, which is what notifies (push rules `.m.rule.is_user_mention` and
 /// `.m.rule.is_room_mention`; the body-matching rules were removed in v1.17). Members and rooms come from the account's
@@ -42,7 +43,7 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
         asked = MentionStart()
     }
 
-    /// The commands for `/`, the members and `@room` for `@`, the rooms for `#`; at most `limit`.
+    /// The commands for `/`, the members and `@room` for `@`, the rooms for `#`, the emoji for `:`; at most `limit`.
     @concurrent package func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         switch query.kind {
         case .command:
@@ -52,7 +53,9 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
                 await loading.loadAllMembers(of: room)
             }
             let members = await candidates.members(of: room, matching: query.text, limit: limit).map { member in
-                AutocompleteSuggestion(title: member.name, insertion: .pill(.user(member.user), displayText: member.name))
+                AutocompleteSuggestion(
+                    title: member.name, insertion: .pill(.user(member.user), displayText: member.name), leading: .person(userID: member.user.rawValue),
+                    detail: member.user.rawValue)
             }
             guard await candidates.offersRoomMention(in: room, matching: query.text) else {
                 return members
@@ -62,10 +65,14 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
             return Array((members + [everyone]).prefix(max(limit, 0)))
         case .room:
             return await candidates.rooms(matching: query.text, limit: limit).map { room in
-                AutocompleteSuggestion(title: room.alias.rawValue, insertion: .pill(.room(.alias(room.alias), via: []), displayText: room.alias.rawValue))
+                AutocompleteSuggestion(
+                    title: room.alias.rawValue, insertion: .pill(.room(.alias(room.alias), via: []), displayText: room.alias.rawValue),
+                    leading: .room(roomID: room.room.rawValue, name: room.alias.rawValue))
             }
         case .emoji:
-            return []
+            return EmojiTable.search(query.text, limit: limit).map { entry in
+                AutocompleteSuggestion(title: entry.shortcode, insertion: .text(entry.emoji), leading: .emoji(entry.emoji))
+            }
         }
     }
 }
