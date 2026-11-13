@@ -10,6 +10,12 @@ Use `scripts/test.sh` for a suite, `scripts/test-targets.py` for selected target
 
 ## Adding a row
 
+**Before anything else: never run a row on a runner older than develop c6efc7e74.** On 2026-11-13 the runner of one row sent SIGTERM to every process of the owner's login session: macOS refused to start the app, the driver reported its process id as -1, and the clean-up called `kill(-1, SIGTERM)`. The runner now refuses that in several places, and these rules keep it so:
+
+- Start rows only through `scripts/acceptance.sh`. Never build the runner's `Row`, `Instance` or `App` objects by hand, never call its clean-up yourself, never copy an older `kit.py` or `axdrive.swift` over develop's.
+- In a rows file, never call `os.kill`, `pkill` or `killall`, and never signal a process id you computed. End only processes you started, through the `Popen` object you hold.
+- Merge develop before each batch of runs.
+
 A row of `docs/ACCEPTANCE.md` is automated by one function in `scripts/acceptance/rows_<group>.py`:
 
 ```python
