@@ -126,6 +126,12 @@ nonisolated package struct AppSystem: Sendable {
         } catch {
             throw .notAnAssembledBundle(error)
         }
+        let keychain: any KeychainBackend
+        do {
+            keychain = try ProcessKeychain.backend(for: options.namespace, paths: paths, mark: SuiteMark(bundle: bundle))
+        } catch {
+            throw .suite(error)
+        }
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         let registration: RegistrationSetup =
             switch options.registration {
@@ -137,7 +143,7 @@ nonisolated package struct AppSystem: Sendable {
             }
         let census = ResourceCensus(activity: time.activity)
         return AppSystem(
-            paths: paths, namespace: options.namespace, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths),
+            paths: paths, namespace: options.namespace, keychain: keychain,
             transport: systemTransport(appVersion: version, census: census),
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(), inputIdle: options.input.source,
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
@@ -157,6 +163,8 @@ nonisolated package enum RegistrationSetup: Sendable {
 nonisolated package enum AppCompositionFailure: Error, Sendable {
     /// The data root cannot be located.
     case dataRoot(FabricPathsError)
+    /// A test copy asked for what only the real app may use (`SuiteIsolation`).
+    case suite(SuiteRefusal)
     /// The running bundle has no `FabricBuildID`: a process outside a bundle `bundle.sh` assembled.
     case notAnAssembledBundle(BuildReadError)
     /// `registry.sqlite` or the pending logouts could not be opened.

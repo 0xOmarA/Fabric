@@ -9,8 +9,10 @@ internal import os
 /// The app role of the one `Fabric` executable (ES 1.9; PN 1.8.7, 1.13; backbone 1.4.1): `main.swift` calls `run()`
 /// when no role argument is present, and it never returns.
 ///
-/// Before `finishLaunching`, in order: the activation policy `.accessory` (no Dock tile, menu bar or switcher entry yet,
-/// able to yield activation); the test-suite settings of a suite bundle; `app.lock` with a 500 ms retry. A process that
+/// Before `finishLaunching`, in order: the test-suite settings of a suite bundle, which refuse a copy without a data root
+/// and keychain run of its own before AppKit starts (`SuiteIsolation`, which `main.swift` already ran); the activation
+/// policy `.accessory` (no Dock tile, menu bar or switcher entry yet, able to yield activation); `app.lock` with a 500 ms
+/// retry. A process that
 /// finds the lock held is the activator of PN 1.8.7: it yields activation to the running UI, posts
 /// `activationRequested` and exits without creating a window, never having been a regular application. The process
 /// that holds the lock installs the window-screen watch when the run asks for the built-in display
@@ -42,10 +44,15 @@ package enum AppRole {
         let interval = Signposts.begin(.launchFirstFrame)
         let time = TimeSource.system
         let bound = SemaphoreLaunchBound()
+        let arguments = CommandLine.arguments
+        let options: AppLaunchOptions
+        do {
+            options = try AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
+        } catch {
+            SuiteIsolation.refuse(error)
+        }
         let application = NSApplication.shared
         _ = application.setActivationPolicy(.accessory)
-        let arguments = CommandLine.arguments
-        let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         let recording = recording(of: options)
         if let selfTest = SelfTest(options.selfTest) {
             runAndExit(selfTest, recording: recording, time: time, bound: bound)

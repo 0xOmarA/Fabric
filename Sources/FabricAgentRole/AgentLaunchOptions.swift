@@ -15,15 +15,15 @@ package import Foundation
 ///
 /// | Environment value | Effect |
 /// |-------------------|--------|
-/// | `FABRIC_DATA_ROOT=<folder>` | the data root and cache root of the run, so a suite never touches the owner's channel root |
-/// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), so a suite never reaches the login keychain |
+/// | `FABRIC_DATA_ROOT=<folder>` (required) | the data root and cache root of the run, so a suite never touches the owner's channel root |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` (required) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), so a suite never reaches the login keychain |
 /// | `FABRIC_AGENT_LABEL=<label>` | with `FABRIC_DATA_ROOT`, the agent's own job is that launchd job (`AgentJobChoice`), which it removes when dormant, never the bundle's Login Items entry |
 /// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC's gate `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and its report figure `AgentBundleGuiReportTests/dataJobFootprintReport`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
 ///
 /// ```swift
-/// let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+/// let options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
 /// let paths = try options.paths()
 /// ```
 package struct AgentLaunchOptions: Sendable {
@@ -56,21 +56,18 @@ package struct AgentLaunchOptions: Sendable {
     }
 
     /// The options of a process of `bundle` started with `environment`, on `time`: production unless the bundle was
-    /// assembled for a test suite.
-    package static func read(bundle: Bundle, environment: [String: String], time: TimeSource) -> AgentLaunchOptions {
+    /// assembled for a test suite. A suite bundle without a data root and keychain run of its own is refused
+    /// (`SuiteIsolation`), never put on the channel's folder or keychain items; `locations` are the channels' real
+    /// folders its data root is compared with.
+    package static func read(
+        bundle: Bundle, environment: [String: String], time: TimeSource, locations: ChannelLocations = .user
+    ) throws(SuiteRefusal) -> AgentLaunchOptions {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             return .production(time: time)
         }
-        let root: AgentDataRoot =
-            switch environment["FABRIC_DATA_ROOT"] {
-            case .some(let path) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
-            case .some, .none: .channel
-            }
-        let keychain: AgentKeychainChoice =
-            switch environment["FABRIC_KEYCHAIN_RUN"] {
-            case .some(let run) where !run.isEmpty: .testRun(run)
-            case .some, .none: .channel
-            }
+        let isolation = try SuiteIsolation.check(environment: environment, locations: locations)
+        let root = AgentDataRoot.folder(isolation.root)
+        let keychain = AgentKeychainChoice.testRun(isolation.keychainRun)
         let dataJob: AgentDataJob = environment["FABRIC_DATA_JOB"] == "footprint" ? .footprintFixture : .released
         let agentJob: AgentJobChoice =
             switch root {
