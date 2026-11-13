@@ -21,13 +21,13 @@ import steps
 from kit import Fail, Row, row
 
 ROOM = "First click"
-LINK_WORDS = "the first-click page"
 
 
 def link_message(sender: matrix.User, room: str, url: str) -> str:
-    """`sender` posts a message whose text holds one link, `LINK_WORDS`, to `url`; returns its event id."""
-    body = {"msgtype": "m.text", "body": f"see {LINK_WORDS}", "format": "org.matrix.custom.html",
-            "formatted_body": f"see <a href=\"{url}\">{LINK_WORDS}</a>"}
+    """`sender` posts a message whose text holds one link showing its own address (a link whose words name another
+    host asks to confirm its real target first, ES 1.7.4); returns its event id."""
+    body = {"msgtype": "m.text", "body": f"see {url}", "format": "org.matrix.custom.html",
+            "formatted_body": f"see <a href=\"{url}\">{url}</a>"}
     sent = sender.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/fc1-{secrets.token_hex(6)}",
                        body)
     return sent["event_id"]
@@ -53,7 +53,7 @@ def fc1(t: Row) -> None:
     room = steps.open_room(t, app, alice, bob, ROOM)
     url = f"https://example.org/first-click/{secrets.token_hex(4)}"
     event = link_message(bob, room, url)
-    app.wait_for(f"the link “{LINK_WORDS}” in “{ROOM}”", 60, role="AXLink", label=LINK_WORDS)
+    app.wait_for(f"the link “{url}” in “{ROOM}”", 60, role="AXLink", label=url)
     t.note(f"signed in; “{ROOM}” is open and shows bob's message {event} with a link to {url}; a test copy is never "
            f"the active app, so each real click below is a first click from another app")
     failures: List[str] = []
@@ -72,12 +72,12 @@ def fc1(t: Row) -> None:
         t.wait("the Messages tab to be selected again", lambda: tab_selected(app, "Messages"), 10)
     except Fail:
         failures.append("one real click on the Messages tab did not select it")
-    app.wait_for(f"the link “{LINK_WORDS}” again", 30, role="AXLink", label=LINK_WORDS)
+    app.wait_for(f"the link “{url}” again", 30, role="AXLink", label=url)
 
     # The link: one real click opens it.
     known = len(opened_links(t))
     clicked = time.monotonic()
-    app.click(f"role=AXLink;label={LINK_WORDS}")
+    app.click(f"role=AXLink;label={url}")
     try:
         opened = t.wait(f"{url} to be opened after one real click on the link",
                         lambda: [line for line in opened_links(t)[known:] if url in line], 10)

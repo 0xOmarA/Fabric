@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricTextLayout
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -84,6 +85,16 @@ struct FirstClickTests {
         #expect(answers.allSatisfy(\.holds), "\(answers)")
     }
 
+    /// Whether a text region is a link (not a pill, a spoiler or a disclosure).
+    static func isLink(_ target: RegionTarget) -> Bool {
+        switch target {
+        case .link:
+            true
+        default:
+            false
+        }
+    }
+
     /// A message whose words come first and then one link.
     static let linkContent =
         #"{"msgtype":"m.text","body":"plain words first, then a link","format":"org.matrix.custom.html","formatted_body":"plain words first, then <a href='https://example.org/first-click'>a link</a>"}"#
@@ -97,10 +108,8 @@ struct FirstClickTests {
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
         let texts = Self.views(of: MessageTextView.self, in: open.window.timeline.table)
-        let text = try #require(texts.first { view in
-            view.regionFrames.contains { if case .link(_) = $0.target { true } else { false } }
-        }, "the message text with the link")
-        let rect = try #require(text.regionFrames.first { if case .link(_) = $0.target { true } else { false } }?.rects.first)
+        let text = try #require(texts.first { view in view.regionFrames.contains { Self.isLink($0.target) } }, "the message text with the link")
+        let rect = try #require(text.regionFrames.first { Self.isLink($0.target) }?.rects.first)
         let linkRect = text.convert(rect, to: nil)
         let onLink = CGPoint(x: linkRect.midX, y: linkRect.midY)
         let textFrame = text.convert(text.bounds, to: nil)
