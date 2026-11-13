@@ -60,6 +60,7 @@ extension TimelineViewController {
             }
         }
         restore(before)
+        refreshHoverBar()
         followPeoplePhotos()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
