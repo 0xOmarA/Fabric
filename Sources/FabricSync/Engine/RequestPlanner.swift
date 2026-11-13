@@ -82,10 +82,12 @@ struct RequestTiming: Sendable, Equatable {
     }
 
     /// The plan from `position`, for a store in `lifecycle`, in `role`, issued at `issuedAt`, for a user who chose
-    /// `chosen` as their presence.
-    func plan(_ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, chosen: OwnPresence, issuedAt: CommitSeq) -> RequestPlan {
+    /// `chosen` as their presence and is `idle` or not.
+    func plan(
+        _ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, chosen: OwnPresence, idle: Bool, issuedAt: CommitSeq
+    ) -> RequestPlan {
         let planned = position.planned
-        let presence = Self.setPresence(role: role, chosen: chosen)
+        let presence = Self.setPresence(role: role, chosen: chosen, idle: idle)
         switch planned {
         case .skeleton:
             let kind: SkeletonKind = lifecycle == .initialized ? .afterContinuityLoss : .initialLogin
@@ -101,13 +103,15 @@ struct RequestTiming: Sendable, Equatable {
         }
     }
 
-    /// `set_presence` of a request (DC 6.3 step 2): the app sends the presence the user chose (`online` until they
-    /// choose), so syncing never makes a user who chose to look offline or away appear online; the agent always sends
-    /// `offline`, since it runs while the user is not at the app.
-    static func setPresence(role: SyncRole, chosen: OwnPresence) -> SyncSetPresence {
+    /// `set_presence` of a request (DC 6.3 step 2). The person's own choice wins: hidden (`offline`) or away
+    /// (`unavailable`) is sent as chosen, so syncing never makes them look online against it. Without such a choice the
+    /// app sends `online` only while the person is at the Mac and `unavailable` once they are idle (`presence.md` "Idle
+    /// timeout"), so a window left untouched does not keep them online. The agent always sends `offline`, which the spec
+    /// defines as syncing without being marked online: it runs while the person is not at the app.
+    static func setPresence(role: SyncRole, chosen: OwnPresence, idle: Bool) -> SyncSetPresence {
         switch (role, chosen) {
         case (.agent, _): .offline
-        case (.app, .online): .online
+        case (.app, .online): idle ? .unavailable : .online
         case (.app, .unavailable): .unavailable
         case (.app, .offline): .offline
         }

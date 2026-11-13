@@ -445,6 +445,23 @@ struct FixedHost: HostIdentitySource {
     }
 }
 
+/// The time since the last input in the session, a second until the test moves it: the user is at the Mac until a
+/// test says they left it.
+final class SessionInput: InputIdleSource {
+    /// The idle time, behind the lock.
+    private let idle = Mutex(Duration.seconds(1))
+
+    /// The idle time now.
+    func idleNow() -> Duration {
+        idle.withLock { $0 }
+    }
+
+    /// The last input is `ago` old from now on.
+    func lastInput(_ ago: Duration) {
+        idle.withLock { $0 = ago }
+    }
+}
+
 /// Input happened a second ago, always: the user is at the Mac.
 struct RecentInput: InputIdleSource {
     /// One second.

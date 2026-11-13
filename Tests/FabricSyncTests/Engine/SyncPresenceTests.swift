@@ -6,7 +6,9 @@ import FabricTestScratchTesting
 import Testing
 
 /// The app's `/sync` requests carry the presence the user chose as `set_presence` (DC 6.3 step 2, 12.1
-/// `sync.presence`, `presence.md`): syncing never makes a user who chose to look offline or away appear online. The
+/// `sync.presence`, `presence.md`): syncing never makes a user who chose to look offline or away appear online, and
+/// without such a choice the app says `online` only while the person is at the Mac, `unavailable` once they have been
+/// idle for five minutes (`presence.md` "Idle timeout"). The
 /// agent's requests always carry `offline` (BB 2.6, DC 6.5): it syncs while the user is away from the app, so its
 /// syncing never makes the user look online or away, whatever they chose.
 @Suite(.scratchDirectory)
@@ -113,6 +115,50 @@ struct SyncPresenceTests {
         #expect(local.server.chunkPresences == [.offline])
     }
 
+    /// Without a choice, the app's stream says `online` while the last input is under five minutes old and
+    /// `unavailable` from five minutes on, so a Mac left untouched does not keep the person online; a chosen `offline`
+    /// stays `offline` and the agent stays `offline` whatever the idle time.
+    @Test(arguments: [
+        (SyncRole.app, OwnPresence?.none, Duration.seconds(299), SyncSetPresence.online), (.app, .none, .seconds(300), .unavailable),
+        (.app, .online, .seconds(3_600), .unavailable), (.app, .offline, .seconds(3_600), .offline), (.app, .offline, .zero, .offline),
+        (.agent, .none, .zero, .offline), (.agent, .none, .seconds(3_600), .offline),
+    ])
+    func appSyncSaysUnavailableOnceThePersonIsIdle(_ role: SyncRole, _ chosen: OwnPresence?, _ idle: Duration, _ expected: SyncSetPresence) async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        if let chosen {
+            try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
+                try txn.execute(PresenceChoiceWrite.insert, Parameters(chosen), effect: .bookkeeping)
+            }
+        }
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
+        let server = local.server
+        let parts = local.parts(role: role, attendance: SyncAttendance(input: FixedIdle(idle: idle)))
+
+        // Act
+        _ = try await local.start(parts).stop(whenParkedFrom: "s1", sleeps: .fail)
+
+        // Assert
+        #expect(server.requests.map(\.presence) == [expected, expected])
+    }
+
+    /// A bootstrap chunk of an idle person's app says `unavailable`, as the stream it runs beside.
+    @Test func bootstrapChunkOfAnIdlePersonSaysUnavailable() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
+        try await local.apply(through: "s1")
+        local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
+        let parts = local.parts(attendance: SyncAttendance(input: FixedIdle(idle: .seconds(600))))
+
+        // Act
+        let report = try await BootstrapJob(parts: parts, stop: SyncStopSwitch()).drain()
+
+        // Assert
+        #expect(report.rooms == 1)
+        #expect(local.server.chunkPresences == [.unavailable])
+    }
+
     /// The room the skeleton reports, whose chunk the bootstrap then fetches.
     private static let room = "!presence:example.org"
 
@@ -140,4 +186,15 @@ private enum PresenceChoiceWrite: StoreStatement {
     var sql: StaticString { "INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A session whose last input was `idle` ago, at every reading.
+private struct FixedIdle: InputIdleSource {
+    /// The idle time.
+    let idle: Duration
+
+    /// `idle`.
+    func idleNow() -> Duration {
+        idle
+    }
 }

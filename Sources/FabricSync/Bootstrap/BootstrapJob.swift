@@ -115,7 +115,7 @@ package actor BootstrapJob {
             }
             return PlannedChunk(
                 chunk: chunk, issuedAt: read.version.commitSeq, epoch: read.value.position.planned.epoch,
-                presence: RequestTiming.setPresence(role: parts.role, chosen: read.value.presence))
+                presence: RequestTiming.setPresence(role: parts.role, chosen: read.value.presence, idle: parts.attendance.isIdle))
         } catch {
             throw Self.exit(for: error) ?? .storageUnavailable(error)
         }

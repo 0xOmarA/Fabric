@@ -34,6 +34,8 @@ package struct SyncEngineParts: Sendable {
     package let user: UserId
     /// The role: its live filter and `set_presence`.
     package let role: SyncRole
+    /// Whether the person is at the Mac, which turns the app's `online` into `unavailable` once they are idle.
+    package let attendance: SyncAttendance
     /// The clocks of backoff and request timing (backbone 3.7).
     package let time: TimeSource
     /// Where activity, progress, health and freshness go.
@@ -64,7 +66,8 @@ package struct SyncEngineParts: Sendable {
     /// The process's census, where each response's cursor meters the to-device events it holds (backbone 6.4).
     package let census: ResourceCensus
 
-    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
+    /// Parts from their values; `attendance` reads the person as always at the Mac unless the composition passes its input
+    /// idle source; `activity` holds nothing unless the role's composition root asks for assertions, and
     /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
     /// starts an `unobserved` window). `budget`, `bootstrapSpill`, `timing` and `log` are the production values unless a
     /// test lowers a bound to exercise it with a handful of events or kilobytes, or records the log lines.
@@ -75,9 +78,10 @@ package struct SyncEngineParts: Sendable {
         activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
         absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData,
         budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard, timing: SyncTiming = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: SyncAttendance = .alwaysPresent
     ) {
         self.census = census
+        self.attendance = attendance
         self.store = store
         self.writer = writer
         self.readers = readers
@@ -191,5 +195,46 @@ package struct SyncJitter: Sendable {
     /// The next factor; the account runtime draws the intent engine's factors from the same source.
     package func next() -> Jitter {
         draw()
+    }
+}
+
+/// Whether the person is at the Mac now, as the app's `/sync` tells the server (`presence.md` "Idle timeout": "Clients
+/// can manually set a user's presence to `unavailable`"; `sync.yaml` `set_presence`): present while the last keyboard,
+/// pointer or trackpad input anywhere in the session is newer than `idleAfter`, idle from then on. The threshold is the
+/// spec's own example of a server's idle timeout, five minutes, so the app and a server that times users out agree.
+///
+/// ```swift
+/// let attendance = SyncAttendance(input: SystemInputIdle())
+/// attendance.isIdle   // false within five minutes of the last input
+/// ```
+package struct SyncAttendance: Sendable {
+    /// The time since the last input in the session.
+    private let input: any InputIdleSource
+    /// How long without input makes the person idle.
+    package let idleAfter: Duration
+
+    /// The spec's example idle timeout: five minutes.
+    package static let standardIdleAfter: Duration = .seconds(300)
+
+    /// Attendance read from `input`, idle after `idleAfter` without input.
+    package init(input: any InputIdleSource, idleAfter: Duration = Self.standardIdleAfter) {
+        self.input = input
+        self.idleAfter = idleAfter
+    }
+
+    /// A person who is always at the Mac: parts whose test is not about idleness.
+    package static let alwaysPresent = SyncAttendance(input: NoIdleTime(), idleAfter: .seconds(86_400 * 365))
+
+    /// Whether the person has been away from the Mac's input for `idleAfter` or longer, read now.
+    package var isIdle: Bool {
+        input.idleNow() >= idleAfter
+    }
+}
+
+/// Input happening now, always.
+private struct NoIdleTime: InputIdleSource {
+    /// No idle time.
+    func idleNow() -> Duration {
+        .zero
     }
 }

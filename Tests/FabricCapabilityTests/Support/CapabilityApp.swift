@@ -66,6 +66,8 @@ final class CapabilityApp {
     let files: ScriptedFiles
     /// What the offscreen presentation shows: its sheets, windows and popovers (Ask to Join's), which a test answers.
     let surfaces: SurfaceRecorder
+    /// The time since the last input in the Mac's session, which the test moves to make the person idle.
+    let input: SessionInput
     /// The operating-system parts.
     let system: AppSystem
     /// The Mac the app runs on: its notification center, Keychain, data root and signals.
@@ -128,11 +130,13 @@ final class CapabilityApp {
         let paths = mac.paths
         let build = mac.build
         let census = ResourceCensus(activity: time.activity)
+        let input = SessionInput()
+        self.input = input
         let system = AppSystem(
             paths: paths, namespace: mac.namespace, keychain: mac.keychain,
             transport: systemTransport(appVersion: "capability", census: census),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
-            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
+            systemEvents: NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
             location: location, census: census)
         self.system = system
