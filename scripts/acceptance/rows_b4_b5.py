@@ -81,10 +81,17 @@ def press_send(t: Row, app: App) -> None:
     app.press("role=AXButton;exact=Send")
 
 
+MESSAGE_ACTIONS = ("Reply", "Edit", "React", "Delete")
+
+
 def timeline_rows(app: App, text: str) -> List[Dict[str, Any]]:
-    """The window's elements whose label contains `text` and that offer the timeline row's custom actions."""
-    return [n for n in app.tree() if text in (n.get("description", "") + n.get("title", "")) and
-            any(a.startswith("Name:") or a in ("Reply", "Edit", "React", "Delete") for a in n.get("actions", []))]
+    """The window's elements whose label contains `text` and that offer a message's own actions (Reply, Edit, React,
+    Delete). A sidebar row offers custom actions too (its right-click menu) and its label quotes the newest message,
+    so any custom action would match the room's row before the message."""
+    def offers_message_actions(node: Dict[str, Any]) -> bool:
+        names = [a.split("\n")[0].removeprefix("Name:") for a in node.get("actions", [])]
+        return any(name in MESSAGE_ACTIONS for name in names)
+    return [n for n in app.tree() if text in (n.get("description", "") + n.get("title", "")) and offers_message_actions(n)]
 
 
 def action_name(node: Dict[str, Any], title: str) -> Optional[str]:
