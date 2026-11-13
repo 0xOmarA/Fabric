@@ -25,6 +25,7 @@ import plistlib
 import queue
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -72,7 +73,7 @@ def agent_service(t: kit.Row) -> Dict[str, Any]:
     service = f"{ident}.mcp"
     return {"loaded": printed.returncode == 0, "state": state.get("state", ""), "pid": state.get("pid", ""),
             "program": state.get("program", ""), "service": service,
-            "has_service": printed.returncode == 0 and service in printed.stdout, "text": printed.stdout}
+            "has_service": printed.returncode == 0 and f'"{service}"' in printed.stdout, "text": printed.stdout}
 
 
 def other_client(t: kit.Row, name: str = "other-python") -> Path:
@@ -221,8 +222,35 @@ class Client:
     def schema_report(self) -> Dict[str, Any]:
         return self.command("schema_report")
 
+    def helpers(self) -> List[int]:
+        """The pids of the row's `fabric-mcp` processes this client process started (its descendants running the
+        copy's helper), from the kernel's process listing."""
+        if self.process.poll() is not None:
+            return []
+        path = os.path.realpath(helper(self.t))
+        return [p for p in kit.children_of([self.process.pid]) if kit.executable(p) == path]
+
     def close(self) -> None:
-        """Ends the connection (the helper exits at its stdin's end) and the client process, through the object held."""
+        """Ends the connection (the helper exits at its stdin's end and when its parent exits) and the client process,
+        through the object held. A helper this client started that outlives both is stopped through the runner's one
+        guarded signal call (`kit._send`), only when its executable is the row's own helper; this file never signals
+        by itself."""
+        started = self.helpers()
+        self._close_client()
+        path = os.path.realpath(helper(self.t))
+        stray = [p for p in started if kit.running(p) and kit.executable(p) == path]
+        for pid in stray:
+            self.t.note(f"{self.label}: its helper pid {pid} outlived the client; stopped through the runner's guarded "
+                        f"signal")
+            kit._send(pid, signal.SIGTERM)
+        deadline = time.monotonic() + kit.STOP_GRACE
+        while time.monotonic() < deadline and any(kit.running(p) for p in stray):
+            time.sleep(0.1)
+        for pid in stray:
+            if kit.running(pid) and kit.executable(pid) == path:
+                kit._send(pid, signal.SIGKILL)
+
+    def _close_client(self) -> None:
         if self.process.poll() is None:
             try:
                 self.command("disconnect", timeout=20)
@@ -379,3 +407,214 @@ def request_code(result: Dict[str, Any]) -> str:
         found = NOT_APPROVED.search(text)
         code = found.group(1) if found else ""
     return code or ""
+
+
+# MARK: Settings › Agents, through the window
+
+LET_APPS = "Let apps on this Mac use Fabric"
+SCOPES = ("Read Only", "Read and Send")
+STATUS = {"Read Only": "Can read", "Read and Send": "Can read and send"}
+
+
+def _clean(text: Any) -> str:
+    """A label without the direction marks the app wraps names in (U+2068, U+2069)."""
+    return str(text or "").replace("⁨", "").replace("⁩", "")
+
+
+def _label(node: Dict[str, Any]) -> str:
+    return _clean(node.get("description") or node.get("title") or "")
+
+
+def open_agents(t: kit.Row, app: kit.App, timeout: float = 60) -> List[Dict[str, Any]]:
+    """Fabric › Settings…, then Agents: the sidebar's rows carry no names (accounts-rooms.md 1), so each is selected
+    in order until the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
+    name = kit.plist_value(t.bundle, "CFBundleName")
+    tree = app.tree()
+    if not any(_label(n) == LET_APPS for n in tree):
+        app.menu(f"{name}/Settings…")
+    tried: List[str] = []
+
+    def shown() -> Optional[List[Dict[str, Any]]]:
+        tree = app.tree()
+        if any(_label(n) == LET_APPS for n in tree):
+            return tree
+        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
+        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
+        untried = [p for p in rows if p not in tried]
+        if untried:
+            tried.append(untried[0])
+            app.ax("select", f"path={untried[0]}", check=False)
+        return None
+
+    tree = t.wait("Settings › Agents (“Let apps on this Mac use Fabric”)", shown, timeout, interval=1.0)
+    if tried:
+        t.note(f"Settings › Agents reached by selecting sidebar row {len(tried)} (the rows carry no names)")
+    return tree
+
+
+def app_rows(app: kit.App) -> List[Dict[str, Any]]:
+    """The Apps card's rows: buttons labelled "<name>, <status>" with the statuses Settings › Agents shows."""
+    statuses = ("Waiting for you", "Can read", "Can read and send", "Not allowed", "Approval damaged", "No access",
+                "Can't check now", "Damaged request")
+    return [n for n in app.tree() if n["role"] == "AXButton" and any(_label(n).endswith(", " + s) for s in statuses)]
+
+
+def _sheet(app: kit.App) -> Optional[Dict[str, Any]]:
+    tree = app.tree()
+    sheet = next((n for n in tree if n["role"] == "AXSheet"), None)
+    if sheet is None:
+        return None
+    inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
+    return {"path": sheet["path"], "nodes": inside,
+            "texts": [_clean(n.get("value") or n.get("title") or n.get("description")) for n in inside
+                      if n["role"] == "AXStaticText" and (n.get("value") or n.get("title") or n.get("description"))]}
+
+
+def _in_sheet(sheet: Dict[str, Any], role: str, label: str) -> Optional[Dict[str, Any]]:
+    return next((n for n in sheet["nodes"] if n["role"] == role and _label(n) == label), None)
+
+
+def review(t: kit.Row, app: kit.App, code: str, timeout: float = 60) -> Dict[str, Any]:
+    """Settings › Agents: chooses the app row waiting for you, presses Review…, and waits for the approval sheet that
+    names request `code`. Returns the sheet (its nodes and the texts it shows)."""
+    open_agents(t, app)
+    waiting = t.wait("an app row “…, Waiting for you” in Settings › Agents",
+                     lambda: [n for n in app_rows(app) if _label(n).endswith(", Waiting for you")], timeout, interval=1.0)
+    if len(waiting) > 1:
+        t.note(f"{len(waiting)} rows wait: {', '.join(_label(n) for n in waiting)}; choosing the last")
+    row_node = waiting[-1]
+    app.press(f"path={row_node['path']}")
+    button = t.wait("the Review… button under the chosen row",
+                    lambda: next((n for n in app.tree() if n["role"] == "AXButton" and _label(n) == "Review…"), None),
+                    30, interval=0.5)
+    app.press(f"path={button['path']}")
+
+    def opened() -> Optional[Dict[str, Any]]:
+        sheet = _sheet(app)
+        return sheet if sheet and any(text == f"Request {code}" for text in sheet["texts"]) else None
+
+    try:
+        sheet = t.wait(f"the approval sheet naming “Request {code}”", opened, 30, interval=0.5)
+    except kit.Fail:
+        found = _sheet(app)
+        raise kit.Fail(f"pressed Review… on “{_label(row_node)}”; no sheet names Request {code} (sheet shows: "
+                       f"{' | '.join(found['texts']) if found else 'no sheet'}; window: "
+                       f"{' | '.join(_clean(x) for x in app.texts()[:40])})") from None
+    t.note(f"Settings › Agents row “{_label(row_node)}” › Review… opened the sheet: “{' | '.join(sheet['texts'])}”")
+    return sheet
+
+
+def first_refusal(t: kit.Row, client: Client) -> str:
+    """The client's first call (list_accounts), which an unapproved client is refused with its request code."""
+    answer = client.call("list_accounts", {})
+    code = request_code(answer)
+    if not code:
+        raise kit.Fail(f"list_accounts of an unapproved client did not answer client_not_approved with a request code: "
+                       f"{json.dumps(answer)[:400]}")
+    t.note(f"{client.label}: list_accounts answered not approved, request {code}")
+    return code
+
+
+def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", code: Optional[str] = None,
+            timeout: float = 60) -> Dict[str, Any]:
+    """Approves `client` in Settings › Agents as a person does: makes the first call that creates the request (unless
+    `code` is given), chooses its row, Review…, ticks "I understand" when the sheet asks for it, picks `scope` in the
+    Access pop-up (the in-app menu step, "Access menu"), presses Allow, and returns once the client's next call is
+    answered. Leaves "Include encrypted conversations" as the sheet starts (on) and every account ticked. Returns
+    {"code", "texts" (what the sheet showed), "acknowledged", "answer" (the next list_accounts)}."""
+    if scope not in SCOPES:
+        raise kit.SetupError(f"scope must be one of {SCOPES}")
+    code = code or first_refusal(t, client)
+    sheet = review(t, app, code)
+    acknowledged = False
+    understand = _in_sheet(sheet, "AXCheckBox", "I understand")
+    allow = _in_sheet(sheet, "AXButton", "Allow")
+    if allow is None:
+        raise kit.Fail(f"the approval sheet has no Allow button: {' | '.join(sheet['texts'])}")
+    if understand is not None:
+        t.note(f"before “I understand”: Allow enabled = {allow.get('enabled')}")
+        if str(understand.get("value")) != "1":
+            app.press(f"path={understand['path']}")
+            acknowledged = True
+    access = next((n for n in sheet["nodes"] if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None)
+    if access is None:
+        raise kit.Fail(f"the approval sheet has no Access pop-up: {' | '.join(sheet['texts'])}")
+    if _clean(access.get("value")) != scope:
+        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+    chosen = t.wait(f"the Access pop-up to show {scope}",
+                    lambda: (lambda s: next((n for n in s["nodes"] if n["role"] == "AXPopUpButton" and _label(n) == "Access"
+                                             and _clean(n.get("value")) == scope), None) if s else None)(_sheet(app)),
+                    15, interval=0.5)
+    sheet = _sheet(app) or sheet
+    allow = t.wait("Allow to be enabled", lambda: (lambda s: next((n for n in s["nodes"] if n["role"] == "AXButton"
+                                                                    and _label(n) == "Allow" and n.get("enabled")), None)
+                                                   if s else None)(_sheet(app)), 15, interval=0.5)
+    boxes = [f"{_label(n)}={'on' if str(n.get('value')) == '1' else 'off'}" for n in sheet["nodes"] if n["role"] == "AXCheckBox"]
+    t.note(f"sheet before Allow: Access {_clean(chosen.get('value'))}; {', '.join(boxes)}")
+    app.press(f"path={allow['path']}")
+    t.wait("the approval sheet to close", lambda: _sheet(app) is None, 20, interval=0.5)
+
+    def answered() -> Optional[Dict[str, Any]]:
+        result = client.call("list_accounts", {})
+        return result if not request_code(result) else None
+
+    answer = t.wait(f"{client.label}'s next call to be answered after Allow", answered, timeout, interval=1.0)
+    t.note(f"after Allow ({scope}) {client.label}'s list_accounts answered is_error={answer.get('is_error')}")
+    return {"code": code, "texts": sheet["texts"], "acknowledged": acknowledged, "answer": answer}
+
+
+def deny(t: kit.Row, app: kit.App, client: Client, code: Optional[str] = None) -> Dict[str, Any]:
+    """Refuses `client` as a person does: its first call creates the request (unless `code` is given), then its row,
+    Review…, Don't Allow. Returns once the row shows "Not allowed": {"code", "texts", "row"}."""
+    code = code or first_refusal(t, client)
+    sheet = review(t, app, code)
+    button = _in_sheet(sheet, "AXButton", "Don't Allow")
+    if button is None:
+        raise kit.Fail(f"the approval sheet has no Don't Allow button: {' | '.join(sheet['texts'])}")
+    app.press(f"path={button['path']}")
+    t.wait("the approval sheet to close", lambda: _sheet(app) is None, 20, interval=0.5)
+    row_node = t.wait("a row “…, Not allowed”", lambda: next((n for n in app_rows(app) if _label(n).endswith(", Not allowed")),
+                                                            None), 30, interval=1.0)
+    t.note(f"Don't Allow: the card shows “{_label(row_node)}”")
+    return {"code": code, "texts": sheet["texts"], "row": _label(row_node)}
+
+
+def remove(t: kit.Row, app: kit.App, status: str = "Can read") -> str:
+    """Removes the approved app whose row shows `status` ("Can read" or "Can read and send"): its row, Remove…, then
+    the alert's Remove. Returns the row's label."""
+    open_agents(t, app)
+    row_node = t.wait(f"a row “…, {status}”", lambda: next((n for n in app_rows(app) if _label(n).endswith(", " + status)),
+                                                           None), 30, interval=1.0)
+    app.press(f"path={row_node['path']}")
+    button = t.wait("Remove… in the app's section", lambda: next((n for n in app.tree() if n["role"] == "AXButton"
+                                                                    and _label(n) == "Remove…"), None), 20, interval=0.5)
+    app.press(f"path={button['path']}")
+    confirm = t.wait("the removal alert's Remove", lambda: next((n for n in app.tree() if n["role"] == "AXButton"
+                                                                   and _label(n) == "Remove"), None), 20, interval=0.5)
+    app.press(f"path={confirm['path']}")
+    t.wait(f"the row “{_label(row_node)}” to leave the card",
+           lambda: not any(_label(n) == _label(row_node) for n in app_rows(app)), 30, interval=1.0)
+    t.note(f"Settings › Agents: “{_label(row_node)}” › Remove… › Remove; the row left the card")
+    return _label(row_node)
+
+
+def set_scope(t: kit.Row, app: kit.App, scope: str, status: str = "Can read") -> str:
+    """Changes an approved app's scope as a person does: its row (showing `status`) in Settings › Agents, then the
+    Access pop-up of its own section (the in-app menu step, "Access menu"); returns once the row shows the new status."""
+    if scope not in SCOPES:
+        raise kit.SetupError(f"scope must be one of {SCOPES}")
+    open_agents(t, app)
+    row_node = t.wait(f"a row “…, {status}”", lambda: next((n for n in app_rows(app) if _label(n).endswith(", " + status)),
+                                                           None), 30, interval=1.0)
+    app.press(f"path={row_node['path']}")
+    access = t.wait("the Access pop-up of the app's section",
+                    lambda: next((n for n in app.tree() if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None),
+                    20, interval=0.5)
+    if _clean(access.get("value")) != scope:
+        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+    name = _label(row_node).rsplit(", ", 1)[0]
+    changed = t.wait(f"the row to show “{name}, {STATUS[scope]}”",
+                     lambda: next((n for n in app_rows(app) if _label(n) == f"{name}, {STATUS[scope]}"), None), 30,
+                     interval=1.0)
+    t.note(f"Settings › Agents: “{_label(row_node)}” › Access › {scope}; the row now reads “{_label(changed)}”")
+    return _label(changed)
