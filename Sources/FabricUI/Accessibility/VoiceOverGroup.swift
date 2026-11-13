@@ -22,6 +22,8 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
     private var shown: [AnyObject] = []
     /// Their frames together, in screen coordinates, when `gather` last ran.
     private var frame = NSRect.zero
+    /// The view whose children the group is gathered into.
+    @MainActor private weak var host: NSView?
 
     /// A group of `members` in `host`, read as `role` named `label`.
     @MainActor
@@ -35,6 +37,7 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
     package init(role: NSAccessibility.Role, label: String, host: NSView, members: @escaping @MainActor () -> [NSView]) {
         self.members = members
         super.init()
+        self.host = host
         setAccessibilityRole(role)
         setAccessibilityLabel(label)
         setAccessibilityParent(host)
@@ -50,6 +53,11 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
     /// while no member is among them.
     @MainActor
     package func gather(_ children: [Any]?) -> [Any]? {
+        // Out of process the group is listed by the element that lists the host's children: the host itself when it is
+        // an element, else the element AppKit names as the host's parent, which the group then names as its own.
+        if let host {
+            setAccessibilityParent(host.isAccessibilityElement() ? host : host.accessibilityParent())
+        }
         let members = members()
         for member in members {
             Self.element(of: member).setAccessibilityParent(self)
