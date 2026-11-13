@@ -159,7 +159,7 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
             and (n.get("title") or n.get("description") or "").lower().startswith("edit")]
             or [n for n in (menu_items(app) if open_menus(app) else []) if n["title"].lower().startswith("edit")], 5)
         if offered[0].get("popup") or offered[0]["role"] == "AXMenuItem":
-            press_menu_item(app, offered[0])
+            press_menu_item(t, app, offered[0])
         else:
             app.ax("press", f"path={offered[0]['path']}")
         return f"{offered[0].get('title') or offered[0].get('description')} in what a real right-click on the message opened"
@@ -219,11 +219,15 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
     save = app.find(role="AXButton", exact="Save")
     if save is None:
         raise Fail(f"A person editing “{original}” would find no Save button to finish the edit")
+    menus = open_menus(app)
+    at_click = (f"a menu window of the app was open at the first click ({menus})" if menus else
+                "no menu window of the app was open at the first click")
     app.click("role=AXButton;exact=Save")
     saved_by: Optional[str] = None
     try:
         t.wait("the editor to close after a real click on Save", lambda: not editor_open(app, original), 5)
         saved_by = "a real click on Save"
+        t.note(f"step 3b, case 1 of 3: the first real click on Save saved; {at_click}")
     except Fail:
         # A second real click, before any in-app read (which turns on what VoiceOver turns on): a first click that only
         # arms the button and a second that saves point the fault at the button's first-click handling.
@@ -234,12 +238,14 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
         except Fail:
             second = False
         if second:
-            problems.append(f"A person who clicked Save once would see the editor of “{original}” stay open; a second "
-                            "click saved it (what the first click met is not read: the editor and its Save were gone)")
+            problems.append(f"case 2 of 3: A person who clicked Save once would see the editor of “{original}” stay "
+                            f"open; a second click saved it; {at_click} (what the first click met is not read: the "
+                            "editor and its Save were gone)")
             saved_by = "a second real click on Save after the first left the editor open"
     if saved_by is None:
-        problems.append(f"A person who clicked Save, and clicked it again, would see the editor of “{original}” stay "
-                        f"open: {what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
+        problems.append(f"case 3 of 3: A person who clicked Save, and clicked it again, would see the editor of "
+                        f"“{original}” stay open; {at_click}: "
+                        f"{what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
         app.press("role=AXButton;exact=Save")
         saved_by = "Save pressed through Accessibility after two real clicks left the editor open"
         try:
@@ -292,12 +298,36 @@ def menu_items(app: kit.App) -> List[Dict[str, Any]]:
             if result.returncode == 0 and line.startswith("{") and json.loads(line).get("title")]
 
 
-def press_menu_item(app: kit.App, item: Dict[str, Any]) -> None:
-    """Chooses `item` of the open menu as a person's choice does (AXPress on the item)."""
+def menu_closed(t: Row, app: kit.App, how: str, timeout: float = 5) -> Optional[float]:
+    """Waits for the copy's context menu to have closed after `how`, as far as anything outside the app can see its
+    tracking end: the menu's window (pop-up menu level) gone from the app's window list and no AXMenu left in its
+    Accessibility tree. Notes how it closed and how long after; returns the seconds, None if it is still open. A click
+    posted while a menu still tracks is the click that dismisses it, which AppKit swallows, so every click after a menu
+    waits for this."""
+    started = time.monotonic()
+    while True:
+        if not open_menus(app) and not any(n["role"] == "AXMenu" for n in app.tree()):
+            took = time.monotonic() - started
+            t.note(f"the menu closed by {how}: its window left the app's window list and Accessibility lists no menu "
+                   f"{took:.2f} s after")
+            return took
+        if time.monotonic() - started > timeout:
+            return None
+        time.sleep(0.05)
+
+
+def press_menu_item(t: Row, app: kit.App, item: Dict[str, Any]) -> bool:
+    """Chooses `item` of the open menu as a person's choice does (AXPress on the item), and waits for the menu's tracking
+    to end (`menu_closed`). False, with the menu closed another way, when choosing it left the menu open."""
     if item.get("popup"):
         app.ax("popup-menu", "--press", item["title"])
     else:
         app.ax("press", f"path={item['path']}")
+    if menu_closed(t, app, f"choosing {item.get('title')} through Accessibility") is not None:
+        return True
+    t.note(f"the menu stayed open 5 s after {item.get('title')} was chosen through Accessibility")
+    close_menu(t, app)
+    return False
 
 
 def close_menu(t: Row, app: kit.App) -> bool:
@@ -307,20 +337,12 @@ def close_menu(t: Row, app: kit.App) -> bool:
     for node in [n for n in app.tree() if n["role"] == "AXMenu"]:
         app.ax("action", f"path={node['path']}", "AXCancel", check=False)
     app.ax("popup-menu", "--cancel", check=False)
-    try:
-        t.wait("the menu to close after AXCancel", lambda: not open_menus(app), 2)
+    if menu_closed(t, app, "AXCancel on the open menu", 2) is not None:
         return True
-    except Fail:
-        pass
     window = next((n for n in app.tree(1) if n["role"] == "AXWindow" and n.get("frame")), None)
     if window is not None:
         app.click(f"path={window['path']}", at=(window["frame"][2] / 2, 6))
-    try:
-        t.wait("the menu to close after a click on the window's title bar", lambda: not open_menus(app), 3)
-        t.note("the menu ignored AXCancel and closed with a real click on the window's title bar")
-        return True
-    except Fail:
-        return False
+    return menu_closed(t, app, "a real click on the window's title bar after AXCancel left it open", 3) is not None
 
 
 def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None:
@@ -418,12 +440,8 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         close_menu(t, app)
         raise Fail(f"A person who right-clicked the message “{text}” would see a menu without Add reaction… "
                    f"({[n['title'] for n in items]})")
-    press_menu_item(app, choice)
-    try:
-        t.wait("the menu to close after Add reaction…", lambda: not open_menus(app), 5)
-    except Fail:
+    if not press_menu_item(t, app, choice):
         problems.append(f"A person who chose {choice['title']} would still see the menu open")
-        close_menu(t, app)
     try:
         t.wait("the emoji picker", lambda: picker_showing(app), 10)
     except Fail:

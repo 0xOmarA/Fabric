@@ -1095,6 +1095,7 @@ case "click", "right-click", "drag":
         exit(0)
     }
     let right = command == "right-click"
+    let rightHold: UInt32 = 120_000
     for click in 1...count {
         for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [CGEventType.leftMouseDown, .leftMouseUp] {
             guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
@@ -1110,10 +1111,12 @@ case "click", "right-click", "drag":
             }
             setWindowLocation(event, CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y))
             event.postToPid(pid)
-            usleep(20_000)
+            // A right button is held as a person holds it (about 120 ms), so the menu its down opens is tracking before
+            // the up arrives; an up 20 ms after the down reached the app before its menu showed (2026-11-13, A16).
+            usleep(right && type == .rightMouseDown ? rightHold : 20_000)
         }
     }
-    print("\(command): posted at \(Int(point.x)),\(Int(point.y)) in window \(number)")
+    print("\(command): posted at \(Int(point.x)),\(Int(point.y)) in window \(number)" + (right ? ", held \(rightHold / 1000) ms" : ""))
 case "sounding":
     // Whether the process is playing audio output now (CoreAudio's own record of the process): a read, for checking
     // that a real click made no sound. "no" also for a process that never opened audio.
