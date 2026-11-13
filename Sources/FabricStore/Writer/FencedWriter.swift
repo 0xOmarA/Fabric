@@ -40,6 +40,8 @@ package actor FencedWriter {
     /// transactions, `deferred` only around a deferred commit, or after one whose restore failed until the next
     /// durable write sets the file's level again before it begins.
     private var connectionFlush = CommitFlush.durable
+    /// Whether the writer's connection makes its file's syncs (`StoreSyncs`): declared everywhere but in the test host.
+    private let syncs: StoreSyncs
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
@@ -70,6 +72,7 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
+        syncs = profile.syncs
         connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
             .open(store.paths.store, as: .writer, mode: .existingOnly)
         checkpointer = try BackgroundCheckpointer.attached(
@@ -223,7 +226,7 @@ package actor FencedWriter {
         guard connectionFlush != flush else {
             return
         }
-        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability), on: connection)
+        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability, syncs: syncs), on: connection)
         connectionFlush = flush
     }
 

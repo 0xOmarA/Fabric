@@ -44,16 +44,16 @@ enum CrashSafeOpening: Sendable, Equatable {
 
 /// Opens the app host's `ui.sqlite`.
 enum HostUIState {
-    /// Opens (creating if missing, recreating if damaged) `ui.sqlite` under `paths`, and keeps it open for the life of
-    /// the process by returning it.
-    static func open(_ paths: FabricPaths) async throws(StoreFailure) -> HostUIStateFile {
+    /// Opens (creating if missing, recreating if damaged) `ui.sqlite` under `paths` with the host's `syncs`, and keeps it
+    /// open for the life of the process by returning it.
+    static func open(_ paths: FabricPaths, syncs: StoreSyncs = .declared) async throws(StoreFailure) -> HostUIStateFile {
         let modules: SchemaModuleSet
         do {
             modules = try SchemaModuleSet([HostUIStateModule.self])
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "host ui module set: \(error)"))
         }
-        switch try await SharedDatabase.open(paths.uiStore, kind: .uiState, modules: modules, profile: ConnectionProfile(.host)) {
+        switch try await SharedDatabase.open(paths.uiStore, kind: .uiState, modules: modules, profile: ConnectionProfile.host.making(syncs)) {
         case .opened(let database): return HostUIStateFile(database: database, opening: .opened)
         case .recreated(let database, _): return HostUIStateFile(database: database, opening: .recreated)
         }
