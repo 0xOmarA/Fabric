@@ -1065,7 +1065,9 @@ def check_accessibility() -> None:
 
 
 class Server:
-    """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
+    """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
+    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
+    process this object started, through its own Popen, so two servers never share one database."""
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1074,8 +1076,13 @@ class Server:
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
+        # Whether this server has started once: a later start is a restart on the same database.
+        self.started = False
 
     def start(self) -> "Server":
+        if self.process is not None and self.process.poll() is None:
+            self.stop()
+        restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
         config.write_text("\n".join([
@@ -1088,15 +1095,29 @@ class Server:
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
         ] + self.extra_config) + "\n")
-        log = open(self.folder / "tuwunel.log", "w")
+        log = open(self.folder / "tuwunel.log", "a" if restart else "w")
         self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 30)
+            self.answered_by_own_process("tuwunel")
         except TimeoutError:
             self.stop()
             raise SetupError(f"tuwunel did not start on port {self.port}; see {self.folder / 'tuwunel.log'}") from None
+        self.started = True
         return self
+
+    def answered_by_own_process(self, name: str) -> None:
+        """Refuses a start whose port is answered by another process than the one this object started: a server an
+        earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
+        starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
+        the runner's guard (`stop_processes`), never ended here."""
+        holders = port_listeners(self.port)
+        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
+            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+            self.stop()
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
+                             f"{holders or 'nothing'}; see {self.folder}")
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1113,38 +1134,58 @@ class Server:
                 self.process.wait(5)
 
 
+def port_listeners(port: int) -> List[int]:
+    """The pids listening on loopback TCP `port`, as lsof reads them."""
+    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
+    return sorted({int(p) for p in out.split() if p.isdigit()})
+
+
 class SynapseServer(Server):
     """A Synapse of the row's own (`run.py --server synapse`), on the instance's port, with a fresh database cloned from
     the machine's template (`synapse_template`). Like the tuwunel server: server name `localhost`, the runner's
     registration token accepted (`/register` asks for it, then for `m.login.dummy`, which `matrix.register` answers),
     federation off. Unlike it: the runner's own users come through the shared secret, rate limits are raised so rows
-    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it)."""
+    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it).
+
+    `stop()` then `start()` restarts it with its state: the same database and media store, the same configuration
+    and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
+    clones the template, and a first start on a folder that already holds a database starts from an empty one."""
 
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
             raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
+        if self.process is not None and self.process.poll() is None:
+            self.stop()
+        restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
-        template = synapse_template()
-        shutil.copytree(template / "db", self.folder / "db")
-        self.secret = secrets.token_hex(16)
-        config = write_synapse_config(self.folder, self.port, self.secret)
-        configs = ["-c", str(config)]
-        if self.extra_config:
-            extra = self.folder / "extra.yaml"
-            extra.write_text("\n".join(self.extra_config) + "\n")
-            configs += ["-c", str(extra)]
-        log = open(self.folder / "synapse.log", "w")
-        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
+        if not restart:
+            for kept in ("db", "media"):
+                shutil.rmtree(self.folder / kept, ignore_errors=True)
+            # Built inside the row's folder, so a Synapse of an interrupted build is the row's to end (`processes_under`).
+            template = synapse_template(self.folder / "template-build")
+            shutil.copytree(template / "db", self.folder / "db")
+            self.secret = secrets.token_hex(16)
+            config = write_synapse_config(self.folder, self.port, self.secret)
+            self.configs = ["-c", str(config)]
+            if self.extra_config:
+                extra = self.folder / "extra.yaml"
+                extra.write_text("\n".join(self.extra_config) + "\n")
+                self.configs += ["-c", str(extra)]
+        log = open(self.folder / "synapse.log", "a" if restart else "w")
+        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
                                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
-            admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8), self.secret,
-                                                  admin=True)
-            matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
-                           {"token": REGISTRATION_TOKEN})
+            self.answered_by_own_process("Synapse")
+            if not restart:
+                admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8),
+                                                      self.secret, admin=True)
+                matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
+                               {"token": REGISTRATION_TOKEN})
         except (TimeoutError, matrix.MatrixError) as error:
             self.stop()
             raise SetupError(f"Synapse did not start on port {self.port} ({error}); see {self.folder / 'synapse.log'}") from None
+        self.started = True
         return self
 
     def register(self, localpart: str) -> matrix.User:
@@ -1203,11 +1244,12 @@ def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
     return config
 
 
-def synapse_template() -> Path:
+def synapse_template(work: Path) -> Path:
     """The machine's Synapse template for server name `localhost`: a database with Synapse's schema and a signing key,
     in `.tools/cache/synapse-templates/acceptance-localhost-<digest of the Synapse build>/`. Built once (under a lock,
     by starting Synapse on an empty database, which creates the schema in about three seconds, and stopping it through
-    its own Popen) and copied by every start."""
+    its own Popen) and copied by every start. The build runs in `work`, a folder of the row's: a run killed while the
+    build's Synapse runs leaves it inside the instance, where the runner's guard ends it, never in the tools folder."""
     packages = sorted((SYNAPSE_PYTHON.parent.parent / "lib").glob("python3*/site-packages/synapse/__init__.py"))
     identity = "|".join(f"{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}" for p in packages) + "|recipe-1"
     digest = __import__("hashlib").sha256(identity.encode()).hexdigest()[:16]
@@ -1218,7 +1260,7 @@ def synapse_template() -> Path:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if (folder / "ready").exists():
             return folder
-        partial = cache / f".{folder.name}-{os.getpid()}"
+        partial = work
         shutil.rmtree(partial, ignore_errors=True)
         (partial / "db").mkdir(parents=True)
         seed = __import__("base64").b64encode(os.urandom(32)).decode().rstrip("=")
@@ -1238,8 +1280,14 @@ def synapse_template() -> Path:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(10)
+        # The finished template goes to the cache in two steps (the row's folder may be on another volume): copied
+        # beside it under a name of its own, then renamed into place.
+        staged = cache / f".{folder.name}-{os.getpid()}"
+        shutil.rmtree(staged, ignore_errors=True)
+        shutil.copytree(partial / "db", staged / "db")
+        shutil.rmtree(partial, ignore_errors=True)
         shutil.rmtree(folder, ignore_errors=True)
-        partial.rename(folder)
+        staged.rename(folder)
         (folder / "ready").write_text(identity + "\n")
         return folder
 
