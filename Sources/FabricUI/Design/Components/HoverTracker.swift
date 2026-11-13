@@ -1,0 +1,253 @@
+package import AppKit
+internal import FabricCore
+internal import FabricPresentation
+
+/// One container's hover (a list, the transcript, a page of buttons), decided as a pure function of where the pointer
+/// really is and what is laid out there, never from the order of AppKit's enter and exit events.
+///
+/// The container gets one tracking area over its visible bounds, with moves and enter and exit. On each of its events,
+/// and whenever anything could have changed under a pointer that did not move (the container calls `recompute` on a
+/// scroll, a layout or a reload; the tracker itself follows the window becoming or stopping being key, a sheet
+/// attaching to it, and the app becoming active or inactive), the tracker reads the pointer from the window
+/// (`mouseLocationOutsideOfEventStream`, or a test's `pointerSource`) and asks the container which one element is
+/// under it, or none. Only a change of that answer reaches the container, which shows the look and the cursor from it.
+/// An exit, a pointer outside the container's visible bounds, a window with a sheet attached or under another window at
+/// the pointer, all answer none. The one thing taken from AppKit is what every Mac app relies on: a tracking area with
+/// moves delivers moves while the pointer is inside it and one exit when it leaves.
+///
+/// Each change of the answer is traced in the `hover` log category (`HoverTrace`): the container's kind, the element's
+/// kind, what the window's hit test returned (a class name) and whether the window is key, never anything of the
+/// content, at most a few lines a second.
+@MainActor
+package final class HoverTracker<Element: Hashable> {
+    /// The element hovered now, or nil.
+    package private(set) var current: Element?
+    /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
+    /// real pointer. Nil reads the window.
+    package var pointerSource: (() -> CGPoint?)?
+
+    /// The container.
+    private weak var view: NSView?
+    /// The element under a point (window coordinates, inside the container's visible bounds); the container sets it.
+    package var element: (CGPoint) -> Element? = { _ in nil }
+    /// The kind of an element, for the trace; the container sets it.
+    package var elementKind: (Element?) -> HoverElementKind = { _ in .none }
+    /// Hears the answer change, with the old answer and the new; the container sets it.
+    package var changed: (Element?, Element?) -> Void = { _, _ in }
+    /// The trace of the answer's changes.
+    private let trace: HoverTrace
+    /// The tracking area's owner.
+    private let area = HoverArea()
+    /// The tracking area installed.
+    private var installed: NSTrackingArea?
+    /// The window and app notifications followed.
+    private var observations: [NotificationObservation] = []
+    /// The window those observations follow.
+    private weak var observedWindow: NSWindow?
+
+    /// A tracker of a container of `kind`; the container sets `element`, `elementKind` and `changed` as it is built.
+    package init(container kind: HoverContainerKind) {
+        trace = HoverTrace(container: kind)
+        area.onEvent = { [weak self] event in
+            self?.recompute(event == .exited ? .exit : .move)
+        }
+    }
+
+    /// Installs the tracking area on `view`, the container, in place of the one installed before; call it from the
+    /// view's `updateTrackingAreas` (and once when the view joins its window).
+    package func install(on view: NSView) {
+        if let installed, let previous = self.view {
+            previous.removeTrackingArea(installed)
+        }
+        self.view = view
+        let tracking = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: area)
+        view.addTrackingArea(tracking)
+        installed = tracking
+        observe(FormKit.window(of: view))
+    }
+
+    /// Decides the hover again for where the pointer is now, after `cause`; the container shows a change.
+    package func recompute(_ cause: HoverCause = .layout) {
+        let point = cause == .exit ? nil : pointerLocation()
+        let next = point.flatMap { point in inside(point) ? element(point) : nil }
+        guard next != current else {
+            return
+        }
+        let old = current
+        current = next
+        changed(old, next)
+        trace.changed(to: elementKind(next), cause: cause, hit: point.flatMap(hitClass(at:)), key: view.flatMap { FormKit.window(of: $0) }?.isKeyWindow == true)
+    }
+
+    /// Forgets the answer without telling the container, for a container that drops every look itself (a reload).
+    package func forget() {
+        current = nil
+    }
+
+    /// Where the pointer is, in window coordinates: the test's source, else the window's own pointer while the window
+    /// shows, has no sheet attached and is the window under the pointer.
+    private func pointerLocation() -> CGPoint? {
+        if let pointerSource {
+            return pointerSource()
+        }
+        guard let view, let window = FormKit.window(of: view), window.isVisible, window.attachedSheet == nil,
+            NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        else {
+            return nil
+        }
+        return window.mouseLocationOutsideOfEventStream
+    }
+
+    /// Whether `point` (window coordinates) is in the shown part of the container.
+    private func inside(_ point: CGPoint) -> Bool {
+        guard let view else {
+            return false
+        }
+        return view.visibleRect.contains(view.convert(point, from: nil))
+    }
+
+    /// The class of the view the window hits at `point`, for the trace.
+    private func hitClass(at point: CGPoint) -> String? {
+        guard let view, case .view(let hit) = view.windowHit(at: point) else {
+            return nil
+        }
+        return NSStringFromClass(type(of: hit))
+    }
+
+    /// Follows `window`'s key state and sheets and the app's activity, which change what the answer may be.
+    private func observe(_ window: NSWindow?) {
+        guard window !== observedWindow || observations.isEmpty else {
+            return
+        }
+        observedWindow = window
+        let windowNames: [Notification.Name] = [
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification,
+        ]
+        observations =
+            (window.map { [NotificationObservation(center: .default, names: windowNames, object: $0, delivery: .duringPost) { [weak self] in self?.recompute(.key) }] } ?? [])
+            + [
+                NotificationObservation(
+                    center: .default, names: [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification], object: nil, delivery: .duringPost
+                ) { [weak self] in self?.recompute(.key) }
+            ]
+    }
+}
+
+/// A view that shows a hover look its container's tracker decides.
+@MainActor
+package protocol HoverLook: NSView {
+    /// Shows or drops the hover look.
+    func showHover(_ on: Bool)
+}
+
+/// What made the tracker decide again.
+nonisolated package enum HoverCause: Sendable, Equatable {
+    /// The pointer moved in the container.
+    case move
+    /// The pointer left the container.
+    case exit
+    /// The container scrolled under the pointer.
+    case scroll
+    /// The container laid out or reloaded its elements.
+    case layout
+    /// The window's key state or sheet, or the app's activity, changed.
+    case key
+}
+
+/// The containers that keep a hover, named in the trace.
+nonisolated package enum HoverContainerKind: Sendable, Equatable {
+    /// The sidebar's room list.
+    case sidebar
+    /// A conversation's or thread's transcript.
+    case timeline
+}
+
+/// The kinds of element a hover may be on, named in the trace (never what the element shows).
+nonisolated package enum HoverElementKind: Sendable, Equatable {
+    /// None.
+    case none
+    /// A list row.
+    case row
+    /// A section header of a list.
+    case header
+    /// A message row.
+    case message
+    /// A message, through its hover bar.
+    case bar
+    /// A cell of a message's hover bar.
+    case barCell
+    /// A message's replies bar.
+    case repliesBar
+    /// A link or a pill in a message.
+    case link
+    /// A link preview card.
+    case previewCard
+}
+
+/// The owner of a tracker's tracking area: it hands the area's moves, enters and exits to the tracker.
+@MainActor
+private final class HoverArea: NSResponder {
+    /// What reached the area.
+    enum Event {
+        /// A move or an enter.
+        case moved
+        /// An exit.
+        case exited
+    }
+
+    /// Hears each event.
+    var onEvent: (Event) -> Void = { _ in }
+
+    override func mouseEntered(with event: NSEvent) {
+        onEvent(.moved)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onEvent(.moved)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onEvent(.exited)
+    }
+}
+
+/// The `hover` log category's lines for one container: each change of the hovered element, at info level, at most
+/// `perSecond` lines a second (the rest counted and reported on the next line), with kinds and class names only.
+@MainActor
+final class HoverTrace {
+    /// The most lines a second.
+    static let perSecond = 4
+    /// The container traced.
+    private let container: HoverContainerKind
+    /// When the current second of lines began.
+    private var windowStart = ContinuousClock.now
+    /// Lines written in the current second.
+    private var written = 0
+    /// Changes not written since the last line.
+    private var skipped = 0
+
+    /// A trace of `container`.
+    init(container: HoverContainerKind) {
+        self.container = container
+    }
+
+    /// The hover changed to an element of `kind` after `cause`, the window's hit test at the pointer returning a view of
+    /// class `hit`, the window key or not.
+    func changed(to kind: HoverElementKind, cause: HoverCause, hit: String?, key: Bool) {
+        let now = ContinuousClock.now
+        if now - windowStart >= .seconds(1) {
+            windowStart = now
+            written = 0
+        }
+        guard written < Self.perSecond else {
+            skipped += 1
+            return
+        }
+        written += 1
+        let skippedBefore = skipped
+        skipped = 0
+        let container = self.container
+        Log.hover.info(
+            "\(cases: container) hover \(cases: kind) after \(cases: cause); hit \(hit ?? "nothing", privacy: .public); key \(key, privacy: .public); \(skippedBefore, privacy: .public) changes skipped")
+    }
+}

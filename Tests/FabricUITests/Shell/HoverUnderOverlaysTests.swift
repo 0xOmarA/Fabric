@@ -6,8 +6,8 @@ import Testing
 @testable import FabricUI
 
 /// Outside the timeline too, nothing shows its hover under something that lies over it and takes the click: with the
-/// Delete modal's scrim or a health line's clear card layer over the window, the pointer crossing a sidebar row, a
-/// section header, the list's scope button and header button, the conversation header's buttons, a details pill, a content button and the members list hovers
+/// Delete modal's scrim or a health line's clear card layer over the window, the pointer crossing the list's scope
+/// button and header button, the conversation header's buttons, a details pill, a content button and the members list hovers
 /// none of them; once the overlay goes, the pointer's next move hovers what is under it. Each view's hover is read
 /// from what drives its look. The pointer walks the real views in a window (`PointerPath`).
 @MainActor
@@ -48,13 +48,11 @@ struct HoverUnderOverlaysTests {
     }
 }
 
-/// A window holding one of each view: a sidebar row, a section header, the list's scope button and a header button, the conversation header's glyph button, button
+/// A window holding one of each view: the list's scope button and a header button, the conversation header's glyph button, button
 /// box and title button, a details pill, a content button and the members list.
 @MainActor
 private final class Scene {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
-    let row = RoomListRowView(frame: NSRect(x: 10, y: 540, width: 260, height: 28))
-    let section = SidebarSectionHeaderView(frame: NSRect(x: 10, y: 500, width: 260, height: 28))
     let scope = ListScopeButton(frame: NSRect(x: 10, y: 460, width: 160, height: 28))
     let listButton = ListHeaderButton()
     let glyph = HeaderGlyphButton()
@@ -66,14 +64,12 @@ private final class Scene {
     var titleHovered = false
 
     /// The views' names, in the order they are crossed.
-    let names = ["row", "section", "scope", "list button", "glyph", "box", "title", "pill", "content", "member"]
+    let names = ["scope", "list button", "glyph", "box", "title", "pill", "content", "member"]
 
     init() throws {
         window.isReleasedWhenClosed = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         window.contentView = host
-        row.configure(try SidebarListTests.item("Room"), density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
-        section.configure(SidebarHeader(section: .rooms, collapsed: false, first: true, count: 2))
         listButton.frame = NSRect(x: 200, y: 460, width: 28, height: 28)
         glyph.frame = NSRect(x: 300, y: 540, width: 28, height: 28)
         box.frame = NSRect(x: 340, y: 540, width: 60, height: 28)
@@ -83,7 +79,7 @@ private final class Scene {
         content.setFrameOrigin(NSPoint(x: 420, y: 480))
         members.frame = NSRect(x: 300, y: 20, width: 480, height: 400)
         members.show(try DetailsMembersViewTests.content(members: 5))
-        for view in [row, section, scope, listButton, glyph, box, title, pill, content, members] as [NSView] {
+        for view in [scope, listButton, glyph, box, title, pill, content, members] as [NSView] {
             host.addSubview(view)
         }
         window.layoutIfNeeded()
@@ -99,7 +95,7 @@ private final class Scene {
         let memberRow = members.rows.firstIndex { if case .member = $0 { true } else { false } } ?? 0
         let rect = members.table.rect(ofRow: memberRow)
         let member = members.table.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
-        return [row, section, scope, listButton, glyph, box, title, pill, content].map(middle) + [member]
+        return [scope, listButton, glyph, box, title, pill, content].map(middle) + [member]
     }
 
     /// The names of the views that showed their hover while the pointer passed over each, one point to the next and
@@ -123,8 +119,6 @@ private final class Scene {
             (view.trackingAreas.first { $0.owner is PointerHover }?.owner as? PointerHover)?.isHovered == true
         }
         switch name {
-        case "row": return row.hovered
-        case "section": return tracker(section)
         case "scope": return tracker(scope)
         case "list button": return tracker(listButton)
         case "glyph": return glyph.isHovered

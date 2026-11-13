@@ -3312,6 +3312,11 @@ package enum LogCategory: String, Sendable, CaseIterable {
     case platform
     /// Views and view models (ES).
     case ui
+    /// Agent access: connections, calls, approvals (AA 13).
+    case agentAccess
+    /// Hover: each change of what the pointer hovers in a list, the transcript or a page of buttons, at info
+    /// level, by kind and class name only, at most four lines a second (ES; `HoverTracker`).
+    case hover
 }
 ```
 
