@@ -255,6 +255,78 @@ struct HealthCompositionTests {
         #expect(requests == 1)
     }
 
+    /// Quit with the conversation's Details sheet and a person's profile card open gets the same result as Quit with
+    /// nothing open (row B19's 60 s of nothing): both are taken down before the question, the question shows, and its
+    /// answer decides. AppKit queues a sheet begun while another shows, so a question begun behind Details waited
+    /// unseen; the account's scope keeps windows of its own and stays live.
+    @Test func quitWithTheDetailsSheetOpenAsksInFrontOfIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        try await open.showRoomWithRows(try RoomId("!room0:fabric.test"))
+        let session = try #require(window.session)
+        window.openConversationDetails()
+        await open.scene.settle { window.details.form == .sheet }
+        window.showProfileCard(of: AppScene.alice, in: session, at: CGPoint(x: 10, y: 10))
+        await open.scene.settle { window.details.card != nil }
+        try #require(open.composition.agentStatus).record(.needsApproval)
+        let before = Set(session.ui.presented)
+
+        // Act
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { window.quitSheet != nil }
+        let during = (window.details.form, window.details.card == nil, session.ui.presented, session.ui.isLive)
+        window.quitSheet?.quitAnyway()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(before.isSuperset(of: [.detailsSheet, .profileCard]))
+        #expect(during.0 == DetailsForm.none)
+        #expect(during.1)
+        #expect(
+            Set(during.2)
+                == before.subtracting([.detailsSheet, .form, .question, .message, .menu, .profileCard, .composerSuggestions]).union([.quitQuestion]))
+        #expect(during.3)
+        #expect(decision == .quit)
+    }
+
+    /// Before AppKit terminates (`FabricApplication.terminate(_:)`, which refuses while a sheet is attached), the
+    /// composition takes down the conversation's Details sheet and a profile card, which lose nothing; the account's scope
+    /// stays live. While the notification quit question shows, the composition says so, so a second Quit brings the
+    /// question forward instead of taking anything down.
+    @Test func aQuitTakesDownWhatLosesNothingAndLeavesTheQuitQuestionInFront() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        try await open.showRoomWithRows(try RoomId("!room0:fabric.test"))
+        let session = try #require(window.session)
+        window.openConversationDetails()
+        await open.scene.settle { window.details.form == .sheet }
+        window.showProfileCard(of: AppScene.alice, in: session, at: CGPoint(x: 10, y: 10))
+        await open.scene.settle { window.details.card != nil }
+        try #require(open.composition.agentStatus).record(.needsApproval)
+
+        // Act
+        let questionBefore = open.composition.bringQuitQuestionForward()
+        open.composition.takeDownForQuit(everything: false)
+        let afterTakingDown = (window.details.form, window.details.card == nil, session.ui.isLive)
+        let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
+        await open.scene.settle { window.quitSheet != nil }
+        let questionDuring = open.composition.bringQuitQuestionForward()
+        window.quitSheet?.cancel()
+        let decision = await open.scene.result(of: asking)
+        await open.close()
+
+        // Assert
+        #expect(!questionBefore)
+        #expect(afterTakingDown.0 == DetailsForm.none)
+        #expect(afterTakingDown.1)
+        #expect(afterTakingDown.2)
+        #expect(questionDuring)
+        #expect(decision == .stay)
+    }
+
     /// With every account's notifications on, quitting asks nothing.
     @Test func quitWithHealthyNotificationsAsksNothing() async throws {
         // Arrange

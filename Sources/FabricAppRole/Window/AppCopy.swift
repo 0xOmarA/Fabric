@@ -13,6 +13,31 @@ internal import FabricUI
 nonisolated package enum AppCopy {
     /// The window title.
     package static let windowTitle = "Fabric"
+    /// The question Quit asks, attached on top of a sheet that holds work, before AppKit may terminate
+    /// (`FabricApplication`, DESIGN.md 3.30.4).
+    package static let quitWithSheetTitle = "Quit Fabric?"
+    /// The button of that question that quits.
+    package static let quitWithSheetQuit = "Quit"
+    /// The button of that question that keeps Fabric open.
+    package static let quitWithSheetCancel = "Cancel"
+
+    /// What that question says about New Room's sheet.
+    package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
+    /// What that question says about Invite People's sheet.
+    package static let quitLosesInvitations = "The people you chose have not been invited yet. If you quit, no invitation is sent."
+    /// What that question says about a report's sheet.
+    package static let quitLosesReport = "Your report has not been sent. If you quit, it is lost."
+    /// What that question says about a sheet waiting for the person's password.
+    package static let quitCancelsAuthentication = "The action waiting for your password has not been carried out. If you quit, it is cancelled."
+
+    /// What that question says about the open sheet, by its title when it has one.
+    package static func quitWithSheet(named title: String) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            return "A sheet is still open in Fabric. If you quit, what you entered there is lost."
+        }
+        return "\u{201C}\(name)\u{201D} is still open. If you quit, what you entered there is lost."
+    }
     /// The conversation card while the shown account has no conversation selected (DESIGN.md 3.3.5).
     package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
