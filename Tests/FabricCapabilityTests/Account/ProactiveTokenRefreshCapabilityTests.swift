@@ -23,6 +23,8 @@ import Testing
 struct ProactiveTokenRefreshCapabilityTests {
     /// The access tokens' lifetime.
     static let lifetime = Duration.seconds(40)
+    /// `lifetime` as the listener states it in login and refresh answers, `expires_in_ms`.
+    static let statedLifetime: JSONValue = 40_000
     /// tuwunel issuing refresh tokens with hour-long access tokens (the listener states `lifetime`), no reuse grace.
     static let configuration = ServerConfiguration(
         tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(7_200), grace: .zero, expiredRefresh: .softLogout))
@@ -45,7 +47,7 @@ struct ProactiveTokenRefreshCapabilityTests {
             _ = try await listener.addRule(.exactPath(Self.refreshPath), .record)
             _ = try await listener.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/(login|refresh)$"),
-                .rewrite([.set(path: "expires_in_ms", value: .number(JSONNumber(Self.lifetime.components.seconds * 1_000)))]))
+                .rewrite([.set(path: "expires_in_ms", value: Self.statedLifetime)]))
             let signInStarted = app.time.continuous.now.offset
             _ = try await app.signIn(alice)
             let login = try #require(try await listener.log().compactMap(\.accessToken).first)
