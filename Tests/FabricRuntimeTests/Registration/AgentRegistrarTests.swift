@@ -34,11 +34,12 @@ struct AgentRegistrarTests {
         #expect(try await rig.preferences.stamp() == .present(RegistrationRig.own))
     }
 
-    /// Verification rejects a dormant agent of any reason, an agent reporting the instance seen before `register()`
-    /// and an agent whose pid is gone: one more unregister-register pair, then `notRunning(.noLiveAgent)`.
+    /// Verification rejects a dormant agent of any reason and an agent whose pid is gone: one more unregister-register
+    /// pair, then `notRunning(.noLiveAgent)`. (An agent of this build that this bundle runs and that is alive is never
+    /// removed: `aHealthyAgentIsKeptAndAccepted`.)
     @Test(arguments: [
         StandInAgent.staysDormant(.dormantUserTurnedOff), .staysDormant(.dormantNoAccounts), .staysDormant(.dormantNotTheRegisteredCopy),
-        .reusesTheOldInstance, .dies,
+        .dies,
     ])
     func verificationRejectsADormantAnOldOrADeadAgent(agent: StandInAgent) async throws {
         // Arrange
@@ -271,6 +272,95 @@ struct AgentRegistrarTests {
         #expect(try await rig.preferences.agentAccess() == .known(.off))
         #expect(sleepers == 0)
     }
+
+    /// Overlapping requests run one at a time (the stamp's own `agentStatusChanged`, the agent's report and an account
+    /// change arrive together): two reconciles that arrive while the first pass waits for the agent it started are
+    /// answered by one more pass after it, which accepts that agent; nothing is registered twice or removed.
+    @Test func overlappingRequestsAreAnsweredByOneMorePassAfterTheFirst() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly)
+        let registrar = rig.registrar(launchd)
+        let first = await rig.startReconcile(registrar)
+        let second = await rig.startReconcile(registrar)
+        let third = await rig.startReconcile(registrar)
+        let passesWhileTheFirstWaits = launchd.statusReads
+        guard case .reported(let row) = try await rig.agentStore.status() else {
+            Issue.record("the agent the first pass started reported nothing")
+            return
+        }
+
+        // Act
+        try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: row.instance, phase: .running)
+        await rig.time.advance(by: VerificationTiming.production.poll)
+        let states = [try await first.value.get(), try await second.value.get(), try await third.value.get()]
+
+        // Assert
+        let running = RegistrationState.running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build))
+        #expect(passesWhileTheFirstWaits == 1)
+        #expect(states == [running, running, running])
+        #expect(launchd.statusReads == 2)
+        #expect(launchd.calls == ["register"])
+    }
+
+    /// A pass cancelled while it waits for its agent (the app quits) ends with `cancelled`, and so does a request
+    /// waiting for its turn: a cancelled wait is never read as "no live agent", so nothing is unregistered or loaded
+    /// again and no `notRunning` is reported, and the quit waits for no launchd call.
+    @Test func aCancelledPassRemovesNothingAndReportsNoMissingAgent() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly)
+        let registrar = rig.registrar(launchd)
+        let running = await rig.startReconcile(registrar)
+        let waiting = await rig.startReconcile(registrar)
+        await rig.time.advance(by: .seconds(1))
+
+        // Act
+        waiting.cancel()
+        running.cancel()
+        let outcomes = [await running.value, await waiting.value]
+
+        // Assert
+        #expect(outcomes == [.failure(.cancelled), .failure(.cancelled)])
+        #expect(launchd.calls == ["register"])
+        #expect(rig.time.sleeperCount == 0)
+    }
+
+    /// Nothing removes a healthy agent: an agent of this build that this bundle runs (its pid confirmed) and that is
+    /// alive when the first window ends is kept and looked for again, never unregistered and loaded again (launchd
+    /// waits up to 20 s for a removed agent, and the agent's work stops meanwhile). Still launching, it is accepted once
+    /// it runs; one that kept the instance seen before `register()`, as an item Service Management already had loaded
+    /// does when its status lagged behind, is accepted at once.
+    @Test(arguments: HealthyAgent.allCases)
+    func aHealthyAgentIsKeptAndAccepted(agent: HealthyAgent) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let old = Array(repeating: UInt8(3), count: 16)
+        let launchd: LaunchdStandIn
+        switch agent {
+        case .stillLaunching:
+            launchd = rig.launchd(status: .notRegistered, agent: .launchesSlowly)
+        case .loadedWhileTheStatusLagged:
+            try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: old, phase: .running)
+            launchd = rig.launchd(status: .enabled, agent: .reusesTheOldInstance, scripted: [.notRegistered])
+        }
+        let reconciling = await rig.startReconcile(rig.registrar(launchd))
+
+        // Act
+        await rig.time.advance(by: RegistrationRig.bound)
+        if case .stillLaunching = agent, case .reported(let row) = try await rig.agentStore.status() {
+            try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: row.instance, phase: .running)
+        }
+        await rig.time.advance(by: RegistrationRig.bound)
+        let state = try await reconciling.value.get()
+
+        // Assert
+        #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
+        #expect(launchd.calls == ["register"])
+    }
 }
 
 /// The three ways PN-T22 reaches a registration.
@@ -355,4 +445,12 @@ enum ServingCase: CaseIterable, Sendable {
         case .onDemand: .deliveryOff
         }
     }
+}
+
+/// A healthy agent the first verification window does not accept.
+enum HealthyAgent: CaseIterable, Sendable {
+    /// Alive and still launching.
+    case stillLaunching
+    /// Running with the instance seen before `register()`: the item was loaded although its status said otherwise.
+    case loadedWhileTheStatusLagged
 }

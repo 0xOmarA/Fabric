@@ -100,7 +100,7 @@ struct TestVFSTests {
         let beforeDurable = store.world.ledger
         try await store.writer.insertProbe(label: "durable")
         let durable = store.world.ledger.since(beforeDurable)
-        _ = try await WALCheckpointer(store: store.fixture.store, profile: .host).truncate()
+        _ = try await WALCheckpointer(writer: store.writer, profile: .host).truncate()
         let beforeRestart = store.world.ledger
         try await store.writer.insertProbe(label: "restart", flush: .deferred)
         let restart = store.world.ledger.since(beforeRestart)
@@ -126,7 +126,7 @@ struct TestVFSTests {
         let before = store.world.ledger
 
         // Act
-        let outcome = try await WALCheckpointer(store: store.fixture.store, profile: .host).truncate()
+        let outcome = try await WALCheckpointer(writer: store.writer, profile: .host).truncate()
         let checkpoint = store.world.ledger.since(before)
 
         // Assert

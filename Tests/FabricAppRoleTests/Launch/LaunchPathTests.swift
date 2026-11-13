@@ -94,6 +94,31 @@ struct LaunchPathTests {
         #expect(end == .quit)
     }
 
+    /// The launch's first-frame deadline is work of the composition, counted in the scene's activity: once the launch
+    /// rests at its gate with no refresh, the deadline's sleep is parked on the scene's clock, `firstFrameDeadline`
+    /// ahead, by a tracked task, so the rest waited for it and the advance that follows reaches it. A composition built
+    /// outside the activity (as the app and every test build it) ran the deadline as a plain task, which the rest did
+    /// not wait for: its sleep had no task label, and it could park only after an advance had already moved the clock.
+    @Test func theFirstFrameDeadlineSleepsAsATrackedTaskOfTheComposition() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        scene.frames.covered = true
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        _ = await scene.rest()
+        let now = scene.time.continuous.now.offset
+        let deadlines = scene.time.continuous.sleepers.filter { $0.deadline - now == AppComposition.firstFrameDeadline }
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(deadlines.count == 1)
+        #expect(deadlines.first?.label != nil, "\(deadlines)")
+        #expect(end == .quit)
+    }
+
     /// A quit while the launch still waits for its first frame ends the run at once, without a refresh and without
     /// waiting for the launch's deadline (the clock does not move): the runtime is never started and no request leaves.
     @Test func aQuitBeforeAnyRefreshEndsTheRunAtOnceWithoutStartingTheRuntime() async throws {

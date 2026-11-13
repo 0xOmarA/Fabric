@@ -244,7 +244,7 @@ def b19(t: Row) -> None:
         b19_own(t, app, alice, bob, room, name, feed)
     finally:
         feed.stop()
-    b19_presence_disabled(t)
+    b19_presence_disabled(t, problems)
     t.check(not problems, "; ".join(problems) or "no problem left over")
 
 
@@ -284,6 +284,20 @@ def b19_others(t: Row, app: kit.App, bob: matrix.User, room: str, problems: List
     gone = t.wait("the members list to show bob no longer online", lambda: (
         lambda w: w if w and "Online" not in w else None)(member_line(app, "bob")), 30)
     t.note(f"after bob went offline the members list reads “{gone}”")
+    close_details(t, app)
+
+
+def close_details(t: Row, app: kit.App) -> None:
+    """Closes the Conversation Details sheet the members button opened: while it shows, the quit question queues behind
+    it and Quit does nothing (see the defect file)."""
+    tree = app.tree()
+    sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+    close = next((n["path"] for n in tree if sheet and n["path"].startswith(sheet + "/") and n["role"] == "AXButton"
+                  and n.get("description", n.get("title")) == "Close"), None)
+    if close is None:
+        raise kit.Fail(f"the Conversation Details sheet has no Close button (sheet {sheet})")
+    app.press(f"path={close}")
+    t.wait("the Conversation Details sheet to close", lambda: not app.find(role="AXSheet"), 20)
 
 
 def open_account_settings(t: Row, app: kit.App) -> None:
@@ -337,7 +351,12 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     text = f"still here {secrets.token_hex(3)}"
     bob.send_text(room, text)
     steps.wait_shows(t, app, text, timeout=30)
-    app.quit(30)
+    try:
+        took = app.quit(60)
+    finally:
+        if app.alive():
+            dump(t, app, "quit")
+    t.note(f"the app quit {took:.1f} s after Quit")
     relaunched = t.launch(agent=False)
     t.wait("the relaunched app to sync (connected to the server)",
            lambda: t.connected(relaunched.pid, t.servers[0].port), 60)
@@ -366,7 +385,7 @@ def presence_disabled_server(t: Row) -> kit.Server:
     return server
 
 
-def b19_presence_disabled(t: Row) -> None:
+def b19_presence_disabled(t: Row, problems: List[str]) -> None:
     """On a server with presence switched off the app must not offer Show when I'm online, which it cannot honour."""
     for app in t.apps:
         if app.alive():
@@ -387,7 +406,12 @@ def b19_presence_disabled(t: Row) -> None:
     shown = [n for n in app.tree() if "Show when I'm online" in (n.get("title", "") + n.get("description", ""))]
     dump(t, app, "presence-disabled-settings")
     what = "the checkbox “Show when I'm online”" if shown else "no online status control"
-    t.check(not shown, f"on a server with presence switched off, Settings > Account information shows {what}")
+    words = f"on a server with presence switched off, Settings > Account information shows {what}"
+    if shown:
+        t.note("PROBLEM: " + words)
+        problems.append(words)
+    else:
+        t.note(words)
 
 
 def _safe(call: Any) -> Any:

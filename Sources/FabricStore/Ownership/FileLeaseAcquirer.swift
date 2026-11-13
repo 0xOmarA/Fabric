@@ -75,7 +75,11 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         guard case .failed(.heldBy) = first, case .untilReleased = wait else {
             return first
         }
+        /* Booked before the task parks and taken out of the book once it runs again, so the book never shows a wait
+           whose task is already busy as gone, nor one about to end as still blocked by its holder. */
+        let wait = OwnerLockBook.process.waitBegan(for: store.paths.ownerLock.path(percentEncoded: false), by: process)
         let attempt = await DedicatedThread.run(.holder) { LockFile.lock(store.paths.ownerLock, wait: .untilReleased) }
+        OwnerLockBook.process.waitEnded(wait)
         return await DedicatedThread.run(.localWork) { [self] in owning(store, as: role, attempt: attempt) }
     }
 
@@ -84,7 +88,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         let lock: LockDescriptor
         switch attempt {
         case .locked(let handle):
-            lock = LockDescriptor(handle)
+            lock = LockDescriptor(handle, path: store.paths.ownerLock.path(percentEncoded: false), holder: process)
             LockFile.writeRecord(
                 HolderIdentity(pid: process.pid, role: role, build: build, instance: process.instance),
                 to: handle)
@@ -96,7 +100,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
             return .failed(.store(failure))
         }
         do {
-            let generation = try checkAndBump(store, as: role)
+            let generation = try checkAndBump(store, as: role, holding: lock)
             emptySpill(store.paths)
             prepareCacheDirectory(store.paths)
             return .acquired(lock, generation)
@@ -109,7 +113,9 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     /// Steps 3 and 4: the read-only schema and lifecycle checks, then the generation bump, followed by the generic
     /// crash point `lease.afterBump` (DC 20.3): a `fail` or `halt` there leaves the bumped generation in the file and
     /// releases the lock, as a kill before the lease was handed back would.
-    private func checkAndBump(_ store: StoreLocation, as role: ProcessRole) throws(OwnershipFailure) -> OwnershipGeneration {
+    private func checkAndBump(_ store: StoreLocation, as role: ProcessRole, holding lock: LockDescriptor) throws(OwnershipFailure)
+        -> OwnershipGeneration
+    {
         let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role), census: census)
         let inspection: Inspection
         do {
@@ -126,7 +132,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
             throw .storeNotInitialized
         }
         do {
-            let writer = try opener.open(store.paths.store, as: .writer, mode: .existingOnly)
+            let writer = try opener.open(store.paths.store, as: .writer(.owner(store.paths, lock)))
             defer { writer.close() }
             let generation = try bump(on: writer, as: role)
             try CrashSite.reach(CommitBoundary.leaseAfterBump(file: store.paths.store))
@@ -141,7 +147,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     private func inspect(_ store: StoreLocation, as role: ProcessRole, opener: ConnectionOpener) throws(StoreFailure)
         -> Inspection
     {
-        let connection = try opener.open(store.paths.store, as: .inspection, mode: .existingOnly)
+        let connection = try opener.open(store.paths.store, as: .inspection)
         defer { connection.close() }
         let verdict = SchemaVerdict(
             records: try SchemaCatalog.records(on: connection), modules: modules, build: build,

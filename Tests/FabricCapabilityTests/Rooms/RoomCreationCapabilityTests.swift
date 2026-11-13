@@ -23,8 +23,8 @@ struct RoomCreationCapabilityTests {
     /// through the address and reads her invite and her name in the room's history; at tuwunel the address resolves to
     /// the room and its state holds her name, topic, public join rule, canonical address and encryption; the window
     /// shows the room under its name.
-    @Test func createRoomFromNewGroupOrRoomReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func createRoomFromNewGroupOrRoomReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -65,8 +65,8 @@ struct RoomCreationCapabilityTests {
     /// membership there an invite marked direct, and her `m.direct` lists the room under him; Bob's nio is invited and,
     /// once he joined, reads her direct invite in the room's history; the window shows the conversation, listed as
     /// direct.
-    @Test func directMessageFromNewMessageReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func directMessageFromNewMessageReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

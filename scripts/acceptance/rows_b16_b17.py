@@ -214,7 +214,7 @@ def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
 # MARK: B16
 
 
-@row("B16", "Favourites, low priority, server notices", unlocked=True)
+@row("B16", "Favourites, low priority, server notices")
 def b16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -342,7 +342,7 @@ def b16(t: Row) -> None:
 # MARK: B17
 
 
-@row("B17", "Stickers, image packs, recent emoji", unlocked=True)
+@row("B17", "Stickers, image packs, recent emoji")
 def b17(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
