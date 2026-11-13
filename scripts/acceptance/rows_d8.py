@@ -87,6 +87,7 @@ class Proxy:
         self.sync_open.set()
         self.hold_after_join: Optional[str] = None
         self.strip_invite: set = set()
+        self.strip_all_invites = False
         self.refuse_claims: set = set()
         self.requests: List[Dict[str, Any]] = []
         self.dropped = 0
@@ -105,7 +106,11 @@ class Proxy:
 
             do_PUT = do_POST = do_DELETE = do_HEAD = do_OPTIONS = do_GET
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        class Quiet(ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                pass  # a client that drops a kept-alive connection (or the proxy dropping it while down)
+
+        self.server = Quiet(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         t.watches.append(self)
@@ -252,14 +257,14 @@ class Proxy:
             entry["raw"] = body[:20000]
 
     def rewrite(self, method: str, bare: str, data: bytes) -> bytes:
-        if bare.endswith("/sync") and self.strip_invite:
+        if bare.endswith("/sync") and (self.strip_invite or self.strip_all_invites):
             try:
                 answer = json.loads(data)
             except ValueError:
                 return data
             changed = False
             for room, invited in answer.get("rooms", {}).get("invite", {}).items():
-                if room not in self.strip_invite:
+                if room not in self.strip_invite and not self.strip_all_invites:
                     continue
                 events = invited.get("invite_state", {}).get("events", [])
                 kept = [e for e in events if e.get("type") != "m.room.encryption"]
@@ -646,10 +651,10 @@ class McpClient:
         self.next_id = 0
         t.watches.append(self)
 
-    def call(self, command: str, timeout: float = 90, **args: Any) -> Dict[str, Any]:
+    def call(self, verb: str, timeout: float = 90, **args: Any) -> Dict[str, Any]:
         self.next_id += 1
         assert self.process.stdin is not None and self.process.stdout is not None
-        self.process.stdin.write(json.dumps({"id": self.next_id, "cmd": command, "args": args}) + "\n")
+        self.process.stdin.write(json.dumps({"id": self.next_id, "cmd": verb, "args": args}) + "\n")
         self.process.stdin.flush()
         answer: Dict[str, Any] = {}
         done = threading.Event()
@@ -667,9 +672,9 @@ class McpClient:
                     return
         threading.Thread(target=read, daemon=True).start()
         if not done.wait(timeout):
-            raise Fail(f"MCP {command} did not answer within {timeout:g} s: {self.log.read_text()[-500:]}")
+            raise Fail(f"MCP {verb} did not answer within {timeout:g} s: {self.log.read_text()[-500:]}")
         if not answer.get("ok"):
-            raise Fail(f"MCP {command} failed: {answer.get('error')}")
+            raise Fail(f"MCP {verb} failed: {answer.get('error')}")
         return answer.get("result") or {}
 
     def tool(self, name: str, **arguments: Any) -> Dict[str, Any]:
@@ -850,7 +855,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
-    parts.run("edit", text_part("the edit", edited, do_edit))
+    if not parts.run("edit", text_part("the edit", edited, do_edit)):
+        t.note("edit: blocked by the app, already recorded (messages.md entry 4: the row's Edit action fails)")
 
     def react() -> str:
         perform(t, app, theirs, "React")
@@ -874,7 +880,9 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             if event["type"] == "m.room.encrypted" else {}
         return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
-    parts.run("reaction", react)
+    if not parts.run("reaction", react):
+        t.note("reaction: blocked by the app, already recorded (messages.md entry 5, b16-b17.md entry D6: the emoji "
+               "picker's cells have no Accessibility elements)")
 
     def delete() -> str:
         doomed = f"to be deleted {tag()}"
@@ -1035,9 +1043,11 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     def just_joined() -> str:
         other = f"Just joined {tag()}"
+        proxy.strip_all_invites = True  # before the room exists: the app's long poll answers the invitation at once
         second = bob1.call("create_room", name=other, invite=[alice.user_id], encrypted=True)["room_id"]
         rooms[second] = other
         proxy.strip_invite.add(second)
+        proxy.strip_all_invites = False
         proxy.hold_after_join = second
         words = f"first words in a new room {tag()}"
         typed.append(words)
