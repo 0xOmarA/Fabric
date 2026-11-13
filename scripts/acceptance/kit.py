@@ -31,7 +31,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import backends
 import matrix
@@ -626,9 +626,10 @@ def check_accessibility() -> None:
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
 
-    def __init__(self, folder: Path, port: int):
+    def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
         self.port = port
+        self.extra_config = list(extra_config)
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
@@ -645,7 +646,7 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ]) + "\n")
+        ] + self.extra_config) + "\n")
         log = open(self.folder / "tuwunel.log", "w")
         self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, start_new_session=True)
@@ -686,8 +687,13 @@ class SynapseServer(Server):
         shutil.copytree(template / "db", self.folder / "db")
         self.secret = secrets.token_hex(16)
         config = write_synapse_config(self.folder, self.port, self.secret)
+        configs = ["-c", str(config)]
+        if self.extra_config:
+            extra = self.folder / "extra.yaml"
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
         log = open(self.folder / "synapse.log", "w")
-        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
                                         stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
@@ -704,6 +710,17 @@ class SynapseServer(Server):
         user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret)
         self.users[localpart] = user
         return user
+
+    def register_admin(self, localpart: str) -> matrix.User:
+        """A server admin through the shared secret, for a row's checks through Synapse's admin API."""
+        user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret, admin=True)
+        self.users[localpart] = user
+        return user
+
+    @property
+    def oidc_callback(self) -> str:
+        """Where an OpenID Connect provider sends the browser back to this Synapse: the redirect URI a stand-in accepts."""
+        return f"{self.url}/_synapse/client/oidc/callback"
 
 
 def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
@@ -1169,10 +1186,12 @@ class Row:
 
     # Parts
 
-    def server(self) -> Server:
-        """A new homeserver of the run's kind (`Instance.homeserver`) on the instance's next port."""
+    def server(self, extra_config: Sequence[str] = ()) -> Server:
+        """A new homeserver of the run's kind (`Instance.homeserver`) on the instance's next port. `extra_config`: for
+        tuwunel, lines added to its `[global]` section; for Synapse, YAML lines of a second configuration file whose
+        top-level keys replace the runner's (`password_config: {enabled: false}`)."""
         kind = SynapseServer if self.instance.homeserver == "synapse" else Server
-        server = kind(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+        server = kind(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers), extra_config)
         self.servers.append(server.start())
         return server
 
