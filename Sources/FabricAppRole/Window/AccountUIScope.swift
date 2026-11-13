@@ -425,8 +425,10 @@ package final class AccountUIScope {
     /// that loses nothing when it goes (the first-run pages with their wait for another device, the details sheet, an
     /// informing message, an open menu, a profile card, the composers' suggestions) is taken down, newest first, as the
     /// departure takes it down; with `everything` also what holds work (a form, a question), once the person chose to
-    /// quit over it or the session ends. Its windows of their own stay (View Source, verification, galleries, the media
-    /// viewers, the call surfaces, Settings' panes and the profile panel), and the scope stays live, so the quit question
+    /// quit over it or the session ends. The verification sheet is not taken down here: the window closes it through its
+    /// own close first (`MainWindowController.clearForQuit(everything:)`), which cancels its flow at the other device. Its
+    /// windows of their own stay (View Source, galleries, the media viewers, the call surfaces, Settings' panes and the
+    /// profile panel), and the scope stays live, so the quit question
     /// registers with it and an answer of Cancel leaves the account as it was otherwise.
     package func closeForQuit(everything: Bool) {
         let kinds = everything ? Self.losesNothingAtQuit.union(Self.holdsWorkAtQuit) : Self.losesNothingAtQuit

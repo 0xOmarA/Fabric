@@ -28,10 +28,10 @@ struct EditLifetimeCompositionTests {
         try #require(bench.window.timeline.displayed.first { $0.id == .item(.event(own)) })
     }
 
-    /// Cancel under the box ends the edit with nothing recorded: the editor goes from the row and from the table's
-    /// accessibility children, the box keeps its draft and takes the focus back. While the edit is open VoiceOver finds the
-    /// editor right after its row among the table's children, though it floats over the row outside the table.
-    @Test func cancelEndsTheEditAndVoiceOverFindsTheEditorBesideItsRow() async throws {
+    /// Cancel under the box ends the edit with nothing recorded: the editor goes from the row and from the message's
+    /// accessibility parts, the box keeps its draft and takes the focus back. While the edit is open VoiceOver finds the
+    /// editor as the last part of the edited message's element, though it floats over the row outside the table.
+    @Test func cancelEndsTheEditAndVoiceOverFindsTheEditorInItsMessage() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
@@ -46,10 +46,8 @@ struct EditLifetimeCompositionTests {
         let editor = try #require(pane.inlineEditor)
         editor.composer.textView.insertText(" maybe", replacementRange: NSRange(location: 0, length: 0))
         table.layoutSubtreeIfNeeded()
-        let children = table.accessibilityChildren() ?? []
-        let rowView = table.rowView(atRow: index, makeIfNecessary: false)
-        let editorPosition = children.firstIndex { ($0 as AnyObject) === editor.view }
-        let rowPosition = children.firstIndex { ($0 as AnyObject) === rowView }
+        let message = try #require((table.view(atColumn: 0, row: index, makeIfNecessary: false) as? TimelineRowCell)?.element)
+        let parts = message.accessibilityChildren() ?? []
         let parent = editor.view.accessibilityParent() as AnyObject?
 
         // Act
@@ -57,14 +55,14 @@ struct EditLifetimeCompositionTests {
         let rest = await bench.scene.rest()
         let kinds = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
         let after = (
-            editor: pane.inlineEditor, drawn: window.timeline.inlineEditor, listed: (table.accessibilityChildren() ?? []).contains { ($0 as AnyObject) === editor.view },
+            editor: pane.inlineEditor, drawn: window.timeline.inlineEditor, listed: (message.accessibilityChildren() ?? []).contains { ($0 as AnyObject) === editor.view },
             focused: window.window?.firstResponder === composer.textView, draft: composer.textView.string
         )
         await bench.close()
 
         // Assert
-        #expect(editorPosition != nil && rowPosition != nil && editorPosition == rowPosition.map { $0 + 1 }, "\(children)")
-        #expect(parent === table)
+        #expect((parts.last as AnyObject?) === editor.view, "\(parts)")
+        #expect(parent === message)
         #expect(after.editor == nil && after.drawn == nil && !after.listed)
         #expect(after.focused && after.draft == "half a thought")
         #expect(rest == .resting)

@@ -27,6 +27,8 @@ nonisolated package struct NotificationFacts: Sendable {
     private let readers: ReaderPool
     /// The process's delivery health.
     private let board: HealthBoard
+    /// Where the account's delivery health is read: the board's latest reading, or the window's held one.
+    private let health: NotificationHealthSource
     /// The background-delivery preference.
     private let preferences: DevicePreferences
     /// The agent registration as last seen.
@@ -34,12 +36,14 @@ nonisolated package struct NotificationFacts: Sendable {
 
     /// The facts of `account` (whose user is `user`) over its `readers`, the process's `board`, `preferences` and `agent`.
     package init(
-        user: UserId, account: AccountKey, readers: ReaderPool, board: HealthBoard, preferences: DevicePreferences, agent: AgentStatusBoard
+        user: UserId, account: AccountKey, readers: ReaderPool, board: HealthBoard, preferences: DevicePreferences, agent: AgentStatusBoard,
+        health: NotificationHealthSource = .board
     ) {
         self.user = user
         self.account = account
         self.readers = readers
         self.board = board
+        self.health = health
         self.preferences = preferences
         self.agent = agent
     }
@@ -60,7 +64,11 @@ nonisolated package struct NotificationFacts: Sendable {
         }
         let background = await backgroundPreference()
         let agentFacts = agent.agent(preference: background)
-        let health = await board.health(of: account)
+        let health: DeliveryHealth =
+            switch self.health {
+            case .board: await board.health(of: account)
+            case .held(let read): await read()
+            }
         let summary = stored.summary
         let everythingOff = summary.everythingOff
         let effective = EffectiveNotificationState(
@@ -123,4 +131,13 @@ nonisolated package enum NotificationFactsReading: Sendable, Equatable {
     case read(NotificationSettingsSnapshot)
     /// The account's store could not be read.
     case unreadable(StoreFailure)
+}
+
+/// Where `NotificationFacts` reads the account's delivery health.
+nonisolated package enum NotificationHealthSource: Sendable {
+    /// The health board's latest reading: the quit sheet's, which decides on what is true when the user quits.
+    case board
+    /// The health the window holds (`AccountHealthBanner.heldHealth`, `DeliveryNoticeHold`): the notifications pane's,
+    /// which says what the window shows and never a health that came and went.
+    case held(@Sendable () async -> DeliveryHealth)
 }

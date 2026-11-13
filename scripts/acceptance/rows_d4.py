@@ -307,9 +307,11 @@ Pick = Callable[[Dict[str, Any], List[Dict[str, Any]]], bool]
 
 
 def window(app: kit.App, pick: Pick) -> Tuple[str, List[Dict[str, Any]]]:
-    """The path and the elements of the first window `pick` accepts, read in one tree; ("", []) when none does."""
+    """The path and the elements of the first window `pick` accepts, read in one tree; ("", []) when none does. Sheets
+    count after the windows: the verification flow is a sheet on the main window (develop 9d9d0b389)."""
     tree = app.tree()
-    for top in (n for n in tree if n["role"] == "AXWindow" and "/" not in n["path"]):
+    tops = [n for n in tree if n["role"] == "AXWindow" and "/" not in n["path"]] + [n for n in tree if n["role"] == "AXSheet"]
+    for top in tops:
         kids = [n for n in tree if n["path"].startswith(top["path"] + "/")]
         if pick(top, kids):
             return top["path"], kids

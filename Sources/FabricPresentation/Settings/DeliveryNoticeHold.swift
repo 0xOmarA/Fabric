@@ -1,13 +1,15 @@
 package import FabricRuntime
 
-/// The delivery facts the window's notices are drawn from (DESIGN.md 3.20.1): the account's delivery health, every
-/// problem beside it, and the catch-up's progress, as the health board and the agent's registration give them.
+/// The delivery facts the window's notices are drawn from (DESIGN.md 3.20.1): the board's delivery health, the delivery
+/// health with the agent's registration problems merged in, every problem beside it, and the catch-up's progress.
 ///
 /// ```swift
-/// let facts = DeliveryNoticeFacts(delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
+/// let facts = DeliveryNoticeFacts(health: .catchingUp(.slowLink), delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
 /// ```
 nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
-    /// The delivery health.
+    /// The health board's delivery health, as the notifications pane words it with the agent's state beside it.
+    package let health: DeliveryHealth
+    /// The delivery health the window's card and lines show: the board's, or the agent's registration problem.
     package let delivery: DeliveryHealth
     /// Every delivery problem, the ones `delivery` hides included.
     package let problems: [DeliveryProblem]
@@ -15,10 +17,11 @@ nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
     package let catchingUp: CatchUpProgress?
 
     /// Nothing to tell: healthy, no problem, not catching up.
-    package static let quiet = DeliveryNoticeFacts(delivery: .healthy, problems: [], catchingUp: nil)
+    package static let quiet = DeliveryNoticeFacts(health: .healthy, delivery: .healthy, problems: [], catchingUp: nil)
 
     /// Facts of their parts.
-    package init(delivery: DeliveryHealth, problems: [DeliveryProblem], catchingUp: CatchUpProgress?) {
+    package init(health: DeliveryHealth, delivery: DeliveryHealth, problems: [DeliveryProblem], catchingUp: CatchUpProgress?) {
+        self.health = health
         self.delivery = delivery
         self.problems = problems
         self.catchingUp = catchingUp
@@ -26,8 +29,8 @@ nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
 }
 
 /// Holds the delivery facts the window's notices show (DESIGN.md 3.20.1), so no notice appears, changes or goes for a
-/// moment: the card, the footer's lines, the notifications banner along the window's foot and the card's VoiceOver
-/// announcement all follow `shown`, never the board's latest reading.
+/// moment: the card, the footer's lines, the notifications banner along the window's foot, the card's VoiceOver
+/// announcement and the notifications pane's sentence all follow `shown`, never the board's latest reading.
 ///
 /// New facts are shown once they have held for `settle`; facts already shown stay at least `minimumShown` before any
 /// other facts replace them, nothing included. Facts that come and go within `settle` are never shown, however often

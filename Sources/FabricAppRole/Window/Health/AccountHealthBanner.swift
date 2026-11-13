@@ -50,6 +50,11 @@ package final class AccountHealthBanner {
     private let holdWake = ModelTasks()
     /// The clock the hold is read on.
     private let clock: OpenedClock
+    /// The board's delivery health as the hold shows it: what the notifications pane says (`AccountSettings`), so no place
+    /// in the app reacts to a health that came and went.
+    package private(set) var heldHealth = DeliveryHealth.healthy
+    /// Called whenever `heldHealth` changed.
+    package var heldHealthChanged: () -> Void = {}
     /// The facts as last shown.
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
@@ -183,7 +188,7 @@ package final class AccountHealthBanner {
         case .some(.unrecognized), .none: preference = .off
         }
         let facts = DeliveryNoticeFacts(
-            delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
+            health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
         let next = hold.read(facts, at: inputs.time.continuousNow)
         showHeld(next: next)
@@ -193,6 +198,10 @@ package final class AccountHealthBanner {
     /// decision is due, replacing any earlier wake.
     private func showHeld(next: ContinuousClock.Instant?) {
         let shown = hold.shown
+        if shown.health != heldHealth {
+            heldHealth = shown.health
+            heldHealthChanged()
+        }
         if shown.delivery != delivery || shown.problems != problems || shown.catchingUp != catchingUp {
             delivery = shown.delivery
             problems = shown.problems

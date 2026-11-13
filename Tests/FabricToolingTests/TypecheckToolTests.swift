@@ -79,6 +79,34 @@ struct TypecheckToolTests {
         #expect(Self.errors(in: output.text) == breaks, "\(output.text)")
     }
 
+    /// A library's flags come from a library of the plain kind when there is one, never from one with main-actor default
+    /// isolation or an implicit import, however many arguments it has; when only such a library is kept, its flags lose
+    /// those settings. (2026-11-13: FabricUI's flags made a Swift Testing macro expansion in FabricJSONTests main-actor
+    /// isolated, and the check failed a clean target.)
+    @Test func aLibrarysFlagsNeverCarryMainActorIsolationOrImplicitImports() async throws {
+        // Arrange
+        let main = #"["swiftc", "-module-name", "FabricUI", "-default-isolation", "MainActor", "-Xfrontend", "-import-module", "-Xfrontend", "AppKit", "-g", "-Onone"]"#
+        let plain = #"["swiftc", "-module-name", "FabricCore", "-g"]"#
+        let program = """
+            import importlib.util, json, sys
+            spec = importlib.util.spec_from_file_location("tool", sys.argv[1])
+            tool = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(tool)
+            print(json.dumps([tool.library_flags({"FabricUI": \(main), "FabricCore": \(plain)}), tool.library_flags({"FabricUI": \(main)})]))
+            """
+
+        // Act
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/python3"), arguments: ["-I", "-c", program, Tooling.script("lib/typecheck-tests.py").path(percentEncoded: false)])
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(
+            result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                == #"[["FabricCore", ["swiftc", "-module-name", "FabricCore", "-g"]], ["FabricUI", ["swiftc", "-module-name", "FabricUI", "-g", "-Onone"]]]"#,
+            "\(result.standardOutput)\(result.standardError)")
+    }
+
     /// Appends ``planted`` to the first Swift file of `folder` and returns the two errors the compiler must print, each as
     /// `path:line` and its message.
     static func plant(in folder: URL) throws -> Set<String> {

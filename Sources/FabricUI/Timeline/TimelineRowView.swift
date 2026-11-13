@@ -52,6 +52,10 @@ package final class TimelineRowView: NSTableRowView {
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
+    /// The click target over the run's sender picture: opens their profile (3.13.3).
+    package let senderPictureTarget = SenderTargetView()
+    /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
+    package let senderNameTarget = SenderTargetView()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -143,9 +147,16 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton,
+            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
         ] as [NSView] {
             addSubview(view)
+        }
+        for target in [senderPictureTarget, senderNameTarget] {
+            target.isHidden = true
+            target.hideFromVoiceOver(because: .rowAction)
+            target.onOpen = { [weak self] user in
+                self?.openSender(user)
+            }
         }
         fixButton.isBordered = false
         fixButton.target = self
@@ -284,7 +295,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton,
+            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
         ] + previewCards
     }
 
@@ -399,6 +410,24 @@ package final class TimelineRowView: NSTableRowView {
     /// Whether the row shows an avatar (tests read it).
     package var showsAvatar: Bool {
         !avatar.isHidden
+    }
+
+    /// The run's avatar's frame in the row while it shows (tests click it).
+    package var avatarFrame: NSRect? {
+        avatar.isHidden ? nil : avatar.frame
+    }
+
+    /// A media row's box frame in the row while it shows (tests click it).
+    package var mediaFrame: NSRect? {
+        media.isHidden ? nil : media.frame
+    }
+
+    /// The first reaction pill's frame in the row while pills show (tests click it).
+    package var firstPillFrame: NSRect? {
+        guard !pills.isHidden, let pill = pills.buttons.first else {
+            return nil
+        }
+        return convert(pill.bounds, from: pill)
     }
 
     /// What the run's avatar shows (tests read it): the sender's photo once decoded, else their default avatar.
@@ -556,6 +585,7 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             avatar.isHidden = true
         }
+        placeSenderTargets(over: drawing)
         if let shown = drawing.introAvatar {
             introAvatar.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
@@ -699,6 +729,7 @@ package final class TimelineRowView: NSTableRowView {
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
+        inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
         messageText.show(nil)
@@ -708,6 +739,8 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        senderPictureTarget.isHidden = true
+        senderNameTarget.isHidden = true
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
@@ -785,14 +818,54 @@ package final class TimelineRowView: NSTableRowView {
         configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
 
-    /// A secondary click opens the row's message menu as Slack's card at the pointer (C65), through the timeline, which
-    /// keeps the row's hover look while it shows; an unsent message's is its fix menu (DESIGN 3.12.3). Without a timeline
-    /// to show the card, the menu shows as the system's.
+    /// A secondary click (a right click, a two-finger tap, a control-click) anywhere on the message opens its context
+    /// menu, an ordinary menu at the pointer as Slack's is (owner, 2026-11-13): the message menu's items (`messageMenu`),
+    /// led by Open Link and Copy Link Address when the click was on a link (Open Link alone on a pill). AppKit shows the
+    /// menu; the row keeps its hover look while it is open. An unsent message's is its fix menu (DESIGN 3.12.3). The
+    /// More button of the hover bar keeps opening the same items as Slack's card.
     package override func menu(for event: NSEvent) -> NSMenu? {
-        if configuration?.handler?.openMessageMenu(of: self, at: event.locationInWindow) == true {
+        guard let menu = messageMenu() else {
             return nil
         }
-        return messageMenu()
+        if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {
+            var leading: [NSMenuItem] = []
+            let open = NSMenuItem(title: L10n.actionOpenLink(), action: #selector(openLink(_:)), keyEquivalent: "")
+            open.target = self
+            open.representedObject = ContextLink(target: target)
+            leading.append(open)
+            if case .link(let link) = target {
+                let copy = NSMenuItem(title: L10n.actionCopyLinkAddress(), action: #selector(copyLinkAddress(_:)), keyEquivalent: "")
+                copy.target = self
+                copy.representedObject = link.url.rawValue
+                leading.append(copy)
+            }
+            leading.append(.separator())
+            for (index, item) in leading.enumerated() {
+                menu.insertItem(item, at: index)
+            }
+        }
+        menu.delegate = self
+        return menu
+    }
+
+    /// Where Copy Link Address writes: the general pasteboard; tests give one of their own.
+    package var linkPasteboard = NSPasteboard.general
+
+    /// Open Link from the context menu: the link or pill opens as a click on it does.
+    @objc private func openLink(_ sender: NSMenuItem) {
+        guard let link = sender.representedObject as? ContextLink else {
+            return
+        }
+        configuration?.handler?.open(link.target)
+    }
+
+    /// Copy Link Address from the context menu.
+    @objc private func copyLinkAddress(_ sender: NSMenuItem) {
+        guard let address = sender.representedObject as? String else {
+            return
+        }
+        linkPasteboard.clearContents()
+        linkPasteboard.setString(address, forType: .string)
     }
 
     /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open,
@@ -844,6 +917,13 @@ package final class TimelineRowView: NSTableRowView {
                     return true
                 })
         }
+        if let sender = TimelineRowHeader.header(of: configuration.item.content)?.sender {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.actionsShowProfile()) { [weak self] in
+                    TimelineMessageElement.afterAnswering { self?.openSender(sender) }
+                    return true
+                })
+        }
         return actions
     }
 
@@ -870,6 +950,9 @@ package final class TimelineRowView: NSTableRowView {
         if !repliesBar.isHidden {
             views.append(repliesBar)
         }
+        if let inlineEditor, !inlineEditor.isHiddenOrHasHiddenAncestor {
+            views.append(inlineEditor)
+        }
         // A control's element is its cell, which AppKit serves to an assistive application; the control itself reads
         // as an element of unknown role from outside (`VoiceOverGroup.element(of:)`).
         let elements = views.map(VoiceOverGroup.element(of:))
@@ -893,6 +976,10 @@ package final class TimelineRowView: NSTableRowView {
     package var messageElement: TimelineMessageElement? {
         subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
+    /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
+    package weak var inlineEditor: NSView?
 
     /// The parent of the row's parts.
     private var accessibilityHost: NSView {
@@ -985,6 +1072,35 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap button was pressed.
     @objc private func loadMissing(_ sender: Any?) {
         perform(.loadMissing)
+    }
+
+    /// Places the click targets over the run's sender picture and name (3.13.3): shown only on a run's first row of a
+    /// message from a person, over the picture the row draws and over the line that names them.
+    private func placeSenderTargets(over drawing: RowDrawing) {
+        let sender = configuration.flatMap { TimelineRowHeader.header(of: $0.item.content)?.sender }
+        guard let sender, let shown = drawing.avatar, shown.user == sender.rawValue else {
+            senderPictureTarget.isHidden = true
+            senderNameTarget.isHidden = true
+            return
+        }
+        senderPictureTarget.sender = sender
+        senderPictureTarget.part = .picture
+        senderPictureTarget.frame = shown.frame
+        senderPictureTarget.isHidden = false
+        if let name = drawing.lines.first(where: { $0.style == .sender && $0.text == shown.name }), name.frame.width > 0 {
+            senderNameTarget.sender = sender
+            senderNameTarget.part = .name(font: RowLineStyle.sender.font, colour: RowLineStyle.sender.color)
+            senderNameTarget.frame = name.frame
+            senderNameTarget.isHidden = false
+        } else {
+            senderNameTarget.isHidden = true
+        }
+    }
+
+    /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
+    /// pill of them opens it, the card where a click was, the person page otherwise.
+    private func openSender(_ user: UserId) {
+        configuration?.handler?.open(.mention(.user(user)))
     }
 
     /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
@@ -1139,6 +1255,30 @@ nonisolated package enum RowFocus: Sendable, Equatable {
     case focused
     /// It does not.
     case unfocused
+}
+
+/// The link or pill a context menu was opened on, boxed for `representedObject`.
+private final class ContextLink: NSObject {
+    /// The link or pill.
+    let target: RegionTarget
+
+    /// A box of `target`.
+    init(target: RegionTarget) {
+        self.target = target
+    }
+}
+
+/// The row keeps its hover look while its context menu is open, as Slack's message does under its menu.
+extension TimelineRowView: NSMenuDelegate {
+    /// The menu opened over the row.
+    package func menuWillOpen(_ menu: NSMenu) {
+        setHovering(true)
+    }
+
+    /// The menu closed.
+    package func menuDidClose(_ menu: NSMenu) {
+        setHovering(false)
+    }
 }
 
 /// A context-menu entry's action, boxed for `representedObject`.

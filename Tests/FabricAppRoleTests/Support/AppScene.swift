@@ -62,6 +62,9 @@ final class AppScene {
 
     /// The data root.
     let paths: FabricPaths
+    /// The folder whose `Fabric-<pid>/` holds the process's decrypted media and upload plaintext: a scratch folder of
+    /// the scene, never the system's temporary folder (BB 1.7).
+    let temporary: TemporaryPlaintextRoot
     /// The Keychain.
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
@@ -160,6 +163,8 @@ final class AppScene {
         self.probe = probe
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
+        let temporary = TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "app-temporary"))
+        self.temporary = temporary
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
         patience = time == nil ? Self.restPatience : Self.restPatienceOnTheTestsClock
         let time = time ?? ManualTimeSource()
@@ -189,7 +194,7 @@ final class AppScene {
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
-            syncJitter: syncJitter, location: location)
+            syncJitter: syncJitter, location: location, temporary: temporary)
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
         self.menuTracking = menuTracking
