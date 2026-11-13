@@ -105,12 +105,19 @@ final class CapabilityApp {
     /// to `server`'s timeline through a listener of its own; its calls use `calls`' media (an engine that refuses every
     /// session unless the test gives one that answers).
     /// Its system browser sheet is `browser`: by default one that records the sessions it is asked to open and never ends
-    /// them, or a `TestSheet` the test ends as the person in the sheet would.
+    /// them, or a `TestSheet` the test ends as the person in the sheet would. A relaunch on the same Mac passes the
+    /// listener of the app that quit as `reusing`: the account it signed in to keeps that homeserver.
     static func launch(
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
-        browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted))
+        browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        reusing reused: FaultProxy? = nil
     ) async throws -> CapabilityApp {
-        let listener = try await server.openListener()
+        let listener: FaultProxy
+        if let reused {
+            listener = reused
+        } else {
+            listener = try await server.openListener()
+        }
         let app = try CapabilityApp(
             server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location)
         try await server.join(app.host, through: listener)
