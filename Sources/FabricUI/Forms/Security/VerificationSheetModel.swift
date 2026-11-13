@@ -120,12 +120,18 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     private var attempt = 0
     /// Whether the user has acted on this sheet.
     package private(set) var interaction = SheetInteraction.untouched
+    /// Asks this account's other devices again, for a flow this device started with them: the ended sheet's Try Again.
+    package let restart: (@MainActor () -> Void)?
 
-    /// A sheet for `flow`.
-    package init(flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], time: TimeSource) {
+    /// A sheet for `flow`; `restart`, for a request this device sent to its own devices, asks them again.
+    package init(
+        flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], time: TimeSource,
+        restart: (@MainActor () -> Void)? = nil
+    ) {
         self.flow = flow
         self.gateway = gateway
         self.languages = languages
+        self.restart = restart
         clock = .continuous(of: time)
         activity = time.activity
         super.init(VerificationSheetState(step: VerificationStep(phase: flow.phase, languages: languages), pending: nil, notice: nil, camera: .closed))
