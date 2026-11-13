@@ -875,7 +875,8 @@ package final class MainWindowController: NSWindowController {
         window.endSheet(attached)
     }
 
-    /// Opens what a clicked link leads to: a destination of the window, or a web link in the default browser.
+    /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
     func open(_ resolution: LinkResolution) {
         switch resolution {
         case .destination(let destination):
@@ -884,7 +885,7 @@ package final class MainWindowController: NSWindowController {
             guard let target = URL(string: url.rawValue) else {
                 return
             }
-            NSWorkspace.shared.open(target)
+            openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
