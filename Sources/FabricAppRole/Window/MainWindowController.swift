@@ -41,6 +41,9 @@ package final class MainWindowController: NSWindowController {
     package let attention = AttentionForwarder()
     /// The window's focus owners.
     package let focus = FocusCoordinator()
+    /// Announces who types in the shown conversation while it has keyboard focus (DESIGN.md 3.32.6), fed by the shown
+    /// room's typing line.
+    package private(set) lazy var typingAnnouncer = makeTypingAnnouncer()
     /// The timeline controller, shared by every room the window shows.
     package let timeline: TimelineViewController
     /// The content pane.
@@ -253,7 +256,7 @@ package final class MainWindowController: NSWindowController {
     /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
     /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
     package private(set) lazy var toasts = ToastPresenter(
-        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, from: pane.body))
+        host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
@@ -310,7 +313,7 @@ package final class MainWindowController: NSWindowController {
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
-                announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
@@ -328,7 +331,7 @@ package final class MainWindowController: NSWindowController {
             TimelineViewController(
                 environment: TimelineEnvironment(
                     scheduler: threadScheduler, textLayout: layout, publisher: threadAttention, clock: parts.clock,
-                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
+                    announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: parts.screenReader, poster: poster), poster: poster,
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
@@ -398,6 +401,9 @@ package final class MainWindowController: NSWindowController {
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
         }
+        window.keyViewRegions = { [weak self] in
+            self?.keyViewRegions() ?? []
+        }
         configureShell()
         fullScreenObservation = NotificationObservation(
             center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
@@ -442,7 +448,6 @@ package final class MainWindowController: NSWindowController {
             self?.forwardEvent(event, in: timeline)
         }
         let typingLine = pane.composerSurface.typingLine
-        typingLine.poster = parts.poster
         typingLine.options = shell.options.options
         typingLineOptions = shell.options.observe { [weak typingLine] options in
             typingLine?.options = options
@@ -544,10 +549,11 @@ package final class MainWindowController: NSWindowController {
     /// The parts every account session of this window uses.
     package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
         SessionServices(
-            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, clock: parts.clock,
+            scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
-            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock)
+            scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
+            typing: typingAnnouncer)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -1027,7 +1033,7 @@ package final class SidebarController: NSViewController {
         container.addSubview(body)
         status.alignment = .center
         status.textColor = LegacyStyle.color(.secondaryLabel)
-        status.setAccessibilityRole(.staticText)
+        status.setVoiceOverRole(.staticText)
         body.addSubview(status)
         view = container
     }

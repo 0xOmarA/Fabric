@@ -170,8 +170,8 @@ final class MCPScenario: Sendable {
         let requester = try await connect(as: identity, era: era, declaring: declaration)
         let refused = ToolCallAnswer(try await requester.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"]))
         try await requester.disconnect()
-        await requester.stop()
         guard refused == ToolCallAnswer(isError: true, leadingCode: "client_not_approved") else {
+            await requester.stop()
             throw MCPScenarioFailure.firstCallNotRefused(refused.leadingCode)
         }
         try await rig.settle()
@@ -189,7 +189,8 @@ final class MCPScenario: Sendable {
             _ = try await app.command("approveAgentClient", .object(approval))
         }
         try await rig.settle()
-        return try await connect(as: identity, era: era, declaring: declaration)
+        try await connect(requester, as: identity, era: era, declaring: declaration)
+        return requester
     }
 
     /// Review for the client `client(_:era:)` approved last (agent access 4.2), through the app's writer as the "New
@@ -212,12 +213,25 @@ final class MCPScenario: Sendable {
         number == 1 ? "claude-test" : "claude-test-\(number)"
     }
 
-    /// A client of `identity` connected through the shipped relay, approved or not.
+    /// A client of `identity` connected through the shipped relay, approved or not, in a peer started ahead
+    /// (`WarmMCPPeers`).
     func connect(as identity: String, era: MCPClientEra = .modern, declaring: MCPClientDeclaration? = nil) async throws -> MCPClientPeer {
-        let client = try await MCPClientPeer.start()
+        let client = try await WarmMCPPeers.shared.take()
+        do {
+            try await connect(client, as: identity, era: era, declaring: declaring)
+        } catch {
+            await client.stop()
+            throw error
+        }
+        return client
+    }
+
+    /// Connects `client`, a peer that holds no connection now, as `identity` through the shipped relay: a new relay
+    /// process and a new MCP session, in the peer process that served an earlier connection, so a client's approval
+    /// starts one SDK process, not two. The peer's schema oracle keeps validating every line of both connections.
+    func connect(_ client: MCPClientPeer, as identity: String, era: MCPClientEra, declaring: MCPClientDeclaration?) async throws {
         let port = serving.withLock { $0.port }
         try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: era, declaring: declaring)
-        return client
     }
 
     /// A client of `identity` connected through the shipped relay that declares form elicitation and answers every

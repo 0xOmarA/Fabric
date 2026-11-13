@@ -105,7 +105,11 @@ class HoldingProxy:
 
             do_PUT = do_POST = do_DELETE = do_OPTIONS = do_HEAD = do_PATCH = do_GET
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        class Quiet(ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                pass  # a client that drops its connection (a cancelled long poll) is no failure of the row
+
+        self.server = Quiet(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -252,7 +256,25 @@ def echo_while_held(t: Row, app: Any, proxy: HoldingProxy, hold: Hold, text: str
     """Waits for the message's row while its send is held and checks the server's answer had not come; reports the
     time from pressing Send to the first reading that showed it."""
     sampler = Sampler(app, text)
-    t.wait(f"the echo of “{text}” in the conversation", lambda: sampler.read(), 30, interval=0)
+    try:
+        t.wait(f"the echo of “{text}” in the conversation", lambda: sampler.read(), 30, interval=0)
+    except Fail as failure:
+        tree = app.tree()
+        carrying = [f"{n['role']}/{n.get('subrole', '')} at {n['path']}" for n in tree
+                    if text in " ".join(n.get(k, "") or "" for k in ("title", "description", "value"))]
+        groups = [(n.get("description") or n.get("title") or "")[:90] for n in tree if n["role"] == "AXGroup"
+                  and (n.get("description") or n.get("title"))][-6:]
+        # Tell an echo that waits for the network from a message the window never exposes: answer the send and see
+        # whether the message appears then.
+        hold.released.set()
+        try:
+            t.wait("the message to appear once the send was answered", lambda: steps.shows(app, text), 30)
+            after = "it appeared only after the send was answered: the echo waits for the network"
+        except Fail:
+            after = "it did not appear after the answer either: the window does not expose the message at all"
+        raise Fail(f"{failure}; the send {'had reached the proxy' if hold.exchange else 'had not reached the proxy'} "
+                   f"after {sampler.readings and len(sampler.readings)} readings; nodes carrying the text: "
+                   f"{carrying or 'none'}; the window's last labelled groups: {groups or 'none'}; {after}") from None
     start, end, _ = sampler.readings[-1]
     answered = hold.exchange is not None and hold.exchange.answered is not None
     t.check(not answered, f"the echo stood in the conversation while the server's answer to the send was held "
@@ -506,7 +528,8 @@ def judge_requests(t: Row, who: str, requests: Dict[str, Any], failures: List[st
         failures.append(f"{len(others)} kinds of request besides the long poll while idle: {', '.join(others[:6])}")
 
 
-@row("I5", "Idle wakeups of app and agent", unlocked=True)   # signs in through the window; idle figures need a lit screen
+# The display path, as shipped: a test copy's timer frames would replace the frame scheduler whose idle cost this measures.
+@row("I5", "Idle wakeups of app and agent", unlocked=True, frames="display")
 def i5(t: Row) -> None:
     seconds = float(os.environ.get("FABRIC_I5_WINDOW", "180"))
     server = t.server()
