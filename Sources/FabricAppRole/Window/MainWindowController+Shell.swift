@@ -894,12 +894,12 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
-        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms
+        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms ?? 0
         spaces.mentionedRoomsChanged = { [weak self, weak session] count in
             guard let self, let session, self.session === session else {
                 return
             }
-            self.shell.rail.mentionsTile?.tabCount = count
+            self.shell.rail.mentionsTile?.tabCount = count ?? 0
         }
         spaces.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)

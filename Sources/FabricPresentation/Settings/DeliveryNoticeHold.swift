@@ -28,12 +28,13 @@ nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
     }
 }
 
-/// Holds the delivery facts the window's notices show (DESIGN.md 3.20.1), so no notice appears, changes or goes for a
-/// moment: the card, the footer's lines, the notifications banner along the window's foot, the card's VoiceOver
-/// announcement and the notifications pane's sentence all follow `shown`, never the board's latest reading.
+/// Holds the facts a window notice shows (DESIGN.md 3.20.1), so no notice appears, changes or goes for a moment: the
+/// delivery facts (`DeliveryNoticeHold`), whose card, footer lines, notifications banner, VoiceOver announcement and
+/// notifications pane sentence all follow `shown`, never the board's latest reading, and the account's opening wait
+/// (`OpeningWaitHold`), whose footer line follows it.
 ///
 /// New facts are shown once they have held for `settle`; facts already shown stay at least `minimumShown` before any
-/// other facts replace them, nothing included. Facts that come and go within `settle` are never shown, however often
+/// other facts replace them, `quiet` included. Facts that come and go within `settle` are never shown, however often
 /// they come: a health that flips to catching up and back within a millisecond, as it did hundreds of times an hour on
 /// the owner's account (2026-11-13), draws nothing and announces nothing. A pure value over continuous-clock instants:
 /// its owner reads the facts into it and asks it again at the instant it names.
@@ -42,27 +43,34 @@ nonisolated package struct DeliveryNoticeFacts: Sendable, Equatable {
 /// var hold = DeliveryNoticeHold()
 /// if let next = hold.read(facts, at: now) { wake(at: next) }   // `hold.shown` is what the window draws
 /// ```
-nonisolated package struct DeliveryNoticeHold: Sendable, Equatable {
+nonisolated package struct NoticeHold<Facts: Sendable & Equatable>: Sendable, Equatable {
+    /// The facts of nothing to show, shown at first.
+    package let quiet: Facts
     /// How long new facts must hold before they are shown.
-    package static let settle: Duration = .seconds(2)
+    package let settle: Duration
     /// How long shown facts stay at least, so a notice that appears can be read.
-    package static let minimumShown: Duration = .seconds(5)
-
+    package let minimumShown: Duration
     /// The facts the notices show.
-    package private(set) var shown = DeliveryNoticeFacts.quiet
+    package private(set) var shown: Facts
     /// When `shown` was last shown, absent while nothing has been.
     private var shownSince: ContinuousClock.Instant?
     /// The facts last read.
-    private var wanted = DeliveryNoticeFacts.quiet
+    private var wanted: Facts
     /// When `wanted` was first read without a change since, absent before the first read.
     private var wantedSince: ContinuousClock.Instant?
 
-    /// A hold that shows nothing yet.
-    package init() {}
+    /// A hold that shows `quiet` until other facts held for `settle`, and keeps what it shows at least `minimumShown`.
+    package init(quiet: Facts, settle: Duration, minimumShown: Duration) {
+        self.quiet = quiet
+        self.settle = settle
+        self.minimumShown = minimumShown
+        shown = quiet
+        wanted = quiet
+    }
 
     /// Takes `facts`, read at `now`, and decides what is shown; returns the instant at which to decide again
     /// (`decide(at:)`), absent while nothing waits to be shown.
-    package mutating func read(_ facts: DeliveryNoticeFacts, at now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
+    package mutating func read(_ facts: Facts, at now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
         if facts != wanted || wantedSince == nil {
             wanted = facts
             wantedSince = now
@@ -76,8 +84,8 @@ nonisolated package struct DeliveryNoticeHold: Sendable, Equatable {
         guard wanted != shown, let since = wantedSince else {
             return nil
         }
-        let held = since + Self.settle
-        let read = shown == .quiet ? held : (shownSince.map { $0 + Self.minimumShown } ?? held)
+        let held = since + settle
+        let read = shown == quiet ? held : (shownSince.map { $0 + minimumShown } ?? held)
         let due = max(held, read)
         guard now >= due else {
             return due
@@ -85,5 +93,37 @@ nonisolated package struct DeliveryNoticeHold: Sendable, Equatable {
         shown = wanted
         shownSince = now
         return nil
+    }
+}
+
+/// The hold of the window's delivery notices: shown after 2 s, kept at least 5 s.
+package typealias DeliveryNoticeHold = NoticeHold<DeliveryNoticeFacts>
+
+nonisolated extension NoticeHold where Facts == DeliveryNoticeFacts {
+    /// How long new delivery facts must hold before they are shown.
+    package static var settle: Duration { .seconds(2) }
+    /// How long shown delivery facts stay at least.
+    package static var minimumShown: Duration { .seconds(5) }
+
+    /// A hold that shows nothing yet.
+    package init() {
+        self.init(quiet: .quiet, settle: Self.settle, minimumShown: Self.minimumShown)
+    }
+}
+
+/// The hold of the account's opening wait (`HealthBanner.openingAccount`), true while the window shows it: the line
+/// appears once the wait has lasted a full second and stays at least a second, so the few milliseconds between a sign-in
+/// and this process opening the account never draw it for a frame.
+package typealias OpeningWaitHold = NoticeHold<Bool>
+
+nonisolated extension NoticeHold where Facts == Bool {
+    /// How long the account must have waited to be opened before the line shows.
+    package static var openingSettle: Duration { .seconds(1) }
+    /// How long the line stays at least once shown.
+    package static var openingMinimumShown: Duration { .seconds(1) }
+
+    /// A hold that shows no opening wait yet.
+    package static func openingWait() -> OpeningWaitHold {
+        OpeningWaitHold(quiet: false, settle: openingSettle, minimumShown: openingMinimumShown)
     }
 }

@@ -208,8 +208,8 @@ nonisolated package struct RoomActions: Sendable {
 
     /// File › New Message: a direct chat with `user` (`sync.openDM`, DC 9.5); returns the creation's intent, which
     /// names the chat once the server made it.
-    package func openDirectMessage(with user: UserId) async throws(CommandSubmitFailure) -> IntentID {
-        IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user), lane: .independent)).id)
+    package func openDirectMessage(with user: UserId, firstMessage: FirstMessage? = nil) async throws(CommandSubmitFailure) -> IntentID {
+        IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user, firstMessage: firstMessage), lane: .independent)).id)
     }
 
     /// Room › React: annotates `event` with `key` (qualified with the emoji presentation selector), unless the account

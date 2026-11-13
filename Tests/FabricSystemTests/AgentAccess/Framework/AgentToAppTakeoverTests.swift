@@ -55,6 +55,51 @@ struct AgentToAppTakeoverTests {
         }
     }
 
+    /// A page back across the hand-over meets the gap the app's bootstrap chunk leaves when it takes the account over
+    /// (DC 6.5: an acquisition re-runs the pending chunk, whose events merge only where they overlap): `read_messages`
+    /// asks the owner, the app now, to fill it (agent access 6.4), the app fetches the history (`/messages` backwards, a
+    /// page or more),
+    /// and the page answers bob's earlier message once the fill commits, well inside the read's 4 second wait, which
+    /// the rig's clock never reaches here. A real client so waits one `/messages` round trip, never longer than the 4
+    /// seconds after which the page answers `loading`.
+    @Test func aPageBackAcrossTheTakeOverIsFilledByTheAppAndAnswers() async throws {
+        try await MCPScenario.with(owner: .agent) { kit in
+            // Arrange
+            let world = kit.world
+            let plain = JSONValue.string(world.plainRoom.rawValue)
+            var sent: [EventId] = []
+            try await kit.atServer {
+                sent.append(try await kit.rig.post(kit.rig.tenant.name("Before"), to: world.plainRoom, as: world.bob, transaction: "gap-0"))
+            }
+            let client = try await kit.client(.read)
+            try await kit.takeOverWithApp()
+            try await kit.atServer {
+                sent.append(try await kit.rig.post(kit.rig.tenant.name("After"), to: world.plainRoom, as: world.bob, transaction: "gap-1"))
+            }
+            try await kit.rig.advance(by: CommitSignalPoster.window)
+            try await kit.settle()
+            let latest = try await client.callTool("read_messages", arguments: ["conversation": plain, "limit": 1]).member("structured")
+            let cursor = try latest.decode(String.self, at: "older_cursor")
+            let app = try #require(kit.runningApp)
+            let mark = try await app.listener.logMark()
+
+            // Act
+            try await client.beginCall("read_messages", arguments: ["conversation": plain, "limit": 1, "before": .string(cursor)], handle: "back")
+            try await kit.rig.advance(by: CommitSignalPoster.window)
+            try await kit.settle()
+            let fills = try await app.listener.log(since: mark).filter { $0.method == "GET" && $0.path.hasSuffix("/messages") }
+            let back = try await Self.step("the page back across the take-over") { try await client.awaitCall("back").member("structured") }
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(!fills.isEmpty)
+            #expect(fills.allSatisfy { $0.query["dir"] == "b" && $0.status == 200 }, "\(fills.map { "\($0.path) \($0.query) \($0.status ?? 0)" })")
+            #expect(try back.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[0]])
+            #expect(try back.decode(String.self, at: "older") != "loading")
+        }
+    }
+
     /// The value of `body`, a failure of it recorded with the step's `name` first, so a timed-out call says which it was.
     private static func step<Value>(
         _ name: String, isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> Value
