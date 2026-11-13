@@ -1,5 +1,7 @@
 package import FabricCore
 internal import FabricPresentation
+internal import FabricProtocol
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -25,6 +27,15 @@ internal import os
 /// here; a status Fabric recorded shows from the outbox until the server reports another. Whichever of the two changed
 /// last wins; the server's first report wins over the outbox's first read.
 ///
+/// Whether the server keeps presence at all is read from what it does, since no spec version publishes it (no
+/// capability, no `/versions` flag): a server that refuses the account's own presence read (`M_FORBIDDEN`, tuwunel with
+/// presence off), or that answers it `offline` after a `/sync` of this session asked to be online or away while the
+/// person shows when they are online (Synapse with presence off accepts and drops every update and reports everyone
+/// offline), has it switched off; any report of someone online or away, or a read of the account's own presence as
+/// online or away, says it keeps it. While it is switched off `showOnline` reads `notKeptByServer`, so no presence
+/// control is offered and no one's presence is shown. It is read again each time Settings opens on the account
+/// (`recheck()`), so a server that switches presence on brings the controls back.
+///
 /// The setting's commands reach the inbox one at a time, in the order the user made them. Every imported command
 /// raises the outbox row's revision by one, so the setting knows the revision the row reaches once all of its
 /// recorded commands are imported; until then, and while a command is being recorded, reads show the user's own
@@ -46,8 +57,22 @@ package final class PresenceSetting {
     private let commands: any CommandSubmitter
     /// The follower, counted in the account feed's census (backbone 6.4).
     private let tasks: ModelTasks
+    /// The choice as last read, or as the user just made it; `notKeptByServer` while the server has presence switched
+    /// off.
+    package var showOnline: OnlineVisibility {
+        if case .switchedOff = serverPresence {
+            return .notKeptByServer
+        }
+        return choice
+    }
     /// The choice as last read, or as the user just made it.
-    package private(set) var showOnline = OnlineVisibility.notRead
+    private var choice = OnlineVisibility.notRead
+    /// What the account's server does with presence, as last judged.
+    package private(set) var serverPresence = ServerPresence.unknown
+    /// Whether this session's sync engine has applied a response (its stream `live`): the server has taken a
+    /// `set_presence` of this session, so the answer to an own presence read asked from then on (never one joined to a
+    /// read asked earlier) shows whether it keeps what the app sends.
+    private var syncedThisSession = false
     /// The status message as last read, or as the user just set it; nil until read.
     package private(set) var statusMessage: String?
     /// The message the user set that the store may not hold yet.
@@ -115,6 +140,17 @@ package final class PresenceSetting {
         guard let reports else {
             return
         }
+        let standing = reports.syncChanges()
+        tasks.spawn { [weak self] in
+            if reports.synced() {
+                await self?.synced()
+                return
+            }
+            for await _ in standing where reports.synced() {
+                await self?.synced()
+                return
+            }
+        }
         let changes = reports.ephemeral.changes()
         tasks.spawn { [weak self] in
             self?.takeReport()
@@ -122,14 +158,83 @@ package final class PresenceSetting {
                 self?.takeReport()
             }
         }
-        tasks.spawn {
-            await reports.refresh()
+        tasks.spawn { [weak self] in
+            await self?.probe()
         }
     }
 
-    /// Takes the server's latest report of the account's own status when it changed.
+    /// This session's sync engine applied its first response: the server is asked again, now that it took this
+    /// session's `set_presence`.
+    private func synced() async {
+        guard !syncedThisSession else {
+            return
+        }
+        syncedThisSession = true
+        await probe()
+    }
+
+    /// Asks the server again whether it keeps presence (Settings opened on the account): the own presence is read once
+    /// more and judged as `probe()` judges it.
+    package func recheck() {
+        guard reports != nil else {
+            return
+        }
+        tasks.spawn { [weak self] in
+            await self?.probe()
+        }
+    }
+
+    /// Reads the account's own presence from the server and judges what the server does with presence: a refusal
+    /// switches it off; an answer of online or away keeps it; an answer of offline switches it off only when the read
+    /// was asked after a `/sync` of this session asked to be online or away (the person shows when they are online),
+    /// since an answer from before may say only that the account was not online yet.
+    private func probe() async {
+        guard let reports else {
+            return
+        }
+        let afterSync = syncedThisSession
+        let outcome = await reports.refresh(afterSync ? .askedAnew : .joiningAnyUnderWay)
+        let state = reports.ephemeral.snapshot().presence[reports.user]?.state.map(PresenceState.init(wireValue:))
+        switch outcome {
+        case .read(.refused):
+            judge(.switchedOff(.refused))
+        case .read(.merged), .read(.olderThanKnown):
+            switch state {
+            case .online?, .unavailable?: judge(.kept)
+            case .offline? where afterSync && outcome == .read(.merged) && choice == .shown: judge(.switchedOff(.readBackOffline))
+            case .offline?, .unknown?, nil: break
+            }
+        case .read(.unavailable), .notOwnedHere, .notOffered:
+            break
+        }
+    }
+
+    /// Shows what the server does with presence, telling the views when it changed.
+    private func judge(_ next: ServerPresence) {
+        guard next != serverPresence else {
+            return
+        }
+        serverPresence = next
+        changed()
+    }
+
+    /// Takes the server's latest report of the account's own status when it changed; a report of anyone online or
+    /// away says the server keeps presence.
     private func takeReport() {
-        guard let reports, let report = reports.ephemeral.snapshot().presence[reports.user] else {
+        guard let reports else {
+            return
+        }
+        let presence = reports.ephemeral.snapshot().presence
+        let someoneActive = presence.values.contains { report in
+            switch report.state.map(PresenceState.init(wireValue:)) {
+            case .online?, .unavailable?: true
+            case .offline?, .unknown?, nil: false
+            }
+        }
+        if someoneActive {
+            judge(.kept)
+        }
+        guard let report = presence[reports.user] else {
             return
         }
         let message = report.statusMessage ?? ""
@@ -270,10 +375,10 @@ package final class PresenceSetting {
 
     /// Shows `visibility`, telling the checkbox when it changed.
     private func apply(_ visibility: OnlineVisibility) {
-        guard visibility != showOnline else {
+        guard visibility != choice else {
             return
         }
-        showOnline = visibility
+        choice = visibility
         changed()
     }
 
@@ -294,13 +399,33 @@ package struct OwnPresenceReports: Sendable {
     package let user: UserId
     /// The reports.
     package let ephemeral: any EphemeralReading
-    /// Asks the server for the account's own presence once (`GET /presence/{userId}/status`).
-    package let refresh: @Sendable () async -> Void
+    /// Asks the server for the account's own presence once (`GET /presence/{userId}/status`), joining a read under way
+    /// or asking anew: how the read ended.
+    package let refresh: @Sendable (PresenceReadJoining) async -> AccountPresenceRead
+    /// Whether this session's sync engine has applied a response (the account's stream reads `live`).
+    package let synced: @Sendable () -> Bool
+    /// Wakeups after each change of the account's stream standing.
+    package let syncChanges: @Sendable () -> TrackedStream<Void>
 
-    /// Reports of `user` in `ephemeral`, refreshed by `refresh`.
-    package init(user: UserId, ephemeral: any EphemeralReading, refresh: @escaping @Sendable () async -> Void) {
+    /// A stream of no changes, finished at once.
+    package static let noSyncChanges: @Sendable () -> TrackedStream<Void> = {
+        /// The stream and its continuation, finished before it is read.
+        let changes = TrackedStream<Void>.makeStream()
+        changes.continuation.finish()
+        return changes.stream
+    }
+
+    /// Reports of `user` in `ephemeral`, refreshed by `refresh`, judged against the session's sync as `synced` and
+    /// `syncChanges` give it (never synced unless given).
+    package init(
+        user: UserId, ephemeral: any EphemeralReading, synced: @escaping @Sendable () -> Bool = { false },
+        syncChanges: @escaping @Sendable () -> TrackedStream<Void> = OwnPresenceReports.noSyncChanges,
+        refresh: @escaping @Sendable (PresenceReadJoining) async -> AccountPresenceRead
+    ) {
         self.user = user
         self.ephemeral = ephemeral
+        self.synced = synced
+        self.syncChanges = syncChanges
         self.refresh = refresh
     }
 }
@@ -315,6 +440,27 @@ package enum OnlineVisibility: Sendable, Equatable {
     case hidden
     /// The account's store could not be read.
     case unreadable
+    /// The account's server has presence switched off (`ServerPresence.switchedOff`): nothing to show or choose.
+    case notKeptByServer
+}
+
+/// What the account's server does with presence, as the app judges it from the server's answers.
+package enum ServerPresence: Sendable, Equatable {
+    /// Not judged yet: the controls show, as for a server that keeps presence.
+    case unknown
+    /// The server keeps presence: someone was reported online or away, or the own presence read back so.
+    case kept
+    /// The server has presence switched off, for this reason.
+    case switchedOff(PresenceSwitchedOff)
+}
+
+/// How the app learnt that the server has presence switched off.
+package enum PresenceSwitchedOff: Sendable, Equatable {
+    /// The server refused the account's own presence read (`M_FORBIDDEN`).
+    case refused
+    /// The server answered the account's own presence `offline` after a `/sync` of this session asked to be online or
+    /// away.
+    case readBackOffline
 }
 
 /// How recording the user's presence choice ended.

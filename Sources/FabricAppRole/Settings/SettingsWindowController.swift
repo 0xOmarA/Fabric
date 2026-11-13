@@ -137,6 +137,9 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// for Agents and its count, and an agent request's notice selects its request.
     package func opened(_ pane: SettingsPane) {
         panes.preferencesChanged()
+        if case .account(let key, _) = pane {
+            panes.accountModels(key)?.reopened()
+        }
         if case .agents(let request) = pane {
             panes.selectRequest(request?.text)
         } else {

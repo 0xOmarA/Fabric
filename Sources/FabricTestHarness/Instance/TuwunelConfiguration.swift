@@ -115,7 +115,15 @@ package struct TuwunelConfiguration: Sendable, Equatable {
     /// The scalar keys of the variant's optional behaviours.
     private func variantLines() throws(HarnessFailure) -> [String] {
         oauthLines + tokenLines + turnLines + (try mediaLines()) + previewLines + bundlingLines + appserviceLines + guestLines
-            + tokenlessLines
+            + tokenlessLines + presenceLines
+    }
+
+    /// Presence, when switched off.
+    private var presenceLines: [String] {
+        switch configuration.presence {
+        case .kept: []
+        case .switchedOff: ["allow_local_presence = false", "allow_incoming_presence = false", "allow_outgoing_presence = false"]
+        }
     }
 
     /// Guest registration.
