@@ -83,7 +83,9 @@ struct RunnerReportTests {
         #expect(judged.status == 1)
         #expect(outcomes["RecorderAlphaTests.OutcomeTests/crashes()"] == "unfinished")
         #expect(outcomes["RecorderBetaTests.SharedNameTests/same()"] == "passed")
-        #expect(judged.report.failures.contains("unit: 1 of 2 test runs started and never ended (fewer ended than started events)"))
+        #expect(judged.report.failures.contains(
+            "unit: the test process ended before the run finished: 1 tests started and not ended "
+                + "(RecorderAlphaTests.OutcomeTests/crashes()); 1 of 2 test runs started and never ended"))
         #expect(judged.workItems.contains { $0.kind == "unfinished" && $0.testID == "RecorderAlphaTests.OutcomeTests/crashes()" })
     }
 

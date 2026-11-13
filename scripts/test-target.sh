@@ -19,6 +19,12 @@
 # which this never sets); the calls and wire-bytes suites are skipped as `unit` skips them. --build-only builds and
 # runs nothing.
 #
+# A bundle passes only when its process exits 0 and the run's own record says it ended: every test, case and suite
+# that started ended, the event stream holds the run's end, and the final "Test run with N tests" line names as many
+# tests as started or were skipped (scripts/lib/run-ended.py). A process that exits 0 before that (a test that calls exit(0), or runs
+# AppKit's event loop until the application terminates) fails its bundle with "the test process ended before the run
+# finished", naming the tests that started and did not end.
+#
 # It is not a suite run: no watchdog, no run report, no history. Run it through the machine limiter, whose timeout
 # ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
 # (FabricTestScratchTesting's `StallWatch`) follows it and, once no test ended for FABRIC_STALL_STACK_SECONDS (240
@@ -97,8 +103,17 @@ for target in "${TARGETS[@]}"; do
         DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
         DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" SDKROOT="$SDK" \
         "$HELPER" --test-bundle-path "$executable" --skip Keychain --skip Gui --skip 'CallsTests(/|$)' --skip WireBytes "$@" \
-        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" "$executable" --testing-library swift-testing
-    status=$?
+        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" "$executable" --testing-library swift-testing 2>&1 \
+        | tee "$RUN_TMP/console-$target.txt"
+    status=${PIPESTATUS[0]}
+    # An exit status of 0 (or 69) vouches for nothing by itself: a test that calls exit(0), or runs AppKit's event loop
+    # until the application is told to terminate, ends the process with 0 partway through the run. The run's own
+    # record has to say it ended (scripts/lib/run-ended.py).
+    if [[ $status -eq 0 || $status -eq $NO_TESTS ]] \
+        && ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt")"; then
+        echo "test-target.sh: $target: $ended" >&2
+        status=1
+    fi
     case $status in
         0) tested=1 ;;
         "$NO_TESTS") echo "test-target.sh: $target has no test that the arguments select" >&2 ;;
