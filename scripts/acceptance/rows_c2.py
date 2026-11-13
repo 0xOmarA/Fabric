@@ -117,7 +117,11 @@ class CountingProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward  # noqa: E731
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        class Quiet(ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:  # a client that hung up: nothing to do
+                pass
+
+        self.server = Quiet(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -212,12 +216,18 @@ class Sent:
 # MARK: What the window and the data root show
 
 
+def plain(words: str) -> str:
+    """`words` without the bidi isolates the app puts around names (U+2068, U+2069)."""
+    return words.replace("\u2068", "").replace("\u2069", "")
+
+
 def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
-    """The timeline rows from `sender` whose label is `label` (the row's one-line media summary)."""
+    """The timeline rows from `sender` (its display name starts with it; tuwunel adds a suffix) whose label ends with
+    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo"."""
     found = []
     for node in app.tree():
-        words = node.get("description") or ""
-        if words.startswith(sender + ",") and words.endswith(", " + label):
+        words = plain(node.get("description") or "")
+        if node["role"] == "AXCell" and words.startswith(sender) and words.endswith(", " + label):
             found.append(node)
     return found
 
@@ -270,7 +280,7 @@ class Findings:
 # MARK: The row
 
 
-@row("C2", "Inline images, thumbnails, Quick Look, download, authenticated media", unlocked=True)
+@row("C2", "Inline images, thumbnails, Quick Look, download, authenticated media", unlocked=False)
 def c2(t: Row) -> None:
     server = t.server()
     proxy = CountingProxy(server.port, t.instance.port_base + 9)
@@ -335,7 +345,11 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
                                 lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
             findings.check(True, f"the timeline shows bob's {kind} as a row read as “…, {item.label}”")
         except Fail as failure:
-            findings.check(False, str(failure))
+            timeline = [(n["role"], n.get("description") or n.get("title") or n.get("value")) for n in app.tree()
+                        if any(w in (n.get("description") or n.get("title") or n.get("value") or "")
+                               for w in (bob.localpart, item.label, item.name))]
+            findings.check(False, f"{failure}; what the window shows that names bob, “{item.label}” or the file: "
+                                  f"{timeline[:8] or 'nothing'}")
 
     # The inline image: a thumbnail of it is asked for, authenticated, and the original is not.
     thumbnail_path = f"/_matrix/client/v1/media/thumbnail/localhost/{image.media_id}"
@@ -381,7 +395,8 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
         if node is None:
             continue
         names = custom_actions(node)
-        opener = next((n for n in names if any(w in n.lower() for w in ("quick look", "open", "view"))), None)
+        t.note(f"the {kind} row's Accessibility actions: {names or 'none'}")
+        opener = next((n for n in names if n.lower().startswith(("quick look", "open"))), None)
         if opener is None:
             findings.check(False, f"the {kind} row offers no Accessibility action that opens it (its actions: "
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
