@@ -38,8 +38,10 @@ def history_readable(user: matrix.User, room: str) -> bool:
 
 
 def listed(app: App, name: str) -> List[Dict[str, Any]]:
-    """The room list's cells whose label holds `name`."""
-    return [n for n in app.tree() if n["role"] == "AXCell"
+    """The room list's cells (inside the table “Rooms”, not the transcript's) whose label holds `name`."""
+    tree = app.tree()
+    tables = [n["path"] + "/" for n in tree if n["role"] == "AXTable" and n.get("description") == "Rooms"]
+    return [n for n in tree if n["role"] == "AXCell" and any(n["path"].startswith(t) for t in tables)
             and name in " ".join(n.get(k) or "" for k in ("title", "description", "value"))]
 
 
@@ -57,7 +59,7 @@ def controls(app: App, words: List[str]) -> List[str]:
     """Labels of the window's buttons, links and menu items holding any of `words` (ignoring case)."""
     found = []
     for node in app.tree():
-        if node["role"] not in ("AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCell"):
+        if node["role"] not in ("AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton"):
             continue
         text = " ".join(node.get(k) or "" for k in ("title", "description", "value"))
         if any(word.lower() in text.lower() for word in words):
@@ -65,13 +67,39 @@ def controls(app: App, words: List[str]) -> List[str]:
     return found
 
 
-def forget_question(app: App) -> bool:
-    """Chooses Conversation › Forget Conversation… (refused while the item is disabled) and says whether its question's
-    Forget button showed."""
-    if app.find(role="AXButton", exact="Forget"):
-        return True
-    app.ax("menu", "Conversation/Forget Conversation…", check=False)
-    return app.find(role="AXButton", exact="Forget") is not None
+def details(t: Row, app: App, name: str) -> str:
+    """Opens the shown conversation's details sheet by the header's room name (a window-level menu item does nothing
+    while the app is not frontmost, and the runner never brings it forward); returns the sheet's tree path."""
+    app.press(f"role=AXButton;exact={name}")
+    sheet = t.wait(f"the details of “{name}”", lambda: app.find(role="AXGroup", exact="Conversation Details"), 20)
+    return sheet["path"]
+
+
+def inside(app: App, path: str, role: str, exact: str) -> Optional[Dict[str, Any]]:
+    """The first `role` element under `path` whose title or description is `exact`."""
+    return next((n for n in app.tree() if n["path"].startswith(path + "/") and n["role"] == role
+                 and exact in (n.get("title"), n.get("description"))), None)
+
+
+def press_inside(t: Row, app: App, path: str, role: str, exact: str, timeout: float = 20) -> None:
+    node = t.wait(f"“{exact}” in the details", lambda: inside(app, path, role, exact), timeout)
+    app.press(f"path={node['path']}")
+
+
+def answer(t: Row, app: App, button: str, question: str) -> float:
+    """Waits for the question sheet's `button` and presses it; returns the seconds the question took to show."""
+    started = time.monotonic()
+    node = t.wait(f"the question “{question}” with its {button} button",
+                  lambda: next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == button), None), 30)
+    took = time.monotonic() - started
+    app.press(f"path={node['path']}")
+    return took
+
+
+def close_details(t: Row, app: App, path: str) -> None:
+    if inside(app, path, "AXButton", "Close"):
+        press_inside(t, app, path, "AXButton", "Close")
+        t.wait("the details to close", lambda: not app.find(role="AXGroup", exact="Conversation Details"), 15)
 
 
 @row("B13", "Leave and forget; follow a room upgrade", unlocked=True)
@@ -82,14 +110,15 @@ def b13(t: Row) -> None:
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
 
-    # Leaving: Conversation › Leave Conversation… and its question's Leave.
+    # Leaving: the details' Leave conversation and its question's Leave.
     keep_name, leave_name = f"Stays {tag}", f"Leave me {tag}"
     keep_room = bob.create_room(keep_name, invite=[alice.user_id])
     alice.join(keep_room)
     leave_room = steps.open_room(t, app, alice, bob, leave_name)
-    app.menu("Conversation/Leave Conversation…")
-    app.wait_for("the leave question's Leave button", 15, role="AXButton", exact="Leave")
-    app.press("role=AXButton;exact=Leave")
+    sheet = details(t, app, leave_name)
+    press_inside(t, app, sheet, "AXButton", "Leave conversation")
+    took = answer(t, app, "Leave", "Leave this room?")
+    t.note(f"the details' Leave conversation asked “Leave this room?” ({took:.1f} s); answered Leave")
     event = t.wait(f"the server to show alice's leave of “{leave_name}”",
                    lambda: (lambda e: e if e and e["content"].get("membership") == "leave" else None)(
                        member_event(bob, leave_room, alice.user_id)), 30)
@@ -100,11 +129,12 @@ def b13(t: Row) -> None:
                                          f"shows “{keep_name}”")
     app.quit()
     app = t.launch(agent=False)
-    steps.wait_shows(t, app, keep_name, timeout=40)
+    t.wait(f"the relaunched room list to show “{keep_name}”", lambda: listed(app, keep_name), 40)
     t.check(not listed(app, leave_name),
             f"after a relaunch the room list shows “{keep_name}” and not the left “{leave_name}”")
 
-    # Forgetting: a room bob removed alice from stays listed (held) until she forgets it.
+    # Forgetting: a room bob removed alice from stays listed (held) until she forgets it; a room she left herself
+    # leaves the list at once and the app offers no forget for it.
     forget_name = f"Forget me {tag}"
     forget_room = steps.open_room(t, app, alice, bob, forget_name)
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(forget_room)}/kick",
@@ -112,11 +142,13 @@ def b13(t: Row) -> None:
     t.wait(f"the server to list “{forget_name}” among alice's left rooms", lambda: forget_room in left_rooms(alice), 15)
     t.check(history_readable(alice, forget_room),
             f"before the forget the server returns “{forget_name}” to alice as a left room and its history to her")
+    t.wait(f"the app to show alice's removal from “{forget_name}” (its composer gone)",
+           lambda: not app.find(role="AXTextArea", label="Message"), 30)
     t.check(bool(listed(app, forget_name)), f"after bob removed alice the room list still shows “{forget_name}”")
-    app.select(f"role=AXCell;label={forget_name}")
-    t.wait("Conversation › Forget Conversation… to open its question (the item is enabled once the app holds the "
-           "removal)", lambda: forget_question(app), 30, interval=2)
-    app.press("role=AXButton;exact=Forget")
+    sheet = details(t, app, forget_name)
+    press_inside(t, app, sheet, "AXButton", "Forget conversation…", timeout=30)
+    took = answer(t, app, "Forget", f"Forget “{forget_name}”?")
+    t.note(f"the details' Forget conversation… asked its question ({took:.1f} s); answered Forget")
     t.wait(f"the server to stop returning “{forget_name}” to alice", lambda: forget_room not in left_rooms(alice), 30)
     t.check(not history_readable(alice, forget_room),
             f"after Forget the server no longer returns “{forget_name}” among alice's left rooms and refuses its "
@@ -127,26 +159,26 @@ def b13(t: Row) -> None:
     # Upgrading from the app: alice's own room, where she has the power; the row asks for it only if it is offered.
     own_name = f"Mine {tag}"
     own_room = create_public_room(alice, own_name)
-    steps.wait_shows(t, app, own_name, timeout=20)
+    t.wait(f"the room list to show “{own_name}”", lambda: listed(app, own_name), 20)
     app.select(f"role=AXCell;label={own_name}")
     app.wait_for(f"the composer of “{own_name}”", 15, role="AXTextArea", label="Message")
-    app.menu("View/Show Details")
-    app.wait_for("the details' Settings tab", 15, label="Settings")
-    settings = app.find(role="AXRadioButton", label="Settings") or app.find(role="AXButton", label="Settings") \
-        or app.find(role="AXTab", label="Settings")
-    if settings:
-        app.press(f"role={settings['role']};label=Settings")
-    offered = t.wait("the details to settle", lambda: app.tree() or None, 10) and controls(app, ["Upgrade"])
-    t.note(f"upgrade from the app in “{own_name}”, whose creator alice is: "
-           + (f"offered as {', '.join(offered)}" if offered else "the menus and the details' Settings tab offer no "
-              "control that upgrades the room, so the row checks only an upgrade made over the API"))
+    sheet = details(t, app, own_name)
+    tabs = [n.get("title") for n in app.tree() if n["path"].startswith(sheet + "/") and n["role"] == "AXRadioButton"]
+    if "Settings" in tabs:
+        press_inside(t, app, sheet, "AXRadioButton", "Settings")
+        t.wait("the Settings tab to show", lambda: (inside(app, sheet, "AXRadioButton", "Settings") or {}).get("value") == "1", 15)
+    offered = controls(app, ["Upgrade"])
+    t.note(f"upgrade from the app in “{own_name}”, whose creator alice is (details tabs {', '.join(tabs)}): "
+           + (f"offered as {', '.join(offered)}" if offered else "no control upgrades the room, so the row checks only "
+              "an upgrade made over the API"))
+    close_details(t, app, sheet)
     del own_room
 
     # Following an upgrade bob makes over the API.
     old_name = f"Upgrade me {tag}"
     old_room = create_public_room(bob, old_name)
     alice.join(old_room)
-    steps.wait_shows(t, app, old_name, timeout=20)
+    t.wait(f"the room list to show “{old_name}”", lambda: listed(app, old_name), 20)
     app.select(f"role=AXCell;label={old_name}")
     app.wait_for(f"the composer of “{old_name}”", 15, role="AXTextArea", label="Message")
     version = bob.call("GET", "/_matrix/client/v3/capabilities")["capabilities"]["m.room_versions"]["default"]
@@ -171,13 +203,16 @@ def b13(t: Row) -> None:
     if composer:
         app.set("role=AXTextArea;label=Message", late)
         app.press("role=AXButton;exact=Send")
-        shown = t.wait("the app to mark the message as not sent", lambda: steps.shows(app, "Not sent"), 30)
-        t.note(f"the old room still has a composer; a message sent there is marked “Not sent” ({bool(shown)})")
+        marked = t.wait("the app to mark the message as not delivered",
+                        lambda: next((n["description"] for n in app.tree() if n["role"] == "AXCell"
+                                      and late in (n.get("description") or "")
+                                      and "not delivered" in n["description"]), None), 45)
+        t.note(f"the old room still has a composer; the message sent there shows in the transcript as “{marked}”")
     else:
         t.note("the old room shows no composer after the upgrade")
     t.check(not [m for m in bob.texts(old_room) if m["body"] == late],
             f"the server holds no “{late}” in the old room")
-    leaked = t.log(f'eventMessage CONTAINS "{late}"')
+    leaked = t.log(f'eventMessage CONTAINS "{late}" AND NOT process == "log"')
     t.check(not leaked, f"the unified log holds no line with the message text ({len(leaked)} found)")
 
     # The app offers the new room, and joining it through the app works.
