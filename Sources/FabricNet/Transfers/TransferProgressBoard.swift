@@ -105,6 +105,11 @@ package final class TransferProgressBoard: Sendable {
         }
     }
 
+    /// The bytes the transfer under `transfer` has counted so far; 0 when none runs under the name.
+    func latestSent(of transfer: TransferID) -> Int64 {
+        state.withLock { $0.latestTransfer[transfer]?.completedBytes ?? 0 }
+    }
+
     /// Forgets the running progress of a finished transfer.
     func endTransfer(_ transfer: TransferID) {
         state.withLock { state in

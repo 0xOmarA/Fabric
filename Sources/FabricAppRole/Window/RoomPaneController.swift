@@ -5,6 +5,7 @@ internal import FabricRichText
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
+internal import os
 
 /// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
 /// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
@@ -328,6 +329,7 @@ extension RoomPaneController: TimelineActionHandling {
             return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
+                Log.ui.notice("Cancel Upload chosen")
                 discardOutgoing(echo.transaction, timeline)
             }
             return

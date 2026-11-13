@@ -51,7 +51,7 @@ struct StepRunner: Sendable {
     /// request it has on the wire (FabricNet detaches the caller and cancels its exchange), and the plan's own
     /// completion is awaited so its clean-up (a temporary plaintext's removal, a partial download's settling) has run
     /// when this returns. The engine notifies `stop` only once the intent's row has left the store, so the row a
-    /// stopped plan could retry, wait for or advance is gone: such a completion becomes `superseded`. A completion that
+    /// stopped plan could retry, wait for or advance is gone: such a completion becomes `superseded`, and the stop is logged. A completion that
     /// settled the intent or lost the store's ownership stands, since the plan's commit is what removed the row.
     func perform(_ plan: StepPlan, unless stop: WakeSignal, in activity: Activity) async -> StepCompletion {
         let generation = stop.generation
@@ -75,7 +75,16 @@ struct StepRunner: Sendable {
                     break
                 }
             }
-            return stopped ? completion.afterStop : completion
+            guard stopped else {
+                return completion
+            }
+            switch completion {
+            case .settled, .ownershipLost:
+                return completion
+            case .advanced, .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .notObserved, .superseded:
+                Log.intents.notice("intent \(plan.header.id.description, privacy: .public) left the store while its step ran: the step was stopped")
+                return .superseded
+            }
         }
     }
 
@@ -373,18 +382,6 @@ private enum StepRace: Sendable {
     case finished(StepCompletion)
     /// The engine stopped it: the intent's row left the store.
     case stopped
-}
-
-extension StepCompletion {
-    /// The completion of a plan the engine stopped because its intent's row left the store: a settling or a lost
-    /// ownership stands; anything that would act on the row again (a retry, a wait, the next step) finds no row and is
-    /// `superseded`.
-    fileprivate var afterStop: StepCompletion {
-        switch self {
-        case .settled, .ownershipLost: self
-        case .advanced, .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .notObserved, .superseded: .superseded
-        }
-    }
 }
 
 /// How a remote step starts (`StepRunner.start(of:origin:idempotency:resumption:)`).
