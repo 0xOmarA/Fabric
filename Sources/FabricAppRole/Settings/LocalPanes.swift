@@ -390,7 +390,8 @@ package final class SettingsAccountModels {
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff)
+            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff,
+            zoneElsewhere: guest ? nil : settings.profile.zoneSetElsewhere.map { $0.localizedName(for: .generic, locale: .autoupdatingCurrent) ?? $0.identifier })
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
@@ -585,6 +586,11 @@ package final class SettingsAccountModels {
         case .shareTimeZone(let share):
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.shareTimeZone(share ? .share : .stopSharing)
+                self?.ended { Self.failure(of: outcome, row: .timeZone, retry: action, server: server, attempt: $0) }
+            }
+        case .useThisMacsTimeZone:
+            tasks.spawn { [weak self] in
+                let outcome = await settings.profile.useThisMacsTimeZone()
                 self?.ended { Self.failure(of: outcome, row: .timeZone, retry: action, server: server, attempt: $0) }
             }
         case .changePassword:
