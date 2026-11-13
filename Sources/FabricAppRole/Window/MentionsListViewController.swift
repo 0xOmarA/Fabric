@@ -152,7 +152,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         let body = TimelineText.summary(
             of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
         return MentionRowWords(
-            context: context, sender: SenderText.text(of: header.senderLabel).revealForDisplay(), body: body,
+            context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
             avatar: TimelinePeoplePhotos.content(of: header.senderAvatar, user: header.sender.rawValue, in: [:]))
     }
 
