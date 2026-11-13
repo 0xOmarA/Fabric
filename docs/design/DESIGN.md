@@ -19117,9 +19117,10 @@ drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the s
 Quitting with a sheet open (owner's report, ⌘Q did nothing; `FabricApplication`, backbone 3.3). Quit always does
 something the person can see, by every route: ⌘Q, Fabric › Quit Fabric, the Dock's Quit, a script's quit.
 
-- A sheet that loses nothing (the first-run pages, including Verify this Mac waiting for another device, whose own
-  close cancels the request; Conversation Details; a profile card; a menu; an informing message; Join Room's
-  directory, Explore Space, a room preview) is taken down and the quit goes on.
+- A sheet that loses nothing (the verification sheet, closed through its own close, which cancels its request at the
+  other device, the quit waiting until that cancel is recorded; the first-run pages; Conversation Details; a profile
+  card; a menu; an informing message; Join Room's directory, Explore Space, a room preview) is taken down and the quit
+  goes on.
 - A sheet holding typed work or a consequential choice (New Room, Invite People, a report, an action waiting for the
   password, a Settings sheet, a leave or delete question) comes to the front, and Quit asks once, as a sheet on top of
   it, in Slack's confirm anatomy as the quit dialog above (`PromptSheet`, no `NSAlert`): the title "Quit Fabric?"; the
