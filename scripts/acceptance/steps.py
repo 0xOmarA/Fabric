@@ -35,6 +35,18 @@ UNREADABLE_WORDS = (
 )
 
 
+# The verification surface's name (Sources/FabricUI/Forms/Security/VerificationCopy.swift `title`). Since develop
+# 9d9d0b389 the flow is a sheet on the main window's topmost sheet (first run's pages while they show), an AXSheet named
+# "Verify" inside the main window; before, it was a window of its own titled "Verify". Rows find it with
+# `verification_surface`, which accepts either.
+VERIFICATION_TITLE = "Verify"
+
+
+def verification_surface(tree):
+    """The node of the verification surface in one tree read: an AXSheet or an AXWindow titled "Verify", or None."""
+    return next((n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == VERIFICATION_TITLE), None)
+
+
 # The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),
 # and the one control on each that a person who skips it presses (Back first on the recovery key page, to Verify this
 # Mac's Skip for Now; Done on the last page). Each page has its own: every page also carries a Back that is disabled,
