@@ -281,58 +281,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's conversation of a row that involved none.
     case agentsNoConversation
 
-    /// Agent activity: listing the accounts.
-    case agentsToolListAccounts
-
-    /// Agent activity: listing the conversations.
-    case agentsToolListConversations
-
-    /// Agent activity: looking at one conversation.
-    case agentsToolGetConversation
-
-    /// Agent activity: reading messages.
-    case agentsToolReadMessages
-
-    /// Agent activity: waiting for new events.
-    case agentsToolWaitForEvents
-
-    /// Agent activity: sending a message.
-    case agentsToolSendMessage
-
-    /// Agent activity: searching for people.
-    case agentsToolSearchPeople
-
-    /// Agent activity: messaging a person.
-    case agentsToolMessagePerson
-
-    /// Agent activity: searching public rooms.
-    case agentsToolSearchPublicRooms
-
-    /// Agent activity: joining a conversation.
-    case agentsToolJoinConversation
-
-    /// Agent activity: answering an invitation.
-    case agentsToolRespondToInvite
-
-    /// Agent activity: reading the user's own profile.
-    case agentsToolGetMyProfile
-
-    /// Agent activity: changing the user's display name.
-    case agentsToolSetDisplayName
-
-    /// Agent activity: renaming a conversation.
-    case agentsToolRenameConversation
-
-    /// Agent activity: checking an earlier request.
-    case agentsToolGetOperation
-
-    /// Agent activity: withdrawing an earlier request.
-    case agentsToolCancelOperation
-
     /// Agent activity: events pushed into the app's session.
     case agentsToolPush
 
-    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     case agentsToolOther
 
     /// Agent activity: the app was approved.
@@ -4467,70 +4419,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsNoConversation:
             L10nTemplate(segments: [
                 .literal("None"),
-            ])
-        case .agentsToolListAccounts:
-            L10nTemplate(segments: [
-                .literal("List accounts"),
-            ])
-        case .agentsToolListConversations:
-            L10nTemplate(segments: [
-                .literal("List conversations"),
-            ])
-        case .agentsToolGetConversation:
-            L10nTemplate(segments: [
-                .literal("Look at a conversation"),
-            ])
-        case .agentsToolReadMessages:
-            L10nTemplate(segments: [
-                .literal("Read messages"),
-            ])
-        case .agentsToolWaitForEvents:
-            L10nTemplate(segments: [
-                .literal("Wait for new events"),
-            ])
-        case .agentsToolSendMessage:
-            L10nTemplate(segments: [
-                .literal("Send a message"),
-            ])
-        case .agentsToolSearchPeople:
-            L10nTemplate(segments: [
-                .literal("Search people"),
-            ])
-        case .agentsToolMessagePerson:
-            L10nTemplate(segments: [
-                .literal("Message a person"),
-            ])
-        case .agentsToolSearchPublicRooms:
-            L10nTemplate(segments: [
-                .literal("Search public rooms"),
-            ])
-        case .agentsToolJoinConversation:
-            L10nTemplate(segments: [
-                .literal("Join a conversation"),
-            ])
-        case .agentsToolRespondToInvite:
-            L10nTemplate(segments: [
-                .literal("Answer an invitation"),
-            ])
-        case .agentsToolGetMyProfile:
-            L10nTemplate(segments: [
-                .literal("Read your profile"),
-            ])
-        case .agentsToolSetDisplayName:
-            L10nTemplate(segments: [
-                .literal("Change your display name"),
-            ])
-        case .agentsToolRenameConversation:
-            L10nTemplate(segments: [
-                .literal("Rename a conversation"),
-            ])
-        case .agentsToolGetOperation:
-            L10nTemplate(segments: [
-                .literal("Check a request"),
-            ])
-        case .agentsToolCancelOperation:
-            L10nTemplate(segments: [
-                .literal("Withdraw a request"),
             ])
         case .agentsToolPush:
             L10nTemplate(segments: [
@@ -11022,134 +10910,6 @@ package enum L10n {
         resolver.render(.agentsNoConversation, arguments: [])
     }
 
-    /// Agent activity: listing the accounts.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolListAccounts(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolListAccounts, arguments: [])
-    }
-
-    /// Agent activity: listing the conversations.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolListConversations(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolListConversations, arguments: [])
-    }
-
-    /// Agent activity: looking at one conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetConversation, arguments: [])
-    }
-
-    /// Agent activity: reading messages.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolReadMessages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolReadMessages, arguments: [])
-    }
-
-    /// Agent activity: waiting for new events.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolWaitForEvents(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolWaitForEvents, arguments: [])
-    }
-
-    /// Agent activity: sending a message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSendMessage(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSendMessage, arguments: [])
-    }
-
-    /// Agent activity: searching for people.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSearchPeople(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSearchPeople, arguments: [])
-    }
-
-    /// Agent activity: messaging a person.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolMessagePerson(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolMessagePerson, arguments: [])
-    }
-
-    /// Agent activity: searching public rooms.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSearchPublicRooms(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSearchPublicRooms, arguments: [])
-    }
-
-    /// Agent activity: joining a conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolJoinConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolJoinConversation, arguments: [])
-    }
-
-    /// Agent activity: answering an invitation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolRespondToInvite(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolRespondToInvite, arguments: [])
-    }
-
-    /// Agent activity: reading the user's own profile.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetMyProfile(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetMyProfile, arguments: [])
-    }
-
-    /// Agent activity: changing the user's display name.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSetDisplayName(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSetDisplayName, arguments: [])
-    }
-
-    /// Agent activity: renaming a conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolRenameConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolRenameConversation, arguments: [])
-    }
-
-    /// Agent activity: checking an earlier request.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetOperation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetOperation, arguments: [])
-    }
-
-    /// Agent activity: withdrawing an earlier request.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolCancelOperation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolCancelOperation, arguments: [])
-    }
-
     /// Agent activity: events pushed into the app's session.
     ///
     /// - Parameters:
@@ -11158,7 +10918,7 @@ package enum L10n {
         resolver.render(.agentsToolPush, arguments: [])
     }
 
-    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     ///
     /// - Parameters:
     ///   - tool: Text for `%1$@`, isolated for bidirectional rendering.

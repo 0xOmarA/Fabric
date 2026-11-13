@@ -327,58 +327,10 @@
 /* Settings › Agents: the activity sheet's conversation of a row that involved none. */
 "agentsNoConversation" = "None";
 
-/* Agent activity: listing the accounts. */
-"agentsToolListAccounts" = "List accounts";
-
-/* Agent activity: listing the conversations. */
-"agentsToolListConversations" = "List conversations";
-
-/* Agent activity: looking at one conversation. */
-"agentsToolGetConversation" = "Look at a conversation";
-
-/* Agent activity: reading messages. */
-"agentsToolReadMessages" = "Read messages";
-
-/* Agent activity: waiting for new events. */
-"agentsToolWaitForEvents" = "Wait for new events";
-
-/* Agent activity: sending a message. */
-"agentsToolSendMessage" = "Send a message";
-
-/* Agent activity: searching for people. */
-"agentsToolSearchPeople" = "Search people";
-
-/* Agent activity: messaging a person. */
-"agentsToolMessagePerson" = "Message a person";
-
-/* Agent activity: searching public rooms. */
-"agentsToolSearchPublicRooms" = "Search public rooms";
-
-/* Agent activity: joining a conversation. */
-"agentsToolJoinConversation" = "Join a conversation";
-
-/* Agent activity: answering an invitation. */
-"agentsToolRespondToInvite" = "Answer an invitation";
-
-/* Agent activity: reading the user's own profile. */
-"agentsToolGetMyProfile" = "Read your profile";
-
-/* Agent activity: changing the user's display name. */
-"agentsToolSetDisplayName" = "Change your display name";
-
-/* Agent activity: renaming a conversation. */
-"agentsToolRenameConversation" = "Rename a conversation";
-
-/* Agent activity: checking an earlier request. */
-"agentsToolGetOperation" = "Check a request";
-
-/* Agent activity: withdrawing an earlier request. */
-"agentsToolCancelOperation" = "Withdraw a request";
-
 /* Agent activity: events pushed into the app's session. */
 "agentsToolPush" = "Push events";
 
-/* Agent activity: a tool this build has no words for, named by its catalog name. */
+/* Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name. */
 /* @args tool:text */
 "agentsToolOther" = "Use %1$@";
 
