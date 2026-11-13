@@ -17,6 +17,7 @@ extension NSView {
         guard let window = FormKit.window(of: self), let content = window.contentView else {
             return .outsideWindow
         }
+        HoverWork.hitTests += 1
         // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
         let local = content.convert(point, from: nil)
         guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
@@ -36,6 +37,25 @@ extension NSView {
         case .nothing: false
         case .view(let hit): hit.isDescendant(of: self)
         }
+    }
+}
+
+/// What the hover costs, counted as it runs, for the tests that pin it: a hover may cost a few hit tests per pointer
+/// move or scroll frame and redraw only what changed, whatever the number of rows loaded.
+@MainActor
+package enum HoverWork {
+    /// Window hit tests the hover asked for.
+    package static var hitTests = 0
+    /// Hover looks that changed (a row's hover, a replies bar's, a bar cell's fill), each a redraw.
+    package static var lookChanges = 0
+    /// Row views the timeline's hover code walked.
+    package static var rowVisits = 0
+
+    /// Starts counting from zero.
+    package static func reset() {
+        hitTests = 0
+        lookChanges = 0
+        rowVisits = 0
     }
 }
 

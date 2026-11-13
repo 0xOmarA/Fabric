@@ -337,6 +337,7 @@ package final class RepliesBarView: NSView {
             return
         }
         self.hovered = hovered
+        HoverWork.lookChanges += 1
         needsDisplay = true
     }
 
