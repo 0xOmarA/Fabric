@@ -5,7 +5,8 @@ import FabricTestTime
 /// measured and visible as clock time, and nothing reads, waits on or polls real time.
 ///
 /// The waker parks on the clock's sleeper count, so it moves time only after the code under test went to sleep, and
-/// only by the distance to the earliest deadline. It replaces the free-running `ImmediateClock` the engine tests used
+/// only by the distance to the earliest deadline once the code under test is at rest: a task still on its way to a
+/// shorter wait when the first sleeper parked parks first, so the waker never moves past its deadline to a later one. It replaces the free-running `ImmediateClock` the engine tests used
 /// before the manual clock existed; a test cancels the waker before it asserts.
 ///
 /// ```swift
@@ -18,6 +19,7 @@ enum SleeperWaker {
     static func start(_ time: ManualTimeSource) -> Task<Void, Never> {
         Task {
             while !Task.isCancelled, case .reached = await time.continuous.sleepers(atLeast: 1) {
+                await time.settle()
                 guard let next = time.nextDeadline else {
                     continue
                 }

@@ -27,6 +27,16 @@ package struct ObservedApproval: Sendable, Hashable {
     package let event: ApprovalEvent
     /// The accounts it concerns (empty for a denial).
     package let accounts: Set<AccountKey>
+    /// The client's access after it, while it holds a grant: the widest scope of its grants.
+    package let scope: AccessScope?
+
+    /// An event of its parts.
+    init(client: ClientKey, event: ApprovalEvent, accounts: Set<AccountKey>, scope: AccessScope? = nil) {
+        self.client = client
+        self.event = event
+        self.accounts = accounts
+        self.scope = scope
+    }
 }
 
 /// Records approval events in the activity log (agent access 11): the agent's composition hands it every reading of
@@ -36,7 +46,9 @@ package struct ObservedApproval: Sendable, Hashable {
 /// The first verified reading after a start is the baseline and records nothing (what changed while the agent was not
 /// running is not observed). A reading that is not verified (access off, the anchor not authenticating) changes no
 /// baseline and records nothing: it says nothing about what the user decided. An event of one account carries that
-/// account and its homeserver time; an event of several accounts, or a denial, is account-less (11).
+/// account; an event of several accounts, or a denial, is account-less (11). Every event is dated: on its account's
+/// homeserver clock, or for an account-less one on a registered account's clock already known (Law 14: never a local
+/// instant). An event of an approved client names its access after it.
 ///
 /// ```swift
 /// let events = await approvals.observe(await grants.current())
@@ -46,15 +58,22 @@ package actor ApprovalEventRecorder {
     private let store: AgentStatusStore
     /// Each account's homeserver time now, `nil` while unknown.
     private let serverTime: @Sendable (AccountKey) async -> ServerInstant?
+    /// A registered account's homeserver time now, `nil` while none is known.
+    private let anyTime: @Sendable () async -> ServerInstant?
     /// The app's refresh signal.
     private let signal: ActivitySignal
     /// The last verified reading's approvals; `nil` before the first.
     private var baseline: [ClientKey: ClientApprovalState]?
 
-    /// A recorder into `store`, dating rows with `serverTime`.
-    package init(store: AgentStatusStore, serverTime: @escaping @Sendable (AccountKey) async -> ServerInstant?, signal: ActivitySignal) {
+    /// A recorder into `store`, dating rows with `serverTime`, or `anyTime` for an event of no account whose clock is
+    /// known.
+    package init(
+        store: AgentStatusStore, serverTime: @escaping @Sendable (AccountKey) async -> ServerInstant?,
+        anyTime: @escaping @Sendable () async -> ServerInstant? = { nil }, signal: ActivitySignal
+    ) {
         self.store = store
         self.serverTime = serverTime
+        self.anyTime = anyTime
         self.signal = signal
     }
 
@@ -75,13 +94,12 @@ package actor ApprovalEventRecorder {
         var written = false
         for event in events {
             let account = event.accounts.count == 1 ? event.accounts.first : nil
-            var at: ServerInstant?
-            if let account {
-                at = await serverTime(account)
-            }
+            let at = await time(of: event)
             do {
                 _ = try await store.appendActivity(
-                    ActivityRecord(client: event.client, account: account, tool: nil, outcome: .approval(event: event.event.rawValue), operation: nil, at: at))
+                    ActivityRecord(
+                        client: event.client, account: account, tool: nil, outcome: .approval(event: event.event.rawValue, scope: event.scope), operation: nil,
+                        at: at))
                 written = true
             } catch {
                 Log.agentAccess.error("an agent-access approval event could not be written: \(cases: error)")
@@ -91,6 +109,17 @@ package actor ApprovalEventRecorder {
             await signal.changed()
         }
         return events
+    }
+
+    /// The time of `event`: its account's homeserver clock when it concerns exactly one, else a registered account's
+    /// clock already known (`anyTime`). An event of several accounts never asks each of their servers in turn: a
+    /// request for one whose clock is unknown would be the one in flight when that account's own call needs its clock,
+    /// and that call would wait on it.
+    private func time(of event: ObservedApproval) async -> ServerInstant? {
+        if event.accounts.count == 1, let account = event.accounts.first, let now = await serverTime(account) {
+            return now
+        }
+        return await anyTime()
     }
 
     /// The approvals of a verified set.
@@ -123,10 +152,12 @@ package actor ApprovalEventRecorder {
             case (.approved(let before), .none):
                 events.append(ObservedApproval(client: client, event: .revoked, accounts: Set(before.keys)))
             case (.denied, .approved(let after)), (.none, .approved(let after)):
-                events.append(ObservedApproval(client: client, event: .approved, accounts: Set(after.keys)))
+                events.append(ObservedApproval(client: client, event: .approved, accounts: Set(after.keys), scope: scope(of: after)))
             case (.none, .denied):
                 events.append(ObservedApproval(client: client, event: .denied, accounts: []))
-            case (.denied, .denied), (.denied, .none), (.none, .none):
+            case (.denied, .none):
+                events.append(ObservedApproval(client: client, event: .revoked, accounts: []))
+            case (.denied, .denied), (.none, .none):
                 break
             }
         }
@@ -136,8 +167,10 @@ package actor ApprovalEventRecorder {
     /// The events of a client approved in both readings: its accounts, then each kept account's scope and classes.
     private static func changes(of client: ClientKey, from before: [AccountKey: GrantShape], to after: [AccountKey: GrantShape]) -> [ObservedApproval] {
         var events: [ObservedApproval] = []
+        let level = scope(of: after)
         if Set(before.keys) != Set(after.keys) {
-            events.append(ObservedApproval(client: client, event: .accountsChanged, accounts: Set(before.keys).symmetricDifference(after.keys)))
+            events.append(
+                ObservedApproval(client: client, event: .accountsChanged, accounts: Set(before.keys).symmetricDifference(after.keys), scope: level))
         }
         var widened: Set<AccountKey> = []
         var narrowed: Set<AccountKey> = []
@@ -153,12 +186,17 @@ package actor ApprovalEventRecorder {
             }
         }
         if !widened.isEmpty {
-            events.append(ObservedApproval(client: client, event: .widened, accounts: widened))
+            events.append(ObservedApproval(client: client, event: .widened, accounts: widened, scope: level))
         }
         if !narrowed.isEmpty {
-            events.append(ObservedApproval(client: client, event: .narrowed, accounts: narrowed))
+            events.append(ObservedApproval(client: client, event: .narrowed, accounts: narrowed, scope: level))
         }
         return events
+    }
+
+    /// The widest scope of `grants`, `nil` for none.
+    private static func scope(of grants: [AccountKey: GrantShape]) -> AccessScope? {
+        grants.values.map(\.scope).max()
     }
 }
 

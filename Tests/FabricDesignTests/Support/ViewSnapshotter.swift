@@ -350,8 +350,8 @@ private struct TreeWalk {
         if let message = view as? MessageTextView, let prepared = message.text {
             return runs(of: prepared.attributedString, defaultFont: nil, defaultColour: .black, frame: windowRect(of: message.bounds, in: message), appearance: appearance)
         }
-        if let text = view as? NSTextView, let storage = ViewTreeIsland.textStorage(of: text) {
-            return runs(of: storage, defaultFont: text.font, defaultColour: text.textColor ?? .textColor, frame: windowRect(of: text.visibleRect, in: text), appearance: appearance)
+        if let text = view as? NSTextView {
+            return runs(of: text.attributedString(), defaultFont: text.font, defaultColour: text.textColor ?? .textColor, frame: windowRect(of: text.visibleRect, in: text), appearance: appearance)
         }
         var layerRuns: [SidecarTextRun] = []
         for case let textLayer as CATextLayer in view.layer?.sublayers ?? [] {

@@ -104,10 +104,15 @@ package actor AccessGrantWriter: StepAnswerRecording {
         }
     }
 
-    /// Remove… (4.6): deletes the client's row and grants, re-anchors and signals.
-    package func remove(_ client: ClientKey) async throws(GrantWriteFailure) {
+    /// Remove… (4.6): deletes the client's row and grants, re-anchors and signals. With `file`, the same write asks the
+    /// agent, under one MAC per account in `accounts`, to delete the client's request rows of that `agent.sqlite`, so
+    /// the app leaves Settings › Agents until it asks again.
+    package func remove(_ client: ClientKey, forgetting file: AgentFileID? = nil, accounts: [AccountKey] = []) async throws(GrantWriteFailure) {
+        let keys = accounts.map { AccessKeyring(account: $0, source: sealing) }
         try await rewrite(dropping: client, replacing: [:]) { expected throws(StoreFailure) in
-            try await self.registry.deleteClient(client, expecting: expected)
+            try await self.registry.deleteClient(client, expecting: expected, forgetting: file) { request throws(StoreFailure) in
+                try Self.macs(of: request, under: keys)
+            }
         }
     }
 

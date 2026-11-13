@@ -12,6 +12,26 @@ import Testing
 struct StateSnapshotTests {
     /// A snapshot whose request was issued before the stream wrote a key keeps the stream's value and does not
     /// delete stream keys it lacks; keys written before its request take its values (DC 6.5 "Stream wins").
+    /// A complete snapshot that leaves out the room's `m.room.create` keeps the stored one, whatever else it deletes:
+    /// the create event never changes, so its absence is the server's omission. Synapse 1.165 leaves it out of the
+    /// timeline and of `state_after` of every room version 12 room when the `/sync` filter names rooms (its filter reads
+    /// the event's `room_id`, which a v12 create event has none of), and Fabric's per-room snapshot names them; deleting
+    /// the key turned spaces into rooms and dropped the room's version and creators.
+    @Test func completeSnapshotWithoutTheCreateEventKeepsTheStoredOne() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom())))
+        let withoutCreate = try RoomEvents.baseRoom().filter { $0.eventIdText != "$create" && $0.eventIdText != "$custom" }
+
+        // Act
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(withoutCreate)))
+        let rows = try await harness.stateRows(RoomEvents.room)
+
+        // Assert
+        #expect(rows.contains { $0.hasPrefix("m.room.create| -> $create ") })
+        #expect(!rows.contains { $0.hasPrefix("org.example.custom|") })
+    }
+
     @Test func streamWinsKeepsNewerStreamKeysAgainstAFetchedSnapshot() async throws {
         // Arrange
         let harness = try await RoomStateHarness.make()

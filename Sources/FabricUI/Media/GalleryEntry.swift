@@ -67,6 +67,11 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         media = item.media
     }
 
+    /// The name a save panel offers for the entry's original: the message's file name as sent.
+    package var saveName: String {
+        name.revealForDisplay()
+    }
+
     /// Every content URI of the message: the file and its thumbnail, plain and encrypted forms, without
     /// duplicates, in a fixed order. A redaction evicts all of them.
     package var uris: [MxcUri] {

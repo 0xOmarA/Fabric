@@ -30,8 +30,9 @@ package struct SettingsAgentParts {
     package let agentStarted: () async -> Bool
     /// The Access pop-up of an approved app, by its key: whether its grants were rewritten at that scope.
     package let setScope: (String, AgentScope) async -> Bool
-    /// Remove… on a decided app, by its key: whether its row and grants were deleted.
-    package let remove: (String) async -> Bool
+    /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
+    /// agent asked to delete its request.
+    package let remove: (String, [AccountKey]) async -> Bool
     /// Forget All Apps… for the signed-in accounts: whether it was written.
     package let forgetAll: ([AccountKey]) async -> Bool
     /// Clear History… for the signed-in accounts: whether the agent was asked to delete the log as it stands.
@@ -47,7 +48,7 @@ package struct SettingsAgentParts {
         allow: @escaping (String, AgentApprovalChoice, [AccountKey]) async -> AgentAnswerOutcome = { _, _, _ in .failed },
         deny: @escaping (String, [AccountKey]) async -> AgentAnswerOutcome = { _, _ in .failed },
         agentStarted: @escaping () async -> Bool = { false }, setScope: @escaping (String, AgentScope) async -> Bool = { _, _ in false },
-        remove: @escaping (String) async -> Bool = { _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
+        remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
     ) {
@@ -102,7 +103,7 @@ package struct SettingsAgentParts {
             deny: { code, accounts in await approvals?.deny(code, accounts: accounts) ?? .failed },
             agentStarted: { await approvals?.agentStarted() ?? false },
             setScope: { client, scope in await approvals?.setScope(of: client, to: scope) ?? false },
-            remove: { client in await approvals?.remove(client) ?? false },
+            remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
             activity: { request, accounts in await log?.page(request, accounts: accounts) })
@@ -465,12 +466,15 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// Remove… (AA 4.6) on the decided app whose key is `client`: its row and grants are deleted, re-anchored and
-    /// signalled, so its next call is refused and asks again.
-    package func remove(_ client: String) async -> Bool {
-        guard let record = await record(of: client) else {
+    /// signalled, and the same write asks the agent, under a MAC of each of `accounts`, to delete the app's stored
+    /// request, so the app leaves the pane and its next call is refused as a new request, as any unknown app's is.
+    package func remove(_ client: String, accounts: [AccountKey]) async -> Bool {
+        guard let record = await record(of: client), let file = await fileID() else {
             return false
         }
-        return await write { writer throws(GrantWriteFailure) in try await writer.remove(record.identity.key) } == .kept
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.remove(record.identity.key, forgetting: file, accounts: accounts)
+        } == .kept
     }
 
     /// Forget All Apps… (AA 4.6, 11): every client and grant row goes, and the agent is asked, under a MAC of each of

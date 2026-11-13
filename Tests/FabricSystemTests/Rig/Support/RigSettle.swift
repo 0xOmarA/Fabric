@@ -1,4 +1,5 @@
 import FabricCore
+import FabricStore
 @testable import FabricHostKit
 import FabricTestHarness
 import FabricTestTime
@@ -76,25 +77,72 @@ enum RigParticipantState: Sendable, Equatable {
     case active
 }
 
-/// A member in a rig's whole settle: settled as its `settle` line settles it (`HostQuiescence`).
+/// A member in a rig's whole settle: settled as its `settle` line settles it (`HostQuiescence`), but for the waits on an
+/// account's `owner.lock`.
+///
+/// A member blocked in a `flock` for an owner lock waits at `FileLeaseAcquirer.holderWaitSource` whoever holds the
+/// lock, and `HostQuiescence` counts that as a wait only another process ends, which is true of a process. Members of
+/// one rig are identities of one process, and the lock may be held by another task of the same member (its logout
+/// journal against its own ownership attempt), or by no one any more (released, the member's `flock` about to
+/// return): no other member ends such a wait, the member goes on by itself. The member counts as settled only while
+/// every owner lock it is blocked on is held by another identity (`OwnerLockBook`), and its settle waits for the book
+/// to change until then.
 struct RigMemberSettling: RigSettleParticipant {
     /// The member's clocks, whose activity counts its tasks.
     let time: ManualTimeSource
+    /// Who the member is in lock holder records.
+    let identity: ProcessIdentity
+    /// The owner locks of the rig's process.
+    let book: OwnerLockBook
 
     /// The settle of `member`.
     init(_ member: RigHost) {
-        time = member.time
+        self.init(time: member.time, identity: member.identity, book: .process)
     }
 
-    /// Waits until no task of the member is busy and every external wait is one of `HostQuiescence.outsideWaits`.
+    /// The settle of a member on `time` that holds and waits for locks as `identity`, read from `book`.
+    init(time: ManualTimeSource, identity: ProcessIdentity, book: OwnerLockBook) {
+        self.time = time
+        self.identity = identity
+        self.book = book
+    }
+
+    /// Waits until no task of the member is busy, every external wait is one of `HostQuiescence.outsideWaits`, and
+    /// every owner lock the member is blocked on is held by another identity.
     func settleAlone() async -> ActivityWaitEnd {
-        await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits)
+        while true {
+            let generation = book.changes.generation
+            guard case .reached = await time.activity.quiescent(waitingOnlyOn: HostQuiescence.outsideWaits) else {
+                return .cancelled
+            }
+            if Self.onlyOthersHold(book.waits(of: identity)) {
+                return .reached
+            }
+            await book.changes.wait(since: generation)
+            if Task.isCancelled {
+                return .cancelled
+            }
+        }
     }
 
     /// The member's activity now, read without its labels (`Activity.reading(_:)`): a whole settle reads every member
-    /// after each wake.
+    /// after each wake. Active while it is blocked on an owner lock no other identity holds.
     var reading: RigSettleReading {
-        RigSettleReading(time.activity.reading(.quiescentWaitingOnlyOn(HostQuiescence.outsideWaits)))
+        let activity = RigSettleReading(time.activity.reading(.quiescentWaitingOnlyOn(HostQuiescence.outsideWaits)))
+        guard activity.state == .settled, !Self.onlyOthersHold(book.waits(of: identity)) else {
+            return activity
+        }
+        return RigSettleReading(quiescences: activity.quiescences, state: .active)
+    }
+
+    /// Whether another identity holds every one of `waits`' locks, so only another member ends them.
+    static func onlyOthersHold(_ waits: [OwnerLockWait]) -> Bool {
+        waits.allSatisfy { wait in
+            if case .other = wait.holder {
+                return true
+            }
+            return false
+        }
     }
 }
 

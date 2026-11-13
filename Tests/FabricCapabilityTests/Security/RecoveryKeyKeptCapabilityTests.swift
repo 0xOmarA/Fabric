@@ -18,8 +18,8 @@ struct RecoveryKeyKeptCapabilityTests {
     /// Alice sets up recovery with a random key and turns on Back up message keys while sync has not brought the new
     /// default key back (every `/sync` answer comes without account data): the backup still stores its key under the new
     /// default key, which the checker opens with the recovery key the pane showed.
-    @Test func backupTurnedOnBeforeSyncBringsTheNewRecoveryKeyBackIsStoredUnderIt() async throws {
-        try await SecurityPeers.run { scenario, _ in
+    @Test(arguments: HomeserverKind.allCases) func backupTurnedOnBeforeSyncBringsTheNewRecoveryKeyBackIsStoredUnderIt(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, _ in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -54,8 +54,8 @@ struct RecoveryKeyKeptCapabilityTests {
     /// key: the backup stores its key under the key the passphrase derives, which the checker derives from the
     /// passphrase alone by the default key's description (the pane kept the derived key, never needing the passphrase or
     /// the synced description again).
-    @Test func backupTurnedOnAfterRecoveryWithAPassphraseIsStoredUnderThePassphrasesKey() async throws {
-        try await SecurityPeers.run { scenario, _ in
+    @Test(arguments: HomeserverKind.allCases) func backupTurnedOnAfterRecoveryWithAPassphraseIsStoredUnderThePassphrasesKey(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, _ in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -83,8 +83,8 @@ struct RecoveryKeyKeptCapabilityTests {
 
     /// Alice sets up recovery, changes the recovery key and then turns on Back up message keys: the backup stores its
     /// key under the new recovery key, not the one set up first, and the checker opens everything with the new key alone.
-    @Test func backupTurnedOnAfterChangingTheRecoveryKeyIsStoredUnderTheNewKey() async throws {
-        try await SecurityPeers.run { scenario, _ in
+    @Test(arguments: HomeserverKind.allCases) func backupTurnedOnAfterChangingTheRecoveryKeyIsStoredUnderTheNewKey(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, _ in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -114,8 +114,8 @@ struct RecoveryKeyKeptCapabilityTests {
     /// stage), which shows a new recovery key; she then resets the key backup without typing a key, as the Reset Key
     /// Backup sheet lets her, the old backup restored first: the new backup version's key is stored under the reset's new
     /// key, which the checker opens with the key the reset showed, and the version is signed by the new master key.
-    @Test func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
