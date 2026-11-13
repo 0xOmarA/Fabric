@@ -32,8 +32,9 @@ internal import Observation
 /// }
 /// ```
 package final class ComposerModel: Observable {
-    /// The room.
-    package let room: RoomId
+    /// The room; none for New Message's composer before its conversation exists, whose first message goes to the
+    /// window's starter instead (`firstMessage(of:)`).
+    package let room: RoomId?
     /// The account's own user, whom outgoing `m.mentions` never name (`mentions.md` 34 to 36).
     package let own: UserId
     /// The timeline the composer belongs to: the main timeline, or the thread of a root.
@@ -59,10 +60,25 @@ package final class ComposerModel: Observable {
     /// A composer of `room` for the account of `own`, belonging to `timeline` and starting in its mode, sending through
     /// `sender` with thread fallbacks from `fallback`, for an account of `capabilities` (a full account's unless said
     /// otherwise) in a room whose rules `rules` reads (none unless said otherwise).
-    package init(
+    package convenience init(
         room: RoomId, own: UserId, timeline: ThreadSelection, sender: any MessageSending, fallback: any ThreadFallbackReading,
         names: any MentionNameLookup = NoMentionNames(), capabilities: LiveCapabilities = LiveCapabilities(.member),
         rules: ComposerRoomRules = .notRead
+    ) {
+        self.init(placed: room, own: own, timeline: timeline, sender: sender, fallback: fallback, names: names, capabilities: capabilities, rules: rules)
+    }
+
+    /// New Message's composer for the account of `own` (DESIGN.md 3.17.1): no room exists yet, so it sends nothing
+    /// itself; its controller builds the first message (`firstMessage(of:)`) and the window starts the conversation with
+    /// it.
+    package convenience init(newConversationOf own: UserId, names: any MentionNameLookup = NoMentionNames(), capabilities: LiveCapabilities = LiveCapabilities(.member)) {
+        self.init(placed: nil, own: own, timeline: .main, sender: NoRoomSends(), fallback: NoThreadFallback(), names: names, capabilities: capabilities, rules: .notRead)
+    }
+
+    /// A composer of its parts.
+    private init(
+        placed room: RoomId?, own: UserId, timeline: ThreadSelection, sender: any MessageSending, fallback: any ThreadFallbackReading,
+        names: any MentionNameLookup, capabilities: LiveCapabilities, rules: ComposerRoomRules
     ) {
         self.room = room
         self.own = own
@@ -138,7 +154,7 @@ package final class ComposerModel: Observable {
     /// message, and this composer keeps its own mode and whatever it holds.
     package func editor(of event: EventId, mentions: DocumentMentions) -> ComposerModel {
         let editor = ComposerModel(
-            room: room, own: own, timeline: timeline, sender: sender, fallback: fallback, names: names, capabilities: capabilities, rules: rules)
+            placed: room, own: own, timeline: timeline, sender: sender, fallback: fallback, names: names, capabilities: capabilities, rules: rules)
         editor.setMode(.edit(event, mentions: mentions))
         return editor
     }
@@ -217,7 +233,7 @@ package final class ComposerModel: Observable {
     private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument, in sending: ComposerMode? = nil)
         async -> ComposerOutcome
     {
-        guard case .editing = storedPhase else {
+        guard case .editing = storedPhase, let room else {
             return .busy
         }
         let action = Self.action(for: sending ?? storedMode)
@@ -252,6 +268,21 @@ package final class ComposerModel: Observable {
             setMode(restingMode)
         }
         return .sent(send.transaction)
+    }
+
+    /// The first message of a conversation that does not exist yet (New Message, DESIGN.md 3.17.1): `draft` as the
+    /// `m.room.message` content the main timeline would send, `/me`, `/shrug` and the other commands that shape a message
+    /// applied, any other slash text sent as typed; nil for an empty draft.
+    package func firstMessage(of draft: RichDocument) -> FirstMessage? {
+        guard !draft.blocks.isEmpty else {
+            return nil
+        }
+        let (msgtype, document): (TextMsgtype, RichDocument) =
+            switch SlashCommandParser.intent(of: draft) {
+            case .message(let msgtype, let document): (msgtype, document)
+            case .action, .unknownCommand: (.text, draft)
+            }
+        return FirstMessage(content: FabricSync.ComposerContent.messageContent(of: document, msgtype: msgtype, own: own, names: names))
     }
 
     /// Replaces the phase.
@@ -365,5 +396,19 @@ nonisolated package enum ComposerContent {
             }
         return try FabricSync.ComposerContent.command(
             room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names)
+    }
+}
+
+/// The sends of a composer with no room (New Message before its conversation exists): it never submits one.
+nonisolated private struct NoRoomSends: MessageSending {
+    /// Nothing to send into.
+    func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {}
+}
+
+/// The thread fallback of a composer with no room: it has no thread.
+nonisolated private struct NoThreadFallback: ThreadFallbackReading {
+    /// The root, as a message outside a thread has.
+    func target(inThreadOf root: EventId, in room: RoomId) async -> ThreadFallbackTarget {
+        .root
     }
 }

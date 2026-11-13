@@ -38,13 +38,17 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     /// The people created alongside the user as the room's co-creators (`additional_creators`, room version 12 on, owner
     /// decision 3); empty for none.
     package let coCreators: [UserId]
+    /// The message sent once the room exists (New Message to several people), if any.
+    package let firstMessage: FirstMessage?
 
     /// A spec of its parts.
     package init(
         name: String, topic: String?, visibility: RoomVisibility, encrypted: Bool, addressLocalPart: String?, invitees: [UserId], isSpace: Bool,
-        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = [], emailInvitees: [String] = []
+        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = [], emailInvitees: [String] = [],
+        firstMessage: FirstMessage? = nil
     ) {
         self.emailInvitees = emailInvitees
+        self.firstMessage = firstMessage
         self.name = name
         self.topic = topic
         self.visibility = visibility
