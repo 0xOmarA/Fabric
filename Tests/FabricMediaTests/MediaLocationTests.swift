@@ -55,6 +55,46 @@ import Testing
         #expect(plan.name.value == sample.fileName)
     }
 
+    /// A video with a second track: a camera's telemetry track (GPS in GoPro's `gpmd` format, a kind AVFoundation does
+    /// not even list) is sent without it, the export having dropped it and the staged file's own track table read again;
+    /// a subtitle track naming the position and the place, as drones write one, and a QuickTime chapter track, whose
+    /// words the check cannot judge, are refused with "can't check": nothing is staged.
+    @Test(arguments: [
+        TrackCase(sample: .telemetryVideo, refusal: nil),
+        TrackCase(sample: .subtitledVideo, refusal: .locationNotCheckable(.video)),
+        TrackCase(sample: .chapteredVideo, refusal: .locationNotCheckable(.video)),
+    ])
+    func videoWithAnotherKindOfTrackIsSentCleanOrRefused(_ track: TrackCase) async throws {
+        // Arrange
+        let run = try await MediaRun(track.sample)
+
+        // Act
+        var outcome: Result<MediaPlan, MediaPreparationFailure>
+        do {
+            switch try await run.preparer.prepare(run.source, name: track.sample.fileName) {
+            case .prepared(let plan): outcome = .success(plan)
+            case .notAudioVisual: outcome = .failure(.unreadable)
+            }
+        } catch {
+            outcome = .failure(error)
+        }
+
+        // Assert
+        #expect(!MovieFixtures.traces(in: try Data(contentsOf: run.source)).isEmpty, "the fixture must carry the planted location")
+        switch (outcome, track.refusal) {
+        case (.success(let plan), nil):
+            let sent = try MediaRun.decrypt(plan.content)
+            #expect(MovieFixtures.traces(in: sent) == [], "\(track.sample) kept its location")
+            #expect(MediaLocationCheck.traces(in: sent) == [])
+        case (.failure(let failure), let refusal?):
+            #expect(failure == refusal)
+            #expect(try run.stagedNames() == [])
+        default:
+            Issue.record("\(track.sample): expected \(String(describing: track.refusal)), got \(outcome)")
+        }
+        #expect(try run.temporaryNames() == [])
+    }
+
     /// A recording whose container holds metadata the check cannot read (a WAVE `LIST` chunk) is re-encoded into an
     /// `.m4a` without it, under the same name with the new extension.
     @Test func recordingTheCheckCannotReadIsSentReencoded() async throws {
@@ -101,7 +141,7 @@ import Testing
     }
 
     /// The app's check reads every planted location the test's search finds, and passes the files that carry none.
-    @Test(arguments: MediaLocationCase.allCases + [.cleanMovie, .cleanWave, .waveWithInfo])
+    @Test(arguments: MediaLocationCase.allCases + [.cleanMovie, .cleanWave, .waveWithInfo, .telemetryVideo, .subtitledVideo, .chapteredVideo])
     func checkFindsThePlantedLocation(_ sample: MediaLocationCase) async throws {
         // Arrange
         let run = try await MediaRun(sample)
@@ -114,6 +154,8 @@ import Testing
         switch sample {
         case .cleanMovie, .cleanWave: #expect(traces.isEmpty)
         case .waveWithInfo: #expect(traces == [.unreadableMetadata(.mediaContainer)])
+        case .telemetryVideo: #expect(traces.isSuperset(of: [.movieLocation, .unreadableMetadata(.movieTrack)]))
+        case .subtitledVideo, .chapteredVideo: #expect(traces == [.unreadableMetadata(.movieTrack)])
         default: #expect(traces.contains(.movieLocation))
         }
     }
@@ -193,6 +235,16 @@ struct RefusalCase: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(sample)" }
 }
 
+/// A video with a second track and what must become of it (nil: sent clean).
+struct TrackCase: Sendable, CustomTestStringConvertible {
+    /// The video.
+    let sample: MediaLocationCase
+    /// Its refusal, or nil when it must be sent without its location.
+    let refusal: MediaPreparationFailure?
+
+    var testDescription: String { "\(sample)" }
+}
+
 /// A video or recording fixture.
 enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// A QuickTime movie with `©xyz`, location items and a place.
@@ -207,6 +259,12 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     case cleanWave
     /// A WAVE file with an INFO list.
     case waveWithInfo
+    /// A QuickTime video with location items and a GoPro-style telemetry track.
+    case telemetryVideo
+    /// A QuickTime video whose subtitle track names the position and the place.
+    case subtitledVideo
+    /// A QuickTime video whose chapter track names the place.
+    case chapteredVideo
 
     /// The cases with a planted location.
     static let allCases: [MediaLocationCase] = [.quickTimeVideo, .mpeg4Video, .voiceMemo]
@@ -214,7 +272,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// Its name as the user's file.
     var fileName: String {
         switch self {
-        case .quickTimeVideo, .cleanMovie: "clip.mov"
+        case .quickTimeVideo, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo: "clip.mov"
         case .mpeg4Video: "clip.mp4"
         case .voiceMemo: "memo.m4a"
         case .cleanWave, .waveWithInfo: "memo.wav"
@@ -224,7 +282,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// What it is sent as.
     var kind: AttachmentKind {
         switch self {
-        case .quickTimeVideo, .mpeg4Video, .cleanMovie: .video
+        case .quickTimeVideo, .mpeg4Video, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo: .video
         case .voiceMemo, .cleanWave, .waveWithInfo: .audio
         }
     }
@@ -235,6 +293,9 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
         case .quickTimeVideo: try MovieFixtures.movie(brand: "qt  ", location: .quickTime).write(to: url)
         case .mpeg4Video: try MovieFixtures.movie(brand: "mp42", location: .loci).write(to: url)
         case .cleanMovie: try MovieFixtures.movie(brand: "qt  ", location: .none).write(to: url)
+        case .telemetryVideo: try MovieFixtures.movie(brand: "qt  ", location: .quickTime, extra: .telemetry).write(to: url)
+        case .subtitledVideo: try MovieFixtures.movie(brand: "qt  ", location: .none, extra: .subtitles).write(to: url)
+        case .chapteredVideo: try MovieFixtures.movie(brand: "qt  ", location: .none, extra: .chapters).write(to: url)
         case .cleanWave: try MovieFixtures.wave().write(to: url)
         case .waveWithInfo: try MovieFixtures.wave(extra: MovieFixtures.infoChunk).write(to: url)
         case .voiceMemo:
@@ -252,6 +313,9 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
         case .cleanMovie: "movie without location"
         case .cleanWave: "WAVE"
         case .waveWithInfo: "WAVE with INFO"
+        case .telemetryVideo: "video with a telemetry track"
+        case .subtitledVideo: "video with subtitles"
+        case .chapteredVideo: "video with chapters"
         }
     }
 }
