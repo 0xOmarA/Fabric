@@ -196,7 +196,7 @@
 "agentsRemoveTitle" = "Remove “%1$@”?";
 
 /* Settings › Agents: the message of the alert that confirms removing an app. */
-"agentsRemoveMessage" = "It will need your permission again to use Fabric.";
+"agentsRemoveMessage" = "It loses its access and leaves this list. If it asks again, it appears here as a new request.";
 
 /* Settings › Agents: the destructive button of the alert that confirms removing an app. */
 "agentsRemoveConfirm" = "Remove";
@@ -366,6 +366,23 @@
 
 /* Agent activity: another change of the app's access. */
 "agentsEventOther" = "Access changed";
+
+/* Agent activity: the user approved the app, with the access granted (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventApprovedAt" = "Approved: %1$@";
+
+/* Agent activity: the user changed the app's access, with the access it has now (Read Only or Read and Send). */
+/* @args scope:text */
+"agentsEventChangedTo" = "Access changed to %1$@";
+
+/* Agent activity: the user cleared the activity history. */
+"agentsEventHistoryCleared" = "History cleared";
+
+/* Agent activity: the user forgot every app. */
+"agentsEventAppsForgotten" = "All apps forgotten";
+
+/* Agent activity result of a change the user made in Settings › Agents. */
+"agentsResultByYou" = "By you";
 
 /* Agent activity result: the action succeeded. */
 "agentsResultDone" = "Done";
@@ -565,6 +582,12 @@
 
 /* The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side. */
 "callKeypad" = "Keypad";
+
+/* What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadStar" = "Star";
+
+/* What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word. */
+"callKeypadPound" = "Pound";
 
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
@@ -2685,8 +2708,15 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
-/* VoiceOver label of the DMs view's Unread switch. */
+/* VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on. */
 "a11yUnreadOnly" = "Unread only";
+
+/* Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag. */
+/* @args tag:user */
+"a11yTaggedFilter" = "Tagged %1$@";
+
+/* Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off. */
+"a11yAllConversations" = "All conversations";
 
 /* Space menu item (the list header's chevron in a space scope) that opens the space browser on the space. */
 "spaceMenuBrowse" = "Browse Conversations";
@@ -3233,7 +3263,7 @@
 /* @args name:user */
 "detailsProfileCard" = "Profile of %1$@";
 
-/* Accessibility label of the person page's Message button. */
+/* Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message"). */
 /* @args name:user */
 "detailsMessagePerson" = "Message %1$@";
 
@@ -3624,3 +3654,48 @@
 
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
+
+/* The room preview sheet: its title for VoiceOver and the window list. */
+"roomPreviewTitle" = "Conversation Preview";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after joining. */
+"roomPreviewJoinToSee" = "Join to see messages";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after asking to join. */
+"roomPreviewAskToSee" = "Ask to join to see messages";
+
+/* The room preview sheet: the line when the room's messages could not be read. */
+"roomPreviewMessagesUnavailable" = "Messages from this room aren't available right now";
+
+/* The room preview sheet: the line when the server knows no such room. */
+"roomPreviewNotFound" = "This conversation can't be found";
+
+/* The room preview sheet: the line when the server refuses to show the room. */
+"roomPreviewNotAllowed" = "You can't preview this conversation";
+
+/* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
+"roomPreviewRecentMessages" = "Recent messages";
+
+/* The space browser: a row's context menu item that takes the conversation out of the space. */
+"spaceRemoveFromSpace" = "Remove from Space";
+
+/* The composer's Add menu: sends the account's current location to the conversation. */
+"composerAddLocation" = "Location";
+
+/* Said when Location was chosen and macOS does not let Fabric read the location. */
+"locationRefused" = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services.";
+
+/* Said when Location was chosen and no position could be read. */
+"locationUnavailable" = "Your location isn't available right now.";
+
+/* Said when Location was chosen and the message could not be saved to be sent. */
+"locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
+
+/* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
+"actionSaveToFile" = "Save to File…";
+
+/* Said when a picture, video, audio or file could not be written where the user chose to save it. */
+"mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
+
+/* The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message. */
+"actionCancelUpload" = "Cancel Upload";

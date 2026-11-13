@@ -234,6 +234,25 @@ package final class ServerModel: Sendable {
         return appended.flatMap { try? EventId($0) }
     }
 
+    /// Stores a state event of `type` and `stateKey` from `sender` in `room` with `content`, as the room's current state
+    /// of that key, and answers the parked `/sync`s it concerns, as a send of it would; returns its ID. A room the model
+    /// does not hold stores nothing. A test writes a display name or a room name with it, which the peers have no step for.
+    @discardableResult
+    package func appendState(type: String, stateKey: String, content: JSONValue, from sender: UserId, in room: RoomId) -> EventId? {
+        var appended: String?
+        server.update { context in
+            state.withLock { state in
+                guard state.rooms[room.rawValue] != nil else {
+                    return
+                }
+                appended = state.append(
+                    to: room.rawValue, sender: sender.rawValue, type: type, stateKey: stateKey, content: content, now: context.now)
+                state.wake(&context)
+            }
+        }
+        return appended.flatMap { try? EventId($0) }
+    }
+
     /// Publishes the cross-signing keys of `upload` (a `POST /keys/device_signing/upload` body: a new `master_key` and the
     /// self-signing and user-signing keys it signs) as `user`'s, replacing any published ones, as another client's
     /// identity reset does once it answered the password stage the route asks for there (tuwunel's rule,

@@ -205,8 +205,10 @@ final class RigHost: HostEndpoint {
         bus.pause(identity.pid)
     }
 
-    /// The rig's `SIGCONT`: the wakeups held while it was stopped are delivered one at a time in the order they became
-    /// due (`ManualTimeSource.releaseWakeups()`), then held signals in order, then a `SIGTERM` that came while paused.
+    /// The rig's `SIGCONT`. A `SIGTERM` that came while paused goes first, as the kernel delivers a pending signal when it
+    /// continues a process, before the process reads a timer, a socket or a notification: the member's stop path runs
+    /// until the member settles. Then the wakeups held while it was stopped are delivered one at a time in the order they
+    /// became due (`ManualTimeSource.releaseWakeups()`), then held signals in order.
     func resume() async throws {
         let pendingTerminate = try life.withLock { life throws(RigFailure) -> Bool in
             guard case .paused = life.phase else {
@@ -217,11 +219,12 @@ final class RigHost: HostEndpoint {
             return life.pendingTerminate
         }
         timeline.stimulus()
-        await time.releaseWakeups()
-        bus.resume(identity.pid)
         if pendingTerminate {
             signalTerminate()
+            try await settle()
         }
+        await time.releaseWakeups()
+        bus.resume(identity.pid)
     }
 
     /// Abandons the member: it stands for a process that died here (`sever()`), and its run is then brought as far
@@ -343,17 +346,29 @@ final class RigHost: HostEndpoint {
         let activity = time.activity
         let server = timeline.server.time.activity
         let settled = ActivityCondition.quiescentWaitingOnlyOn(sources)
+        let book = OwnerLockBook.process
+        let identity = identity
         try await PendingWaits.shared.awaiting(what) { () async throws in
             while true {
+                let locks = book.changes.generation
                 guard case .reached = await activity.quiescent(waitingOnlyOn: sources) else {
                     throw HarnessFailure.cancelled(what: what)
+                }
+                // A wait for an owner lock is the member's own while no other identity holds the lock (RigMemberSettling).
+                if sources.contains(FileLeaseAcquirer.holderWaitSource), !RigMemberSettling.onlyOthersHold(book.waits(of: identity)) {
+                    await book.changes.wait(since: locks)
+                    if Task.isCancelled {
+                        throw HarnessFailure.cancelled(what: what)
+                    }
+                    continue
                 }
                 await server.quiescent()
                 let before = RigSettleReading(activity.reading(settled))
                 let exchanges = self.exchanges
                 let after = RigSettleReading(activity.reading(settled))
-                guard before == after, after.state == .settled else {
-                    // The member ran while the counts were read: settle it again.
+                let lockWaitsOutside = !sources.contains(FileLeaseAcquirer.holderWaitSource) || RigMemberSettling.onlyOthersHold(book.waits(of: identity))
+                guard before == after, after.state == .settled, lockWaitsOutside else {
+                    // The member ran, or a lock it waits for was let go, while the counts were read: settle it again.
                     continue
                 }
                 guard exchanges.onTheWire <= exchanges.heldByServer else {

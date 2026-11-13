@@ -74,6 +74,38 @@ struct ServerSearchCompositionTests {
         #expect(contextRequests == 0)
     }
 
+    /// VoiceOver reads the server row by its button's title, and its press on the row searches the server as the
+    /// button does (DESIGN.md 3.32.8: a row that shows is reachable and does what it reads as): one `POST /search`, and
+    /// the older message is listed after the local one.
+    @Test func voiceOverPressOnTheServerRowSearchesTheServer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.sync(
+                [SceneMessage.text("$new:fabric.test", in: Self.room, body: "budget review", at: 1_700_000_200_000)], in: account.key,
+                history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.searchAnswer)
+        }
+        await open.waitUntilOwned()
+        let pane = try #require(open.window.search)
+        await open.scene.settled { pane.search(for: "budget") }
+        await open.scene.settle { pane.results.displayed.count == 1 && pane.results.statusText == nil && !pane.results.serverButton.isHidden }
+        let row = pane.results.serverRow
+        let read = (element: row.isAccessibilityElement(), role: row.accessibilityRole(), label: row.accessibilityLabel())
+
+        // Act
+        let pressed = row.accessibilityPerformPress()
+        await open.scene.settle { pane.results.displayed.count == 2 || Self.serverStopped(pane.model.state) || !pressed }
+        let listed = pane.results.displayed.map(\.hit.event)
+        let searches = open.scene.transport.count(.post, Self.searchPath)
+        await open.close()
+
+        // Assert
+        #expect(read.element && read.role == .row && read.label == pane.results.serverButton.title, "\(read)")
+        #expect(pressed)
+        #expect(searches == 1)
+        #expect(listed == [Self.newer, Self.older])
+    }
+
     /// Whether `state`'s server search can no longer list anything: never offered (a pane without a server side) or its
     /// page failed.
     static func serverStopped(_ state: SearchState) -> Bool {

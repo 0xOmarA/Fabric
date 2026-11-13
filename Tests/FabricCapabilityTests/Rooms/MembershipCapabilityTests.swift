@@ -24,8 +24,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MembershipCapabilityTests {
-    /// Alice types a room's address into Join Room's address band and presses Open, then agrees to join: tuwunel holds
-    /// her join, Bob's nio reads it in the room's history, and the window shows the room after asking once.
+    /// Alice types a room's address into Join Room's address band and presses Open, which shows the room's preview with
+    /// no question, then presses its Join: tuwunel holds her join, Bob's nio reads it in the room's history, and the
+    /// window shows the room.
     @Test(arguments: HomeserverKind.allCases) func joinByAddressFromJoinRoomReachesNioAndTuwunel(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -40,6 +41,8 @@ struct MembershipCapabilityTests {
 
             // Act
             await app.openAddress(alias, in: page)
+            let preview = try await app.shownPreview(showing: "Join to see messages")
+            await app.act { CapabilityApp.press(preview.actionButton) }
             try await app.settle("the joined room shown") { (try? app.session.shownRoom) == room }
 
             // Assert
@@ -48,7 +51,7 @@ struct MembershipCapabilityTests {
             #expect(member?.string("membership") == "join")
             #expect(member?.sender == alice.userID)
             #expect(history.values("membership") == ["join"])
-            #expect(app.prompts.confirmations.count == 1)
+            #expect(app.prompts.confirmations.isEmpty)
             let listed = try app.session.listModel.content.items.map(\.id)
             #expect(listed.contains(room))
         }
