@@ -93,7 +93,7 @@ struct AgentPushOptionsCapabilityTests {
 
     /// Every line the server wrote to `client` from `mark` on, as `{method, message}`.
     private static func lines(of client: CapabilityMCPClient, from mark: Int) async throws -> [JSONView] {
-        try await client.peer.peer.send("server_lines", ["from": .number(JSONNumber(mark))]).member("lines").elements()
+        try await client.peer.writtenLines(from: mark)
     }
 
     /// Whether `line` is a `resources/updated` of `uri`.
