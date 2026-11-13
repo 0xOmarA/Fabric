@@ -21,7 +21,7 @@ runs the rows that are not marked as one batch.
 | A4 | Register an account (registration token, staged auth). | not automated yet |
 | A5 | Sign out; soft logout keeps data; deactivate. | not automated yet |
 | A6 | Two accounts side by side and switching. | not automated yet |
-| A7 | Guest account and its upgrade. | `scripts/acceptance.sh --only A7`; needs an unlocked screen. On tuwunel: guest sign-in, joining a room that allows guests by its address, the guest's limits, and the upgrade up to tuwunel's refusal. An upgrade that succeeds needs a Synapse test server (not automated yet) |
+| A7 | Guest account and its upgrade. | `scripts/acceptance.sh --only A7`; needs an unlocked screen. On tuwunel: guest sign-in (tuwunel answers a password sign-in for it M_USER_DEACTIVATED, its guest answer), joining by invitation a room whose guest access is can_join and a message each way, Account information offering only what a guest can use, and Create an Account up to tuwunel's token stage and refusal (its log is the oracle). An upgrade that succeeds needs a Synapse test server (not automated yet) |
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | not automated yet |
