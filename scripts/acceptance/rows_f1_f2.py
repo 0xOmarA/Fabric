@@ -137,6 +137,15 @@ def f1(t: Row) -> None:
     if BREAK == "agent-stopped":
         kit.bootout(t.instance.label)
         t.note("FABRIC_F_BREAK=agent-stopped: the agent's job was booted out")
+        bare = mcp_client.Client(t, era="legacy", label="agent-stopped")
+        try:
+            hand = bare.initialize()
+            t.note(f"agent stopped: the SDK client still got a handshake: {hand}")
+        except kit.Fail as failure:
+            t.note(f"agent stopped: the SDK client got no handshake: {str(failure)[:200]} (helper stderr: "
+                   f"{(t.folder / 'mcp-clients' / 'server-agent-stopped.log').read_text().strip()[-160:] if (t.folder / 'mcp-clients' / 'server-agent-stopped.log').exists() else '-'})")
+        finally:
+            bare.close()
     t.note(f"before Quit, launchctl print: {launchd_line(first)}")
     closed = agent_state(t)
     t.check(closed["pid"] == first["pid"] and closed["has_service"],

@@ -99,7 +99,7 @@ never as failed, whatever its marks say.
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| F1 | The server answers while the app is closed, in each protocol revision. | not automated yet |
+| F1 | The server answers while the app is closed, in each protocol revision. | `scripts/acceptance.sh --only F1`: the MCP Python SDK starts the copy's `fabric-mcp` with the app quit and again open, in 2026-07-28, 2025-11-25 and 2025-06-18 (16 tools, official schema of each), refusals of 2099-01-01 and 2024-11-05, one agent pid in `launchctl print`; needs an unlocked screen |
 | F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | not automated yet |
 | F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
 | F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
