@@ -2397,7 +2397,10 @@ that is deleted when the upload step ends (the bytes become public on the
 server anyway, and the launch sweep removes a file left by a kill). The
 decision is the event's one decision (C94); the preparer never makes it. The
 intent survives restarts and handovers, is ordered in the room lane, and is
-cancellable at every stage (cancel removes the echo and aborts the transfer).
+cancellable at every stage (cancel removes the echo and closes the transfer
+at once, DC 12.7; a cancel after a file reached the server keeps the echo as
+the notice that says so, since the server keeps it and no client may delete
+media).
 Progress comes from `TransferProgressBoard` by the item's transaction ID
 (`TransferID.outgoing`): the window's `TimelineModel` follows the uploading
 echo's files there and shows the live figure in the echo's phase, which the
