@@ -1,7 +1,8 @@
 package import AppKit
 
-/// The timeline's table (ES 1.8.5): view-based, one column, row views only (no cell views), variable row heights
-/// that are always a cache lookup, and no animation.
+/// The timeline's table (ES 1.8.5): view-based, one column, row views that draw everything (each with one cell view that
+/// exists only for Accessibility, `TimelineRowCell`), variable row heights that are always a cache lookup, and no
+/// animation.
 ///
 /// Typing while the timeline holds keyboard focus is handed to `onTyping` (the focus coordinator forwards it to the
 /// active composer, first character included, ES 1.8.7); navigation keys and anything with a command key stay with
@@ -76,9 +77,9 @@ package final class TimelineTableView: NSTableView {
         super.keyDown(with: event)
     }
 
-    /// The loaded row views are the table's accessibility children (ES 1.8.9: one element per row, labelled and with
-    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use. A
-    /// message edited in place has its editor right after its row, so VoiceOver reaches it without the keyboard focus.
+    /// The loaded row views, for code in this process that walks the views (the accessibility audit, tests): a message
+    /// edited in place has its editor right after its row. An assistive application is not answered from here: AppKit
+    /// gives it its own element for each row and cell, and finds the message in the row's cell (`TimelineRowCell`).
     package override func accessibilityChildren() -> [Any]? {
         var views: [Int: NSTableRowView] = [:]
         enumerateAvailableRowViews { view, row in

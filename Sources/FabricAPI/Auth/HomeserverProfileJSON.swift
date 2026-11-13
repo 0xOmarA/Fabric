@@ -26,7 +26,7 @@ extension HomeserverProfile: JSONCodable {
         do {
             return .declared(try IdentityServerURL(json: stored))
         } catch {
-            Log.identity.notice("stored profile: identity server dropped: \(String(describing: error.failure), privacy: .public)")
+            Log.identity.notice("stored profile: identity server dropped: \(cases: error.failure)")
             return .none
         }
     }

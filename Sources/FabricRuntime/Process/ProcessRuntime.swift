@@ -252,7 +252,7 @@ package actor ProcessRuntime {
                 accountsChanged.notify()
             case .agentAccessChanged:
                 await coordinator.agentAccessChanged()
-            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten:
+            case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten, .quitRequested:
                 break
             }
         }
@@ -365,7 +365,7 @@ package actor ProcessRuntime {
         switch wake {
         case .onChangeOrAfter(let delay):
             Log.ownership.error(
-                "the registry could not be read; keeping the shown account set and reading it again in \(String(describing: delay), privacy: .public) or at the next change: \(failure, privacy: .public)"
+                "the registry could not be read; keeping the shown account set and reading it again in \(cases: delay) or at the next change: \(failure, privacy: .public)"
             )
         case .onChange:
             Log.ownership.error(

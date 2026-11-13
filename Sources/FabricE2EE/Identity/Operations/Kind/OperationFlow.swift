@@ -157,7 +157,7 @@ struct OperationFlow {
         case .concurrentReset, .resetSuperseded, .recoveryCreatedElsewhere, .concurrentRecoveryKeyChange, .crossSigningKeysNotHeld,
             .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible, .consentRequired,
             .backupDisabled:
-            Log.identity.notice("identity operation ended: \(String(describing: end), privacy: .public)")
+            Log.identity.notice("identity operation ended: \(cases: end)")
             return .failed(.preconditionFailed)
         }
     }

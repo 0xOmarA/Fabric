@@ -87,6 +87,12 @@ nonisolated struct EventClassifier {
     /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`). The policy server and a
     /// third-party invitation read their content leniently too: a wiped one is a removal (`LenientState`).
     private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        // The steps of an in-room verification (`ready`, `start`, `accept`, `key`, `mac`, `done`, `cancel`) are part of
+        // the request's flow, whose line the request's row says (3.14.7): none shows, whether or not its content decodes
+        // (a decrypted step keeps its `m.relates_to` in the clear only, so its payload alone names no flow).
+        if VerificationEventType(wireValue: type.rawValue) != nil {
+            return .hidden
+        }
         if let target = Self.policyTarget(type), Self.isStateLike(event) {
             let outcome: ModerationPolicyOutcome
             if case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) {
@@ -212,7 +218,11 @@ nonisolated struct EventClassifier {
         case .location(let location):
             return .location(LocationItem(header: header, body: UserText(shown.body), geoUri: location.geoUri, reply: reply))
         case .keyVerificationRequest:
-            return .verificationRequest(header)
+            let line =
+                event.verification
+                ?? VerificationRequestLine(
+                    direction: event.sender == account ? .outgoing : .incoming, peer: UserText(event.sender.rawValue), outcome: .notOnThisMac)
+            return .verificationRequest(header, line)
         }
     }
 

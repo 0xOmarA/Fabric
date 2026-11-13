@@ -5,15 +5,16 @@ The row checks four things, each from outside the app, and reports every one of 
 1. the sidebar's unread count for a room matches the messages another user sent (alice's own count on the server is
    the independent side);
 2. opening the room sends a receipt and moves the read marker (`m.read` or `m.read.private` and `m.fully_read` in
-   alice's own sync and account data), and the sidebar's count drops;
+   alice's own sync and account data), and the sidebar's count drops; once nobody looks, a new message gets no
+   receipt and the count stays, until someone looks again;
 3. Conversation › Mark as Unread sets `m.marked_unread` on the server, and Mark as Read clears it with a receipt;
 4. another user's receipt shows as "Seen by 1" in the message's More actions card.
 
 Part 2 depends on the receipt gate (FabricRuntime/Receipts/ReceiptGate.swift): the app marks a row read only while it is
 the active application, its window key and visible, the login session unlocked and the system-wide idle time under
-120 s. The runner launches the app without activating it (axdrive `activates = false`) and may not activate it (that
-would take the owner's focus), so the gate stays shut. The row records the facts the gate reads, from outside the app
-(the front application, the system idle time, the screen lock), so a failure of part 2 says which of them held.
+120 s. The runner launches the app without activating it and may not activate it (that would take the owner's focus),
+so the row starts the copy with a stand-in person (`attention="attended"`, `FABRIC_SUITE_ATTENTION`) whose facts the
+gate reads in place of those, and switches it to idle and back through the in-app driver (`App.set_attention`).
 """
 
 from __future__ import annotations
@@ -175,7 +176,7 @@ def toggle_read(app: kit.App, title: str) -> bool:
 def b8(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     failures: List[str] = []
 
@@ -231,6 +232,30 @@ def b8(t: Row) -> None:
         t.wait(f"the sidebar row of “{name}” to drop its unread count", lambda: not sidebar_unread(app, name), 20)
         t.note(f"server count 0; sidebar: {sidebar_labels(app, name)}")
     part("receipt and read marker on opening", receipt_on_open)
+
+    # 2b. Nobody looking: a new message gets no receipt and stays counted; looking again receipts it.
+    def nothing_while_idle() -> None:
+        nonlocal newest
+        app.set_attention("idle")
+        later = bob.send_text(room, f"while away {secrets.token_hex(3)}")
+        t.wait("the server to count 1 for alice after bob's message while idle",
+               lambda: alice_view.notification_count() == 1, 20)
+        t.wait(f"the sidebar row of “{name}” to read “1 unread”", lambda: sidebar_says(app, name, "1 unread"), 30)
+        try:
+            t.wait("a receipt of alice at bob's message sent while idle",
+                   lambda: later in alice_view.receipts_of(alice.user_id).values(), 10)
+        except Fail:
+            t.note(f"idle: no receipt of alice at {later} for 10 s with it shown (receipts "
+                   f"{alice_view.receipts_of(alice.user_id)}); server count 1; sidebar {sidebar_labels(app, name)}")
+        else:
+            raise Fail(f"alice's receipt reached {later} while nobody was looking; {gate_facts(app)}")
+        app.set_attention("attended")
+        t.wait("a receipt of alice at bob's message once someone looks again",
+               lambda: later in alice_view.receipts_of(alice.user_id).values(), 20)
+        t.wait("the server to count 0 for alice again", lambda: alice_view.notification_count() == 0, 15)
+        t.note(f"attended again: alice's receipts {alice_view.receipts_of(alice.user_id)}, server count 0")
+        newest = later
+    part("nothing receipted while idle", nothing_while_idle)
 
     # 3. Mark as Read (when the room still reads unread), Mark as Unread, Mark as Read.
     def server_state() -> str:
@@ -310,4 +335,4 @@ def b8(t: Row) -> None:
     part("other people's receipts", seen_by)
 
     if failures:
-        raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 5 parts failed: " + " | ".join(failures))

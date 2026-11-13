@@ -44,7 +44,8 @@ struct JoinedRoomsReconciliation {
                     GetJoinedRooms(), scope: .account(parts.store.account), options: ReadOptions(base: SendOptions(priority: .maintenance, trace: .random())))
                 listed = Set(received.value.joinedRooms)
             } catch {
-                Log.sync.error("joined-room reconciliation could not read /joined_rooms: \(error.failureClass?.name.rawValue ?? "cancelled", privacy: .public)")
+                let failure = error.failureClass?.name.rawValue ?? "cancelled"
+                Log.sync.error("joined-room reconciliation could not read /joined_rooms: \(failure, privacy: .public)")
                 return
             }
             left = absent.subtracting(listed)

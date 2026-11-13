@@ -129,6 +129,7 @@ package struct OwnerAssembly: Sendable {
             let exchange = PageExchange(
                 sender: sender, account: context.key, writer: lease.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
+            try kinds.register(UnignoreRefetchKind(sender: sender, account: context.key, writer: lease.writer, settlement: settlement, time: lease.time))
             try HistoryFills(controller: historyController(context: context, lease: lease, exchange: exchange, settlement: settlement), readers: lease.readers)
                 .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -307,7 +308,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,
-                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile, census: lease.census)))
+                    checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile, census: lease.census)))
             try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)

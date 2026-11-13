@@ -74,7 +74,7 @@ nonisolated package struct JumpPillTracker: Equatable {
     /// as unread after the New line; state changes and calls do not.
     private static func unreadMessage(_ item: TimelineItem) -> Bool {
         switch item.content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable:
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             TimelineRowHeader.header(of: item.content)?.authorship == .others
         case .call, .stateChange, .verificationRequest, .redacted, .unsupported, .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
             false

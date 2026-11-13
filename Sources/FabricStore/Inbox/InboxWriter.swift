@@ -46,7 +46,7 @@ package struct InboxWriter: Sendable {
                     command.origin.rawValue, command.trace))
             return positions.first.map { InboxAppend.appended(InboxSequence(value: $0)) } ?? .alreadyPresent
         }
-        Log.intents.info("command \(command.id.description, privacy: .public) recorded in the inbox")
+        Log.intents.info("command \(command.id, privacy: .public) recorded in the inbox")
         return appended
     }
 

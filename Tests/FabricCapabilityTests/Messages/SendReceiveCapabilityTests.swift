@@ -48,8 +48,8 @@ struct SendReceiveCapabilityTests {
 
     /// Bob sends from nio: the app's sync brings it, and Alice's open room shows it as Bob's message with its text,
     /// under the event tuwunel gave it.
-    @Test(arguments: HomeserverKind.allCases) func receiveFromNioShowsInTheOpenTimeline(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func receiveFromNioShowsInTheOpenTimeline() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

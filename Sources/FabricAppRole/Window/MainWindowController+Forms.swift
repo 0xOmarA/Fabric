@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAccount
+internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricSync
@@ -18,10 +19,42 @@ extension MainWindowController {
         let model = InviteModel(
             room: room, inviter: session.surface.admin.inviter, people: session.surface.admin.people(for: session.capabilities.current),
             hints: InviteHints(capabilities: session.capabilities.current, server: server), time: parts.time)
+        offerEmailInvitations(in: model, of: session)
         let title = inviteTitle(of: room, in: session)
         present(
             .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue) { [weak self] in self?.closeForm() })
+    }
+
+    /// Lets Add People take email addresses (DESIGN 3.17.4) while the account's identity server is chosen and its terms
+    /// accepted, as the account's identity server row last read them and once more after reading them again; a guest's
+    /// form never does (the identity server's token needs `POST /openid/request_token`).
+    func offerEmailInvitations(in model: InviteModel, of session: AccountSession) {
+        guard session.capabilities.current.tokenAccess == .member else {
+            return
+        }
+        let row = session.settings.identityServer
+        let inviter = AddressInviter(identity: session.surface.identity, follower: IntentFollower(readers: session.surface.readers, feed: session.surface.feed))
+        model.addresses = row.emailInvitations ? inviter : nil
+        tasks.spawn { [weak model] in
+            await row.refresh(readingSuggestion: false)
+            model?.addresses = row.emailInvitations ? inviter : nil
+        }
+    }
+
+    /// Lets New Room's People step take email addresses under the same rule as Add People (`offerEmailInvitations`).
+    func offerEmailInvitees(in model: CreateRoomModel, of session: AccountSession) {
+        guard session.capabilities.current.tokenAccess == .member else {
+            return
+        }
+        let row = session.settings.identityServer
+        model.offer = model.offer.invitingByEmail(row.emailInvitations)
+        tasks.spawn { [weak model] in
+            await row.refresh(readingSuggestion: false)
+            if let model {
+                model.offer = model.offer.invitingByEmail(row.emailInvitations)
+            }
+        }
     }
 
     /// What Add People's title names for `room`: a space's name from the rail; a room's name as the header names it, with

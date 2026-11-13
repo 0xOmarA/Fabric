@@ -319,7 +319,7 @@ extension TimelineViewController {
         case .none:
             return
         }
-        environment.poster.post(.focusedUIElementChanged, for: current)
+        environment.poster.post(.focusedUIElementChanged, for: (current as? TimelineRowView)?.messageElement ?? current)
         statistics.focusReposts += 1
     }
 

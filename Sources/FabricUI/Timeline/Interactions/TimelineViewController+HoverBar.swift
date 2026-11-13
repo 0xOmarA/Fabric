@@ -10,6 +10,11 @@ internal import FabricTextLayout
 /// the header), its emoji the first three of the window's recent reactions (the account's `m.recent_emoji`, then Slack's
 /// defaults), keeps it while the pointer is over the row or the bar, and hands the bar's cells and the rows'
 /// interactions to the app with the timeline they came from.
+///
+/// Which message the pointer hovers is decided in one place, `pointerPlace(at:crossing:)`, from where the pointer is: the
+/// bar's whole area belongs to the message it shows for, so the part of it over the row before never hovers that row;
+/// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
+/// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
@@ -17,8 +22,8 @@ extension TimelineViewController {
         hoverBar.onCell = { [weak self] cell, anchor in
             self?.hoverCellChosen(cell, anchor: anchor)
         }
-        hoverBar.onExit = { [weak self] point in
-            self?.hoverBarLeft(at: point)
+        hoverBar.onPointer = { [weak self] crossing, point in
+            self?.pointerCrossed(crossing == .entered ? .enteredBar : .leftBar, at: point)
         }
         container.addSubview(hoverBar)
     }
@@ -41,9 +46,125 @@ extension TimelineViewController {
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
             hoverBar.isHidden = false
-        } else if hoveredItem == row.item?.id, menuItem != row.item?.id, !pointerIsOverHoverBar(row.exitPoint) {
+        } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
         }
+    }
+
+    /// The pointer entered `row` at `point` (window coordinates).
+    package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) {
+        pointerCrossed(.entered(row), at: point)
+    }
+
+    /// The pointer left `row` at `point` (window coordinates).
+    package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) {
+        pointerCrossed(.left(row), at: point)
+    }
+
+    /// The pointer crossed into or out of a row or the bar at `point`: the hover follows the pointer's place. While a
+    /// message menu card shows, the card covers the transcript and the pointer only crosses rows on its way to the card's
+    /// items: the place is kept and applied when the card goes, and the menu's row keeps its hover and the bar (Slack's
+    /// do, `message-actions/015`).
+    private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
+        let place = pointerPlace(at: point, crossing: crossing)
+        pointerOver = place
+        if menuItem == nil {
+            applyPointer(place)
+        }
+    }
+
+    /// The rows moved under a pointer that did not move (a scroll, the list following new messages): the bar has been
+    /// placed over its row's new position, and the hover goes to what is under the pointer now, the bar's message while
+    /// the pointer is still over the bar. Only while the pointer is over the transcript.
+    func pointerRested() {
+        guard let over = pointerOver, over != .nothing, let point = pointerLocation() else {
+            return
+        }
+        let place = pointerPlace(at: point, crossing: nil)
+        pointerOver = place
+        if menuItem == nil {
+            applyPointer(place)
+        }
+    }
+
+    /// Where the pointer is, in window coordinates, while the window tracks it (its key window); a test sets
+    /// `pointerSource` instead.
+    private func pointerLocation() -> CGPoint? {
+        if let pointerSource {
+            return pointerSource()
+        }
+        guard let window = FormKit.window(of: view), window.isKeyWindow else {
+            return nil
+        }
+        return window.mouseLocationOutsideOfEventStream
+    }
+
+    /// What the pointer at `point` (window coordinates) is over, for the hover: the bar, whose whole area belongs to its
+    /// message; else the row under it; else nothing. `crossing` is the enter or exit that reported it, which settles
+    /// a point on the edge of what it crossed: entering the bar or a row puts the pointer in it, leaving one puts it
+    /// out of it.
+    func pointerPlace(at point: CGPoint, crossing: PointerCrossing?) -> PointerPlace {
+        if crossing == .enteredBar || (crossing != .leftBar && barCovers(point)) {
+            return .bar
+        }
+        if case .entered(let row) = crossing, let id = row.item?.id {
+            return .row(id)
+        }
+        let left: TimelineRowView? = if case .left(let row) = crossing { row } else { nil }
+        guard let row = rowView(under: point), row !== left, let id = row.item?.id else {
+            return .nothing
+        }
+        return .row(id)
+    }
+
+    /// Whether the shown bar covers `point` (window coordinates).
+    private func barCovers(_ point: CGPoint) -> Bool {
+        !hoverBar.isHidden && hoverBar.bounds.contains(hoverBar.convert(point, from: nil))
+    }
+
+    /// The row view under `point` (window coordinates) in the shown part of the list.
+    private func rowView(under point: CGPoint) -> TimelineRowView? {
+        let clip = scrollView.contentView
+        guard clip.bounds.contains(clip.convert(point, from: nil)) else {
+            return nil
+        }
+        let index = table.row(at: table.convert(point, from: nil))
+        guard index >= 0 else {
+            return nil
+        }
+        return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+    }
+
+    /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
+    /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
+    /// keyboard-selected row's bar, which no pointer hover gave, stays.
+    private func applyPointer(_ place: PointerPlace) {
+        let target: TimelineRowView?
+        switch place {
+        case .bar: target = hoverBar.isHidden ? nil : hoveredRow
+        case .row(let id): target = shownRow(of: id)
+        case .nothing: target = nil
+        }
+        if let target {
+            if !target.hovering {
+                target.setHovering(true)
+            } else if hoveredItem != target.item?.id {
+                hoverChanged(target, hovering: true)
+            }
+        }
+        table.enumerateAvailableRowViews { view, _ in
+            if let row = view as? TimelineRowView, row !== target, row.hovering {
+                row.setHovering(false)
+            }
+        }
+    }
+
+    /// The loaded row view of `id`.
+    private func shownRow(of id: TimelineRowID) -> TimelineRowView? {
+        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
     /// Opens `row`'s message menu as Slack's card (C65) from `anchor`: the row keeps its hover look and the bar shows with
@@ -72,43 +193,14 @@ extension TimelineViewController {
         openMessageMenu(of: row, from: row, placement: .at(point))
     }
 
-    /// Whether `row` keeps its hover look: its message menu shows.
-    package func holdsHover(of row: TimelineRowView) -> Bool {
-        menuItem != nil && menuItem == row.item?.id
-    }
-
-    /// Whether another row's message menu card covers `row`: while it shows, the pointer crossing `row` neither hovers it
-    /// nor moves the bar.
-    package func menuCovers(_ row: TimelineRowView) -> Bool {
-        menuItem != nil && menuItem != row.item?.id
-    }
-
-    /// The message menu card closed: More is no longer pressed, and the row and bar keep their hover only while the
-    /// pointer is over one of them; a row the pointer went into while the card covered it takes the hover now.
+    /// The message menu card closed: More is no longer pressed, and the hover goes to what the pointer is over now (the
+    /// place its last crossing reported while the card covered the transcript): the menu's row keeps it only while the
+    /// pointer is over the row or its bar, and a row the pointer went into meanwhile takes it.
     private func messageMenuClosed() {
-        let held = menuItem
         menuItem = nil
         menuCard = nil
         hoverBar.pressMore(false)
-        if let held, let index = displayed.firstIndex(where: { $0.id == held }),
-            let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
-            !row.pointerInside, !hoverBar.pointerInside
-        {
-            row.setHovering(false)
-            if hoveredItem == held {
-                hideHoverBar()
-            }
-        }
-        guard !hoverBar.pointerInside else {
-            return
-        }
-        var under: TimelineRowView?
-        table.enumerateAvailableRowViews { view, _ in
-            if under == nil, let row = view as? TimelineRowView, row.pointerInside, !row.hovering {
-                under = row
-            }
-        }
-        under?.setHovering(true)
+        applyPointer(pointerOver ?? .nothing)
     }
 
     /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found
@@ -157,29 +249,6 @@ extension TimelineViewController {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
-    }
-
-    /// Whether `point` (in window coordinates, where the pointer left its row) is over the bar.
-    private func pointerIsOverHoverBar(_ point: CGPoint?) -> Bool {
-        guard !hoverBar.isHidden, let point else {
-            return false
-        }
-        return hoverBar.bounds.contains(hoverBar.convert(point, from: nil))
-    }
-
-    /// The pointer left the bar at `point` (window coordinates): the bar goes unless the pointer is back over its row.
-    private func hoverBarLeft(at point: CGPoint) {
-        guard menuItem == nil else {
-            return
-        }
-        guard let row = hoveredRow else {
-            hideHoverBar()
-            return
-        }
-        if !row.bounds.contains(row.convert(point, from: nil)) {
-            row.setHovering(false)
-            hideHoverBar()
-        }
     }
 
     /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply,
@@ -295,6 +364,28 @@ extension TimelineViewController {
         }
         environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)
     }
+}
+
+/// What reported the pointer's place: it entered or left a row, or the bar.
+package enum PointerCrossing: Equatable {
+    /// It entered the row.
+    case entered(TimelineRowView)
+    /// It left the row.
+    case left(TimelineRowView)
+    /// It entered the bar.
+    case enteredBar
+    /// It left the bar.
+    case leftBar
+}
+
+/// What the pointer is over, for the hover.
+package enum PointerPlace: Equatable {
+    /// The bar, whose whole area belongs to the message it shows for.
+    case bar
+    /// The row of this item.
+    case row(TimelineRowID)
+    /// Neither: outside the list, or where no row is.
+    case nothing
 }
 
 /// A message menu item's action and the item it acts on.

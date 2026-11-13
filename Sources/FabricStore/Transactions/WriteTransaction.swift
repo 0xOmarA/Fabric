@@ -183,7 +183,7 @@ package struct WriteTransaction: ~Copyable {
         }
         for kind in changes.keys where registry.consumers(of: kind).contains(where: { $0.stage <= stage }) {
             Log.store.fault(
-                "projection \(name.rawValue, privacy: .public) marked \(String(describing: kind), privacy: .public), an input of its own or an earlier stage"
+                "projection \(name.rawValue, privacy: .public) marked \(cases: kind), an input of its own or an earlier stage"
             )
             throw .projectionOrder(name)
         }

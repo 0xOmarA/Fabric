@@ -178,7 +178,7 @@ package final class AccountCalls {
                 return .user(other)
             }.value
         } catch {
-            Log.voip.error("a room's members could not be read for a call: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a room's members could not be read for a call: \(cases: error)")
             return .notOneToOne
         }
     }
@@ -198,7 +198,7 @@ package final class AccountCalls {
                 try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot) != .refused(.belowSendLevel)
             }.value
         } catch {
-            Log.voip.error("a room's power levels could not be read for a call: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a room's power levels could not be read for a call: \(cases: error)")
             return true
         }
     }
@@ -234,7 +234,7 @@ package final class AccountCalls {
             coordinator.reopen(room)
             return .placed(call)
         } catch {
-            Log.voip.notice("a call was not started: \(String(describing: error), privacy: .public)")
+            Log.voip.notice("a call was not started: \(cases: error)")
             return .refused(error)
         }
     }
@@ -343,7 +343,7 @@ package final class AccountCalls {
         }
         let outcome = await registry.change(change, in: room)
         if case .failed(let failure) = outcome {
-            Log.voip.notice("a call change was undone: \(String(describing: failure), privacy: .public)")
+            Log.voip.notice("a call change was undone: \(cases: failure)")
         }
         return outcome
     }
@@ -562,7 +562,7 @@ nonisolated struct RoomFactsSource: Sendable {
                 return CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account)
             }.value
         } catch {
-            Log.voip.error("a call room's facts could not be read: \(String(describing: error), privacy: .public)")
+            Log.voip.error("a call room's facts could not be read: \(cases: error)")
             return CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil)
         }
     }
@@ -599,7 +599,7 @@ package struct ScreenSharePlacement {
         do {
             call = try await registry.startCall(in: room, target: .user(other), media: .video, capture: plan)
         } catch {
-            Log.voip.notice("a screen-share call was not started: \(String(describing: error), privacy: .public)")
+            Log.voip.notice("a screen-share call was not started: \(cases: error)")
             return .refused(error)
         }
         if case .mediaFailed(let failure) = await registry.outcome(of: call) {
@@ -616,7 +616,7 @@ package struct ScreenSharePlacement {
         }
         let outcome = await registry.shareScreen(selection, in: room)
         if case .refused(let failure) = outcome {
-            Log.voip.notice("the screen was not shared again: \(String(describing: failure), privacy: .public)")
+            Log.voip.notice("the screen was not shared again: \(cases: failure)")
         }
         return outcome
     }

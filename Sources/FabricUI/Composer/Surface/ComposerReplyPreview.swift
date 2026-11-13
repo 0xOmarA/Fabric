@@ -51,8 +51,11 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
             self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineRedacted())
         case .awaitingDecryption(let header):
             self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineAwaitingDecryption())
-        case .undecryptable(let header, _):
-            self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineUndecryptable())
+        case .undecryptable(let header, let reason):
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: UndecryptableText.sentence(of: reason))
+        case .fromUnverifiedDevice(let header):
+            let sender = TimelineText.sender(header.senderLabel)
+            self.init(sender: sender, quote: L10n.actionsQuoteUnverified(name: sender))
         case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
             return nil
         }

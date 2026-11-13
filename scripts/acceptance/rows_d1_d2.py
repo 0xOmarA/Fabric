@@ -155,7 +155,7 @@ def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]
 
 # MARK: Window
 
-UNREADABLE = ("Unable to decrypt this message", "Waiting for this message")
+UNREADABLE = steps.UNREADABLE_WORDS
 
 
 def unreadable_rows(app: kit.App, room_name: str) -> List[Dict[str, Any]]:

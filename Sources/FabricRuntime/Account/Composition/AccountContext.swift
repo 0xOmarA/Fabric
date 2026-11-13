@@ -76,7 +76,7 @@ package struct AccountContext: Sendable {
         self.role = role
         store = StoreLocation(root: environment.paths, account: account.key)
         sealing = environment.custodian.sealingKey(for: account.key)
-        let clock = ObservedHomeserverClock(continuous: environment.time.continuous)
+        let clock = ObservedHomeserverClock(time: environment.time)
         let estimate = ServerClockEstimate(time: environment.time)
         environment.serverClocks.register(estimate, for: account.key)
         homeserverClock = clock
@@ -139,15 +139,25 @@ package enum RuntimeRole: Sendable, Equatable {
     case app
     /// The headless agent role of the bundled executable.
     case agent
-    /// `FabricHost`, behaving as the app or the agent.
-    case host(RoleBehaviour)
+    /// `FabricHost`, behaving as the app or the agent, its stores making `syncs` (`StoreSyncs`: the declared syncs unless
+    /// its rig launched it with `--store-syncs skipped`). The bundled roles have no such choice: their stores make the
+    /// syncs each file declares.
+    case host(RoleBehaviour, syncs: StoreSyncs = .declared)
 
     /// How the role behaves: priority, attention, presence, drain policy.
     package var behaviour: RoleBehaviour {
         switch self {
         case .app: .app
         case .agent: .agent
-        case .host(let behaviour): behaviour
+        case .host(let behaviour, _): behaviour
+        }
+    }
+
+    /// Whether the role's stores make their files' syncs: always for the bundled roles, as launched for the test host.
+    package var storeSyncs: StoreSyncs {
+        switch self {
+        case .app, .agent: .declared
+        case .host(_, let syncs): syncs
         }
     }
 
@@ -185,14 +195,16 @@ package enum RuntimeRole: Sendable, Equatable {
         }
     }
 
-    /// The sizes of the role's store connections (DC 2.1). The test host behaving as the agent opens its stores
-    /// with the agent's sizes, so the agent's footprint budget measured on it (backbone 9.1, BB-A22, PN-S28c) is
-    /// measured with the agent's page caches and its one reader, not the host's larger ones.
+    /// The sizes of the role's store connections (DC 2.1) and their syncs. The test host behaving as the agent opens
+    /// its stores with the agent's sizes, so the agent's footprint budget measured on it (backbone 9.1, BB-A22, PN-S28c)
+    /// is measured with the agent's page caches and its one reader, not the host's larger ones; its stores make the
+    /// syncs it was launched with.
     package var connectionProfile: ConnectionProfile {
         switch self {
         case .app: .app
-        case .agent, .host(.agent): .agent
-        case .host(.app): .host
+        case .agent: .agent
+        case .host(.agent, let syncs): ConnectionProfile.agent.making(syncs)
+        case .host(.app, let syncs): ConnectionProfile.host.making(syncs)
         }
     }
 
@@ -200,8 +212,8 @@ package enum RuntimeRole: Sendable, Equatable {
     package var readerCount: ReaderCount {
         switch self {
         case .app: .forRole(.app)
-        case .agent, .host(.agent): .forRole(.agent)
-        case .host(.app): .forRole(.host)
+        case .agent, .host(.agent, _): .forRole(.agent)
+        case .host(.app, _): .forRole(.host)
         }
     }
 }

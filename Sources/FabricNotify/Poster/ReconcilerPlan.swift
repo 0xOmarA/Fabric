@@ -44,10 +44,12 @@ package struct ReconcilerPlan: Sendable, Equatable {
     package let remainder: PlanRemainder
 
     /// Plans a pass from `summary` (what the scan of `L` against `D` decided) under `posting`, deciding first
-    /// presents by `sightings`; throws only when an identifier cannot be spelled out from its key, a broken invariant
-    /// of the ledger's encoder.
+    /// presents by `sightings`, and recording no dismissal of the delivered rows of `waitingToBeListed` (missing rows
+    /// the reconciler has not seen listed yet, `AbsenceSightings`); throws only when an identifier cannot be spelled
+    /// out from its key, a broken invariant of the ledger's encoder.
     package init(
-        summary: LiveSummary, posting: PostingPermission, sightings: (PresentedKey) -> PendingSighting, under prefix: String
+        summary: LiveSummary, posting: PostingPermission, sightings: (PresentedKey) -> PendingSighting, under prefix: String,
+        waitingToBeListed: Set<NotificationIdentifier> = []
     ) throws(StoreFailure) {
         var rejections: [PresentedRejection] = []
         var waiting: [NotificationIdentifier] = []
@@ -67,7 +69,7 @@ package struct ReconcilerPlan: Sendable, Equatable {
             }
         }
         removals = summary.unlisted
-        dismissals = summary.dismissed
+        dismissals = waitingToBeListed.isEmpty ? summary.dismissed : summary.dismissed.filter { !waitingToBeListed.contains($0) }
         recordedWithoutAdd = summary.recordedWithoutAdd
         adds = run.adds.map { add in
             let voice: AddVoice

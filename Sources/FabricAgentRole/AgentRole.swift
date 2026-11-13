@@ -42,13 +42,18 @@ package enum AgentRole {
     /// Runs the headless role until the process exits.
     @MainActor
     package static func run() -> Never {
+        let options: AgentLaunchOptions
+        do {
+            options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+        } catch {
+            SuiteIsolation.refuse(error)
+        }
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
         let composition = AgentComposition()
         let termination = TerminationSignal(feed: composition.events)
-        let delegate = AgentDelegate(events: composition.events, activations: composition.activations)
+        let delegate = AgentDelegate(events: composition.events, activations: composition.activations, quits: composition.quits)
         application.delegate = delegate
-        let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
         let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
             let status = await bound.guarding(composition.events.stopRequests, in: options.time.activity) {
@@ -56,7 +61,7 @@ package enum AgentRole {
                 do {
                     system = try AgentSystem.production(options: options, bundle: .main)
                 } catch {
-                    Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
+                    Log.launch.fault("the headless role could not be composed: \(cases: error)")
                     return EX_CONFIG
                 }
                 return await composition.run(system)
@@ -84,6 +89,8 @@ package final class AgentComposition: Sendable {
     package let events = AgentEventFeed()
     /// The activations the delegate receives.
     package let activations = ActivationFeed()
+    /// The requests to quit Fabric the delegate receives, passed on to the app.
+    package let quits = QuitRelayFeed()
 
     /// A composition not run yet.
     package init() {}
@@ -91,7 +98,7 @@ package final class AgentComposition: Sendable {
     /// Composes the process over `system` and runs the lifecycle until it ends; the exit status.
     @MainActor
     package func run(_ system: AgentSystem) async -> Int32 {
-        await AgentMain.run(system: system, events: events, activations: activations)
+        await AgentMain.run(system: system, events: events, activations: activations, quits: quits)
     }
 
     /// Asks the role to stop as AppKit's termination request does: the lifecycle stops its episode and ends.
@@ -107,7 +114,7 @@ enum AgentMain {
     /// The standing signals are subscribed right after composition (`StandingSignals`), before `AgentTasks.run` starts
     /// the lifecycle and so before its first read of the standing (backbone 2.5, CR-W13-146 item 4).
     @MainActor
-    static func run(system: AgentSystem, events: AgentEventFeed, activations: ActivationFeed) async -> Int32 {
+    static func run(system: AgentSystem, events: AgentEventFeed, activations: ActivationFeed, quits: QuitRelayFeed) async -> Int32 {
         let options = system.options
         let process: AgentProcess
         let runtimes: AgentRuntimes
@@ -115,7 +122,7 @@ enum AgentMain {
             process = try await AgentProcess.compose(system: system)
             runtimes = try AgentRuntimes(process: process, safetyPasses: events)
         } catch {
-            Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
+            Log.launch.fault("the headless role could not be composed: \(cases: error)")
             return EX_CONFIG
         }
         let signals = StandingSignals(own: process.signals, platform: process.platformSignals)
@@ -126,11 +133,12 @@ enum AgentMain {
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, activations: activations, events: events)
+        companions.append(AgentCompanion("agent.quitRelay") { await relayQuits(quits, through: process.signals) })
         if let access {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
         await AgentTasks.run(lifecycle, events: events, signals: signals, beside: companions, in: options.time.activity) { exit in
-            Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")
+            Log.launch.notice("the headless role ends: \(cases: exit)")
             /* The relay and the forwarders wait on streams and timers that need not end promptly, so the process ends
                here rather than waiting for the group to drain (`ImmediateProcessExit`); a system whose exit returns
                (a test) has the role's tasks cancelled and waited for instead. */
@@ -165,6 +173,14 @@ enum AgentMain {
     private static func forwardDiskChanges(_ changes: TrackedStream<DiskBuildChange>, to events: AgentEventFeed) async {
         for await _ in changes {
             events.send(.diskChanged)
+        }
+    }
+
+    /// Passes each request to quit Fabric the delegate received on to the app (`quitRequested`); with no app running,
+    /// nobody hears it and the agent goes on as before.
+    private static func relayQuits(_ quits: QuitRelayFeed, through signals: any ProcessSignals) async {
+        for await _ in quits.requests {
+            signals.post(.quitRequested)
         }
     }
 

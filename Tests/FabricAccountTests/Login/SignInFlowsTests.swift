@@ -262,14 +262,56 @@ struct SignInFlowsTests {
         // Assert
         let presented = await browser.presented
         #expect(presented.count == 1)
-        #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac"))
-        #expect(presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
+        let redirect = presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
+        #expect(redirect?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
+        let attempt = redirect.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
+        #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac", claim: CallbackClaim(name: "attempt", value: attempt ?? "")))
         #expect(presented.first?.url.path() == "/_matrix/client/v3/login/sso/redirect/oidc-1")
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
         #expect(try body.decode(String.self, at: "type") == "m.login.token")
         #expect(try body.decode(String.self, at: "token") == "token-1")
         #expect(sender.requests(.login).count == 1)
         #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// The server's sign-in limit refuses the exchange of the callback's `loginToken` (429 `M_LIMIT_EXCEEDED`): the
+    /// token was not used, so the same exchange goes again (after the server's wait, which the coordinator's admission
+    /// holds) and the sign-in succeeds without sending the person through the browser again.
+    @Test func ssoExchangeRefusedByTheRateLimitGoesAgainWithTheSameToken() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let session = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
+
+        // Assert
+        let presented = await browser.presented
+        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
+        #expect(presented.count == 1)
+        #expect(tokens == ["token-1", "token-1"])
+        #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// A password sign-in the server's limit refuses is not resent: the person sees the server's wait and decides
+    /// (a wrong password resent after the wait would only be refused again).
+    @Test func passwordSignInRefusedByTheRateLimitIsNotResent() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
+        }
+
+        // Assert
+        #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
+        #expect(sender.requests(.login).count == 1)
     }
 
     /// Every SSO attempt names a fresh identifier of at least 128 bits of URL-safe text in its `redirectUrl`
@@ -438,6 +480,10 @@ struct SignInFlowsTests {
         let presented = await browser.presented
         let exchanges = sender.requests(.oauthToken).map(\.text)
         #expect(presented.count == 2)
+        #expect(
+            presented.map(\.completion) == presented.map {
+                .callback(scheme: "app.fabric.mac", claim: CallbackClaim(name: "state", value: ScriptedBrowser.query("state", of: $0.url) ?? ""))
+            })
         #expect(exchanges.count == 1)
         #expect(exchanges.first?.contains("grant_type=authorization_code&code=code-1&") == true)
         #expect(exchanges.first?.contains("code_verifier=") == true)

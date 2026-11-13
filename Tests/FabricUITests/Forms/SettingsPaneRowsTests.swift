@@ -453,4 +453,63 @@ struct SettingsPaneRowsTests {
         // Assert
         #expect(reviews == [.review("K7Q-42F"), .reviewAbilities("ab"), nil, nil])
     }
+
+    /// The live Key backup row says how many keys are still on their way while the backup runs, and that another device
+    /// turned the backup off when one did; otherwise its usual on and off lines.
+    @Test func keyBackupRowSaysProgressAndWhoTurnedItOff() {
+        // Arrange
+        func overview(_ verdict: CryptoConfigurationVerdict, _ choice: KeyBackupChoice, _ activity: KeyBackupActivity) -> SecurityOverview {
+            SecurityOverview(
+                identity: .verified, recovery: .loaded(.configured), keyStorage: verdict, flows: [], backup: KeyBackupFacts(choice: choice, activity: activity),
+                serverBackup: .present)
+        }
+
+        // Act
+        let many = EncryptionRows.backup(overview(.consistent, .enabled, .backingUp(remaining: 12)))
+        let one = EncryptionRows.backup(overview(.consistent, .enabled, .backingUp(remaining: 1)))
+        let done = EncryptionRows.backup(overview(.consistent, .enabled, .upToDate))
+        let elsewhere = EncryptionRows.backup(overview(.backupDisabledByPreference, .disabled(.anotherDevice), .notBackingUp))
+        let here = EncryptionRows.backup(overview(.backupDisabledByPreference, .disabled(.thisMac), .notBackingUp))
+
+        // Assert
+        #expect(many.line == "Backing up… 12 keys left.")
+        #expect(one.line == "Backing up… 1 key left.")
+        #expect(done.line == PrivacyCopy.backupOn)
+        #expect(elsewhere.line == "Key backup was turned off on another device.")
+        #expect(elsewhere.toggle?.isOn == false)
+        #expect(here.line == PrivacyCopy.backupOff)
+    }
+
+    /// Unchecking Key backup in Privacy & Security asks "Turn off key backup?" in the card's confirmation strip, saying
+    /// what it loses, and sends nothing; Cancel sends nothing; Continue runs `disableBackup` once; checking runs
+    /// `enableBackup` at once.
+    @Test func uncheckingKeyBackupInThePaneAsksThenDisables() async throws {
+        // Arrange
+        let key = try AccountKey("0123456789abcdef0123456789abcdef")
+        let gateway = ScriptedSecurityGateway(returning: .completed(.done))
+        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let account = SettingsAccount(key: key, userId: try UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }
+
+        // Act
+        model.setKeyBackup(false)
+        let asked = EncryptionStatus(actions.state)
+        let callsWhileAsking = gateway.calls
+        actions.decline()
+        let afterCancel = gateway.calls
+        model.setKeyBackup(false)
+        actions.confirm()
+        await actions.settled()
+        let afterTurnOff = gateway.calls
+        model.setKeyBackup(true)
+        await actions.settled()
+
+        // Assert
+        #expect(asked == .confirming(title: "Turn off key backup?", consequences: [SecurityCopy.consequence(.newKeysNotBackedUp)]))
+        #expect(callsWhileAsking.isEmpty)
+        #expect(afterCancel.isEmpty)
+        #expect(afterTurnOff == [SecurityCall(action: .disableBackup, consent: nil)])
+        #expect(gateway.calls == [SecurityCall(action: .disableBackup, consent: nil), SecurityCall(action: .enableBackup, consent: nil)])
+    }
 }

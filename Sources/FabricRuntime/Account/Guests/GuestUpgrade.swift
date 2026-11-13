@@ -128,7 +128,7 @@ package struct GuestUpgrade: Sendable {
             do throws(AccountCreationFailure) {
                 _ = try await creation.create(for: .member(session))
             } catch {
-                Log.identity.error("the separate account the server made could not be created: \(String(describing: error), privacy: .public)")
+                Log.identity.error("the separate account the server made could not be created: \(cases: error)")
             }
             return await ended(.separateAccount(session), owned)
         }
@@ -159,7 +159,7 @@ package struct GuestUpgrade: Sendable {
             Log.identity.notice("the guest's upgrade landed on another device; the new account replaced the guest")
             return .upgradedOnNewDevice(session)
         } catch {
-            Log.identity.error("the new device's account could not be created: \(String(describing: error), privacy: .public)")
+            Log.identity.error("the new device's account could not be created: \(cases: error)")
         }
         switch await recoverInQueue(owned.row.key) {
         case .upgraded, .finished: return .upgraded
@@ -238,7 +238,7 @@ package struct GuestUpgrade: Sendable {
                 case .lostRace: continue
                 }
             } catch {
-                Log.identity.error("the upgraded guest's access could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.identity.error("the upgraded guest's access could not be recorded: \(cases: error)")
                 return false
             }
         }

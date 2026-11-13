@@ -4,7 +4,7 @@ package import FabricStore
 
 /// Stable identifier of a command kind, stored in `command.kind` (an open set: a row of a kind this build does
 /// not know stays in the inbox until a build that knows it imports it, backbone 4.2).
-package struct CommandKindID: Sendable, Hashable, CustomStringConvertible {
+package struct CommandKindID: Sendable, Hashable, PublicLogValue {
     /// Raw value, `<owner>.<name>`, such as `sync.sendRoomEvent`.
     package let rawValue: String
 

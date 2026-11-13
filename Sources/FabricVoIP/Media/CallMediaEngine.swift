@@ -84,7 +84,7 @@ package struct MediaSessionRequest: Sendable, Equatable {
 }
 
 /// The engine's handle of one media session.
-package struct MediaSessionID: Sendable, Hashable, CustomStringConvertible {
+package struct MediaSessionID: Sendable, Hashable, PublicLogValue {
     /// The engine-assigned number; reveals nothing and logs `.public`.
     package let value: UInt64
 

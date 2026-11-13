@@ -143,7 +143,9 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
 
     /// Stops `host` as `SIGTERM` stops an agent and moves the clocks by the agent's stop bound
     /// (`HostMember.agentStopBound`), which an agent's stop waits on its own clock; returns how its run ended (an
-    /// orderly quit when every lease ended in time).
+    /// orderly quit when every lease ended in time). The advance settles the rig before any clock moves
+    /// (`ManualTimeline`), so the stop's local work (its yield's store writes on their own threads) ends first, and the
+    /// bound comes due only for a stop that waits on its own clock, as a process's does.
     private static func stop(_ host: RigHost, in rig: HostRig) async throws -> MemberEnd {
         host.signalTerminate()
         try await rig.time.advance(by: HostMember.agentStopBound)

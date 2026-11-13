@@ -105,6 +105,11 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             case .failed(.storage(let unavailability)): return .failed(.storage(unavailability))
             case .failed(.internalFault): return .failed(.internalFault)
             case .stoppedWaiting: return .timedOut
+            case .refused(.noVerifierAvailable): return .refused(.noVerifierAvailable)
+            case .refused(.peerDeviceUnknown): return .refused(.peerUnknown)
+            case .refused(let failure):
+                Log.verification.notice("a verification start was refused: \(cases: failure)")
+                return .failed(.internalFault)
             }
         case .withdrawVerification(let user):
             return await pin(.withdrawVerification, user: user, completion: .verificationWithdrawn)
@@ -453,7 +458,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             _ = try await commands.submit(try RoomCommands.command(PinCommand(action, user: user), lane: .independent))
             return .completed(completion)
         } catch {
-            Log.ui.error("a pin command could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a pin command could not be recorded: \(cases: error)")
             return .failed(.storage(StoreUnavailability(error)))
         }
     }

@@ -42,8 +42,8 @@ package final class ComposerAlerts: ComposerPrompting {
         }
     }
 
-    /// The address of a link; an address without an allowlisted scheme counts as cancelled.
-    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
+    /// The address of a link showing `text`; an address without an allowlisted scheme counts as cancelled.
+    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         field.placeholderString = "https://"
         let alert = Self.linkAlert(field: field)
@@ -52,7 +52,7 @@ package final class ComposerAlerts: ComposerPrompting {
                 answer(.cancelled)
                 return
             }
-            answer(.link(url))
+            answer(.link(url, text: text))
         }
     }
 

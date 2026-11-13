@@ -50,6 +50,7 @@ nonisolated package enum RoomListText {
         case .invited(let person): L10n.memberInvited(member: name(of: person))
         case .callStarted(let person, video: false): L10n.timelineCallStarted(sender: name(of: person))
         case .callStarted(let person, video: true): L10n.timelineVideoCallStarted(sender: name(of: person))
+        case .verification(let request): VerificationLineText.sentence(of: request)
         }
     }
 

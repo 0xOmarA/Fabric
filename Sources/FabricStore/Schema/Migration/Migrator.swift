@@ -59,7 +59,7 @@ package struct Migrator: Sendable {
     /// The units this build must run, read on a connection that cannot write the store.
     private func pendingWork(of store: StoreLocation) throws(StoreFailure) -> [PendingSchemaWork] {
         let connection = try ConnectionOpener(kind: .accountStore, profile: profile)
-            .open(store.paths.store, as: .inspection, mode: .existingOnly)
+            .open(store.paths.store, as: .inspection)
         defer { connection.close() }
         let verdict = SchemaVerdict(
             records: try SchemaCatalog.records(on: connection), modules: modules, build: build,
@@ -91,7 +91,7 @@ package struct Migrator: Sendable {
             return nil
         }
         Log.migration.notice(
-            "schema work applied to module \(work.module.id.rawValue, privacy: .public) in \(duration.description, privacy: .public)"
+            "schema work applied to module \(work.module.id.rawValue, privacy: .public) in \(duration, privacy: .public)"
         )
         return AppliedSchemaWork(
             module: work.module.id, kind: work.appliedKind, duration: duration, statementSteps: result.statementSteps)

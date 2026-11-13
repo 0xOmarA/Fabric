@@ -65,7 +65,7 @@ package final class ActivationQueue: ActivationHandler {
                 do {
                     await open(.url(try ActivationURL(parsing: text)))
                 } catch {
-                    Log.launch.error("an activation URL was refused: \(String(describing: error), privacy: .public)")
+                    Log.launch.error("an activation URL was refused: \(cases: error)")
                     statistics.refusedURLs += 1
                     await open(.lastState)
                 }
@@ -144,7 +144,7 @@ package final class ActivationQueue: ActivationHandler {
             let start = consumed.readingStart(in: file)
             pending = all.filter { $0.seq > start }
         } catch {
-            Log.launch.error("activation requests could not be read: \(String(describing: error), privacy: .public)")
+            Log.launch.error("activation requests could not be read: \(cases: error)")
             return
         }
         guard let newest = pending.max(by: { $0.seq < $1.seq }) else {
@@ -156,7 +156,7 @@ package final class ActivationQueue: ActivationHandler {
         do {
             target = .url(try ActivationURL(parsing: newest.url))
         } catch {
-            Log.launch.error("an activation request held a URL this build refuses: \(String(describing: error), privacy: .public)")
+            Log.launch.error("an activation request held a URL this build refuses: \(cases: error)")
             target = .lastState
         }
         await carryOut(target, with: services)
@@ -251,6 +251,14 @@ package protocol DestinationNavigating: AnyObject {
 package protocol ApplicationActivating: AnyObject {
     /// Activates the app; when macOS refuses, asks for the user's attention instead.
     func activateForDestination()
+    /// Asks AppKit to quit the app as its Quit menu item does (a request to quit Fabric the headless role passed on,
+    /// `quitRequested`).
+    func requestQuit()
+}
+
+extension ApplicationActivating {
+    /// Ignores the request: a double that never quits.
+    package func requestQuit() {}
 }
 
 /// The `activation_request` rows as the UI reads them.

@@ -24,6 +24,9 @@ package actor FencedWriter {
     nonisolated let queue: StoreQueue
     /// The writer connection.
     private let connection: SQLiteConnection
+    /// The lease's lock as a grant to write the store: the checkpoint connections open under it, so none opens once the
+    /// lease is released.
+    package nonisolated let grant: WriteGrant
     /// Checkpoints the writer's log between its transactions, never inside a commit (DC 2.1).
     package nonisolated let checkpointer: BackgroundCheckpointer
     /// The lease, held until the writer is released or deinitialised.
@@ -40,6 +43,8 @@ package actor FencedWriter {
     /// transactions, `deferred` only around a deferred commit, or after one whose restore failed until the next
     /// durable write sets the file's level again before it begins.
     private var connectionFlush = CommitFlush.durable
+    /// Whether the writer's connection makes its file's syncs (`StoreSyncs`): declared everywhere but in the test host.
+    private let syncs: StoreSyncs
 
     /// Created only by consuming a lease (backbone 3.2), with the connection sizes of the lease's role (DC 2.1);
     /// `checkpoints` decides when the background checkpointer runs (tests pass `.manual` to show that commits never
@@ -70,10 +75,13 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
+        self.grant = WriteGrant.owner(store.paths, lease.lock)
+        syncs = profile.syncs
         connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .writer, mode: .existingOnly)
+            .open(store.paths.store, as: .writer(self.grant))
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, profile: profile, policy: checkpoints, census: census)
+            to: connection, file: store.paths.store, kind: .accountStore, grant: self.grant, profile: profile, policy: checkpoints,
+            census: census)
         self.lease = lease
         self.registry = registry
         self.sealing = sealing
@@ -187,6 +195,16 @@ package actor FencedWriter {
     /// Stops the background checkpointer, closes the connection and releases the lock; every later `write`
     /// throws `fenced`. The checkpointer stops first, so no pass it has queued opens its checkpoint connection
     /// after the writer closed and before the lock is released.
+    ///
+    /// What `lsof` shows afterwards: while read-only connections of this process stay open on the store (an
+    /// agent's reader pools, which agent access keeps for an approved client), the store file is still listed open
+    /// read-write (`u`) by this process. That is the descriptor of the writer connection closed here, which SQLite's
+    /// unix layer keeps rather than closes, since closing any descriptor of a file drops every lock the process holds
+    /// on it, the readers' among them; SQLite closes it when the process's last connection on the file closes, and
+    /// a later read-write open may reuse it, which only a new holder of `owner.lock` can make. No connection uses it,
+    /// nothing writes through it (`ReleasedWriterTests`), and the log file (`-wal`) shows no read-write descriptor once
+    /// the writer closed, which tells a parked descriptor from a writer connection. Ownership is `owner.lock` and the
+    /// generation, never which process has the store file open read-write.
     package func release() {
         guard case .active = state else {
             return
@@ -223,7 +241,7 @@ package actor FencedWriter {
         guard connectionFlush != flush else {
             return
         }
-        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability), on: connection)
+        try StatementRunner.script(flush.synchronousPragma(of: StoreFileKind.accountStore.durability, syncs: syncs), on: connection)
         connectionFlush = flush
     }
 
@@ -233,7 +251,7 @@ package actor FencedWriter {
         do {
             try setFlush(.durable)
         } catch {
-            Log.store.error("the writer could not restore its synchronous level: \(String(describing: error), privacy: .public)")
+            Log.store.error("the writer could not restore its synchronous level: \(cases: error)")
         }
     }
 
@@ -277,7 +295,7 @@ package actor FencedWriter {
         do {
             try StatementRunner.script("ROLLBACK", on: connection)
         } catch {
-            Log.store.error("rollback failed: \(String(describing: error), privacy: .public)")
+            Log.store.error("rollback failed: \(cases: error)")
         }
     }
 }

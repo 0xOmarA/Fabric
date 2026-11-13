@@ -127,6 +127,22 @@ enum TombstonePresenceQuery: StoreQuery {
     var module: SchemaModuleID { WorkModule.id }
 }
 
+/// Reads the failure class an intent's last failed attempt recorded (`intent.last_failure`).
+enum IntentLastFailureQuery: StoreQuery {
+    /// The recorded class name of one intent, absent when its current step has not failed.
+    case byID
+
+    /// The intent ID.
+    typealias Bindings = [UInt8]
+    /// The class name as stored.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT last_failure FROM intent WHERE intent_id = ? AND last_failure IS NOT NULL" }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
 /// Writes `job_mark` rows (DC 5.1).
 enum JobMarkStatement: StoreStatement {
     /// Inserts a mark, keeping the more urgent priority of an existing one.

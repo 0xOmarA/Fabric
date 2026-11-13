@@ -44,7 +44,7 @@ package struct KeyMaintenance: Sendable {
         do {
             account = try DeviceIdentity.generate(for: device)
         } catch {
-            Log.crypto.fault("device identity generation failed: \(String(describing: error), privacy: .public)")
+            Log.crypto.fault("device identity generation failed: \(cases: error)")
             return .failed(error)
         }
         try OlmAccountStore.create(account, in: &txn)

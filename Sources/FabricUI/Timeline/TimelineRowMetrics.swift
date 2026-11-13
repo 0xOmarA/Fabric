@@ -97,7 +97,7 @@ nonisolated package enum TimelineRowMetrics {
         case .outgoing: .echo
         case .media(let media) where media.kind == .file || media.kind == .audio: .file
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
-        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported: .notice
+        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
@@ -162,7 +162,7 @@ nonisolated package enum TimelineRowMetrics {
     /// root's replies bar (3.9, "Root removed").
     package static func drawsInteractions(_ item: TimelineItem) -> Bool {
         switch item.content {
-        case .message, .media, .location, .poll, .redacted: true
+        case .message, .media, .location, .poll, .redacted, .fromUnverifiedDevice: true
         case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
             .boundary, .daySeparator, .readMarker:
             false

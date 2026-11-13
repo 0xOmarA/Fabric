@@ -61,6 +61,8 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
     let binary: HostBinary
     /// The one time of the hosts and their listeners.
     let timeline: Timeline
+    /// Whether the rig's hosts make their stores' syncs.
+    let storeSyncs: RigStoreSyncs
     /// The hosts launched so far, in launch order.
     private let hosts = Mutex<[ProcessRigHost]>([])
     /// The servers beside `server` each host launched from now on also reaches, by server name (`addServer`).
@@ -81,10 +83,11 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
         return outcome
     }
 
-    /// A rig over `server` with a fresh root.
-    init(server: Server, binary: HostBinary) async throws {
+    /// A rig over `server` with a fresh root, whose hosts make their stores' syncs as `storeSyncs` says.
+    init(server: Server, binary: HostBinary, storeSyncs: RigStoreSyncs = .skippedUnlessKilled) async throws {
         self.server = server
         self.binary = binary
+        self.storeSyncs = storeSyncs
         root = try TestScratch.newFolder(named: "root")
         center = root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory)
         folder = try await HarnessPool.shared.allocateDirectory(suite: "process-rig")
@@ -93,7 +96,9 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
 
     /// Starts a host of `role` on the rig's root, or on `mac`'s, with its own listener; returns it once it wrote
     /// `ready` and joined the timeline. `crashPoints` are armed in its environment and `arguments` added to its command
-    /// line. A fourth host while three still run fails with `ProcessRigFailure.tooManyHosts`.
+    /// line; the host skips its stores' syncs (`--store-syncs skipped`) unless the rig keeps them or `crashPoints` arm a
+    /// kill, whose test is what survives it. A fourth host while three still run fails with
+    /// `ProcessRigFailure.tooManyHosts`.
     func launch(
         _ role: HostRoleArgument, on mac: TestMac? = nil, crashPoints: [CrashPointRule] = [], arguments: [String] = []
     ) async throws -> ProcessRigHost {
@@ -127,7 +132,8 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
                 arguments: [
                     "--clock", "manual", "--clock-epoch", String(Self.nanoseconds(of: epoch)), "--signals", "relay", "--homeserver",
                     listener.url.absoluteString,
-                ] + (servers.isEmpty ? [] : ["--homeserver-of", servers.joined(separator: ",")]) + arguments, binary: binary)
+                ] + (servers.isEmpty ? [] : ["--homeserver-of", servers.joined(separator: ",")])
+                    + storeSyncs.arguments(crashPoints: crashPoints) + arguments, binary: binary)
         } catch {
             await listener.stop()
             for opened in otherListeners {
@@ -236,11 +242,11 @@ extension ServedProcessRig where Server == TestTenant {
     /// Runs `body` on a rig over a tenant of `configuration`, whose hosts run `binary`, and tears the rig down whether
     /// `body` returned or threw; `test` names the tenant and the report.
     static func with<Result: Sendable>(
-        configuration: ServerConfiguration = .standard, binary: HostBinary = .built, test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (ProcessRig) async throws -> Result
+        configuration: ServerConfiguration = .standard, binary: HostBinary = .built, storeSyncs: RigStoreSyncs = .skippedUnlessKilled,
+        test: String = #function, file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (ProcessRig) async throws -> Result
     ) async throws -> Result {
         let tenant = try await ServerFarm.shared.tenant(configuration, test: test, file: file)
-        let rig = try await ProcessRig(server: tenant, binary: binary)
+        let rig = try await ProcessRig(server: tenant, binary: binary, storeSyncs: storeSyncs)
         return try await run(rig, test: test, file: file, body).get()
     }
 }
@@ -278,4 +284,23 @@ enum ProcessRigFailure: Error, Equatable {
     /// A server of the rig's own was asked for a configuration the farm shares: such a test takes a tenant
     /// (`ProcessRig`).
     case shareableConfiguration
+}
+
+/// Whether a process rig's hosts make their stores' syncs (`FabricHost --store-syncs`, `StoreSyncs`). A real
+/// `F_FULLFSYNC` per commit in every host of the system suite queued behind every other process's flushes on the Mac,
+/// while what a host shows does not depend on a flush: a killed process loses nothing the kernel holds, and power loss
+/// is cut in process on the test VFS's sync ledger. The tests whose subject is what survives a kill or damage keep them.
+enum RigStoreSyncs: Sendable, Equatable {
+    /// Every host makes the syncs its files declare (`RealKillPerStoreSystemTests`, `CrashSafeFilesSystemTests`).
+    case declared
+    /// A host skips them unless it is launched with crash points, whose kill is its test.
+    case skippedUnlessKilled
+
+    /// The command-line arguments of a host launched with `crashPoints`.
+    func arguments(crashPoints: [CrashPointRule]) -> [String] {
+        switch self {
+        case .declared: ["--store-syncs", "declared"]
+        case .skippedUnlessKilled: crashPoints.isEmpty ? ["--store-syncs", "skipped"] : ["--store-syncs", "declared"]
+        }
+    }
 }

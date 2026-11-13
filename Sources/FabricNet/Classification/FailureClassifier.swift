@@ -273,9 +273,7 @@ enum RetryAfterHeader {
         if value.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) {
             return Int64(value).map { .seconds($0) }
         }
-        guard let target = HTTPDate.parse(value),
-            let now = headers.value(of: "Date").flatMap({ HTTPDate.parse($0.trimmingASCIIBlanks) })
-        else {
+        guard let target = HTTPDate.parse(value), let now = HTTPDate.serverDate(in: headers) else {
             return nil
         }
         return max(.zero, now.duration(to: target))

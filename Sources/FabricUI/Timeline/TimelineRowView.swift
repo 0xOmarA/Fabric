@@ -35,10 +35,16 @@ package final class TimelineRowView: NSTableRowView {
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5).
     private let failureLine = NSAccessibilityElement()
+    /// The failure line's frame in the row's coordinates.
+    private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
     private let deleteButton = KeyStopButton()
     /// The failure glyph in the avatar column, which opens the fix menu: VoiceOver's Options button.
     private let glyphButton = KeyStopButton()
+    /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
+    private let inlineActionButton = KeyStopButton()
+    /// The action of the link after a notice's words, while it shows.
+    private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
@@ -60,9 +66,6 @@ package final class TimelineRowView: NSTableRowView {
     package private(set) var previewCards: [LinkPreviewCardView] = []
     /// Whether the pointer is over the row (the Add Reaction pill shows while it is).
     package private(set) var hovering = false
-    /// Where the pointer last left the row, in window coordinates (the timeline keeps its hover bar when the pointer
-    /// moved onto it).
-    package private(set) var exitPoint: CGPoint?
     /// What the pointer over the row reveals: `rowHover` and a continuation's gutter time (DESIGN C40).
     private var hovered: RowReveal { hovering ? .revealed : .resting }
     /// The configuration shown.
@@ -140,7 +143,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar,
+            replyQuote, pills, repliesBar, inlineActionButton,
         ] as [NSView] {
             addSubview(view)
         }
@@ -166,6 +169,10 @@ package final class TimelineRowView: NSTableRowView {
         for button in [fixButton, deleteButton, glyphButton] {
             button.isHidden = true
         }
+        inlineActionButton.isBordered = false
+        inlineActionButton.isHidden = true
+        inlineActionButton.target = self
+        inlineActionButton.action = #selector(performInlineAction(_:))
         gapButton.isBordered = false
         gapButton.title = ""
         profileButton.isHidden = true
@@ -275,8 +282,10 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
-        [avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar]
-            + previewCards
+        [
+            avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
+            repliesBar, inlineActionButton,
+        ] + previewCards
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -354,6 +363,11 @@ package final class TimelineRowView: NSTableRowView {
     /// The failure line's Delete, while it shows (tests press it).
     package var inlineDeleteButton: NSButton? {
         deleteButton.isHidden ? nil : deleteButton
+    }
+
+    /// The link after a notice's words, while it shows (tests press it): Show Message or Encryption Settings….
+    package var inlineActionControl: NSButton? {
+        inlineActionButton.isHidden ? nil : inlineActionButton
     }
 
     /// The failure glyph's button, while it shows (tests read its accessibility and press it).
@@ -577,6 +591,7 @@ package final class TimelineRowView: NSTableRowView {
             spinner.frame = frame
         }
         layoutFailure(drawing.failure)
+        layoutInlineAction(drawing.inlineAction)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -650,8 +665,27 @@ package final class TimelineRowView: NSTableRowView {
         glyphButton.isHidden = false
         failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
-        failureLine.setAccessibilityFrameInParentSpace(LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) }))
+        failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
+        failureLine.setAccessibilityParent(accessibilityHost)
+        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
+    }
+
+    /// Shows the link after a notice's words where the drawing puts it, or hides it.
+    private func layoutInlineAction(_ control: InlineFix?) {
+        inlineAction = control?.action
+        guard let control else {
+            inlineActionButton.isHidden = true
+            return
+        }
+        inlineActionButton.attributedTitle = NSAttributedString(
+            string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
+        inlineActionButton.setVoiceOverLabel(control.title)
+        let help = control.action == .showMessage ? L10n.timelineShowMessageHelp() : L10n.timelineEncryptionSettingsHelp()
+        inlineActionButton.toolTip = help
+        inlineActionButton.setAccessibilityHelp(help)
+        inlineActionButton.frame = control.frame
+        inlineActionButton.isHidden = false
     }
 
     /// The failure line's accessibility element, while the row shows one (tests read it).
@@ -671,7 +705,6 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hovering = false
-        pointerInside = false
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
@@ -712,31 +745,24 @@ package final class TimelineRowView: NSTableRowView {
         tracking = area
     }
 
-    /// The pointer entered: the timeline shows its hover bar over the row, the Add Reaction pill shows and the row reveals
-    /// its hover fill and a continuation's gutter time. While another row's message menu card shows, the card covers the
-    /// transcript and the pointer only crosses this row on its way to the card's items: the row stays as it is, and the
-    /// menu's row keeps its hover and the bar (Slack's do, `message-actions/015`).
+    /// The pointer entered: the timeline decides what it hovers (the row, or the message of the hover bar over the row's
+    /// top), which shows its hover bar, the Add Reaction pill, the hover fill and a continuation's gutter time. Without a
+    /// timeline the row takes the hover itself.
     package override func mouseEntered(with event: NSEvent) {
-        pointerInside = true
-        if configuration?.handler?.menuCovers(self) == true {
+        guard let handler = configuration?.handler else {
+            setHovering(true)
             return
         }
-        setHovering(true)
+        handler.pointerEntered(self, at: event.locationInWindow)
     }
 
-    /// Whether the pointer is over the row (its hover look may outlast it while the row's message menu shows).
-    package private(set) var pointerInside = false
-
-    /// The pointer left: the hover bar, the fill, the gutter time and the Add Reaction pill go, unless the row's message
-    /// menu is open: Slack keeps the row tinted and its bar showing for as long as the menu shows (`message-actions/015`).
+    /// The pointer left: the timeline decides what it hovers now (another row, the bar of this row, or nothing).
     package override func mouseExited(with event: NSEvent) {
-        pointerInside = false
-        if configuration?.handler?.holdsHover(of: self) == true {
+        guard let handler = configuration?.handler else {
+            setHovering(false)
             return
         }
-        exitPoint = event.locationInWindow
-        setHovering(false)
-        exitPoint = nil
+        handler.pointerLeft(self, at: event.locationInWindow)
     }
 
     /// Shows or hides the row's hover state: the timeline's hover bar over it, the Add Reaction pill, the fill and the
@@ -814,23 +840,61 @@ package final class TimelineRowView: NSTableRowView {
         return actions
     }
 
-    /// The row's links and pills, the gap button and the failure line.
+    /// The row's links and pills, the gap button and the failure line, each the child of `accessibilityHost`.
     package override func accessibilityChildren() -> [Any]? {
-        var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: self)
-        for button in [gapButton, profileButton] where !button.isHidden {
-            children.append(button)
+        let host = accessibilityHost
+        var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
+        var views: [NSView] = []
+        for button in [gapButton, profileButton, inlineActionButton] where !button.isHidden {
+            views.append(button)
         }
         if !glyphButton.isHidden {
+            failureLine.setAccessibilityParent(host)
+            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {
-            children.append(contentsOf: pills.buttons)
+            views.append(contentsOf: pills.buttons)
         }
-        children.append(contentsOf: previewCards.filter { !$0.isHidden })
+        for card in previewCards where !card.isHidden {
+            card.setAccessibilityParent(host)
+            children.append(card)
+        }
         if !repliesBar.isHidden {
-            children.append(repliesBar)
+            views.append(repliesBar)
         }
-        return children
+        // A control's element is its cell, which AppKit serves to an assistive application; the control itself reads
+        // as an element of unknown role from outside (`VoiceOverGroup.element(of:)`).
+        let elements = views.map(VoiceOverGroup.element(of:))
+        for element in elements {
+            element.setAccessibilityParent(host)
+        }
+        return children + elements
+    }
+
+    /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
+    /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
+    package var messageElement: TimelineMessageElement? {
+        subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
+    }
+
+    /// The parent of the row's parts.
+    private var accessibilityHost: NSView {
+        messageElement ?? self
+    }
+
+    /// The table placed the row's cell: its message element answers from this row.
+    package override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        (subview as? TimelineRowCell)?.element.row = self
+    }
+
+    /// The table took the row's cell away: its element no longer answers from this row.
+    package override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        if let cell = subview as? TimelineRowCell, cell.element.row === self {
+            cell.element.row = nil
+        }
     }
 
     /// Whether accessibility focus sits on the row.
@@ -921,6 +985,14 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         perform(action)
+    }
+
+    /// The link after a notice's words was pressed.
+    @objc private func performInlineAction(_ sender: Any?) {
+        guard let inlineAction else {
+            return
+        }
+        perform(inlineAction)
     }
 
     /// Delete was pressed: the message that never left this Mac goes.
@@ -1036,10 +1108,11 @@ package protocol TimelineRowHandling: AnyObject {
     /// A secondary click at `point` (window coordinates) on `row`: its message menu opens as Slack's card there (C65);
     /// false when the handler shows no card, so the row's menu shows as the system's.
     func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool
-    /// Whether `row` keeps its hover look although the pointer left it: its message menu is open (`message-actions/015`).
-    func holdsHover(of row: TimelineRowView) -> Bool
-    /// Whether another row's message menu card shows over the transcript, so the pointer crossing `row` does not hover it.
-    func menuCovers(_ row: TimelineRowView) -> Bool
+    /// The pointer entered `row` at `point` (window coordinates): the handler decides which row it hovers, as the
+    /// timeline's hover bar over the row's top belongs to the row below (DESIGN.md C51).
+    func pointerEntered(_ row: TimelineRowView, at point: CGPoint)
+    /// The pointer left `row` at `point` (window coordinates).
+    func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
 }
 
 /// Whether a row holds focus.

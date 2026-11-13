@@ -31,7 +31,7 @@ struct BackupImport {
             case .failed(let failure):
                 counts.rejected += 1
                 try BackupReclassification.copyUnusable(restored.session, failure: failure, in: &txn)
-                Log.backup.notice("a backed-up session is unusable (\(String(describing: failure), privacy: .public))")
+                Log.backup.notice("a backed-up session is unusable (\(cases: failure))")
             case .copy(let decoded):
                 guard let copy = try attribution.inboundCopy(decoded, room: room, provenance: .backup(version), in: txn) else {
                     counts.unattributable += 1

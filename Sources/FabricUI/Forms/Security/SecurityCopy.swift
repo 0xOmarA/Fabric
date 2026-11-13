@@ -71,6 +71,8 @@ nonisolated package enum SecurityCopy {
             "\(count == 1 ? "1 message key is" : "\(count) message keys are") only in the old backup. The messages they unlock can no longer be read."
         case .userBecomesUnverified: "This person is no longer marked as verified."
         case .otherKeysLoseAccess: "Anyone who has one of your other recovery keys can no longer read this secret."
+        case .newKeysNotBackedUp:
+            "Keys for new messages won't be saved to your server. Keys already backed up stay there, and you can turn backup on again at any time. Your other devices may also stop backing up."
         }
     }
 
@@ -81,7 +83,8 @@ nonisolated package enum SecurityCopy {
         case .resetBackup, .resetBackupLosingKeys: "Reset the key backup?"
         case .withdrawVerification: "Withdraw verification?"
         case .removeOtherCopies: "Remove the other copies?"
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
+        case .disableBackup: "Turn off key backup?"
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
             .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
             "Continue?"
         }

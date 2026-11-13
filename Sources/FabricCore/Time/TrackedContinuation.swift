@@ -26,9 +26,16 @@ package enum TrackedContinuation {
     package static func wait<Value: Sendable>(
         endingOnCancelWith cancelled: Value, _ body: (TrackedResumer<Value, Never>) -> Void
     ) async -> Value {
+        await cancellable(.tracked, endingOnCancelWith: cancelled, body)
+    }
+
+    /// The shared cancellable wait of `TrackedContinuation` and `ExternalWait`.
+    static func cancellable<Value: Sendable>(
+        _ origin: WaitOrigin, endingOnCancelWith cancelled: Value, _ body: (TrackedResumer<Value, Never>) -> Void
+    ) async -> Value {
         let slot = CancellableWaitSlot<Value>()
         return await withTaskCancellationHandler {
-            await wait { (resumer: TrackedResumer<Value, Never>) in
+            await parked(origin) { (resumer: TrackedResumer<Value, Never>) in
                 switch slot.arm(resumer) {
                 case .armed:
                     body(resumer)
@@ -73,6 +80,16 @@ package enum ExternalWait {
         on source: String, _ body: (TrackedResumer<Value, Failure>) -> Void
     ) async throws(Failure) -> Value {
         try await TrackedContinuation.parked(.external(source), body)
+    }
+
+    /// `wait(on:_:)` that also ends, with `cancelled`, when the waiting task is cancelled, as
+    /// `TrackedContinuation.wait(endingOnCancelWith:_:)` does: for a wait on something outside the process that the
+    /// caller must be able to abandon, such as the system browser sheet, whose caller then closes it. A task cancelled
+    /// before it waits returns `cancelled` without running `body`; once cancelled, a later resumption does nothing.
+    package static func wait<Value: Sendable>(
+        on source: String, endingOnCancelWith cancelled: Value, _ body: (TrackedResumer<Value, Never>) -> Void
+    ) async -> Value {
+        await TrackedContinuation.cancellable(.external(source), endingOnCancelWith: cancelled, body)
     }
 }
 

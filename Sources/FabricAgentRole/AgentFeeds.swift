@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricNotify
 package import FabricRuntime
 package import Foundation
+internal import Synchronization
 internal import os
 
 /// The lifecycle's events, gathered from every source into one ordered stream (`AgentLifecycle.run`): the process
@@ -56,6 +57,42 @@ package enum StopRequest: Sendable, Equatable {
     case sigterm
     /// AppKit's own termination request (`applicationShouldTerminate`).
     case applicationTermination
+}
+
+/// Requests to quit Fabric that reached the headless role instead of the app (a script's, the Dock's or Activity
+/// Monitor's `quit`: both roles share the bundle identifier), passed on to the app as `quitRequested` by a child of the
+/// agent's main task (`AgentMain`).
+package final class QuitRelayFeed: Sendable {
+    /// The stream the relay reads.
+    package let requests: TrackedStream<QuitRelayRequest>
+    /// Feeds `requests`.
+    private let continuation: TrackedStream<QuitRelayRequest>.Continuation
+    /// How many requests were added.
+    private let sent = Mutex(0)
+
+    /// An empty feed.
+    package init() {
+        let pair = TrackedStream<QuitRelayRequest>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        requests = pair.stream
+        continuation = pair.continuation
+    }
+
+    /// How many requests to quit Fabric were passed on so far (diagnostics and tests).
+    package var passedOn: Int {
+        sent.withLock { $0 }
+    }
+
+    /// Adds a request to quit Fabric.
+    package func send() {
+        sent.withLock { $0 += 1 }
+        continuation.yield(.quitFabric)
+    }
+}
+
+/// What the headless role passes on to the app.
+package enum QuitRelayRequest: Sendable, Equatable {
+    /// Quit Fabric, as its Quit menu item does.
+    case quitFabric
 }
 
 /// Activations the delegate receives (a Finder or Dock open of the bundle, a URL open), handed to the relay's cold path
@@ -131,7 +168,7 @@ package struct StopBound: Sendable {
         } catch {
             return
         }
-        Log.launch.error("the agent's stop after \(String(describing: request), privacy: .public) exceeded 5 s; exiting now")
+        Log.launch.error("the agent's stop after \(cases: request) exceeded 5 s; exiting now")
         exit.exit()
     }
 

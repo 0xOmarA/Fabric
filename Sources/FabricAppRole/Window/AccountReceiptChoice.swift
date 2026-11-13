@@ -80,7 +80,7 @@ package final class AccountReceiptChoice {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt }.value
         } catch {
-            Log.ui.error("the receipt choice could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the receipt choice could not be read: \(cases: error)")
             return nil
         }
     }

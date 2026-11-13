@@ -64,6 +64,11 @@ package actor RecordingPresenter: NotificationPresenter {
     private var addCount = 0
     /// Callers of `addsReached` waiting for a count.
     private var addWaiters: [AddWaiter] = []
+    /// The adds made before each `awaitListing()` call, in order: what a yielding owner waited to see listed.
+    package private(set) var listingWaits: [Int] = []
+    /// Notifications the center holds that this presenter's listing leaves out, as macOS leaves out an add it has not
+    /// finished processing.
+    private var notListedYet: Set<NotificationIdentifier> = []
 
     /// A presenter over `center` adding as `build`, listing as `listing`.
     package init(center: SharedNotificationCenter, build: BuildStamp, label: String, listing: DeliveredListMode = .shared) {
@@ -126,7 +131,7 @@ package actor RecordingPresenter: NotificationPresenter {
         }
         var list: [DeliveredNotification] = []
         list.reserveCapacity(listing.delivered.count)
-        for notification in listing.delivered where isListed(notification) {
+        for notification in listing.delivered where isListed(notification) && !notListedYet.contains(notification.identifier) {
             list.append(DeliveredNotification(identifier: notification.identifier, marker: notification.marker))
         }
         if let hold = nextHold {
@@ -164,6 +169,22 @@ package actor RecordingPresenter: NotificationPresenter {
             addHold = nil
             await hold.pause()
         }
+    }
+
+    /// Leaves `identifier` out of this presenter's listing until `list(_:)`, as macOS leaves out an add it has not
+    /// finished processing.
+    package func holdOffListing(_ identifier: NotificationIdentifier) {
+        notListedYet.insert(identifier)
+    }
+
+    /// Lists `identifier` again.
+    package func list(_ identifier: NotificationIdentifier) {
+        notListedYet.remove(identifier)
+    }
+
+    /// Records the wait: this center lists every add as it completes, so there is nothing to wait for.
+    package func awaitListing() async {
+        listingWaits.append(addCount)
     }
 
     /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its

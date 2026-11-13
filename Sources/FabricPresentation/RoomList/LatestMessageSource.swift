@@ -43,6 +43,9 @@ nonisolated struct LatestMessageReader {
         else {
             return .ordinary
         }
+        if let line = try verificationLine(of: event, nid: reference.nid, in: room, snapshot: snapshot) {
+            return .described(.verification(line))
+        }
         let senderNid: UserNid
         do {
             senderNid = try UserNid(raw)
@@ -92,6 +95,40 @@ nonisolated struct LatestMessageReader {
         default:
             return .ordinary
         }
+    }
+
+    /// The line of a latest event that is an in-room verification request (3.14.7), in the clear or decrypted, with its
+    /// flow's outcome on this Mac; nil for any other event.
+    private func verificationLine(of event: EventId, nid: EventNid, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> VerificationRequestLine?
+    {
+        guard let row = try snapshot.query(LatestEventQuery.ofEvent, nid).first, row.stateKey == nil, let root = try? JSONDocument.parse(row.raw).root,
+            let sender = try? UserId((try? root["sender"]?.string()) ?? "")
+        else {
+            return nil
+        }
+        let request: VerificationRequestLines.RequestContent
+        switch row.type {
+        case "m.room.message":
+            guard let content = root["content"] else {
+                return nil
+            }
+            request = VerificationRequestLines.requestTarget(of: content.raw.bytes)
+        case "m.room.encrypted":
+            guard case .decrypted(let decrypted) = try DecryptedPayloadReader().read(nid, in: snapshot), let contents = try? decrypted.payload.contents(),
+                contents.type.rawValue == "m.room.message"
+            else {
+                return nil
+            }
+            request = VerificationRequestLines.requestTarget(of: contents.content.bytes)
+        default:
+            return nil
+        }
+        guard case .request(let to) = request else {
+            return nil
+        }
+        let read = try VerificationRequestLines.read(of: event, sender: sender, to: to, own: own, in: snapshot)
+        return VerificationRequestLine(direction: read.direction, peer: try Self.name(of: read.peer, in: room, snapshot: snapshot), outcome: read.outcome)
     }
 
     /// `user` as a preview names them: "You" for the account's own user, otherwise their name in `room`.

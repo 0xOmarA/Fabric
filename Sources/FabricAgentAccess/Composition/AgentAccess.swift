@@ -157,7 +157,7 @@ package enum AgentAccess {
             }, anyTime: { await clocks.nowOnAnyAccount() }, signal: signal)
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
-            demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
+            operations: operations, demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
             clocks: clocks, work: work)
     }
 
@@ -174,7 +174,7 @@ package enum AgentAccess {
         do {
             accounts = try await access.registry.accounts().map(\.key)
         } catch {
-            Log.agentAccess.error("the registry could not be read for the accounts' keys: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read for the accounts' keys: \(cases: error)")
             return []
         }
         for account in accounts {
@@ -220,6 +220,8 @@ package actor AgentAccessService {
     private let approvals: ApprovalEventRecorder
     /// The accounts' change relays.
     private let relays: AccountChangeRelays
+    /// The command side, whose inboxes are closed for an account that is logged out.
+    private let operations: ProcessOperationsSource
     /// The demanded accounts.
     private let demand: AccessDemand
     /// The attention notices of operations that wait for the user.
@@ -240,7 +242,7 @@ package actor AgentAccessService {
     /// A service of its parts; only `AgentAccess.compose` builds one.
     fileprivate init(
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
-        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
+        transfers: BridgeTransferDirectory, relays: AccountChangeRelays, operations: ProcessOperationsSource, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
         requests: AgentStoreRequests, unapproved: UnapprovedCalls,
         approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork
     ) {
@@ -255,6 +257,7 @@ package actor AgentAccessService {
         self.grants = grants
         self.bounds = bounds
         self.relays = relays
+        self.operations = operations
         self.demand = demand
         self.attention = attention
         self.sent = sent
@@ -299,13 +302,13 @@ package actor AgentAccessService {
                 try await parts.agentStore.publishCatalogSummary(summary)
             }
         } catch {
-            Log.agentAccess.error("the catalog summary could not be published: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the catalog summary could not be published: \(cases: error)")
         }
         let registered = await registeredAccounts()
         do {
             try await parts.agentStore.startActivityLog(registered: registered)
         } catch {
-            Log.agentAccess.error("the activity log could not be started: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the activity log could not be started: \(cases: error)")
         }
         await accessChanged()
         lastKeyrings = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
@@ -323,7 +326,7 @@ package actor AgentAccessService {
             case .accountsChanged:
                 await accountsChanged()
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested, .logExportWritten, .agentStatusChanged:
+                .logExportRequested, .logExportWritten, .quitRequested, .agentStatusChanged:
                 break
             }
         }
@@ -353,12 +356,12 @@ package actor AgentAccessService {
         do {
             try await server.accessChanged()
         } catch {
-            Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the steps could not be withdrawn after a change of access: \(cases: error)")
         }
         do {
             try await server.settleSteps()
         } catch {
-            Log.agentAccess.error("the open steps could not be settled after a change of access: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the open steps could not be settled after a change of access: \(cases: error)")
         }
         let granted: Set<AccountKey>
         if case .verified(let set) = reading {
@@ -373,13 +376,37 @@ package actor AgentAccessService {
 
     /// An account was added or removed (4.3, 11).
     private func accountsChanged() async {
+        await letGoOfLoggedOutAccounts()
         do {
             try await requests.accountsChanged(previous: lastKeyrings)
         } catch {
-            Log.agentAccess.error("the request rows could not be signed for the accounts now: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the request rows could not be signed for the accounts now: \(cases: error)")
         }
         lastKeyrings = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
         await accessChanged()
+    }
+
+    /// Lets go of what this process opened on each account that is being logged out or is no longer registered (EI 1.11),
+    /// so no reader pool, inbox or change relay of agent access keeps the account's files open once the logout journal
+    /// wipes them (`ProcessAccess.forget(_:)`). A retired account keeps its store, which is read for salvage, and is kept.
+    private func letGoOfLoggedOutAccounts() async {
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await parts.accounts.registry.accounts()
+        } catch {
+            Log.agentAccess.error("the registry could not be read for the accounts to let go of: \(cases: error)")
+            return
+        }
+        var gone = Set(lastKeyrings.map(\.account)).subtracting(rows.map(\.key))
+        for row in rows {
+            if case .loggingOut = row.stage {
+                gone.insert(row.key)
+            }
+        }
+        for account in gone {
+            await parts.accounts.forget(account)
+            operations.forget(account)
+        }
     }
 
     /// The accounts registered now.
@@ -387,7 +414,7 @@ package actor AgentAccessService {
         do {
             return Set(try await parts.accounts.registry.accounts().map(\.key))
         } catch {
-            Log.agentAccess.error("the registry could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read: \(cases: error)")
             return []
         }
     }

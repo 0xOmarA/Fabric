@@ -44,7 +44,7 @@ nonisolated package struct RoomUpgrader: Sendable {
                 return try RoomUpgradePlan.read(room, account: user, capabilities: capabilities, in: snapshot)
             }.value
         } catch {
-            Log.ui.error("a room's upgrade plan could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's upgrade plan could not be read: \(cases: error)")
             return .unknown(.roomVersion)
         }
     }
@@ -62,7 +62,7 @@ nonisolated package struct RoomUpgrader: Sendable {
         do {
             receipt = try await commands.submit(try RoomCommands.command(command, lane: .independent))
         } catch {
-            Log.ui.error("an upgrade could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an upgrade could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
@@ -87,7 +87,7 @@ nonisolated package struct RoomUpgrader: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("an upgrade's replacement could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an upgrade's replacement could not be read: \(cases: error)")
             return nil
         }
     }

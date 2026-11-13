@@ -18,8 +18,8 @@ import Testing
 struct AccountSettingsCapabilityTests {
     /// Alice types "Back at three" into the Status field and commits it: tuwunel serves it as her `status_msg`, to Bob
     /// as to nio's client. She then sets "On the train" in another client: the Status field shows that one.
-    @Test(arguments: HomeserverKind.allCases) func accountSettingsStatusReachesNioAndTuwunelAndFollowsAStatusSetElsewhere(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func accountSettingsStatusReachesNioAndTuwunelAndFollowsAStatusSetElsewhere() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -50,8 +50,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice unchecks Show when I'm online: tuwunel serves her presence to Bob as offline, as nio's client reads it, and
     /// the form keeps the box unchecked; checking it again brings her back online.
-    @Test(arguments: HomeserverKind.allCases) func showWhenOnlineHidesAndShowsThePresenceAtNioAndTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func showWhenOnlineHidesAndShowsThePresenceAtNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -153,8 +153,8 @@ struct AccountSettingsCapabilityTests {
 
     /// The email and phone card lists what tuwunel holds for the account (`GET /account/3pid`): none for a new account,
     /// which the card shows as its empty state, with the add pull-down still drawn under it.
-    @Test(arguments: HomeserverKind.allCases) func emailAndPhoneListShowsWhatTuwunelHolds(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func emailAndPhoneListShowsWhatTuwunelHolds() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
