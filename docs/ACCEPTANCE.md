@@ -36,7 +36,7 @@ runs the rows that are not marked as one batch.
 | B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
-| B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
+| B7 | Scroll back to the beginning, jump to a date, open a permalink. | `scripts/acceptance.sh --only B7`; needs an unlocked screen (the window is driven through Accessibility). Scroll back: a 300-message room joined after it was filled is paged up through the scroll bar until the transcript shows the room's start, its creation and its first message, which the server's `/messages` confirms. Permalink: a link in a message to message 40 of another 300-message room is pressed and that message must show. Jump to a date: not automated yet (the app has no date picker or handler for Conversation › Jump to Date…); a permalink typed into Browse Public Rooms is not checked (File items stay disabled in a window launched in the background) |
 | B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
 | B9 | Typing notices both ways. | not automated yet |
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
