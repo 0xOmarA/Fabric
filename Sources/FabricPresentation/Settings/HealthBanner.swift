@@ -21,6 +21,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     case ownershipBlocked
     /// The sealing key cannot be read now; Fabric waits.
     case sealingKeyWaiting(Unavailability)
+    /// This process has not opened the account yet (a new account between sign-in and ownership); Fabric waits for
+    /// nothing but itself.
+    case openingAccount
     /// The account's identity changed elsewhere (EI 1.23).
     case identityChanged(IdentityChange)
     /// This Mac is not verified, so it cannot read encrypted history or be trusted by others (`end_to_end_encryption.md`:
@@ -40,7 +43,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.loginItemNeedsApproval), .delivery(.agentNotRunning), .delivery(.notificationsNotAuthorized): .openSettings(.notifications)
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
-        case .offline, .ownershipBlocked, .sealingKeyWaiting: .none
+        case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
         case .identityChanged, .thisMacUnverified, .recoveryNotSetUp: .openSettings(.privacyAndSecurity)
         }
     }
@@ -49,8 +52,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     package static func select(_ facts: BannerFacts) -> BannerSelection {
         let candidates: [HealthBanner?] = [
             facts.problems.lazy.compactMap(storage(of:)).first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
-            offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
-            encryptionSetup(of: facts),
+            offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
+            identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return candidates.compactMap { $0 }.first.map(BannerSelection.banner) ?? .none
     }
@@ -95,11 +98,10 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
 
     /// The sealing-key banner, from the account's problems or the session's credential read.
     ///
-    /// A session read of `interactionRequired` alone names no Keychain wait: the credential store answers it for an
-    /// account whose store this process has not opened yet (a new account between sign-in and ownership) and the session
-    /// for a token read racing a stage change. A Keychain that does need the person is reported by the custody check as
-    /// the account's `sealingKeyUnavailable` problem, which still shows. Read alone, it showed "Waiting for the
-    /// Keychain…" after every sign-in until the account was owned, while nothing waited for the Keychain.
+    /// A session read of `interactionRequired` alone names no Keychain wait (`opening(of:)` says what it is). A Keychain
+    /// that does need the person is reported by the custody check as the account's `sealingKeyUnavailable` problem, which
+    /// still shows. Read alone, it showed "Waiting for the Keychain…" after every sign-in until the account was owned,
+    /// while nothing waited for the Keychain.
     private static func sealingKey(of facts: BannerFacts) -> HealthBanner? {
         for problem in facts.problems {
             if case .sealingKeyUnavailable(let reason) = problem {
@@ -110,6 +112,16 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
             return .sealingKeyWaiting(reason)
         }
         return nil
+    }
+
+    /// The opening line: the session reads `interactionRequired` with no Keychain problem from custody. The credential
+    /// store answers it for an account whose store this process has not opened yet (a new account between sign-in and
+    /// ownership), and the session for a token read racing a stage change; either way Fabric is opening the account.
+    private static func opening(of facts: BannerFacts) -> HealthBanner? {
+        guard case .credentialsUnavailable(.interactionRequired) = facts.session, sealingKey(of: facts) == nil else {
+            return nil
+        }
+        return .openingAccount
     }
 
     /// The identity banner.
@@ -140,8 +152,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         let storage = facts.problems.compactMap(storage(of:))
         let delivery = facts.problems.compactMap(delivery(of:))
         let others = [
-            session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
-            encryptionSetup(of: facts),
+            session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
+            identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return storage + delivery + others.compactMap { $0 }
     }
@@ -177,7 +189,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded), .delivery(.resourceLimited): .card
         case .delivery(.agentOutdated): .waiting
         case .delivery: .act
-        case .offline, .ownershipBlocked, .sealingKeyWaiting: .waiting
+        case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
         case .thisMacUnverified, .recoveryNotSetUp: .act
         }
@@ -200,6 +212,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
+        case .openingAccount: 5
         }
     }
 }

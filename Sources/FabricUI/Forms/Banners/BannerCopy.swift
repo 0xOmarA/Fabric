@@ -26,6 +26,7 @@ nonisolated package enum BannerCopy {
         case .offline: "You are offline. Fabric reconnects by itself."
         case .ownershipBlocked: "Another part of Fabric is not letting go of this account. Fabric keeps trying."
         case .sealingKeyWaiting(let reason): sealingKey(reason)
+        case .openingAccount: "Fabric is opening this account. It continues by itself."
         case .identityChanged(let change):
             switch change.previousStanding {
             case .verified: "The identity of your account changed after you had verified it. Check it in Security before trusting new devices."
