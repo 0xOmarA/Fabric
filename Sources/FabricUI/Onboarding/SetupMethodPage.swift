@@ -109,19 +109,13 @@ nonisolated struct MethodPage {
         } else if let refusal = shownPasswordRefusal {
             parts.append(.notice(.refusal(refusal)))
         }
-        let waiting = probeHint(options.probeLines.underForgotPassword ?? options.probeLines.underCreateAccount)
         switch options.passwordReset {
         case .offered:
             parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: !isBusy)))
-        case .checking, .didNotAnswer:
-            parts.append(.trailingLink(SetupLink(SetupCopy.forgotPassword, action: .forgotPassword, isEnabled: false, hint: waiting)))
         case .notOffered:
             if shownPasswordRefusal != nil {
                 parts.append(.line(SetupLine(SetupCopy.resetContact(server.name), alignment: .trailing)))
             }
-        }
-        if let line = options.probeLines.underForgotPassword {
-            parts.append(.line(probeLine(line, alignment: .trailing)))
         }
         return parts
     }
@@ -201,7 +195,7 @@ nonisolated struct MethodPage {
             case .offered:
                 parts.append(.createAccount(SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: !isBusy, hint: leadIn), leadIn: leadIn))
             case .checking, .didNotAnswer:
-                let link = SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false, hint: probeHint(options.probeLines.underCreateAccount))
+                let link = SetupLink(SetupCopy.createAccount, action: .createAccount, isEnabled: false, hint: probeHint(options.registrationProbeLine))
                 parts.append(.createAccount(link, leadIn: leadIn))
             case .notOffered:
                 break
@@ -209,7 +203,7 @@ nonisolated struct MethodPage {
         case nil:
             break
         }
-        if let line = options.probeLines.underCreateAccount {
+        if let line = options.registrationProbeLine {
             parts.append(.line(probeLine(line, alignment: .centre)))
         }
         return parts

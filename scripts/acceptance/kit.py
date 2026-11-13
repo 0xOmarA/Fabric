@@ -452,8 +452,10 @@ def queue(arguments: List[str], label: str) -> None:
     """Runs a build through the machine limiter and waits for it."""
     q = ["/usr/bin/python3", str(QUEUE)]
     group = str(REPO / ".build" / "b")
-    submitted = run(q + ["submit", "--class", "build", "--label", label, "--cwd", str(REPO), "--group", group, "--"]
-                    + arguments, timeout=60)
+    # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
+    priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
+    submitted = run(q + ["submit", "--class", "build", "--label", label, "--priority", priority, "--cwd", str(REPO),
+                         "--group", group, "--"] + arguments, timeout=60)
     job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
     print(f"  queued build {job_id}", flush=True)
     while True:
@@ -735,6 +737,7 @@ class App:
         # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
         # program started, such as a browser sheet, which only the outside backend drives.
         self.socket = socket
+        self.asked: Optional[str] = None
 
     def in_app(self, command: str) -> bool:
         """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
@@ -919,8 +922,8 @@ class App:
 
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit although it cannot notify while closed (always on the identity without notification
-        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
+        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
@@ -933,7 +936,8 @@ class App:
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
                          and n.get("value")]
                 self.press("role=AXButton;exact=Quit Anyway")
-                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                self.asked = ' '.join(words)
+                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
                 answered = True
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
@@ -1097,6 +1101,19 @@ class Row:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
+
+    def quit_event(self, pid: int, logout: bool = False) -> None:
+        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
+        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
+        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        if not valid_pid(pid):
+            raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
+        if result.returncode == 5:
+            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
+                             "nothing was sent or prompted")
+        if result.returncode != 0:
+            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
 
     def onscreen_windows(self, pid: int) -> int:
         """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from

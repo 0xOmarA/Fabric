@@ -56,10 +56,8 @@ package final class SignInModel: StateModel<SignInState> {
     /// The Matrix ID step 1 gave, when it gave one rather than a server address: the method page then names it in its
     /// body and has no account field (DESIGN 3.22.5).
     package private(set) var enteredUser: UserId?
-    /// The definitive reset probe answer of each server, kept while the sheet is open so going back and continuing
-    /// with the same server sends no second probe (DESIGN 3.22).
-    private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
-    /// The definitive registration probe answer of each server, kept the same way: servers rate-limit `/register`
+    /// The definitive registration probe answer of each server, kept while the sheet is open so going back and
+    /// continuing with the same server sends no second probe (DESIGN 3.22): servers rate-limit `/register`
     /// strictly (DESIGN 3.22.5).
     private var registrationVerdicts: [HomeserverURL: RegistrationProbeAnswer] = [:]
     /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
@@ -95,7 +93,7 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones,
-    /// account creations and reset probe retries included, has ended.
+    /// account creations and probe retries included, has ended.
     package var runningTasks: Int {
         tasks.count + creations.count + probes.count + pictureFetches.count
     }
@@ -418,7 +416,7 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Shows `next`, with the methods page as the reset probe last left it when `next` shows that server's methods.
+    /// Shows `next`, with the methods page as its probe and pictures last left it when `next` shows that server's methods.
     private func show(_ next: SignInState) {
         guard let methods, let shown = next.options, shown.homeserver == methods.homeserver else {
             move(to: next)
@@ -438,19 +436,12 @@ package final class SignInModel: StateModel<SignInState> {
 
     /// Shows the methods page of `options` once its probes have answered (DESIGN 3.22.5's probe rule): a probe whose
     /// link the page can draw is sent after discovery, so after `GET /login` and `GET /auth_metadata` answered, unless
-    /// the server's definitive answer is kept from an earlier look-up; both probes go out together, and step 1 keeps
-    /// "Looking up…" until each has answered. The identity provider pictures are fetched beside them and fill in the
+    /// the server's definitive answer is kept from an earlier look-up, and step 1 keeps "Looking up…" until it has
+    /// answered. The identity provider pictures are fetched beside them and fill in the
     /// page as they arrive.
     private func openMethods(_ options: SignInOptions) {
         var page = options
         var sending: [PageProbe] = []
-        if page.probesPasswordReset {
-            if let verdict = resetVerdicts[page.homeserver] {
-                page = page.applying(verdict, gaveUp: false)
-            } else {
-                sending.append(.reset)
-            }
-        }
         if page.probesRegistration {
             if let verdict = registrationVerdicts[page.homeserver] {
                 page = page.applying(registration: verdict, gaveUp: false)
@@ -520,15 +511,6 @@ package final class SignInModel: StateModel<SignInState> {
         let updated: SignInOptions
         let delay: ProbeDelay?
         switch answer {
-        case .reset(let reset):
-            updated = current.applying(reset, gaveUp: gaveUp)
-            switch reset {
-            case .offered, .notOffered:
-                resetVerdicts[homeserver] = reset
-                delay = nil
-            case .temporary(let reason):
-                delay = reason
-            }
         case .registration(let registration):
             updated = current.applying(registration: registration, gaveUp: gaveUp)
             switch registration {
@@ -777,7 +759,7 @@ private final class GrantPresentation: DeviceGrantPresenter {
     }
 }
 
-/// The methods a state shows, for the reset probe's updates.
+/// The methods a state shows, for the probe's and pictures' updates.
 extension SignInState {
     /// The methods page this state shows or returns to, if any.
     fileprivate var options: SignInOptions? {
@@ -801,18 +783,16 @@ extension SignInState {
     }
 }
 
-/// One of the methods page's probes (DESIGN 3.22.5), which share the probe rule: the reset probe of Forgot Password?
-/// and the registration probe of Create Account….
+/// The methods page's probe (DESIGN 3.22.5's probe rule): the registration probe of Create Account…. Forgot Password?
+/// has none: the spec's only signed-out answer to whether a server resets passwords is the 401 of a password change,
+/// and the sign-in page never sends one to find out.
 nonisolated private enum PageProbe: Sendable, Hashable {
-    /// `POST /account/password` with a random `new_password` (`SignInBackend.probePasswordReset`).
-    case reset
     /// `POST /register` with `{}` (`SignInBackend.probeRegistration`).
     case registration
 
     /// Sends the probe through `backend`.
     func ask(_ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> PageProbeAnswer {
         switch self {
-        case .reset: .reset(await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline))
         case .registration: .registration(await backend.probeRegistration(on: homeserver, whenOffline: whenOffline))
         }
     }
@@ -820,7 +800,6 @@ nonisolated private enum PageProbe: Sendable, Hashable {
     /// What a probe with no answer within 5 s counts as: a temporary answer.
     var timeout: PageProbeAnswer {
         switch self {
-        case .reset: .reset(.temporary(.unavailable))
         case .registration: .registration(.temporary(.unavailable))
         }
     }
@@ -828,7 +807,6 @@ nonisolated private enum PageProbe: Sendable, Hashable {
     /// The tracked task label of the look-up's own probe.
     var label: String {
         switch self {
-        case .reset: "signIn.resetProbe"
         case .registration: "signIn.registrationProbe"
         }
     }
@@ -836,23 +814,19 @@ nonisolated private enum PageProbe: Sendable, Hashable {
     /// The tracked task label of a retry.
     var retryLabel: String {
         switch self {
-        case .reset: "signIn.resetProbeRetry"
         case .registration: "signIn.registrationProbeRetry"
         }
     }
 }
 
-/// The answer of one of the methods page's probes.
+/// The answer of the methods page's probe.
 nonisolated private enum PageProbeAnswer: Sendable {
-    /// The reset probe's.
-    case reset(ResetProbeAnswer)
     /// The registration probe's.
     case registration(RegistrationProbeAnswer)
 
     /// The probe that answered.
     var probe: PageProbe {
         switch self {
-        case .reset: .reset
         case .registration: .registration
         }
     }

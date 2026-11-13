@@ -596,6 +596,35 @@ struct ActivityTests {
         #expect(activity.snapshot?.quiescences == 2)
     }
 
+    /// A cancellable external wait names its source while it is pending, and cancelling its task ends it with the
+    /// cancellation value: the task ends, and the resumer the outside source kept (a browser sheet's completion) no
+    /// longer ends anything.
+    @Test func cancellingACancellableExternalWaitEndsItWithItsCancellationValue() async {
+        // Arrange
+        let activity = Activity.tracked()
+        let pending = TimeRecorder<TrackedResumer<String, Never>?>(nil)
+        let root = activity.root("sheet") {
+            await ExternalWait.wait(on: "ui.webAuthentication", endingOnCancelWith: "abandoned") { (resumer: TrackedResumer<String, Never>) in
+                pending.update { $0 = resumer }
+            }
+        }
+        await activity.quiescent()
+        let waiting = activity.snapshot
+
+        // Act
+        root.cancel()
+        await activity.quiescent()
+        let late = pending.value?.resume(returning: "callback")
+        let value = await root.value
+
+        // Assert
+        #expect(waiting?.external == ["ui.webAuthentication"])
+        #expect(late == false)
+        #expect(value == "abandoned")
+        #expect(activity.snapshot?.live == 0)
+        #expect(activity.snapshot?.imbalances == 0)
+    }
+
     /// An external wait leaves its task idle and names its source while it is pending; the answer counts the task busy
     /// before resuming it and clears the source.
     @Test func externalWaitNamesItsSourceUntilItIsAnswered() async {
