@@ -347,6 +347,11 @@ package actor EventHub {
 
     /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
     /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing.
+    ///
+    /// Every event a read of the account's events resource returns changes that resource (9: "changed by every kind"),
+    /// whatever its kind touches besides, so it comes first in each change's touches: a kind added later reaches the
+    /// resource's subscribers with no code of its own. The user's own events are left out of that read (it never sets
+    /// `include_my_own`, 8.3), so they do not change it.
     package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
         guard var position = pushPositions[account] else {
             return []
@@ -365,8 +370,10 @@ package actor EventHub {
                 guard let event = try? await derive(arrival, user: user), let payload = event.payload else {
                     continue
                 }
+                let events = arrival.flags.contains(.fromMe) ? [] : [EventsResource.touched(account: user)]
                 changes.append(
-                    PushedChange(account: account, room: arrival.room, touches: payload.touches, changesConversationList: payload.changesConversationList))
+                    PushedChange(
+                        account: account, room: arrival.room, touches: events + payload.touches, changesConversationList: payload.changesConversationList))
             }
             if page.arrivals.count < AccessLimits.journalRead {
                 break

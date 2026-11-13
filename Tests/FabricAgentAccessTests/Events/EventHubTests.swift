@@ -356,6 +356,29 @@ struct EventHubTests {
         #expect(changes.map(\.room) == [Self.room])
     }
 
+    /// Every event a read of the events resource returns changes that resource (9), whatever its kind touches: a push
+    /// pass names the account's events URI first for bob's message and for a gap, whose kind touches nothing, and not
+    /// for alice's own message, which that read leaves out.
+    @Test func pushPassNamesTheEventsResourceForEveryEventButTheUsersOwn() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let hub = world.hub(try Self.catalog(), journal: journal)
+        await hub.startPushing([AccessWorld.aliceKey])
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+        journal.append(AccessWorld.aliceKey, source: .gap, type: "", room: Self.room)
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: AccessWorld.alice, flags: [.fromMe])
+        let events = ResourceURI(canonical: "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/events")
+
+        // Act
+        let changes = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
+
+        // Assert
+        #expect(changes.count == 3)
+        #expect(changes.map { $0.touches.first == events } == [true, true, false])
+        #expect(changes.map { $0.touches.filter { $0 == events }.count } == [1, 1, 0])
+    }
+
     /// The user's own events are left out unless the filter asks for them, so an agent that replies does not wake itself.
     @Test func ownEventsNeedIncludeMyOwn() async throws {
         // Arrange
