@@ -60,7 +60,7 @@ runs the rows that are not marked as one batch.
 |----|----------------------|-------------------|
 | C1 | Send image, file, video, audio with progress, cancel and retry. | not automated yet |
 | C2 | Inline images, thumbnails, Quick Look, download, authenticated media. | not automated yet |
-| C3 | Encrypted attachments both ways. | not automated yet |
+| C3 | Encrypted attachments both ways. | `scripts/acceptance.sh --only C3`; needs an unlocked screen (the window is driven through Accessibility). A matrix-nio peer with a signed device sends an encrypted picture (encrypted thumbnail) and file: server holds m.room.encrypted, the app's cache holds only ciphertext, no plaintext under its data root, opening each must write the original bytes to the app's private folder. The Mac sends a short text and a text the server refuses as too large through Send as File: server holds only ciphertext, nio decrypts the event and the file to the original. Not yet: the Mac sending a chosen picture or file (needs a file-choice seam) |
 | C4 | Link previews. | not automated yet |
 
 ## D. Encryption (peer: matrix-nio)
