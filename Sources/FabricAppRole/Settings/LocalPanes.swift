@@ -384,9 +384,20 @@ package final class SettingsAccountModels {
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
             removesContacts: !guest && settings.contacts.changes == .native)
+        facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
         return facts
+    }
+
+    /// Whether the email and phone card draws its Add pull-down (3.24.1): for a change the server takes here or on its
+    /// account page; the server's line where it withholds the change; nothing while its facts are unread.
+    static func contactChanges(_ offer: AccountActionOffer) -> ContactChangesShown {
+        switch offer {
+        case .native, .accountPage: .offered
+        case .notOffered: .managed
+        case .unknown, .needsFullAccount: .unknown
+        }
     }
 
     /// The account's photo as the profile was last read; none while it is not read.

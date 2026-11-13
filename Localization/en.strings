@@ -3570,6 +3570,10 @@
 /* @args address:text */
 "contactMayStillBeLinked" = "%1$@ may still be linked on an identity server.";
 
+/* Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here. */
+/* @args server:text */
+"contactsManaged" = "%1$@ doesn't allow changing email addresses and phone numbers here.";
+
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
 

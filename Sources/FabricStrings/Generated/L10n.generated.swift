@@ -3281,6 +3281,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line when the identity server could not unbind a removed address.
     case contactMayStillBeLinked
 
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    case contactsManaged
+
     /// The line when an address could not be removed.
     case contactRemoveFailed
 
@@ -8277,6 +8280,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may still be linked on an identity server."),
+            ])
+        case .contactsManaged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't allow changing email addresses and phone numbers here."),
             ])
         case .contactRemoveFailed:
             L10nTemplate(segments: [
@@ -17645,6 +17653,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func contactMayStillBeLinked(address: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.contactMayStillBeLinked, arguments: [.plain(address)])
+    }
+
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactsManaged(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactsManaged, arguments: [.plain(server)])
     }
 
     /// The line when an address could not be removed.

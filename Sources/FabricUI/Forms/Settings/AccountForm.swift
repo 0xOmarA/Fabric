@@ -351,6 +351,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
     /// here, and Fabric is online); it is drawn under the card in every state.
     package var addsContacts: Bool
+    /// Whether the server lets addresses be added here (3.24.1): the pull-down is drawn only when it does (an OAuth
+    /// server's account page counts), its place takes the server's line when it does not, and nothing shows while
+    /// the server's facts are unread. The composition always sets it; drawn by default for forms built without it.
+    package var contactChanges: ContactChangesShown = .offered
     /// Whether each listed address has its remove button (the server lets the account remove addresses here).
     package var removesContacts: Bool
     /// Whether a guest's Remove Guest Account… is disabled because its upgrade attempt runs ("Creating your account…").
@@ -489,6 +493,17 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case submitFindMeCode(String)
     /// The find-me sheet's Cancel or close ×.
     case closeFindMeSheet
+}
+
+/// Whether the email and phone card offers adding addresses (3.24.1; `m.3pid_changes`): never a control the server
+/// cannot honour.
+nonisolated package enum ContactChangesShown: Sendable, Hashable {
+    /// The pull-down is drawn.
+    case offered
+    /// The server does not let addresses be changed here: its line in the pull-down's place.
+    case managed
+    /// The server's facts are unread: neither.
+    case unknown
 }
 
 /// Which address the email and phone card's pull-down adds (3.24.2).
@@ -804,7 +819,14 @@ struct AccountInformationTab: View {
                         PrefsButtonRow([PrefsButton(AccountFormCopy.tryAgain) { model.perform(.readContacts) }]).padding(.bottom, 10)
                     }
                     failureLine(facts, .contacts)
-                    AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
+                    switch facts.contactChanges {
+                    case .offered:
+                        AddContactMenu(model: model).disabled(!facts.addsContacts).padding(.bottom, 10)
+                    case .managed:
+                        PrefsStatusLine(L10n.contactsManaged(server: facts.server)).padding(.bottom, 10)
+                    case .unknown:
+                        EmptyView()
+                    }
                     if let findMe = facts.findMe {
                         FindMeHelp(findMe: findMe)
                     }

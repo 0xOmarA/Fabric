@@ -286,4 +286,103 @@ struct IdentityServerCapabilityTests {
             #expect(form.findMeSheet == nil)
         }
     }
+
+    /// Defect B23-1: on tuwunel's own answer, which disables `m.3pid_changes`, Account Information draws no Add Email or
+    /// Phone Number pull-down (it could only fail) and says in its place that the server does not allow it; the same
+    /// account behind an answer that allows it gets the pull-down.
+    @Test func emailAndPhoneLeaveOutAddWhereTheServerForbidsContactChanges() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice, threePidChanges: false)
+            _ = try await app.signIn(alice)
+
+            // Act
+            let form = try await app.openAccountInformation()
+            try await app.settle("the server's facts read") { form.facts.contactChanges != .unknown && form.facts.contacts != .loading }
+
+            // Assert
+            #expect(form.facts.contactChanges == .managed)
+            #expect(form.facts.removesContacts == false)
+            #expect(form.facts.findMe == nil)
+        }
+    }
+
+    /// The other side of B23-1: where the server allows contact changes, the pull-down is drawn.
+    @Test func emailAndPhoneOfferAddWhereTheServerAllowsContactChanges() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice)
+            _ = try await app.signIn(alice)
+
+            // Act
+            let form = try await app.openAccountInformation()
+            try await app.settle("the server's facts read") { form.facts.contactChanges != .unknown && form.facts.contacts != .loading }
+
+            // Assert
+            #expect(form.facts.contactChanges == .offered)
+            #expect(form.facts.addsContacts)
+        }
+    }
+
+    /// Where tuwunel's own answer disables `m.3pid_changes`, an identity server named in the account data (by another
+    /// client) does not make Add People or New Room take email addresses: tuwunel refuses invitations by address, and
+    /// no identity server control is offered there to set one up. Nothing reaches the identity server.
+    @Test func emailInvitationsAreLeftOutWhereTheServerForbidsContactChanges() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
+            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true, threePidChanges: false)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let window = try app.window
+
+            // Act
+            await app.act { window.openConversationDetails() }
+            try await app.settle("the details sheet") { window.details.sheet != nil }
+            let details = try #require(window.details.sheet)
+            await app.act { details.handle(.invitePeople) }
+            try await app.settle("Add People") { window.shownForm(InviteSheetController.self) != nil }
+            let invite = try #require(window.shownForm(InviteSheetController.self))
+            let row = try app.session.settings.identityServer
+            try await app.settle("the identity server read") { row.offer != .unknown }
+
+            // Assert
+            #expect(invite.model.addresses == nil)
+            #expect(row.emailInvitations == false)
+            #expect(identity.requests.isEmpty)
+        }
+    }
+
+    /// A pending invitation by email that Bob made in a room whose invite level Alice does not reach: her Members tab
+    /// lists it without Revoke, since tuwunel would refuse her `m.room.third_party_invite`.
+    @Test func membersTabLeavesOutRevokeBelowTheInviteLevel() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            // Bob created the room, so he outranks every level without being listed (room version 12's creators).
+            let levels: JSONValue = ["invite": 50, "users_default": 0, "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50]
+            try await bob.setState("m.room.power_levels", content: levels, in: room)
+            try await bob.setState(
+                "m.room.third_party_invite", stateKey: "bobsinvite",
+                content: ["display_name": "ne...@...", "key_validity_url": "https://id.capability.test/_matrix/identity/v2/pubkey/isvalid", "public_key": "c3RhbmQ"],
+                in: room)
+            let (app, _) = try await scenario.launchAppWithIdentityServer(for: alice)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+
+            // Act
+            let rows = try await app.membersTab { rows in rows.contains { if case .pendingInvite = $0 { true } else { false } } }
+
+            // Assert
+            #expect(rows.contains(.pendingInvite(DetailsPendingInvite(token: "bobsinvite", name: "ne...@...", revocable: false))))
+            #expect(!rows.contains(.addPeople))
+        }
+    }
 }
