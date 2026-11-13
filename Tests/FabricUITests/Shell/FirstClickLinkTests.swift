@@ -28,7 +28,7 @@ struct FirstClickLinkTests {
             return (false, false)
         }
         let event = NSEvent.mouseEvent(
-            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: view.window?.windowNumber ?? 0, context: nil,
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: FormKit.window(of: view)?.windowNumber ?? 0, context: nil,
             eventNumber: 0, clickCount: 1, pressure: 1)
         return (hit === view, hit.acceptsFirstMouse(for: event))
     }
@@ -50,7 +50,7 @@ struct FirstClickLinkTests {
         link.translatesAutoresizingMaskIntoConstraints = true
         link.frame = CGRect(x: 40, y: 320, width: 60, height: 20)
         host.addSubview(link)
-        let footer = HealthLineLink(title: "Open Settings…", ink: .theme(.listMeta), target: host, action: #selector(NSView.display))
+        let footer = HealthLineLink(title: "Open Settings…", ink: .theme(.listMeta), target: host, action: #selector(NSResponder.cancelOperation(_:)))
         footer.frame = CGRect(x: 200, y: 320, width: 140, height: 20)
         host.addSubview(footer)
 

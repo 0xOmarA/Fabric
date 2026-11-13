@@ -40,7 +40,7 @@ struct FirstClickTests {
         guard case .view(let hit) = view.windowHit(at: point) else {
             return Answer(name: name, hitIsTheControl: false, takesFirstClick: false)
         }
-        return Answer(name: name, hitIsTheControl: hit === view, takesFirstClick: hit.acceptsFirstMouse(for: mouseDown(at: point, in: view.window)))
+        return Answer(name: name, hitIsTheControl: hit === view, takesFirstClick: hit.acceptsFirstMouse(for: mouseDown(at: point, in: FormKit.window(of: view))))
     }
 
     /// A left mouse-down at `point` in `window`, built and never sent.
@@ -96,9 +96,9 @@ struct FirstClickTests {
         window.layoutIfNeeded()
         let texts = Self.views(of: MessageTextView.self, in: open.window.timeline.table)
         let text = try #require(texts.first { view in
-            view.regionFrames.contains { if case .link = $0.target { true } else { false } }
+            view.regionFrames.contains { if case .link(_) = $0.target { true } else { false } }
         }, "the message text with the link")
-        let rect = try #require(text.regionFrames.first { if case .link = $0.target { true } else { false } }?.rects.first)
+        let rect = try #require(text.regionFrames.first { if case .link(_) = $0.target { true } else { false } }?.rects.first)
         let linkRect = text.convert(rect, to: nil)
         let onLink = CGPoint(x: linkRect.midX, y: linkRect.midY)
         let textFrame = text.convert(text.bounds, to: nil)
