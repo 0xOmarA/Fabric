@@ -1,9 +1,13 @@
 """The acceptance runner: runs rows of docs/ACCEPTANCE.md against the real bundle built from this folder.
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
-                             [--driver auto|outside|in-app] [--compare] [--when-unlocked] [--record] [--list]
+                             [--driver auto|outside|in-app] [--compare] [--when-unlocked]
+                             [--configuration debug|release] [--record] [--list]
 
   --only ROW...   the rows to run (default: every automated row)
+  --configuration debug|release
+                  the SwiftPM configuration of the test copy (default debug); release is the optimised build the
+                  owner's app is made with, still a --suite gui copy, in its own folders beside the debug one's
   --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
                   number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
@@ -205,6 +209,7 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--driver", choices=backends.CHOICES, default=backends.AUTO)
     parser.add_argument("--compare", action="store_true")
     parser.add_argument("--when-unlocked", action="store_true")
+    parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     args = parser.parse_args(argv)
 
     load_rows()
@@ -229,7 +234,8 @@ def main(argv: List[str]) -> int:
               flush=True)
         kit.build_driver()
         kit.check_accessibility()
-        bundles = kit.build_bundles(args.no_build, instance)
+        bundles = kit.build_bundles(args.no_build, instance, args.configuration,
+                                    notifying=any(kit.ROWS[r].notifications for r in selected))
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
         instance.release(keep=False)
