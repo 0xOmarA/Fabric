@@ -81,14 +81,17 @@ enum MainExecutableProbe {
             app.deletingLastPathComponent().appending(path: "loaded")
         }
 
-        /// The bundle's `Fabric --self-test webrtc` with `library` inserted, its marker and its report in the bundle's
-        /// own folder, so the four variants run at once.
+        /// The bundle's `Fabric --self-test webrtc` with `library` inserted, its marker, its report, its data root and its
+        /// keychain run in the bundle's own folder, so the four variants run at once; without a data root and keychain
+        /// run of its own a test copy refuses to start (`SuiteIsolation`).
         func launch(inserting library: URL) -> Processes.Launch {
             Processes.Launch(
                 executable: app.appending(path: "Contents/MacOS/Fabric"), arguments: ["--self-test", "webrtc"],
                 environment: [
                     "DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false), "FABRIC_PROBE_MARKER": marker.path(percentEncoded: false),
                     "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+                    "FABRIC_DATA_ROOT": app.deletingLastPathComponent().appending(path: "root").path(percentEncoded: false),
+                    "FABRIC_KEYCHAIN_RUN": "hardening-\(variant)",
                 ])
         }
 

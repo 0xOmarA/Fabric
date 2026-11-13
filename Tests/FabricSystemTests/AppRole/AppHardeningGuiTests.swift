@@ -40,9 +40,9 @@ struct AppHardeningGuiTests {
         let entitlements = try HardeningProbe.entitlements(of: bundle.app)
         let webrtc = try ToolRun.run(
             executable, ["--self-test", "webrtc"],
-            environment: ["FABRIC_APP_REPORT": webrtcReport.file.path(percentEncoded: false), "DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false)])
+            environment: try AppBundleRig.selfTestEnvironment(report: webrtcReport.file, adding: ["DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false)]))
         let inserted = FileManager.default.fileExists(atPath: marker.path(percentEncoded: false))
-        let media = try ToolRun.run(executable, ["--self-test", "media"], environment: ["FABRIC_APP_REPORT": mediaReport.file.path(percentEncoded: false)])
+        let media = try ToolRun.run(executable, ["--self-test", "media"], environment: try AppBundleRig.selfTestEnvironment(report: mediaReport.file))
         let call = try await HardeningProbe.placeCall(from: bundle, report: callReport)
 
         // Assert

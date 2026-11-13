@@ -17,7 +17,6 @@ Sources/FabricTestScratch/HeldDescriptors.swift:named  # oracle: lsof names the 
 Tests/FabricAPITests/Support/SpecFixtures.swift:run  # oracle: Python and Ruby readers of the Matrix spec, which share no code with Fabric
 Tests/FabricAccountTests/CodeIdentity/ClientMeasurementTests.swift:systemTableMeasuresRealProcesses  # real-process: the system's code-identity table measures a real child (/bin/sleep)
 Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only system tools (ioreg, sysctl) vouch for the host identity Fabric reads
-Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs scripts/bundle.sh, whose signed bundle the keychain suite needs
 Tests/FabricAgentAccessTests/FreeTextEncoderCompilerTests.swift:typecheck  # oracle: the real compiler type-checks AA-T20's compile fixtures against the test build's modules
 Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took
