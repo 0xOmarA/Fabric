@@ -918,11 +918,19 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
     t.wait("the Settings window", lambda: d7.settings_window(app), 30)
-    rows = t.wait("the Settings sections' rows", lambda: settings_rows(app), 30)
+    # A read of the sidebar under load can come back short (a window still drawing its list), and indexing into it
+    # failed. The list counts as complete once two reads in a row agree, and every later read waits for that many rows.
+    reads: List[int] = []
+
+    def complete_rows() -> List[Dict[str, Any]]:
+        listed = settings_rows(app)
+        reads.append(len(listed))
+        return listed if listed and len(reads) > 1 and reads[-1] == reads[-2] else []
+    rows = t.wait("the Settings sections' rows, read twice the same", complete_rows, 30)
     seen: List[str] = []
     for index in range(3, len(rows)):
         before = d7.settings_texts(app)
-        target = settings_rows(app)[index]
+        target = t.wait(f"the Settings sections' {len(rows)} rows", lambda: (lambda listed: listed[index] if len(listed) >= len(rows) else None)(settings_rows(app)), 30)
         d7.act(t, app, "select", lambda: target, f"Settings row {index}", 30)
         try:
             t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)

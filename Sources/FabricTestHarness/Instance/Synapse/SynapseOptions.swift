@@ -185,7 +185,9 @@ package enum SynapseServerNotices: Sendable, Hashable {
 /// An OpenID Connect provider for Synapse's single sign-on (`oidc_providers`), such as a local stand-in for Google.
 ///
 /// Synapse fetches the provider's discovery document from `issuer` when `discovery` is `.discovered`, and otherwise
-/// uses the endpoints named. It accepts an `http` issuer because the harness turns off the checks of the discovered
+/// uses the endpoints named; in both cases it fetches the key set while it starts. A provider that is not answering yet
+/// does not stop Synapse (1.165): it logs CRITICAL "Error while preloading OIDC provider" and answers the SSO redirect
+/// 503 until a later fetch of the metadata succeeds, so a test starts its stand-in first. It accepts an `http` issuer because the harness turns off the checks of the discovered
 /// metadata (`skip_verification`), which also lets a loopback stand-in leave out what a real provider must publish.
 /// The provider's callback is `SynapseInstance.oidcCallbackURL`, the redirect URI the stand-in must accept.
 package struct OIDCProvider: Sendable, Hashable {

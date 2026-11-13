@@ -10,7 +10,7 @@ internal import os
 /// |---------|--------|
 /// | the row is marked `retiring` (a boot-session change, a leave or a limited non-join, the message limit) | 1.7, S5 |
 /// | `messages ≥ rotation_period_msgs` | spec |
-/// | homeserver time ≥ `created_at + rotation_period_ms` | spec, E9 |
+/// | homeserver time ≥ `created_at + rotation_period_ms`, or the age unknown while the Mac's clock stands in (`SessionAging`) | spec, E9 |
 /// | a device that may hold the key no longer qualifies (left, deleted, keys changed, newly excluded) | spec, 1.18 |
 /// | the history visibility crossed the `shared_history` boundary | S5 |
 ///
@@ -24,7 +24,7 @@ internal import os
 /// advances (EI 1.7).
 ///
 /// ```swift
-/// let session = try lifecycle.ensure(room: room, settings: settings, history: .shared, rotation: .keep, now: now, in: &txn)
+/// let session = try lifecycle.ensure(room: room, settings: settings, history: .shared, recipients: check, aging: aging, in: &txn)
 /// ```
 struct OutboundLifecycle {
     /// This device, the creator of every outbound session.
@@ -32,14 +32,14 @@ struct OutboundLifecycle {
 
     /// The room's usable session: the stored one when no trigger holds, otherwise a new one.
     func ensure(
-        room: RoomId, settings: MegolmSettings, history: SharedHistory, recipients: SessionRecipientsCheck, now: ServerInstant,
+        room: RoomId, settings: MegolmSettings, history: SharedHistory, recipients: SessionRecipientsCheck, aging: SessionAging,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> EnsuredSession {
         let roomNid = try txn.intern(room)
         if case .found(let stored) = try OutboundMegolmStore.session(for: roomNid, in: txn) {
             let id = try SessionText.of(stored.sessionId)
             let rows = try KeyShareStore.rows(of: id, in: txn)
-            let trigger = Self.trigger(of: stored, history: history, now: now) ?? recipients.check(rows)
+            let trigger = Self.trigger(of: stored, history: history, aging: aging) ?? recipients.check(rows)
             guard let trigger else {
                 return EnsuredSession(session: stored, origin: .kept)
             }
@@ -49,18 +49,19 @@ struct OutboundLifecycle {
             try KeyShareStore.deleteSession(id, room: room, in: &txn)
             try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
         }
-        return EnsuredSession(session: try create(room: room, nid: roomNid, settings: settings, history: history, now: now, in: &txn), origin: .created)
+        return EnsuredSession(
+            session: try create(room: room, nid: roomNid, settings: settings, history: history, aging: aging, in: &txn), origin: .created)
     }
 
     /// The trigger the stored row itself shows, if any.
-    static func trigger(of stored: StoredOutboundSession, history: SharedHistory, now: ServerInstant) -> RotationTrigger? {
+    static func trigger(of stored: StoredOutboundSession, history: SharedHistory, aging: SessionAging) -> RotationTrigger? {
         if stored.retirement == .retiring {
             return .retiringMark
         }
         if stored.messages >= stored.rotation.messageLimit {
             return .messageLimit
         }
-        if stored.createdAt.advanced(by: .milliseconds(stored.rotation.periodMilliseconds)) <= now {
+        if aging.periodElapsed(of: stored) {
             return .periodElapsed
         }
         if stored.sharedHistory != history {
@@ -71,7 +72,7 @@ struct OutboundLifecycle {
 
     /// Creates and stores a new session for `room`, with its own inbound copy.
     private func create(
-        room: RoomId, nid: RoomNid, settings: MegolmSettings, history: SharedHistory, now: ServerInstant,
+        room: RoomId, nid: RoomNid, settings: MegolmSettings, history: SharedHistory, aging: SessionAging,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StoredOutboundSession {
         let state: MegolmOutboundState
@@ -90,8 +91,10 @@ struct OutboundLifecycle {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "e2ee.rotation limits are not positive"))
         }
         _ = try OutboundMegolmStore.create(
-            NewOutboundSession(room: nid, state: state, initialKey: initialKey, createdAt: now, rotation: rotation, sharedHistory: history),
+            NewOutboundSession(
+                room: nid, state: state, initialKey: initialKey, createdAt: aging.creationStamp, rotation: rotation, sharedHistory: history),
             in: &txn)
+        aging.created(state.sessionId)
         if case .confirmedAbsent = try InboundMegolmStore.session(state.sessionId, in: txn) {
             _ = try InboundMegolmStore.insert(
                 NewInboundSession(

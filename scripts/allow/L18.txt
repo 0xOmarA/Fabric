@@ -20,3 +20,4 @@ Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift  # platform probe proc
 Sources/FabricTestDriver/Channel/DriverChannel.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestDriver/Commands/Deadline.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestTime/ManualClock.swift  # test clock: anchors its instants at one real reading and never waits on it
+Sources/FabricPlatform/Registration/LaunchdJobRegistration.swift  # clock adapter: unregister() paces its launchctl print checks on the real clock launchd removes a suite job on; tests pass waitUntilRemoved a clock of their own
