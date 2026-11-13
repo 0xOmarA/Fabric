@@ -21,3 +21,4 @@ Sources/FabricTestDriver/Channel/DriverChannel.swift  # test driver process: dri
 Sources/FabricTestDriver/Commands/Deadline.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestTime/ManualClock.swift  # test clock: anchors its instants at one real reading and never waits on it
 Sources/FabricPlatform/Registration/LaunchdJobRegistration.swift  # clock adapter: unregister() paces its launchctl print checks on the real clock launchd removes a suite job on; tests pass waitUntilRemoved a clock of their own
+Sources/FabricTestScratchTesting/StallWatch.swift  # the test process's own stall watchdog: it measures on the real clock how long no test ended, as scripts/test.sh's watchdog does, and paces its reads of the event stream by it
