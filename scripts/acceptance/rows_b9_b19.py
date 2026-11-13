@@ -244,7 +244,7 @@ def b19(t: Row) -> None:
         b19_own(t, app, alice, bob, room, name, feed)
     finally:
         feed.stop()
-    b19_presence_disabled(t)
+    b19_presence_disabled(t, problems)
     t.check(not problems, "; ".join(problems) or "no problem left over")
 
 
@@ -385,7 +385,7 @@ def presence_disabled_server(t: Row) -> kit.Server:
     return server
 
 
-def b19_presence_disabled(t: Row) -> None:
+def b19_presence_disabled(t: Row, problems: List[str]) -> None:
     """On a server with presence switched off the app must not offer Show when I'm online, which it cannot honour."""
     for app in t.apps:
         if app.alive():
@@ -406,7 +406,12 @@ def b19_presence_disabled(t: Row) -> None:
     shown = [n for n in app.tree() if "Show when I'm online" in (n.get("title", "") + n.get("description", ""))]
     dump(t, app, "presence-disabled-settings")
     what = "the checkbox “Show when I'm online”" if shown else "no online status control"
-    t.check(not shown, f"on a server with presence switched off, Settings > Account information shows {what}")
+    words = f"on a server with presence switched off, Settings > Account information shows {what}"
+    if shown:
+        t.note("PROBLEM: " + words)
+        problems.append(words)
+    else:
+        t.note(words)
 
 
 def _safe(call: Any) -> Any:
