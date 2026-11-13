@@ -171,13 +171,14 @@ nonisolated package enum TimelineRowMetrics {
 
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
-    /// (the reaction pills wrap at it).
+    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text.
     package static func height(
-        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
+        previews: CGFloat = 0
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
-            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+            return eventHeight(of: item, body: CGFloat(textHeight) + previews, textWidth: textWidth)
         case .echo:
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
                 return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)

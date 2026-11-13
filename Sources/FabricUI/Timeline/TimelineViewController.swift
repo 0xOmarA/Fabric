@@ -254,6 +254,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.people?.onPhoto = { [weak self] photo in
             self?.photoArrived(photo)
         }
+        environment.previews?.onCards = { [weak self] row in
+            self?.previewsChanged(for: row)
+        }
         newMessagesPill.button.target = self
         newMessagesPill.button.action = #selector(jumpToLatestRows(_:))
         newMessagesPill.isHidden = true
@@ -344,6 +347,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
             environment.people?.releaseAll()
+            environment.previews?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -375,6 +379,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
+        environment.previews?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
@@ -560,7 +565,33 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
         return TimelineRowMetrics.height(
-            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale)
+            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+    }
+
+    /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
+    /// cards, so nothing is reserved while they load.
+    func previewsHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard let cards = environment.previews?.cards(for: item.id), !cards.isEmpty else {
+            return 0
+        }
+        return LinkPreviewCardLayout.height(of: cards, column: textWidth)
+    }
+
+    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
+    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
+    /// to the newest message stays pinned.
+    func previewsChanged(for row: TimelineRowID) {
+        guard let model, let width = layoutWidth, let index = index(of: row) else {
+            return
+        }
+        keepingReadingPlace(of: model) {
+            heights[row] = height(of: displayed[index], width: width, key: model.key)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+            reconfigure(rows: IndexSet(integer: index))
+        }
+        statistics.previewUpdates += 1
+        rowHeightsChanged()
     }
 
     /// The configuration of the row at `index`.
@@ -572,7 +603,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
-            image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:])
+            image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
+            previews: environment.previews?.cards(for: item.id) ?? [])
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -986,6 +1018,8 @@ package struct TimelineEnvironment {
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
+    /// The link previews of the rows (ES 1.5.8), when previews are shown; without it no row asks for one.
+    package let previews: TimelineLinkPreviews?
 
     /// An environment from its parts.
     package init(
@@ -994,8 +1028,9 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared
+        options: DisplayOptionsSource = .shared, previews: TimelineLinkPreviews? = nil
     ) {
+        self.previews = previews
         self.census = census
         self.today = today
         self.people = people
@@ -1059,6 +1094,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var olderRequests = 0
     /// Requests for gaps inside the window.
     package var gapRequests = 0
+    /// Rows measured again because their link previews arrived or one was hidden.
+    package var previewUpdates = 0
 }
 
 /// Whether the controller asked for a frame that has not run.

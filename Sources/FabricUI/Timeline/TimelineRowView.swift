@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
 internal import FabricRichText
@@ -55,6 +56,8 @@ package final class TimelineRowView: NSTableRowView {
     let pills = ReactionPillsView()
     /// The replies bar under a thread root.
     let repliesBar = RepliesBarView()
+    /// The link preview cards under a message's text, one view per card shown; views beyond the cards shown are hidden.
+    package private(set) var previewCards: [LinkPreviewCardView] = []
     /// Whether the pointer is over the row (the Add Reaction pill shows while it is).
     package private(set) var hovering = false
     /// Where the pointer last left the row, in window coordinates (the timeline keeps its hover bar when the pointer
@@ -273,6 +276,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
         [avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills, repliesBar]
+            + previewCards
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -417,8 +421,52 @@ package final class TimelineRowView: NSTableRowView {
         }
         configureGap(configuration)
         configureInteractions(configuration)
+        configurePreviews(configuration)
         needsLayout = true
         needsDisplay = true
+    }
+
+    /// Shows the configuration's link preview cards, a view per card, hiding the views it no longer needs.
+    private func configurePreviews(_ configuration: TimelineRowConfiguration) {
+        let cards = TimelineRowMetrics.kind(of: configuration.item) == .message ? configuration.previews : []
+        while previewCards.count < cards.count {
+            let view = LinkPreviewCardView()
+            addSubview(view)
+            previewCards.append(view)
+        }
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: bounds.width)
+        for (index, view) in previewCards.enumerated() {
+            guard cards.indices.contains(index) else {
+                view.isHidden = true
+                view.clear()
+                continue
+            }
+            let card = cards[index]
+            view.isHidden = false
+            view.show(card, layout: LinkPreviewCardLayout(card, column: textWidth))
+            let item = configuration.item
+            view.onOpen = { [weak self] in
+                self?.configuration?.handler?.openPreview(card.url, on: item)
+            }
+            view.onHide = { [weak self] in
+                self?.configuration?.handler?.hidePreview(card.url, on: item)
+            }
+        }
+    }
+
+    /// Frames the preview cards under the message's text, each with the space above it.
+    private func layoutPreviews(textBottom: CGFloat, textWidth: CGFloat) {
+        var top = textBottom
+        for view in previewCards where !view.isHidden {
+            guard let card = view.card else {
+                continue
+            }
+            let layout = LinkPreviewCardLayout(card, column: textWidth)
+            top += LinkPreviewCardLayout.above
+            view.show(card, layout: layout)
+            view.frame = NSRect(origin: NSPoint(x: TimelineRowMetrics.textLeading, y: top), size: layout.size)
+            top += layout.size.height
+        }
     }
 
     /// Assigns prepared lines that arrived after the row was configured.
@@ -516,6 +564,7 @@ package final class TimelineRowView: NSTableRowView {
         messageText.frame = NSRect(
             x: TimelineRowMetrics.textLeading, y: TimelineRowMetrics.contentTop(of: item) - overhang, width: textWidth, height: textHeight + 2 * overhang)
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
+        layoutPreviews(textBottom: TimelineRowMetrics.contentTop(of: item) + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
         }
@@ -634,6 +683,10 @@ package final class TimelineRowView: NSTableRowView {
         jumpTint.isHidden = true
         jumpBar.isHidden = true
         threadBar.isHidden = true
+        for view in previewCards {
+            view.isHidden = true
+            view.clear()
+        }
     }
 
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
@@ -772,6 +825,7 @@ package final class TimelineRowView: NSTableRowView {
         if !pills.isHidden {
             children.append(contentsOf: pills.buttons)
         }
+        children.append(contentsOf: previewCards.filter { !$0.isHidden })
         if !repliesBar.isHidden {
             children.append(repliesBar)
         }
@@ -904,6 +958,8 @@ package struct TimelineRowConfiguration {
     package let context: TimelineRowContext
     /// The people's pictures decoded so far, which the avatars show in place of the default avatar (C28).
     package let photos: [PersonPhoto: CGImage]
+    /// The link preview cards under a message's text (C42), once they arrived.
+    package let previews: [LinkPreviewCard]
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -915,7 +971,7 @@ package struct TimelineRowConfiguration {
     /// A configuration from its parts; no person's picture is decoded unless `photos` gives them.
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
-        handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:]
+        handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = []
     ) {
         self.item = item
         self.prepared = prepared
@@ -924,6 +980,7 @@ package struct TimelineRowConfiguration {
         self.context = context
         self.handler = handler
         self.photos = photos
+        self.previews = previews
     }
 
     /// `base` with `prepared` lines and `image`, sending to `base`'s handler while it lives.
@@ -935,6 +992,7 @@ package struct TimelineRowConfiguration {
         context = base.context
         handler = base.handler
         photos = base.photos
+        previews = base.previews
     }
 
     /// The configuration with other prepared lines.
@@ -955,6 +1013,10 @@ package protocol TimelineRowHandling: AnyObject {
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens a link, pill or disclosure of a message.
     func open(_ target: RegionTarget)
+    /// Opens the link of one of `item`'s preview cards.
+    func openPreview(_ url: PreviewURL, on item: TimelineItem)
+    /// Hides one of `item`'s preview cards for good.
+    func hidePreview(_ url: PreviewURL, on item: TimelineItem)
     /// Accessibility focus moved onto or off the row of `row`.
     func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus)
     /// An interaction of the row's reactions, replies bar or reply context on `item`, with the control it came from.

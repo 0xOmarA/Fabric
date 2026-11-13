@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricAPI
 package import FabricPresentation
 package import FabricCore
 internal import FabricSync
@@ -36,6 +37,10 @@ extension TimelineRowHandling {
     package func holdsHover(of row: TimelineRowView) -> Bool { false }
     /// Whether another row's menu card covers `row`; a handler that shows no menu card never covers one.
     package func menuCovers(_ row: TimelineRowView) -> Bool { false }
+    /// Opens a preview's link; a handler that opens nothing ignores it.
+    package func openPreview(_ url: PreviewURL, on item: TimelineItem) {}
+    /// Hides a preview; a handler that keeps no previews ignores it.
+    package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {}
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision

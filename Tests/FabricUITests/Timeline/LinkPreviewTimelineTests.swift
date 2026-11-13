@@ -1,0 +1,305 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricMedia
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricTextLayout
+import Foundation
+import Testing
+
+@testable import FabricUI
+
+/// Link previews in the timeline (ES 1.5.8, DESIGN C42) over a real account store and a scripted preview source: what
+/// asks, what shows, what a card does to the reading position, and what the person can do with a card.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct LinkPreviewTimelineTests {
+    /// The room.
+    static let room = try! RoomId("!previews:example.org")
+
+    /// `count` messages from `start`; the ones in `links` carry a link to `https://example.com/<index>`.
+    static func messages(_ count: Int, from start: Int = 0, links: Set<Int>) -> [ListsMessage] {
+        (start..<(start + count)).map { index in
+            let body = links.contains(index) ? "see https://example.com/\(index) for it" : "message number \(index)"
+            return ListsMessage("$m\(index)", in: room, body: body, at: 1_700_000_100_000 + Int64(index) * 1_000)
+        }
+    }
+
+    /// A card for a message above the viewport arrives without moving what the reader reads: nothing is reserved while
+    /// the preview loads (the row keeps its height), the row grows by the card once it arrives, and the first visible
+    /// row keeps its offset from the viewport's top to the half point.
+    @Test func cardArrivingAboveTheViewportKeepsTheReadingPosition() async throws {
+        // Arrange
+        let scene = try await PreviewScene.make(Self.messages(40, links: [9]))
+        let timeline = scene.window.timeline
+        let row = try #require(timeline.index(of: .item(.event(try EventId("$m9")))))
+        let restingHeight = timeline.table.rect(ofRow: row).height
+        scene.source.holding = true
+        scene.scroll(toY: timeline.table.rect(ofRow: row).maxY + 120)
+        await scene.window.run { scene.source.asked.count == 1 }
+        let whileLoading = timeline.table.rect(ofRow: row).height
+        let before = scene.reading()
+
+        // Act
+        scene.source.release()
+        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        let after = scene.reading()
+
+        // Assert
+        #expect(scene.source.asked == ["https://example.com/9"])
+        #expect(whileLoading == restingHeight)
+        #expect(timeline.table.rect(ofRow: row).height > restingHeight + 40)
+        #expect(before.row != nil && after.row == before.row)
+        #expect(abs(after.offset - before.offset) < 0.5)
+        scene.close()
+    }
+
+    /// A list pinned to the newest message stays pinned when that message's card arrives, and the card shows in its row
+    /// as one link element named by its title and site, whose press opens the link and whose Hide Preview child removes
+    /// the card and shrinks the row back.
+    @Test func newestMessagesCardKeepsTheListPinnedAndCanBeOpenedAndHidden() async throws {
+        // Arrange
+        let scene = try await PreviewScene.make(Self.messages(30, links: [29]))
+        let timeline = scene.window.timeline
+        let row = try #require(timeline.index(of: .item(.event(try EventId("$m29")))))
+        let restingHeight = timeline.table.rect(ofRow: row).height
+
+        // Act
+        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        let pinned = timeline.isPinnedToLiveEdge
+        let card = try #require(scene.window.rowViews()[row]?.previewCards.first { !$0.isHidden })
+        let label = card.accessibilityLabel()
+        let role = card.accessibilityRole()
+        let children = card.accessibilityChildren()?.compactMap { $0 as? NSButton } ?? []
+        _ = card.accessibilityPerformPress()
+        children.first?.performClick(nil)
+        await scene.window.run { timeline.statistics.previewUpdates == 2 }
+
+        // Assert
+        #expect(pinned)
+        #expect(role == .link)
+        #expect(label == "Page 29, Example")
+        #expect(children.map { $0.accessibilityLabel() } == ["Hide Preview"])
+        #expect(scene.window.actions.opened.map(Self.url) == ["https://example.com/29"])
+        #expect(timeline.table.rect(ofRow: row).height == restingHeight)
+        #expect(scene.window.rowViews()[row]?.previewCards.allSatisfy(\.isHidden) ?? true)
+        #expect(timeline.isPinnedToLiveEdge)
+        scene.close()
+    }
+
+    /// A hidden preview stays hidden: a timeline built again over the same hidden store (a relaunch) neither shows the
+    /// card nor asks the server for it.
+    @Test func hiddenPreviewStaysHiddenAfterARelaunch() async throws {
+        // Arrange
+        let store = MemoryHiddenLinkPreviewStore()
+        let first = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store)
+        await first.window.run { first.window.timeline.statistics.previewUpdates == 1 }
+        first.window.timeline.hidePreview(try PreviewURL("https://example.com/9"), on: try #require(first.window.timeline.displayed.last))
+        first.close()
+
+        // Act
+        let second = try await PreviewScene.make(Self.messages(10, links: [9]), hidden: store, release: first.store)
+        await second.window.run { second.window.timeline.previewsAsked == 1 && second.window.timeline.environment.previews?.runningTasks == 0 }
+
+        // Assert
+        #expect(store.hiddenLinkPreviewKeys.count == 1)
+        #expect(!store.hiddenLinkPreviewKeys[0].contains("example"))
+        #expect(second.source.asked.isEmpty)
+        #expect(second.window.timeline.statistics.previewUpdates == 0)
+        second.close()
+    }
+
+    /// A preview the server cannot give (it has previews turned off, answers nothing useful or fails) shows nothing:
+    /// no card, no change of the row's height, no update.
+    @Test func previewWithNothingToShowLeavesTheRowAsItWas() async throws {
+        // Arrange
+        let scene = try await PreviewScene.make(Self.messages(10, links: [7, 8, 9]), answers: [
+            "https://example.com/7": .unavailable(.network(.rejected(.forbidden, status: 403))),
+            "https://example.com/8": .unavailable(.empty),
+            "https://example.com/9": .unavailable(.network(.connectivity(.noPath))),
+        ])
+        let timeline = scene.window.timeline
+        let heights = (0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height }
+
+        // Act
+        await scene.window.run { scene.source.asked.count == 3 && timeline.environment.previews?.runningTasks == 0 }
+
+        // Assert
+        #expect(timeline.statistics.previewUpdates == 0)
+        #expect((0..<timeline.displayed.count).map { timeline.table.rect(ofRow: $0).height } == heights)
+        #expect(scene.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
+        scene.close()
+    }
+
+    /// In an encrypted room nothing is asked with the default settings; once the person turns on previews in encrypted
+    /// conversations the same message asks and shows its card. Turning "Show link previews" off takes the card away.
+    @Test func encryptedRoomAsksOnlyOnceThePersonTurnsItOn() async throws {
+        // Arrange
+        let encryption = ListsMessage(
+            "$enc", in: Self.room, from: ListsStore.alice, type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#,
+            at: 1_700_000_000_000, stateKey: "")
+        let scene = try await PreviewScene.make(Self.messages(10, links: [9]), state: [encryption])
+        let timeline = scene.window.timeline
+        await scene.window.run { timeline.rowContext.room.encryption == .encrypted }
+        timeline.viewportChanged()
+        let askedByDefault = scene.source.asked
+
+        // Act
+        scene.settings.settings = LinkPreviewSettings(shown: .on, inEncryptedRooms: .on)
+        timeline.linkPreviewSettingsChanged()
+        await scene.window.run { timeline.statistics.previewUpdates == 1 }
+        let askedWhenOn = scene.source.asked
+        scene.settings.settings = LinkPreviewSettings(shown: .off, inEncryptedRooms: .on)
+        timeline.linkPreviewSettingsChanged()
+        await scene.window.run { timeline.statistics.previewUpdates == 2 }
+
+        // Assert
+        #expect(askedByDefault.isEmpty)
+        #expect(askedWhenOn == ["https://example.com/9"])
+        #expect(scene.window.rowViews().values.allSatisfy { $0.previewCards.allSatisfy(\.isHidden) })
+        scene.close()
+    }
+
+    /// Messages far from the viewport never ask: in a long room pinned to its newest message, only links within a screen
+    /// of what is visible are asked for.
+    @Test func messagesFarFromTheViewportNeverAsk() async throws {
+        // Arrange
+        let scene = try await PreviewScene.make(Self.messages(120, links: Set(0..<120)), answers: [:])
+        let timeline = scene.window.timeline
+
+        // Act
+        await scene.window.run { !scene.source.asked.isEmpty && timeline.environment.previews?.runningTasks == 0 }
+
+        // Assert
+        #expect(!scene.source.asked.contains("https://example.com/0"))
+        #expect(scene.source.asked.contains("https://example.com/119"))
+        #expect(scene.source.asked.count < 40)
+        scene.close()
+    }
+
+    /// The URL of an opened link.
+    static func url(_ target: RegionTarget) -> String? {
+        guard case .link(let link) = target else {
+            return nil
+        }
+        return link.url.rawValue
+    }
+}
+
+/// One timeline window with previews over a scripted source.
+@MainActor
+struct PreviewScene {
+    /// The store.
+    let store: ListsStore
+    /// The window.
+    let window: TimelineWindow
+    /// The preview source.
+    let source: ScriptedLinkPreviews
+    /// The settings the timeline reads.
+    let settings: LinkPreviewSettingsSource
+
+    /// A window showing `messages` (after `state`) in `LinkPreviewTimelineTests.room`, whose links are answered from
+    /// `answers` (a page titled "Page <n>" of the site "Example" for each link not in it, unless `answers` is given),
+    /// with hidden previews kept in `hidden`; `release` is an earlier scene's store, released first.
+    static func make(
+        _ messages: [ListsMessage], state: [ListsMessage] = [], answers: [String: LinkPreviewOutcome]? = nil,
+        hidden: MemoryHiddenLinkPreviewStore = MemoryHiddenLinkPreviewStore(), release earlier: ListsStore? = nil
+    ) async throws -> PreviewScene {
+        if let earlier {
+            await earlier.release()
+        }
+        let store = try await ListsStore.make()
+        try await store.join(LinkPreviewTimelineTests.room, name: "Previews", members: [ListsStore.alice])
+        if state.isEmpty {
+            try await store.sync(messages)
+        } else {
+            try await store.sync(messages, state: state)
+        }
+        let source = ScriptedLinkPreviews(answers: answers)
+        let settings = LinkPreviewSettingsSource()
+        let previews = TimelineLinkPreviews(source: source, settings: settings, hidden: HiddenLinkPreviews(store: hidden))
+        let window = TimelineWindow(store: store, previews: previews)
+        _ = await window.show(LinkPreviewTimelineTests.room)
+        return PreviewScene(store: store, window: window, source: source, settings: settings)
+    }
+
+    /// Scrolls the timeline so `y` is the viewport's top.
+    func scroll(toY y: CGFloat) {
+        let clip = window.timeline.scrollView.contentView
+        clip.scroll(to: NSPoint(x: 0, y: y))
+        window.timeline.scrollView.reflectScrolledClipView(clip)
+        window.layout()
+    }
+
+    /// The first visible row and its offset from the viewport's top.
+    func reading() -> (row: TimelineRowID?, offset: CGFloat) {
+        let timeline = window.timeline
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        let first = timeline.table.rows(in: visible).location
+        return (timeline.displayed.indices.contains(first) ? timeline.displayed[first].id : nil, timeline.table.rect(ofRow: first).minY - visible.minY)
+    }
+
+    /// Closes the window and releases the store.
+    func close() {
+        window.close()
+        let store = store
+        Task { await store.release() }
+    }
+}
+
+/// A preview source that answers from a script and records what it was asked, optionally holding every answer until
+/// the test releases them.
+@MainActor
+final class ScriptedLinkPreviews: LinkPreviewSource {
+    /// The answers by URL; nil answers every link with a page titled after its last path component.
+    private let answers: [String: LinkPreviewOutcome]?
+    /// The URLs asked for, in order.
+    private(set) var asked: [String] = []
+    /// Whether answers wait for `release()`.
+    var holding = false
+    /// The asks waiting.
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    /// A source answering from `answers`.
+    init(answers: [String: LinkPreviewOutcome]?) {
+        self.answers = answers
+    }
+
+    /// Answers `permit`'s link, after `release()` while holding.
+    func preview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
+        asked.append(permit.url.text)
+        if holding {
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        if let answers {
+            return answers[permit.url.text] ?? .unavailable(.empty)
+        }
+        let name = permit.url.text.split(separator: "/").last.map(String.init) ?? ""
+        let body = Data(#"{"og:title":"Page \#(name)","og:site_name":"Example","og:description":"A page about \#(name)."}"#.utf8)
+        return LinkPreview(url: permit.url, body: body).map(LinkPreviewOutcome.preview) ?? .unavailable(.empty)
+    }
+
+    /// No images.
+    func image(of image: PreviewImage) async -> CGImage? {
+        nil
+    }
+
+    /// Lets every held answer go.
+    func release() {
+        holding = false
+        let held = waiting
+        waiting.removeAll()
+        held.forEach { $0.resume() }
+    }
+}
+
+extension TimelineViewController {
+    /// The rows the previews were asked for (tests).
+    var previewsAsked: Int {
+        environment.previews?.statistics.asks ?? 0
+    }
+}
