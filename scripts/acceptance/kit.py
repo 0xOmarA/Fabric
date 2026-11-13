@@ -531,10 +531,20 @@ def stop_processes(folder: Any, recorded: Any = (), bundle: Optional[Path] = Non
     strays = [p for p in processes_under(Path(resolved)) + (processes_running(notify) if notify else []) if p not in own]
     strays = list(dict.fromkeys(strays))
     targets = own + strays
-    outside = [(p, executable(p)) for p in targets
-               if not (executable(p).startswith(prefix) or (notify and executable(p).startswith(notify))
-                       or executable(p) == server or instance_synapse(p, prefix))]
-    gone = [p for p, path in outside if not alive(p)]
+
+    def inside(pid: int) -> bool:
+        path = executable(pid)
+        return bool(path) and (path.startswith(prefix) or bool(notify and path.startswith(notify)) or path == server
+                               or instance_synapse(pid, prefix))
+
+    outside = [(p, executable(p)) for p in targets if not inside(p)]
+    # A process that is ending has no readable executable for a moment (an agent leaving as its app quits): give such
+    # targets up to STOP_GRACE to end before deciding. One that still runs without a path is refused like any other.
+    deadline = time.monotonic() + STOP_GRACE
+    while any(not path and running(p) for p, path in outside) and time.monotonic() < deadline:
+        time.sleep(0.1)
+        outside = [(p, executable(p)) for p, _ in outside if not inside(p)]
+    gone = [p for p, path in outside if not running(p)]
     outside = [(p, path) for p, path in outside if p not in gone]
     targets = [p for p in targets if p not in gone]
     if outside or len(targets) > SIGNAL_CEILING:

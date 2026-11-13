@@ -227,6 +227,33 @@ class Stop(Guarded):
         self.assertNotIn((stray.pid, signal.SIGKILL), self.sent)
         self.assertIsNone(stray.poll())
 
+    def test_a_target_ending_without_a_path_is_waited_for_and_never_signalled(self) -> None:
+        # A recorded process that has no readable path and still runs for the guard's first three looks, then ends.
+        ending = self.start([str(self.binary)])
+        executable, running, looks = kit.executable, kit.running, []
+
+        def still_running(pid: int) -> bool:
+            if pid != ending.pid:
+                return running(pid)
+            looks.append(pid)
+            return len(looks) <= 3
+
+        with mock.patch.object(kit, "executable", lambda pid: "" if pid == ending.pid else executable(pid)), \
+                mock.patch.object(kit, "running", still_running):
+            stopped = kit.stop_processes(self.folder, [ending.pid])
+        self.assertEqual(stopped, [])
+        self.assertGreater(len(looks), 3)
+        self.assert_nothing_sent()
+
+    def test_a_target_running_without_a_path_is_refused(self) -> None:
+        pathless = self.start([str(self.binary)])
+        real = kit.executable
+        with mock.patch.object(kit, "executable", lambda pid: "" if pid == pathless.pid else real(pid)):
+            with self.assertRaises(kit.SignalRefused):
+                kit.stop_processes(self.folder, [pathless.pid])
+        self.assert_nothing_sent()
+        self.assertIsNone(pathless.poll())
+
     def test_a_recorded_minus_one_is_dropped_never_sent(self) -> None:
         stopped = kit.stop_processes(self.folder, [-1, 0, 1])
         self.assertEqual(stopped, [])
