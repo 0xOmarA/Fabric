@@ -27,7 +27,7 @@ package enum DeliveryHealth: Sendable, Equatable {
 
 /// Why sync has not committed yet although it is healthy (PN 1.10.1).
 package enum CatchUpProgress: Sendable, Equatable {
-    /// Response bytes are arriving on a slow link.
+    /// An answer's bytes have been arriving for `SyncLivenessModel.slowLinkAfter` without it completing.
     case slowLink
     /// A computed request (server-side catch-up; never a repeated long poll) is inside its first-byte deadline.
     case serverPreparing

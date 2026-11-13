@@ -189,6 +189,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitAlert: QuitAlert?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
+    /// The window or sheet the verification sheet is on, while one shows.
+    var verificationParent: NSWindow?
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
     /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
