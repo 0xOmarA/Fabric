@@ -25,6 +25,9 @@ internal import FabricCore
 package final class ComposerTextView: NSTextView {
     /// The controller.
     package weak var actions: (any ComposerTextViewActions)?
+    /// The conversation card around the box, which takes drags of files dropped on it (`ComposerTextView+Drop`); the
+    /// surface showing the box sets it.
+    package weak var dropCard: ConversationDropView?
     /// Fonts and paragraph styles.
     package let typography: ComposerTypography
     /// Which Markdown shortcuts apply.

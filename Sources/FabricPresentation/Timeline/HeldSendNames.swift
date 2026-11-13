@@ -48,7 +48,7 @@ nonisolated package struct HeldSendNames: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the people a held message waits for could not be read: \(cases: error)")
             return []
         }
     }

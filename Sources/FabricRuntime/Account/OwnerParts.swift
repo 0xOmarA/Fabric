@@ -142,7 +142,7 @@ struct OwnerParts: Sendable {
                     writer: writer, account: context.key, registry: environment.registry, sender: context.sender, estimate: context.estimate,
                     time: environment.time))
         } catch {
-            Log.identity.notice("no token refresher for this lease: \(String(describing: error), privacy: .public)")
+            Log.identity.notice("no token refresher for this lease: \(cases: error)")
             refresher = .absent
         }
         switch refresher {
@@ -189,7 +189,7 @@ struct OwnerParts: Sendable {
             return try await RetiredStores.of(
                 user: context.account.userId, on: context.account.homeserver, in: environment.registry, paths: environment.paths)
         } catch {
-            Log.ownership.error("the retired accounts of the user could not be read: \(String(describing: error), privacy: .public)")
+            Log.ownership.error("the retired accounts of the user could not be read: \(cases: error)")
             return RetiredStores(accounts: [])
         }
     }

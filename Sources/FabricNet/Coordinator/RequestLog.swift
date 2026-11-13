@@ -20,7 +20,7 @@ enum RequestLog {
             case .joined: "joined"
             }
         Log.network.info(
-            "\(request.operation.rawValue, privacy: .public) \(request.rateClass.rawValue, privacy: .public) \(result, privacy: .public) \(role, privacy: .public) in \(wire.duration.description, privacy: .public), \(wire.receivedBytes, privacy: .public) bytes in, \(request.bodyByteCount, privacy: .public) bytes out, trace \(wire.trace.id.description, privacy: .public) attempt \(wire.trace.attempt, privacy: .public)"
+            "\(request.operation.rawValue, privacy: .public) \(request.rateClass.rawValue, privacy: .public) \(result, privacy: .public) \(role, privacy: .public) in \(wire.duration, privacy: .public), \(wire.receivedBytes, privacy: .public) bytes in, \(request.bodyByteCount, privacy: .public) bytes out, trace \(wire.trace.id, privacy: .public) attempt \(wire.trace.attempt, privacy: .public)"
         )
     }
 }

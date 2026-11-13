@@ -16,8 +16,8 @@ internal import FabricStore
 /// The recipient test covers the devices the session's shares say may hold the key, checked against their
 /// current listing and the policy; a recipient who left is marked eagerly by the membership step, so the room's
 /// member list is not needed here. When the homeserver's time is unknown (after a relaunch, before the first
-/// response with a `Date`), the period cannot be checked, so the session is not used: the send prepares again,
-/// which waits for the time.
+/// response), the period cannot be checked, so the session is not used: the send prepares again, which waits for
+/// the time; while the Mac's clock stands in, the period is told as `SessionAging` says.
 ///
 /// ```swift
 /// switch try PreparedSessionCheck(context: context).standing(of: stored, room: room, purpose: purpose, in: txn) {
@@ -34,11 +34,11 @@ struct PreparedSessionCheck {
     func standing(of stored: StoredOutboundSession, room: RoomId, purpose: SendPurpose, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> PreparedStanding
     {
-        guard case .known(let now) = context.homeserverClock.now() else {
+        guard let aging = SessionAging(reading: context.homeserverClock.reading(), standIns: context.standIns) else {
             return .homeserverTimeUnknown
         }
         let history = HistorySharingRule.sessions(under: try context.facts.historyVisibility(of: room, in: txn))
-        if let trigger = OutboundLifecycle.trigger(of: stored, history: history, now: now) {
+        if let trigger = OutboundLifecycle.trigger(of: stored, history: history, aging: aging) {
             return .retire(trigger)
         }
         let rows = try KeyShareStore.rows(of: try SessionText.of(stored.sessionId), in: txn)

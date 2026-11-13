@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricCore
-internal import FabricSync
+package import FabricSync
 package import FabricWork
 internal import FabricStore
 internal import os
@@ -44,12 +44,13 @@ package struct AddressInvitations: Sendable {
         return results
     }
 
-    /// Records the creation of a room from `request` that invites the people behind `addresses` too: the bound ones
-    /// join the request's `invite`, the unbound email addresses go to the identity server as `invite_3pid`; one
-    /// result per address in order, and the creation's receipt when it was recorded.
-    package func createRoom(_ request: CreateRoomRequest, inviting addresses: [ThreePidAddress], interaction: IdentityInteraction, trace: TraceID)
-        async throws(IdentityLookupFailure) -> AddressRoomCreation
-    {
+    /// Records the creation of a room from `request`, placed at `place`, that invites the people behind `addresses`
+    /// too: the bound ones join the request's `invite`, the unbound email addresses go to the identity server as
+    /// `invite_3pid`; one result per address in order, and the creation's receipt when it was recorded.
+    package func createRoom(
+        _ request: CreateRoomRequest, place: CreationPlace = .standalone, inviting addresses: [ThreePidAddress], interaction: IdentityInteraction,
+        trace: TraceID
+    ) async throws(IdentityLookupFailure) -> AddressRoomCreation {
         let found = try await lookup.lookUp(addresses, interaction: interaction, trace: trace)
         var invited = request.invite ?? []
         var thirdParty: [ThirdPartyInvitee] = []
@@ -74,9 +75,9 @@ package struct AddressInvitations: Sendable {
             powerLevelContentOverride: request.powerLevelContentOverride, extensions: request.extensions)
         let recorded: CreationRecording
         do {
-            recorded = .recorded(try await commands.submit(try Self.command(CreateRoomCommand(request: full, thirdParty: thirdParty), lane: .independent)))
+            recorded = .recorded(try await commands.submit(try Self.command(CreateRoomCommand(request: full, thirdParty: thirdParty, place: place), lane: .independent)))
         } catch {
-            Log.intents.error("a room creation with addresses could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.intents.error("a room creation with addresses could not be recorded: \(cases: error)")
             recorded = .notRecorded(error)
         }
         return AddressRoomCreation(recorded: recorded, invitations: plans.map { $0.invitation(recorded) })
@@ -96,7 +97,7 @@ package struct AddressInvitations: Sendable {
                 return .notInvitable(.phoneNumberWithoutAccount)
             }
         } catch {
-            Log.intents.error("an invitation by address could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.intents.error("an invitation by address could not be recorded: \(cases: error)")
             return .notRecorded(error)
         }
     }

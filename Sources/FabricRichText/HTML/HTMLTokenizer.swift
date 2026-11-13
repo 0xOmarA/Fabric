@@ -2,9 +2,13 @@
 ///
 /// It follows the WHATWG tokenizer closely enough for message HTML: quoted and unquoted attributes, comments
 /// and bogus comments, raw-text elements whose content is dropped (`script`, `style`, `noscript` and the
-/// other raw-text elements), `title` and `textarea` as escapable raw text, character references decoded
-/// once, CR and CRLF normalised to LF and NUL dropped. A tag cut off by the end of the input is dropped, as
-/// the standard says. Tag and attribute names are lower-cased ASCII.
+/// other raw-text elements; `script` ends where the standard's script data states end it, so a `</script>` inside
+/// an escaped `<!--<script>` does not), `title` and `textarea` as escapable raw text, character references decoded
+/// once, CR and CRLF normalised to LF. NUL is dropped from text, as tree construction drops it in body content, and
+/// becomes U+FFFD in names, attribute values, escapable raw text and plain text. A tag cut off by the end of the input
+/// is dropped, as the standard says. Tag and attribute names are lower-cased ASCII. In foreign content (inside `svg`
+/// or `math`, which the tree builder reports through `inForeignContent` and `allowsCDATA`) no start tag switches to
+/// raw text and `<![CDATA[ ... ]]>` is text. html5lib-tests' tokenizer cases check all of this (`ParserConformanceTests`).
 ///
 /// ```swift
 /// var tokenizer = HTMLTokenizer("<b class=x>a &amp; b</b>")
@@ -19,6 +23,12 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
     private var pending: HTMLToken?
     /// How the bytes after the last start tag are read.
     private var mode = ContentMode.data
+    /// Whether the tree builder's current node is foreign content (SVG or MathML outside an integration point),
+    /// where no start tag switches to raw text; the builder sets it after each token.
+    var inForeignContent = false
+    /// Whether the tree builder's current node is an SVG or MathML element, where a CDATA section is text; the
+    /// builder sets it after each token.
+    var allowsCDATA = false
 
     /// A tokenizer over `html`.
     init(_ html: String) {
@@ -35,7 +45,7 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
         case .data:
             return nextInData()
         case .rawText(let name):
-            index = endTagPosition(of: name)
+            index = name == "script" ? scriptEndPosition() : endTagPosition(of: name)
             mode = .data
             return nextInData()
         case .escapableRawText(let name):
@@ -48,7 +58,7 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
             guard index < bytes.count else {
                 return nil
             }
-            let text = String(decoding: bytes[index...], as: UTF8.self)
+            let text = String(decoding: Self.replacingNUL(bytes[index...]), as: UTF8.self)
             index = bytes.count
             return .text(text)
         }
@@ -65,6 +75,11 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
                 break
             }
             switch bytes[index] {
+            case UInt8(ascii: "<") where allowsCDATA && bytes[index...].starts(with: Self.cdataOpen):
+                let start = index + Self.cdataOpen.count
+                let close = Self.firstIndex(of: Self.cdataClose, in: bytes, from: start)
+                text.append(contentsOf: bytes[start..<(close ?? bytes.count)])
+                index = close.map { $0 + Self.cdataClose.count } ?? bytes.count
             case UInt8(ascii: "<"):
                 switch markup() {
                 case .token(let token):
@@ -114,12 +129,12 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
         }
         index = next
         let name = readTagName()
-        guard case .complete(let attributes) = readAttributes() else {
+        guard case .complete(let attributes, let selfClosing) = readAttributes() else {
             index = bytes.count
             return .skipped
         }
-        mode = ContentMode.after(startTag: name)
-        return .token(.startTag(HTMLStartTag(name: name, attributes: attributes)))
+        mode = inForeignContent ? .data : ContentMode.after(startTag: name)
+        return .token(.startTag(HTMLStartTag(name: name, attributes: attributes, selfClosing: selfClosing)))
     }
 
     /// Reads `</name ...>` whose name starts at `start`; `</>` is skipped and `</` followed by anything else is
@@ -191,11 +206,14 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
         return Self.lowercasedName(bytes[start..<index])
     }
 
-    /// Reads the attributes after a tag name through the closing `>`; the first of duplicate names wins.
+    /// Reads the attributes after a tag name through the closing `>`; the first of duplicate names wins. The tag is
+    /// self-closing when a `/` outside any attribute value comes right before the `>`.
     private mutating func readAttributes() -> AttributeList {
         var attributes: [HTMLAttribute] = []
         while true {
+            var slash = false
             while index < bytes.count, HTMLBytes.isWhitespace(bytes[index]) || bytes[index] == UInt8(ascii: "/") {
+                slash = bytes[index] == UInt8(ascii: "/")
                 index += 1
             }
             guard index < bytes.count else {
@@ -203,7 +221,7 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
             }
             if bytes[index] == UInt8(ascii: ">") {
                 index += 1
-                return .complete(attributes)
+                return .complete(attributes, selfClosing: slash)
             }
             let nameStart = index
             index += 1
@@ -269,6 +287,7 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
                 output.append(0x0A)
                 cursor += cursor + 1 < end && bytes[cursor + 1] == 0x0A ? 2 : 1
             case 0:
+                output.append(contentsOf: Self.replacementCharacter)
                 cursor += 1
             default:
                 output.append(bytes[cursor])
@@ -276,6 +295,57 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
             }
         }
         return output
+    }
+
+    /// The position of the `</script` that ends script content, following the standard's script data states: after
+    /// `<!--` the content is escaped, where a `<script` makes it double escaped and only a later `</script` (or a
+    /// `-->`) undoes that, so a `</script>` inside `<!--<script> ... -->` does not end the element. The end of the
+    /// input when nothing ends it.
+    private func scriptEndPosition() -> Int {
+        var state = ScriptState.data
+        var dashes = 0
+        var cursor = index
+        while cursor < bytes.count {
+            let byte = bytes[cursor]
+            switch (state, byte) {
+            case (.data, UInt8(ascii: "<")) where bytes[cursor...].starts(with: Self.commentOpen):
+                state = .escaped
+                dashes = 2
+                cursor += Self.commentOpen.count
+                continue
+            case (.data, UInt8(ascii: "<")), (.escaped, UInt8(ascii: "<")):
+                if isScriptTag(at: cursor, closing: true) {
+                    return cursor
+                }
+                if state == .escaped, isScriptTag(at: cursor, closing: false) {
+                    state = .doubleEscaped
+                }
+                dashes = 0
+            case (.doubleEscaped, UInt8(ascii: "<")):
+                if isScriptTag(at: cursor, closing: true) {
+                    state = .escaped
+                }
+                dashes = 0
+            case (.data, _):
+                break
+            case (_, UInt8(ascii: "-")):
+                dashes += 1
+            case (_, UInt8(ascii: ">")) where dashes >= 2:
+                state = .data
+                dashes = 0
+            default:
+                dashes = 0
+            }
+            cursor += 1
+        }
+        return bytes.count
+    }
+
+    /// Whether `<script` (or `</script` when `closing`) followed by whitespace, `/` or `>` starts at `start`.
+    private func isScriptTag(at start: Int, closing: Bool) -> Bool {
+        let pattern = Array((closing ? "</script" : "<script").utf8)
+        let after = start + pattern.count
+        return HTMLBytes.hasCaseInsensitivePrefix(bytes[start...], pattern) && after < bytes.count && Self.endsName(bytes[after])
     }
 
     /// The position of the `</name` that ends raw text, or the end of the input.
@@ -294,14 +364,46 @@ struct HTMLTokenizer: IteratorProtocol, Sequence {
         return bytes.count
     }
 
-    /// A tag or attribute name lower-cased; names are almost always lower case already, so the bytes are only
-    /// copied when an upper-case letter is present.
+    /// A tag or attribute name lower-cased, NUL as U+FFFD; names are almost always lower case already, so the bytes
+    /// are only copied when an upper-case letter or a NUL is present.
     private static func lowercasedName(_ name: ArraySlice<UInt8>) -> String {
-        guard name.contains(where: { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) }) else {
+        guard name.contains(where: { (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) || $0 == 0 }) else {
             return String(decoding: name, as: UTF8.self)
         }
-        return String(decoding: name.map(HTMLBytes.asciiLowercased), as: UTF8.self)
+        return String(decoding: replacingNUL(name.map(HTMLBytes.asciiLowercased)[...]), as: UTF8.self)
     }
+
+    /// `bytes` with every NUL replaced by U+FFFD.
+    private static func replacingNUL(_ bytes: ArraySlice<UInt8>) -> [UInt8] {
+        bytes.reduce(into: []) { output, byte in
+            if byte == 0 {
+                output.append(contentsOf: replacementCharacter)
+            } else {
+                output.append(byte)
+            }
+        }
+    }
+
+    /// The first position at or after `start` where `pattern` begins in `bytes`.
+    private static func firstIndex(of pattern: [UInt8], in bytes: [UInt8], from start: Int) -> Int? {
+        var cursor = start
+        while let candidate = bytes[cursor...].firstIndex(of: pattern[0]) {
+            if bytes[candidate...].starts(with: pattern) {
+                return candidate
+            }
+            cursor = candidate + 1
+        }
+        return nil
+    }
+
+    /// U+FFFD in UTF-8.
+    private static let replacementCharacter: [UInt8] = [0xEF, 0xBF, 0xBD]
+    /// `<!--`.
+    private static let commentOpen = Array("<!--".utf8)
+    /// `<![CDATA[`.
+    private static let cdataOpen = Array("<![CDATA[".utf8)
+    /// `]]>`.
+    private static let cdataClose = Array("]]>".utf8)
 
     /// Bytes that interrupt a text run in the data state.
     private static func isSpecialInData(_ byte: UInt8) -> Bool {
@@ -336,6 +438,16 @@ private enum ContentMode {
     }
 }
 
+/// Where the content of a `script` element is, in the standard's script data states.
+private enum ScriptState {
+    /// Script data, where `<!--` starts an escape and `</script` ends the element.
+    case data
+    /// Escaped script data, where `<script` starts a double escape and `</script` still ends the element.
+    case escaped
+    /// Double-escaped script data, where `</script` only ends the double escape.
+    case doubleEscaped
+}
+
 /// What the markup at a `<` turned out to be.
 private enum Markup {
     /// A tag.
@@ -348,8 +460,8 @@ private enum Markup {
 
 /// The attributes of a tag, or the end of the input inside the tag.
 private enum AttributeList {
-    /// The tag closed with `>`.
-    case complete([HTMLAttribute])
+    /// The tag closed with `>`, after a `/` when it is self-closing.
+    case complete([HTMLAttribute], selfClosing: Bool)
     /// The input ended inside the tag.
     case cutOff
 }

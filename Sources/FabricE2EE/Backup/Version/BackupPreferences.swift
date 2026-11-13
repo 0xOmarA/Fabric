@@ -30,6 +30,6 @@ package struct BackupPreferences: Sendable {
         }
         try BackupStateStore.setPreference(preference, in: &txn)
         try reads.request(in: &txn)
-        Log.backup.info("m.key_backup applied: \(String(describing: preference), privacy: .public)")
+        Log.backup.info("m.key_backup applied: \(cases: preference)")
     }
 }

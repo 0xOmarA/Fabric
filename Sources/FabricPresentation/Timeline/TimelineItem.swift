@@ -64,6 +64,11 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     case undecryptable(EventHeader, UndecryptableReason)
     /// An event Fabric cannot show (unknown type, malformed content): the row still renders (C97).
     case unsupported(EventHeader, UnsupportedReason)
+    /// A message, media, location or poll decrypted from a device its sender has not cross-signed, collapsed until the
+    /// user shows it (`UnverifiedDeviceHold`; `end_to_end_encryption.md` line 68: such messages "SHOULD NOT be
+    /// displayed"). The header keeps the sender, the time, the reactions and the authenticity; the content stays out of
+    /// the row, its accessibility label, its quote and every copy.
+    case fromUnverifiedDevice(EventHeader)
     /// A gap: history not stored here, with its fill state ("Load missing messages", "Offline").
     case gap(GapItem)
     /// The start of reachable history.
@@ -84,7 +89,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
         case .location(let item): item.reply
         case .poll(let item): item.reply
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
-            .boundary, .daySeparator, .readMarker, .outgoing:
+            .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             .none
         }
     }
@@ -105,7 +110,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
             item.reply = reply
             return .poll(item)
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
-            .boundary, .daySeparator, .readMarker, .outgoing:
+            .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             return self
         }
     }

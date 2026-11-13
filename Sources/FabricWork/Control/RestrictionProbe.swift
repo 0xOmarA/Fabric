@@ -66,7 +66,7 @@ package struct RestrictionProbe: Sendable {
         guard let probe = reopened else {
             return .nothingParked
         }
-        Log.intents.info("intent \(probe.description, privacy: .public) reopened to probe an account restriction")
+        Log.intents.info("intent \(probe, privacy: .public) reopened to probe an account restriction")
         while true {
             let verdict = try await readers.read { snapshot throws(StoreFailure) in
                 try RestrictedWorkRelease.probeVerdict(of: probe, in: snapshot)

@@ -13,6 +13,7 @@ enum ProbeProcess {
     /// settings the suite left in the results folder (`ProbeWindowScreen.adoptIntoProcess`), so a role launchd or macOS
     /// started without the run's environment makes no signposts in a quiet run either.
     static func run(_ arguments: [String]) async -> Never {
+        refuseAChannelIdentity()
         ProbeWindowScreen.adoptIntoProcess()
         let role = LaunchRole.select(arguments)
         let invocation = invocation(arguments, role: role)
@@ -49,13 +50,28 @@ enum ProbeProcess {
         }
     }
 
+    /// Refuses, before anything else, a probe bundle that carries a channel's identifier, marked as a test copy or not
+    /// (the probe is never the real app): the probe reads no data root, and under that identifier its background item,
+    /// notifications, keychain items and process signals would be the real app's (`SuiteIsolation.checkIdentity`). The
+    /// `platform` suite's bundle is `app.fabric.mac.platformtest`.
+    private static func refuseAChannelIdentity() {
+        guard let identifier = Bundle.main.bundleIdentifier else {
+            return
+        }
+        do {
+            try SuiteIsolation.checkIdentity(mark: .suite("platform"), bundleIdentifier: identifier)
+        } catch {
+            SuiteIsolation.refuse(error)
+        }
+    }
+
     /// The parsed invocation; a refused argument list is logged as a `fault` and exits with `EX_USAGE` before
     /// any probe code runs, like `LaunchRole.select` does for role arguments.
     private static func invocation(_ arguments: [String], role: LaunchRole) -> ProbeInvocation {
         do {
             return try ProbeInvocation.parse(arguments, role: role)
         } catch {
-            Log.platform.fault("platform probe refused its arguments: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("platform probe refused its arguments: \(cases: error)")
             exit(EX_USAGE)
         }
     }
@@ -72,7 +88,7 @@ enum ProbeProcess {
                 return try AdapterOperations(bundleIdentifier: bundleIdentifier)
             }
         } catch {
-            Log.platform.fault("platform probe has no backend: \(String(describing: error), privacy: .public)")
+            Log.platform.fault("platform probe has no backend: \(cases: error)")
             exit(EX_CONFIG)
         }
     }

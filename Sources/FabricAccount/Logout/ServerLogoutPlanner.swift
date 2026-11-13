@@ -100,7 +100,7 @@ package struct StoreServerLogoutPlanner: ServerLogoutPlanner {
                 LogoutStoreRead(credentials: try LogoutCredentials.read(in: snapshot), identity: try LogoutIdentityTokens.read(in: snapshot))
             }.value
         } catch {
-            Log.identity.notice("server logout plan: credentials unreadable: \(String(describing: error), privacy: .public)")
+            Log.identity.notice("server logout plan: credentials unreadable: \(cases: error)")
             switch error {
             case .sealingKeyUnavailable(let reason): return .notNow(.keychain(reason))
             case .corrupt, .corruptRow, .schemaTooNew: return .notPossible(.credentialsUnreadable(error))

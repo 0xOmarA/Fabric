@@ -264,7 +264,7 @@ func testTarget(_ name: String, depending dependencies: [String], path: String? 
 }
 
 /// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
-let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"]]
+let unitTestExcludes: [String: [String]] = ["FabricStore": ["Fixtures"], "FabricRichText": ["Fixtures"]]
 
 /// The test-support target a unit-test target links when its library's closure holds the key: unit tests build
 /// stores and servers from these instead of FabricTestDoubles, whose level puts it out of reach of most of them.

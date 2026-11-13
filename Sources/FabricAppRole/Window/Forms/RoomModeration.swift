@@ -60,7 +60,7 @@ nonisolated package struct RoomModeration: Sendable {
         do {
             capabilities = try await readers.read { snapshot throws(StoreFailure) in try facts.capabilities(of: room, in: snapshot) }.value
         } catch {
-            Log.ui.error("a room's rules could not be read before a moderation: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's rules could not be read before a moderation: \(cases: error)")
             return .unknown(.power(.partialData))
         }
         switch moderation {
@@ -118,7 +118,7 @@ nonisolated package struct RoomUnbanner: RoomUnbanning {
             switch error {
             case .notPermitted(_, let denial): return .notPermitted(denial)
             case .notRecorded(let failure):
-                Log.ui.error("an unban could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("an unban could not be recorded: \(cases: failure)")
                 return .failed(.storage)
             }
         }

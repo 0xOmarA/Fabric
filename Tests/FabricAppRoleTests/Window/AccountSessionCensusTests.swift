@@ -21,8 +21,9 @@ struct AccountSessionCensusTests {
     /// Showing the session's first room starts the tasks of a timeline, a standing and a typing model (the typing line's,
     /// C59) and the account's Forward… reach (DESIGN 3.8.5, made with the first timeline), as many as building those four
     /// models over the same feed starts on its own, two of the session's own (the draft restore with the selection write,
-    /// and the call peer's read) and the window's conversation watch, which reads the shown conversation's facts for its
-    /// header and menus. A session whose root counted elsewhere would add only the models' tasks.
+    /// and the call peer's read), the window's conversation watch, which reads the shown conversation's facts for its
+    /// header and menus, and its people's trust watch, which reads whom the account verified for the header's seal and
+    /// the details (3.14.5). A session whose root counted elsewhere would add only the models' tasks.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -56,7 +57,7 @@ struct AccountSessionCensusTests {
 
         // Assert
         #expect(models > 0)
-        #expect(shown == models + 3)
+        #expect(shown == models + 4)
         withExtendedLifetime(timeline) {}
         withExtendedLifetime(standing) {}
         withExtendedLifetime(typing) {}

@@ -73,6 +73,10 @@ package final class WindowBannerActions: BannerActions {
                 return
             }
             window?.navigate(to: .event(account, room, event, .main))
+        case .verifyThisMac:
+            window?.openEncryptionReminder(.verifyThisMac)
+        case .setUpRecovery:
+            window?.openEncryptionReminder(.setUpRecovery)
         }
     }
 }

@@ -67,6 +67,11 @@ package struct ToDeviceSummary: Sendable, Equatable {
     /// The waiting events of the delivered sessions decrypted inline or deferred (EI 1.20).
     package var lateKeys = LateKeySummary()
 
+    /// Whether any count the batch's log line reports is not zero.
+    var reportsAnything: Bool {
+        [decrypted, duplicates, undecryptable, discarded, plaintext, roomKeys, forwardedKeys, withheldNotices].contains { $0 != 0 }
+    }
+
     /// An empty summary.
     package init() {}
 

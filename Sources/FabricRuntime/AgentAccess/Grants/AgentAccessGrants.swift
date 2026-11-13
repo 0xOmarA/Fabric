@@ -57,7 +57,7 @@ package actor AgentAccessGrants: StepGrantReading, StepAnswerReading, AgentClien
         do {
             stamp = ReadingStamp(generation: try await registry.generation(), preference: try await registry.accessPreference())
         } catch {
-            Log.agentAccess.error("the agent-access registry module could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the agent-access registry module could not be read: \(cases: error)")
             return .registryUnreadable
         }
         if let cached, cached.stamp == stamp {

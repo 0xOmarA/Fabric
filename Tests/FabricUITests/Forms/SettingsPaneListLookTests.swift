@@ -256,8 +256,12 @@ struct SettingsPaneListLookTests {
         let afterReturn = added
         table.keyDown(with: try Self.key(" ", code: 49))
         let afterSpace = added
-        let row = Self.readRows(of: table).first { $0.target.accessibilityLabel() == "Add Account…" }
-        let pressed = row?.target.accessibilityPerformPress()
+        var answered: [@MainActor () -> Void] = []
+        table.afterAnswering = { answered.append($0) }
+        let row = hosted.elements.first { $0.accessibilityLabel() == "Add Account…" }
+        let pressed = row?.accessibilityPerformPress()
+        let beforeAnswer = added
+        answered.forEach { $0() }
 
         // Assert
         #expect(beforeResting == 0)
@@ -266,6 +270,8 @@ struct SettingsPaneListLookTests {
         #expect(afterReturn == 1)
         #expect(afterSpace == 2)
         #expect(pressed == true)
+        #expect(row?.accessibilityRole() == .button)
+        #expect(beforeAnswer == 2)
         #expect(added == 3)
         #expect(model.pane.row == .account(ava.key))
     }
@@ -369,7 +375,7 @@ struct SettingsPaneListLookTests {
             Self.descendants(of: cell).compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }
                 .map { field in (field.stringValue, field.attributedStringValue.size().width <= field.frame.width) }
         }
-        let labels = Self.readRows(of: table).compactMap { $0.target.accessibilityLabel() }
+        let labels = hosted.elements.compactMap { $0.accessibilityLabel() }
 
         // Assert
         #expect(texts[0].map(\.0) == ["Noor Haddad"])
@@ -432,19 +438,6 @@ struct SettingsPaneListLookTests {
         #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
     }
 
-    /// The rows of `table` as VoiceOver reads them out of process: each row view with the element its cell holds, which
-    /// reads and presses the row; the hairline holds none.
-    static func readRows(of table: NSTableView) -> [(row: NSTableRowView, target: RowPressTarget)] {
-        (0..<table.numberOfRows).compactMap { index in
-            guard let row = table.rowView(atRow: index, makeIfNecessary: false),
-                let target = table.view(atColumn: 0, row: index, makeIfNecessary: false)?.subviews.compactMap({ $0 as? RowPressTarget }).first
-            else {
-                return nil
-            }
-            return (row, target)
-        }
-    }
-
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
     /// order and never the hairline; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
     /// and keeps the selection.
@@ -456,12 +449,21 @@ struct SettingsPaneListLookTests {
         let hosted = Hosted(model: model, appearance: .light) { added += 1 }
         defer { hosted.window.close() }
         let table = hosted.columns.list.table
+        var answered: [@MainActor () -> Void] = []
+        table.afterAnswering = { answered.append($0) }
 
         // Act
-        let rows = Self.readRows(of: table)
-        let labels = rows.map { $0.target.accessibilityLabel() ?? "" }
-        let selected = rows.filter { $0.row.isSelected }.map { $0.target.accessibilityLabel() ?? "" }
-        let pressed = rows.first { $0.target.accessibilityLabel() == "Add Account…" }?.target.accessibilityPerformPress()
+        let rows = hosted.elements
+        let labels = rows.map { $0.accessibilityLabel() ?? "" }
+        let roles = rows.map { $0.accessibilityRole() }
+        let selected = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
+        let pressed = rows.first { $0.accessibilityLabel() == "Add Account…" }?.accessibilityPerformPress()
+        answered.forEach { $0() }
+        answered = []
+        let chose = rows.first { $0.accessibilityLabel() == "Calls" }?.accessibilityPerformPress()
+        let paneBeforeAnswer = model.pane
+        answered.forEach { $0() }
+        let selectedAfter = rows.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() ?? "" }
 
         // Assert
         #expect(table.accessibilityLabel() == "Settings sections")
@@ -471,11 +473,14 @@ struct SettingsPaneListLookTests {
                 "Ava Chen, @ava:example.org, account", "Ben Ortiz, @ben:matrix.example.net, account", "Add Account…", "Notifications", "Appearance",
                 "Messages & media", "Calls", "Privacy & security, this Mac isn't verified", "Agents, 1 request waiting", "Storage", "Advanced",
             ])
-        #expect(rows.allSatisfy { $0.target.accessibilityRole() == .button && !$0.row.isAccessibilityElement() && $0.row.accessibilityLabel() == nil })
+        #expect(roles == [.cell, .cell, .button] + Array(repeating: .cell, count: 8))
         #expect(selected == ["Agents, 1 request waiting"])
         #expect(pressed == true)
         #expect(added == 1)
-        #expect(model.pane == .agents(request: nil))
+        #expect(chose == true)
+        #expect(paneBeforeAnswer == .agents(request: nil))
+        #expect(model.pane == .calls)
+        #expect(selectedAfter == ["Calls"])
     }
 
     /// A model showing `accounts` with `pane` chosen.
@@ -543,6 +548,13 @@ private struct Hosted {
         window.layoutIfNeeded()
         columns.list.refresh()
         columns.view.layoutSubtreeIfNeeded()
+    }
+
+    /// The elements an assistive application reads inside AppKit's row elements, in row order: one per row that says
+    /// something, never the hairline.
+    var elements: [NSView] {
+        let table = columns.list.table
+        return (0..<table.numberOfRows).compactMap { table.element(ofRow: $0) }.filter { $0.isAccessibilityElement() }
     }
 
     /// The index of `row` in the list.

@@ -113,7 +113,7 @@ package struct BackupRowWaiter: BackupProgressWaiting {
             }
             return .read(stored.value)
         } catch {
-            Log.backup.error("the synced backup key could not be read: \(String(describing: error), privacy: .public)")
+            Log.backup.error("the synced backup key could not be read: \(cases: error)")
             return .failed
         }
     }
@@ -132,7 +132,7 @@ package struct BackupRowWaiter: BackupProgressWaiting {
                     return end
                 }
             } catch {
-                Log.backup.error("the rows an identity operation waits on could not be read: \(String(describing: error), privacy: .public)")
+                Log.backup.error("the rows an identity operation waits on could not be read: \(cases: error)")
                 return nil
             }
             _ = subscription.drain()

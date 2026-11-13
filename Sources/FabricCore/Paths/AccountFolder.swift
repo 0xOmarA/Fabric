@@ -60,7 +60,7 @@ package struct AccountFolder: Sendable, Hashable {
                 case .diskFull:
                     throw .diskFull
                 case .other:
-                    Log.store.error("an account folder could not be created: \(String(describing: error), privacy: .public)")
+                    Log.store.error("an account folder could not be created: \(cases: error)")
                     throw .refused
                 }
             }

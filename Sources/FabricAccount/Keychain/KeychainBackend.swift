@@ -97,7 +97,7 @@ package enum KeychainRead: Sendable {
 }
 
 /// An `OSStatus` returned by a Keychain call, classified by the one table of EI 1.6.
-package struct KeychainStatus: Sendable, Hashable, CustomStringConvertible {
+package struct KeychainStatus: Sendable, Hashable, PublicLogValue {
     /// The raw status.
     package let code: Int32
 

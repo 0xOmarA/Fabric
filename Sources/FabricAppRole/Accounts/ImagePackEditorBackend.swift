@@ -92,7 +92,7 @@ nonisolated package struct ImagePackEditorBackend: Sendable {
         do {
             uri = try await runtime.uploadMedia(file, owner: "imagePack-\(pack.room.rawValue)-\(pack.stateKey)-\(shortcode)")
         } catch {
-            Log.ui.error("a pack image upload failed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a pack image upload failed: \(cases: error)")
             return .uploadFailed(.refusedOrUnreachable)
         }
         return await addImage(shortcode, url: uri, body: body, info: info, to: pack)
@@ -112,7 +112,7 @@ nonisolated package struct ImagePackEditorBackend: Sendable {
             _ = try await commands.submit(try Command(EditSharedDocumentCommand(edit.edit), lane: edit.edit.lane, origin: .ui))
             return .recorded(edit.pack, warnings: edit.warnings)
         } catch {
-            Log.ui.error("an image pack edit could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an image pack edit could not be recorded: \(cases: error)")
             return .failed
         }
     }

@@ -73,7 +73,7 @@ package actor SignInFlows {
             Log.identity.notice("the server refused to end a discarded sign-in session: status \(status, privacy: .public)")
         case .failed(let failure):
             Log.identity.notice(
-                "could not end a discarded sign-in session: \(String(describing: failure.failureClass), privacy: .public)")
+                "could not end a discarded sign-in session: \(cases: failure.failureClass)")
         }
     }
 

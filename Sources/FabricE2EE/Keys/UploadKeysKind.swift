@@ -213,7 +213,7 @@ package struct UploadKeysKind: IntentKind {
             case .generated(let frozen):
                 return .next(.upload, UploadKeysPayload(purpose: purpose, stage: .frozen(frozen)))
             case .failed(let fault):
-                Log.crypto.fault("key batch generation failed: \(String(describing: fault), privacy: .public)")
+                Log.crypto.fault("key batch generation failed: \(cases: fault)")
                 return .failed(.localFault)
             }
         }

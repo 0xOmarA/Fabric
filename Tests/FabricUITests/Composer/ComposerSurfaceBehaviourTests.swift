@@ -243,7 +243,7 @@ struct ComposerSurfaceBehaviourTests {
 
         // Assert
         if format == .link {
-            #expect(fixture.prompts.asked == ["link"])
+            #expect(fixture.prompts.asked == ["link:word"])
             #expect(view.formatsCoveringSelection().isEmpty)
             #expect(pressed.isEmpty)
         } else {

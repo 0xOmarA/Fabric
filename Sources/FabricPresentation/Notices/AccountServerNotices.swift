@@ -96,7 +96,7 @@ package final class AccountServerNotices: Observable {
         do {
             versioned = try await readers.read { snapshot throws(StoreFailure) in try reading.read(in: snapshot) }
         } catch {
-            Log.ui.error("the active server notices could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the active server notices could not be read: \(cases: error)")
             return
         }
         let read = versioned.value

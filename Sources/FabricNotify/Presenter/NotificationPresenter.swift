@@ -30,6 +30,16 @@ package protocol NotificationPresenter: Actor {
 
     /// Removes delivered notifications by identifier; an identifier the center does not hold is ignored.
     func remove(_ identifiers: [NotificationIdentifier]) async
+
+    /// Returns once the center lists every notification this presenter added, or when the calling task is cancelled
+    /// (the caller bounds the wait). A yielding owner waits for it before it lets the account go, so the next owner's
+    /// delivered list holds the yielding owner's last adds and none is read as dismissed (`UnlistedAdds`).
+    func awaitListing() async
+}
+
+extension NotificationPresenter {
+    /// A presenter whose center lists each add as it completes has nothing to wait for.
+    package func awaitListing() async {}
 }
 
 /// One notification as the presenter hands it to the notification center: the typed request rendered into text

@@ -14,6 +14,9 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let star: HeaderStar
     /// Whether the "Not encrypted" badge shows (3.14.3's settling rule: only where the room has no encryption).
     package let notEncrypted: Bool
+    /// The verified seal after the name (3.14.5): in a one-to-one conversation with a person the account verified, their
+    /// name for its tooltip and VoiceOver label; nil everywhere else.
+    package let verifiedPerson: String?
     /// The topic, shown on one line while the card is at least 600 pt wide: the room's topic; none in a one-to-one
     /// conversation, as Slack's DM header (3.7.1 item 6).
     package let topic: String?
@@ -41,9 +44,10 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package init(
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, topic: String?, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
-        callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil
+        callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil
     ) {
         self.name = name
+        self.verifiedPerson = verifiedPerson
         self.kind = kind
         self.kindPresence = kindPresence
         self.star = star
@@ -278,6 +282,20 @@ package final class ConversationHeaderView: NSView {
     package var trailingReserve: CGFloat = 0 {
         didSet { needsLayout = true }
     }
+    /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
+    /// no tab only changes its highlight (the window gives the set; every tab by default).
+    package var servedTabs = Set(HeaderTab.allCases) {
+        didSet {
+            guard servedTabs != oldValue else {
+                return
+            }
+            if !shows(selectedTab) {
+                selectedTab = .messages
+                onTab(.messages)
+            }
+            needsLayout = true
+        }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
         didSet {
@@ -306,6 +324,9 @@ package final class ConversationHeaderView: NSView {
     private let titleHover = NSView()
     /// The "Not encrypted" badge.
     private let badge = NotEncryptedBadge()
+    /// The verified seal of a one-to-one conversation's person, first in the badge slot (3.14.5): a picture, so it carries
+    /// its words for VoiceOver and as its tooltip.
+    package let seal = NSImageView()
     /// The facepile's outlined button.
     package let facepileBox = HeaderButtonBox()
     /// The facepile, rebuilt per conversation.
@@ -357,7 +378,8 @@ package final class ConversationHeaderView: NSView {
     package var onMembers: () -> Void = {}
     /// The call segment's press: places a voice call, answers, or shows the call window, by the button's state.
     package var onCall: () -> Void = {}
-    /// A tab was chosen.
+    /// A tab was chosen, or the selection went back to Messages because another conversation is shown: the window shows
+    /// the tab's content in place of the message list (3.7.3).
     package var onTab: (HeaderTab) -> Void = { _ in }
 
     /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
@@ -457,7 +479,11 @@ package final class ConversationHeaderView: NSView {
         for box in [facepileBox, callBox] {
             box.cornerRadius = Self.buttonRadius
         }
-        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, facepileBox, callBox, bell, find, more]
+        seal.image = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13))
+        seal.imageScaling = .scaleNone
+        seal.setVoiceOverRole(.image)
+        seal.isHidden = true
+        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more]
             as [NSView]
         {
             addSubview(view)
@@ -552,8 +578,11 @@ package final class ConversationHeaderView: NSView {
 
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
-        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, badge, topic, facepileBox, callBox, bell, find, more, underline] + tabs
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, underline] + tabs
     }
+
+    /// The verified seal's box: the 13 pt `checkmark.seal.fill` (3.14.1) with its stroke.
+    static let sealSide: CGFloat = 15
 
     /// Slack's kebab: `ellipsis` at 16 pt, turned upright (SF Symbols has no vertical ellipsis).
     package static func verticalEllipsis() -> NSImage? {
@@ -579,8 +608,9 @@ package final class ConversationHeaderView: NSView {
     package func show(_ content: ConversationHeaderContent) {
         let previous = self.content
         self.content = content
-        if previous?.conversation != content.conversation || content.tabs == .messagesOnly {
+        if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
+            onTab(.messages)
         }
         name.stringValue = content.name
         topic.stringValue = content.topic.map(Self.oneLine) ?? ""
@@ -589,6 +619,10 @@ package final class ConversationHeaderView: NSView {
         titleButton.setVoiceOverLabel(content.name)
         nameHeading.setAccessibilityLabel(content.name)
         readTitle(asHeading: content.details != .offered)
+        seal.isHidden = content.verifiedPerson == nil
+        seal.toolTip = content.verifiedPerson.map { L10n.trustPersonVerified(name: UserText($0)) }
+        seal.setVoiceOverLabel(seal.toolTip)
+        needsLayout = true
         switch content.kind {
         case .publicRoom:
             kindGlyph.image = nil
@@ -763,11 +797,14 @@ package final class ConversationHeaderView: NSView {
         let chevronRoom = offersDetails ? Self.nameToChevron + chevronInk.width : 0
         let room = trailingStart - x - chevronRoom - 12
         let badgeWidth = badge.fittingWidth + FabricMetric[.headerBadgeGap]
+        // The seal never hides while it applies (3.14.5): the name gives up its room first.
+        seal.isHidden = content.verifiedPerson == nil
+        let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric[.headerBadgeGap]
         // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
         // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
         // rather than truncating the name for a badge it would then hide.
-        badge.isHidden = !content.notEncrypted || room - badgeWidth < min(name.frame.width, 120)
-        let nameRoom = badge.isHidden ? room : room - badgeWidth
+        badge.isHidden = !content.notEncrypted || room - sealWidth - badgeWidth < min(name.frame.width, 120)
+        let nameRoom = (badge.isHidden ? room : room - badgeWidth) - sealWidth
         let nameWidth = max(min(name.frame.width, nameRoom), min(name.frame.width, 120))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         let nameInkEnd = nameInkEnd()
@@ -786,6 +823,11 @@ package final class ConversationHeaderView: NSView {
         titleHover.frame = titleButton.frame
         if !offersDetails {
             titleHover.isHidden = true
+        }
+        if !seal.isHidden {
+            x += FabricMetric[.headerBadgeGap]
+            seal.frame = CGRect(x: x, y: (centre - Self.sealSide / 2).rounded(), width: Self.sealSide, height: Self.sealSide)
+            x = seal.frame.maxX
         }
         if !badge.isHidden {
             x += FabricMetric[.headerBadgeGap]
@@ -972,7 +1014,7 @@ package final class ConversationHeaderView: NSView {
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
         var underlined = false
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
-            let shown = tab == .messages || content.tabs == .all
+            let shown = shows(tab)
             button.isHidden = !shown
             guard shown else {
                 continue
@@ -1066,6 +1108,7 @@ package final class ConversationHeaderView: NSView {
         callBox.contrast = contrast
         badge.contrast = contrast
         badge.needsDisplay = true
+        seal.contentTintColor = roleColour(.accent)
     }
 
     /// Where no title button reads the name (a preview or an invite), the plain title is the conversation's heading
@@ -1111,7 +1154,7 @@ package final class ConversationHeaderView: NSView {
         onMembers()
     }
 
-    /// A tab was clicked: it becomes the selected tab (its content is W14.6's and W14.8's).
+    /// A tab was clicked: it becomes the selected tab, and the window shows its content (`onTab`).
     @objc private func tabClicked(_ sender: NSButton) {
         guard let index = tabs.firstIndex(of: sender) else {
             return
@@ -1119,9 +1162,15 @@ package final class ConversationHeaderView: NSView {
         select(HeaderTab.allCases[index])
     }
 
+    /// Whether the header shows `tab`: Messages always; the others in a joined or held conversation, where the window
+    /// serves them.
+    package func shows(_ tab: HeaderTab) -> Bool {
+        tab == .messages || (content?.tabs == .all && servedTabs.contains(tab))
+    }
+
     /// Selects `tab` where the header shows it.
     package func select(_ tab: HeaderTab) {
-        guard tab == .messages || content?.tabs == .all else {
+        guard shows(tab) else {
             return
         }
         selectedTab = tab

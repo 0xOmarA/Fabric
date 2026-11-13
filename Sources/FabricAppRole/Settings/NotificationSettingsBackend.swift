@@ -52,7 +52,7 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
                 try await preferences.setBackgroundDelivery(preference)
                 return .applied
             } catch {
-                Log.ui.error("the background-delivery preference could not be written: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the background-delivery preference could not be written: \(cases: error)")
                 return .failed(.storage)
             }
         }
@@ -64,7 +64,7 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
             try await owner.write(body)
             return .applied
         } catch {
-            Log.ui.error("a notification preference could not be written: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a notification preference could not be written: \(cases: error)")
             return .failed(.storage)
         }
     }
