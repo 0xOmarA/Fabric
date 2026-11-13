@@ -48,6 +48,58 @@ struct UnblockCapabilityTests {
         }
     }
 
+    /// The rooms' snapshot (the bootstrap's `/sync` without `since`) is answered only after the unblock, and before the
+    /// refetch's page: the server answers it with the list as it is then, so it carries Bob's messages from the block,
+    /// and the bootstrap is the first to place them. They are old news all the same: no notification is posted for them,
+    /// not even for his mention of Alice, and Plans then shows the whole conversation.
+    @Test(arguments: HomeserverKind.allCases) func aSnapshotAnsweredAfterTheUnblockPostsNothing(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
+            // Arrange
+            let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
+            let app = try await scenario.launchApp()
+            let initial = try await app.listener.addRule(
+                ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent), .hold(name: Self.snapshot, until: .release))
+            _ = try await app.signIn(world.alice)
+            let skeletons = try await app.listener.release(name: Self.snapshot)
+            let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
+            try await app.open(world.lunch)
+            let aliceName = try await scenario.server.displayName(of: world.alice.userID, as: world.bob.account)
+            let unread = try await world.bob.sendMention(of: world.alice.userID, named: aliceName, saying: "are you there?", to: world.plans)
+            try await app.settle("the app at rest in Lunch") { true }
+            let notified = try app.deliveredNotifications().count
+            let refetch = try await app.listener.addRule(
+                ProxyMatch(method: .get, path: "/messages$", query: ["limit": "100"]), .hold(name: Self.refetch, until: .release))
+            try await world.unblock(in: app, from: .fromTheApp)
+            let heldAtUnblock = try await app.listener.pending().holds
+
+            // Act
+            try await app.listener.removeRule(initial)
+            let snapshots = try await app.listener.release(name: Self.snapshot)
+            try await app.settle("the snapshot applied") { true }
+            let notifiedAfterSnapshot = try app.deliveredNotifications().count
+            try await app.listener.removeRule(refetch)
+            _ = try await app.listener.release(name: Self.refetch)
+            try await app.settle("the refetch at rest") { true }
+            let notifiedAfter = try app.deliveredNotifications().count
+            try await app.open(world.plans)
+            try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(unread) }
+
+            // Assert
+            #expect(skeletons == 1)
+            #expect(heldAtUnblock.contains(Self.snapshot))
+            #expect(snapshots == 1)
+            #expect(written.withheld)
+            #expect(notifiedAfterSnapshot == notified)
+            #expect(notifiedAfter == notified)
+            try await world.expectWhole(in: app, written: written)
+        }
+    }
+
+    /// The hold on every `/sync` without `since`: the skeleton is let through, the bootstrap's snapshot kept.
+    static let snapshot = "initial-sync"
+    /// The hold on the refetch's pages.
+    static let refetch = "refetch-page"
+
     /// The same with the app quit between the unblock and the refetch's page (the page request fails until then): the
     /// relaunched app resumes the recorded refetch and shows the whole conversation.
     @Test(arguments: HomeserverKind.allCases) func aQuitBeforeTheRefetchResumesItAtTheNextLaunch(on server: HomeserverKind) async throws {

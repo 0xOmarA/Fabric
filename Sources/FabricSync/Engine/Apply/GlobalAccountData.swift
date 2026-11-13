@@ -19,9 +19,11 @@ package import FabricWork
 /// decode is skipped: without a type it has no key.
 package enum GlobalAccountData {
     /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes and refetches an
-    /// unignore asks for are created through `creator` under `trace`, the response's.
+    /// unignore asks for are created through `creator` under `trace`, the response's, and `serverTime` (the response's
+    /// `Date`) is recorded as the time before which an unignored user's messages were withheld.
     package static func write(
-        _ events: [Decoded<AccountDataEvent>], creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
+        _ events: [Decoded<AccountDataEvent>], creator: IntentCreator, trace: TraceID,
+        serverTime: Knowledge<ServerInstant> = .unknown(.notReportedByServer), in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         for case .valid(let event, _) in events {
             let type = event.type.rawValue
@@ -34,7 +36,8 @@ package enum GlobalAccountData {
             try txn.execute(GlobalDocumentUpsert.document, Parameters(type, event.content.raw.bytes), effect: effect)
             switch type {
             case AccountDataNames.direct: try DirectEntries.replace(with: event.content, in: &txn)
-            case AccountDataNames.ignoredUsers: try IgnoredUserList.replace(with: event.content, creator: creator, trace: trace, in: &txn)
+            case AccountDataNames.ignoredUsers:
+                try IgnoredUserList.replace(with: event.content, creator: creator, trace: trace, serverTime: serverTime, in: &txn)
             default: try RollbackMarkerSync.received(type: type, content: event.content, creator: creator, trace: trace, in: &txn)
             }
         }
@@ -140,8 +143,14 @@ enum IgnoredUserList {
     /// oldest main event placed since the user was ignored (`ignored_user.since_commit`; the earliest over the users removed
     /// at once), or the newest main event when none was, so its pages cover exactly the stretches the store filled while
     /// the user was ignored, plus the room's newest page; a room with no main event has nothing to refetch.
+    ///
+    /// Each removed user is also recorded in `unignored_user` with `serverTime` (else the newest stored event's
+    /// timestamp): what they sent before it was withheld, so wherever such a message is placed later (this refetch, a
+    /// bootstrap snapshot, a page, a skeleton after a continuity loss) it is never presented (`UnignoredSenders`, DC 9.9).
+    /// An added user's record is removed: while ignored, nothing of theirs is presented anyway.
     static func replace(
-        with content: EventContentView, creator: IntentCreator, trace: TraceID, in txn: inout WriteTransaction
+        with content: EventContentView, creator: IntentCreator, trace: TraceID, serverTime: Knowledge<ServerInstant>,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let users = (try? content.view.member("ignored_users").members())?.compactMap { try? UserId($0.key.rawValue) } ?? []
         var after: Set<UserNid> = []
@@ -157,6 +166,7 @@ enum IgnoredUserList {
             let rooms = try IgnoredUserRooms(of: user, in: txn)
             let since = try txn.query(IgnoredSinceQuery.ofUser, user).first ?? 0
             try txn.execute(IgnoredUserWrite.delete, user, effect: rooms.effect)
+            try UnignoredSenders.record(user, before: serverTime, in: &txn)
             refreshed.formUnion(rooms.shared)
             for room in rooms.membered {
                 refetched[room] = min(refetched[room] ?? since, since)
@@ -166,6 +176,7 @@ enum IgnoredUserList {
         }
         for user in after.subtracting(before) {
             try txn.execute(IgnoredUserWrite.insert, user, effect: try IgnoredUserRooms(of: user, in: txn).effect)
+            try UnignoredSenders.forget(user, in: &txn)
         }
         for room in refreshed.sorted(by: { $0.rawValue < $1.rawValue }) {
             _ = try RefreshRoomStateKind.enqueue(room, creator: creator, trace: trace, in: &txn)
