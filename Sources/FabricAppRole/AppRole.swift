@@ -41,6 +41,7 @@ package enum AppRole {
     /// Runs the app role until the process exits.
     @MainActor
     package static func run() -> Never {
+        TestCrashFile.installInTestsChannel()
         let interval = Signposts.begin(.launchFirstFrame)
         let time = TimeSource.system
         let bound = SemaphoreLaunchBound()
