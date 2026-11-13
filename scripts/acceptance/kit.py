@@ -62,6 +62,8 @@ WINDOW_SLOTS = 48
 # Where a row's windows get their frames: a timer of the suite bundle, refreshing whether or not a display shows the
 # window (every row unless it says otherwise), or the window's display link, which needs a display showing it.
 FRAME_SOURCES = ("timer", "display")
+# The values of a test copy's attention stand-in (`FABRIC_SUITE_ATTENTION`, `t.launch(attention=...)`).
+ATTENTION_VALUES = ("attended", "idle")
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -74,6 +76,8 @@ class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
 
+STALE_HINT = ("a stale file from an older checkout of this folder: take the folder with "
+              "`git checkout --no-overlay develop -- scripts/acceptance`")
 LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
 
 
@@ -1018,6 +1022,18 @@ class App:
         self.row.note(f"step done in-app: {step}")
         return result
 
+    def set_attention(self, attention: str) -> None:
+        """Switches the stand-in person of a copy launched with `attention=` (`FABRIC_SUITE_ATTENTION`) to `attention`,
+        "attended" or "idle", through the in-app driver's socket: no keystroke, no activation. Named in the evidence."""
+        if attention not in ATTENTION_VALUES:
+            raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+        if self.socket is None:
+            raise SetupError("set_attention needs a process the row launched (it has the driver's socket)")
+        result = self.ax("attention", attention, check=False, backend=backends.IN_APP)
+        if result.returncode != 0 or result.stdout.strip() != attention:
+            raise Fail(f"the app did not switch its attention stand-in to {attention}: {result.stderr.strip() or result.stdout.strip()}")
+        self.row.note(f"attention stand-in set to {attention} (in-app driver)")
+
     def compare_query(self, command: str, query: str) -> None:
         """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
         if self.row.comparison is not None and self.socket is not None:
@@ -1258,14 +1274,19 @@ class Row:
         return self.root
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
-               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None,
+               attention: Optional[str] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
         (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
-        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`)."""
+        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`).
+        `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
+        as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
+        switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
+        application, sends no receipt."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
@@ -1280,6 +1301,10 @@ class Row:
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
+        if attention is not None:
+            if attention not in ATTENTION_VALUES:
+                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+            env["FABRIC_SUITE_ATTENTION"] = attention
         socket = self.root / "driver" / "socket"
         env["FABRIC_SUITE_DRIVER"] = str(socket)
         env.update(extra_env or {})
@@ -1621,7 +1646,9 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
-            raise SetupError(f"row {row_id} is declared twice")
+            files = sorted({f"{ROWS[row_id].body.__module__}.py", f"{body.__module__}.py"})
+            where = f"in {files[0]} and {files[1]}" if len(files) == 2 else f"twice in {files[0]}"
+            raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
         ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)

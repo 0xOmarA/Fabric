@@ -140,6 +140,7 @@ def continue_as_guest(t: Row, app: kit.App, server: kit.Server, name: str) -> No
     app.wait_for("the guest page “Join as a guest”", 20, label="Join as a guest")
     app.set("role=AXTextField;label=Name (optional)", name)
     app.press("role=AXButton;exact=Continue")
+    steps.skip_first_run(t, app, required=False)
 
 
 def shown_matrix_ids(app: kit.App) -> List[str]:

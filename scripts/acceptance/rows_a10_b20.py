@@ -48,12 +48,21 @@ def short(token: Optional[str]) -> str:
     return hashlib.sha256(token.encode()).hexdigest()[:8] if token else "-"
 
 
+DATE_MODES = ("doubled", "single", "none")
+"""How the A10 proxy hands on the server's `Date`: after its own, as Python's http.server does (so the app receives two
+dates joined in one value), alone, or not at all. A10 runs its whole course once in each."""
+
+
 class TokenProxy:
     """An HTTP forwarder in front of the server that the app is signed in through. It records, for every request, when
     it arrived, its method, path, the access token it presented and the answer's status, and every token the server
-    issued in a login or refresh answer: the independent view of which token the app and its agent use."""
+    issued in a login or refresh answer: the independent view of which token the app and its agent use. `dates` is one
+    of `DATE_MODES`."""
 
-    def __init__(self, upstream: kit.Server, port: int):
+    def __init__(self, upstream: kit.Server, port: int, dates: str = "doubled"):
+        if dates not in DATE_MODES:
+            raise kit.SetupError(f"dates must be one of {', '.join(DATE_MODES)}, not {dates!r}")
+        self.dates = dates
         self.upstream = upstream
         self.port = port
         self.url = f"http://127.0.0.1:{port}"
@@ -116,10 +125,16 @@ class TokenProxy:
                                     "access": issued.get("access_token"), "refresh": issued.get("refresh_token"),
                                     "expires_ms": issued.get("expires_in_ms"), "presented": presented})
         try:
-            handler.send_response(status, reason)
+            if self.dates == "doubled":
+                handler.send_response(status, reason)  # http.server stamps its own Server and Date first
+            else:
+                handler.send_response_only(status, reason)
             for key, value in answer_headers:
-                if key.lower() not in ("transfer-encoding", "connection", "content-length", "keep-alive"):
-                    handler.send_header(key, value)
+                if key.lower() in ("transfer-encoding", "connection", "content-length", "keep-alive"):
+                    continue
+                if key.lower() == "date" and self.dates == "none":
+                    continue
+                handler.send_header(key, value)
             handler.send_header("Content-Length", str(len(payload)))
             handler.end_headers()
             if handler.command != "HEAD":
@@ -169,6 +184,46 @@ def refresh_timing(proxy: TokenProxy) -> List[Dict[str, Any]]:
                       "refused": len(refused), "first_refused": refused[0]["path"] if refused else None,
                       "token": short(replaced["access"])})
     return found
+
+
+HALF_LIFE_BAND = (0.45, 0.6)
+"""Where a token's first refresh must fall, as a fraction of its lifetime: the design refreshes at half the lifetime, at
+the first quiet moment after it."""
+
+TAKEOVER_PATIENCE = 15.0
+"""How soon, in seconds, a new owner that never saw when its token arrived (no `Date`) must refresh it after taking the
+account over: once it holds the store and its first sync segment has committed."""
+
+
+def refresh_schedule(proxy: TokenProxy, takeovers: List[float], dates: str) -> List[str]:
+    """The refreshes that broke the schedule: each token's refresh must come between `HALF_LIFE_BAND` of its lifetime.
+    Without a `Date` (`dates == "none"`) the process that received a token counts its lifetime from the answer's
+    arrival, but an owner that took the account over (at one of `takeovers`) after the token was issued never saw it
+    arrive: it refreshes such a token once within `TAKEOVER_PATIENCE` of taking over, before the token expires."""
+    with proxy.lock:
+        grants = list(proxy.issued)
+    broken = []
+    for grant in grants:
+        if grant["kind"] != "refresh":
+            continue
+        replaced = next((g for g in grants if g["refresh"] == grant["presented"]), None)
+        if replaced is None or not replaced["expires_ms"]:
+            continue
+        lifetime = replaced["expires_ms"] / 1000
+        age = grant["at"] - replaced["at"]
+        taken = [at for at in takeovers if replaced["at"] < at <= grant["at"]]
+        if dates == "none" and taken:
+            if grant["at"] - taken[-1] > TAKEOVER_PATIENCE or age >= lifetime:
+                broken.append(f"token {short(replaced['access'])} refreshed {grant['at'] - taken[-1]:.1f} s after its new "
+                              f"owner took over, {age:.1f} s of {lifetime:.0f}")
+        elif not HALF_LIFE_BAND[0] <= age / lifetime <= HALF_LIFE_BAND[1]:
+            broken.append(f"token {short(replaced['access'])} refreshed {age:.1f} s of {lifetime:.0f} after issue")
+    return broken
+
+
+def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
+    """The access token of the first request that carried one and arrived after `after`."""
+    return next((r["token"] for r in proxy.seen(after) if r["token"]), None)
 
 
 class Via:
@@ -286,21 +341,42 @@ def never_asked_to_sign_in(t: Row, app: kit.App, when: str) -> None:
 
 @row("A10", "The session survives access-token refresh", unlocked=True)
 def a10(t: Row) -> None:
+    """The whole course once for each way the proxy hands on the server's `Date` (`DATE_MODES`), each on a fresh data
+    root with users of its own, then one search of the unified log of every process of every pass."""
     since = kit.stamp()
     marker = f"fabric-acceptance-a10-marker-{secrets.token_hex(6)}"
     server = token_server(t, ACCESS_TTL)
-    alice, bob = server.register("alice"), server.register("bob")
-    proxy = TokenProxy(server, t.instance.port_base + 9)
-    try:
-        a10_body(t, server, proxy, alice, bob, marker, since)
-    finally:
-        proxy.close()
-
-
-def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User, marker: str,
-             since: str) -> None:
     texts: List[str] = []
     agents: List[int] = []
+    passwords: List[str] = []
+    tokens: List[str] = []
+    for number, dates in enumerate(DATE_MODES):
+        if number:
+            kit.bootout(t.instance.label)  # the instance's own agent job, which the next pass's app registers again
+            t.new_root()
+        alice, bob = server.register(f"alice{number}"), server.register(f"bob{number}")
+        passwords.append(alice.password)
+        proxy = TokenProxy(server, t.instance.port_base + 9 - number, dates)
+        try:
+            a10_body(t, server, proxy, alice, bob, dates, texts, agents)
+        finally:
+            tokens += proxy.all_secrets()
+            proxy.close()
+
+    # Neither token, nor a password, nor a message text in the unified log of any pass.
+    mark_log(marker)
+    words = tokens + passwords + texts
+    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words, marker, since)
+    names = [short(w) if w in tokens else ("a password" if w in passwords else f"“{w}”") for w in leaked]
+    t.check(not leaked, f"none of the {len(tokens)} access and refresh tokens, the {len(passwords)} passwords or the "
+            f"{len(texts)} message texts of the {len(DATE_MODES)} passes appears in the app's or agent's unified log "
+            "entries" + (f"; FOUND: {', '.join(names)}" if leaked else ""))
+
+
+def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User, dates: str,
+             texts: List[str], agents: List[int]) -> None:
+    t.note(f"pass with the server's Date {dict(doubled='after the proxy’s own', single='alone', none='removed')[dates]}")
+    takeovers: List[float] = []
 
     def note_agent() -> None:
         pid = t.agent_pid()
@@ -347,8 +423,10 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
 
     # Only the agent runs: it refreshes and goes on syncing.
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    newest = proxy.issued[-1]
     app.quit()
     quit_at = time.monotonic()
+    takeovers.append(quit_at)
     agent = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
     note_agent()
@@ -358,6 +436,9 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     t.check(not app.alive() and agent_refresh["presented"] == handed["refresh"],
             f"with the app quit, the agent (pid {agent}) refreshed {agent_refresh['at'] - quit_at:.1f} s after the "
             f"quit with the refresh token the app last received; new access token {short(agent_refresh['access'])}")
+    first = first_token_after(proxy, quit_at)
+    t.check(first == newest["access"], f"the agent's first request carried the app's newest access token "
+            f"{short(newest['access'])} ({short(first)})")
     expiry = handed["at"] + (handed["expires_ms"] or 0) / 1000
     t.wait("the app's last access token's lifetime to end", lambda: time.monotonic() > expiry + 2, ACCESS_TTL * 2)
     t.check(rejected(handed["access"], server.url) is not None,
@@ -372,9 +453,14 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
 
     note_agent()
     # The app comes back on the agent's tokens.
+    newest = proxy.issued[-1]
     relaunched = time.monotonic()
+    takeovers.append(relaunched)
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
+    first = first_token_after(proxy, relaunched)
+    t.check(first == newest["access"], f"the relaunched app's first request carried the agent's newest access token "
+            f"{short(newest['access'])} ({short(first)})")
     steps.wait_shows(t, second, name, timeout=30)
     act(second, "select", f"role=AXCell;label={name}")
     second.wait_for(f"the composer of “{name}” after the relaunch", 20, role="AXTextArea", label="Message")
@@ -391,17 +477,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     never_asked_to_sign_in(t, second, "after the relaunch")
     note_agent()
     logins = proxy.grants("login")
-    t.check(len(logins) == 1, f"one password login in the whole run ({len(logins)}): nothing signed in again")
-
-    # Neither token, nor the password, nor a message text in the unified log.
-    mark_log(marker)
-    words = proxy.all_secrets() + [alice.password] + texts
-    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words, marker, since)
-    names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
-             for w in leaked]
-    t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
-            f"{len(texts)} message texts appears in the app's or agent's unified log entries"
-            + (f"; FOUND: {', '.join(names)}" if leaked else ""))
+    t.check(len(logins) == 1, f"one password login in the pass ({len(logins)}): nothing signed in again")
 
     # No token was used after it was replaced, no refresh token twice, no 401 answered to the app or the agent.
     stale = stale_use(proxy)
@@ -418,6 +494,12 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     schedule = ", ".join(f"{x['after']:.1f} s of {x['lifetime']:.0f}" for x in timing)
     t.check(not late, f"every refresh came before its token expired, so the server refused no request ({schedule})"
             + (f"; LATE: {late}" if late else ""))
+    broken = refresh_schedule(proxy, takeovers, dates)
+    rule = ("at half its lifetime" if dates != "none" else
+            "at half its lifetime, or within 15 s after an owner that never saw it arrive took over")
+    t.check(not broken, f"each token's first refresh came {rule} (between {HALF_LIFE_BAND[0]:g} and {HALF_LIFE_BAND[1]:g} "
+            f"of it)" + (f"; OFF: {broken}" if broken else ""))
+    second.quit()
     t.note(f"refreshes: {len(proxy.grants('refresh'))}, requests through the proxy: {len(proxy.seen())}, after the "
            f"relaunch {len(proxy.seen(relaunched))}")
 

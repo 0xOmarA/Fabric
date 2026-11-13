@@ -55,6 +55,47 @@ class Allowed(unittest.TestCase):
         self.assertEqual(found(source), [])
 
 
+class StaleFiles(unittest.TestCase):
+    """The runner names a rows file develop deleted (left by `git checkout develop -- scripts/acceptance`, which never
+    deletes a file) and leaves alone one develop never had or has again."""
+
+    def stale(self, deleted: str, present: str, names: list) -> list:
+        import subprocess
+        from unittest import mock
+        import kit
+        import run
+
+        def git(command, **_: object):
+            out = deleted if "log" in command else present
+            return subprocess.CompletedProcess(command, 0, out, "")
+        with mock.patch.object(kit, "run", git):
+            return [p.name for p in run.stale_files([HERE / name for name in names])]
+
+    def test_a_file_develop_deleted_is_stale(self) -> None:
+        self.assertEqual(self.stale("scripts/acceptance/rows_old.py\n", "scripts/acceptance/rows_b.py\n",
+                                    ["rows_b.py", "rows_old.py"]), ["rows_old.py"])
+
+    def test_a_new_file_or_one_develop_has_again_is_not_stale(self) -> None:
+        self.assertEqual(self.stale("scripts/acceptance/rows_f.py\n", "scripts/acceptance/rows_f.py\n",
+                                    ["rows_f.py", "rows_new.py"]), [])
+
+    def test_a_duplicate_row_names_both_files_and_the_fix(self) -> None:
+        import kit
+        first, second = (lambda t: None), (lambda t: None)
+        first.__module__, second.__module__ = "rows_b", "rows_f"
+        saved = dict(kit.ROWS)
+        try:
+            kit.ROWS.clear()
+            kit.row("Z1", "one")(first)
+            with self.assertRaises(kit.SetupError) as raised:
+                kit.row("Z1", "the same")(second)
+        finally:
+            kit.ROWS.clear()
+            kit.ROWS.update(saved)
+        self.assertIn("rows_b.py and rows_f.py", str(raised.exception))
+        self.assertIn("git checkout --no-overlay develop -- scripts/acceptance", str(raised.exception))
+
+
 class RowsFiles(unittest.TestCase):
     def test_every_rows_file_keeps_the_rule(self) -> None:
         files = sorted(HERE.glob("rows_*.py"))
