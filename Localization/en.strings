@@ -4467,9 +4467,6 @@
 /* Placeholder of New Message's people field while no one is chosen. */
 "newMessageToPlaceholder" = "Name or Matrix ID";
 
-/* New Message's button that starts the conversation with the chosen people. */
-"newMessageStartChat" = "Start Chat";
-
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
@@ -4564,3 +4561,15 @@
 
 /* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
 "composerUploadFinishing" = "Finishing…";
+
+/* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
+/* @args server:text */
+"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";
+
+/* Line of a draft conversation with one person, where its messages would be: what sending the first message does. */
+/* @args name:user */
+"newMessageDraftLineOne" = "You and %1$@ haven't talked yet. Sending your first message invites them to a direct chat.";
+
+/* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
+/* @args names:user */
+"newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";

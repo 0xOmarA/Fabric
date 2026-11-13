@@ -204,8 +204,9 @@ package struct CreateRoomCommand: CommandPayload {
     /// `sync.createRoom`.
     package static let kind = CommandKindID("sync.createRoom")
     /// Version 2 adds `space`; version 1 commands read as standalone rooms, and a build that knows only version 1 leaves
-    /// a version 2 command in the inbox rather than create the room without its place (backbone 4.2).
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
+    /// a version 2 command in the inbox rather than create the room without its place (backbone 4.2). Version 3 adds the
+    /// room's first message (New Message to several people), which a build that knows only version 2 never drops.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
 
     /// The request; its `invite_3pid` is never sent as given (it would carry an identity token), only `thirdParty` is.
     package let request: CreateRoomRequest
@@ -214,22 +215,28 @@ package struct CreateRoomCommand: CommandPayload {
     package let thirdParty: [ThirdPartyInvitee]
     /// Where the room goes once it exists.
     package let place: CreationPlace
+    /// The message sent once the room exists, if any: queued in the transaction that records the room, so it is sent
+    /// even when the process stops in between, and never when the room is never made.
+    package let firstMessage: FirstMessage?
 
-    /// A command for `request`, inviting `thirdParty` by their addresses, placed at `place`.
-    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], place: CreationPlace = .standalone) {
+    /// A command for `request`, inviting `thirdParty` by their addresses, placed at `place`, sending `firstMessage` once
+    /// the room exists when given.
+    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], place: CreationPlace = .standalone, firstMessage: FirstMessage? = nil) {
         self.request = request
         self.thirdParty = thirdParty
         self.place = place
+        self.firstMessage = firstMessage
     }
 
-    /// Decodes `{"request", "thirdParty"?, "space"?}`.
+    /// Decodes `{"request", "thirdParty"?, "space"?, "message"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         request = try json.decode(CreateRoomRequest.self, at: "request")
         thirdParty = try json.decodeOptional([ThirdPartyInvitee].self, at: "thirdParty") ?? []
         place = try json.decodeOptional(RoomId.self, at: "space").map(CreationPlace.inSpace) ?? .standalone
+        firstMessage = try json["message"].map { message throws(JSONDecodingError) in try FirstMessage(json: message) }
     }
 
-    /// Encodes `{"request", "thirdParty"?, "space"?}`.
+    /// Encodes `{"request", "thirdParty"?, "space"?, "message"?}`.
     package func jsonValue() -> JSONValue {
         var members: [JSONObject.Member] = [JSONObject.Member(key: "request", value: request.jsonValue())]
         if !thirdParty.isEmpty {
@@ -237,6 +244,9 @@ package struct CreateRoomCommand: CommandPayload {
         }
         if case .inSpace(let space) = place {
             members.append(JSONObject.Member(key: "space", value: space.jsonValue()))
+        }
+        if let firstMessage {
+            members.append(JSONObject.Member(key: "message", value: firstMessage.jsonValue()))
         }
         return .object(JSONObject(members: members))
     }

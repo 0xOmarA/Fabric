@@ -18,14 +18,14 @@ struct AccountSheetEndingTests {
     static let account = try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
     /// A dismissed question ends its alert sheet as Cancel does and answers cancelled once; a dismissed message and a
-    /// dismissed New Message prompt end theirs, the window keeping no sheet.
+    /// dismissed Add Link prompt end theirs, the window keeping no sheet.
     @Test func dismissingAShownAlertEndsItsSheet() {
         // Arrange
         let window = Self.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
         var answers: [PromptAnswer] = []
-        var people: [PersonAnswer] = []
+        var links: [LinkAnswer] = []
         let question = prompts.confirm(Self.question, on: window) { answers.append($0) }
         let shown = (sheets.attachedSheet != nil, question.isShown)
 
@@ -36,10 +36,10 @@ struct AccountSheetEndingTests {
         let messageShown = sheets.sheets.count
         message.dismiss()
         let afterMessage = sheets.sheets.isEmpty
-        let person = prompts.askForPerson(on: window) { people.append($0) }
-        let personShown = sheets.sheets.count
-        person.dismiss()
-        let afterPerson = sheets.sheets.isEmpty
+        let link = prompts.askForLink(text: "", on: window) { links.append($0) }
+        let linkShown = sheets.sheets.count
+        link.dismiss()
+        let afterLink = sheets.sheets.isEmpty
 
         // Assert
         #expect(shown.0)
@@ -48,9 +48,9 @@ struct AccountSheetEndingTests {
         #expect(answers == [.cancelled])
         #expect(messageShown == 1)
         #expect(afterMessage)
-        #expect(personShown == 1)
-        #expect(afterPerson)
-        #expect(people == [.cancelled])
+        #expect(linkShown == 1)
+        #expect(afterLink)
+        #expect(links == [.cancelled])
     }
 
     /// A question asked while another sheet shows waits in the window's queue; dismissed there, it leaves the queue, so
@@ -186,7 +186,7 @@ struct AccountSheetEndingTests {
             prompts.confirm(Self.question, on: window) { answers.append("\($0)") },
             prompts.confirm(Self.question, option: option, on: window) { answer, _ in answers.append("\(answer)") },
             prompts.inform("The file was not sent.", on: window),
-            prompts.askForPerson(on: window) { answers.append("\($0)") },
+            prompts.askForLink(text: "", on: window) { answers.append("\($0)") },
             prompts.chooseConversation(from: choices, on: window) { answers.append("\($0)") },
         ]
 
