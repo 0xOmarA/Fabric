@@ -105,10 +105,13 @@ package struct AccountSender: RequestSender {
         restrictions.answered(kind, began: order.restriction)
     }
 
-    /// Feeds a known `Date` to both clocks.
+    /// Feeds a known `Date` to both clocks; an answer without a readable one lets EI's clock stand in with the Mac's
+    /// while the server never told its time (`ObservedHomeserverClock.observeUndated()`).
     private func observe(_ date: Knowledge<ServerInstant>) {
         if case .known(let instant) = date {
             clock.observe(instant)
+        } else {
+            clock.observeUndated()
         }
         estimate.observe(date)
     }

@@ -191,9 +191,10 @@ extension RequestCoordinator: RequestSender {
     /// The largest body decoded inline.
     private static let inlineDecodeLimit = 64 * 1_024
 
-    /// The homeserver's clock from the response's `Date` header (backbone 3.7).
+    /// The homeserver's clock from the response's `Date` header (backbone 3.7), the latest date when a proxy added its
+    /// own (`HTTPDate.serverDate(in:)`).
     static func serverDate(of response: TransportResponse) -> Knowledge<ServerInstant> {
-        guard let instant = response.headers.value(of: "Date").flatMap(HTTPDate.parse) else {
+        guard let instant = HTTPDate.serverDate(in: response.headers) else {
             return .unknown(.notReportedByServer)
         }
         return .known(instant)
