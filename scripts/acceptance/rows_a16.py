@@ -431,9 +431,9 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait(f"the picker to close after a real click on {REACTION}", lambda: not picker_showing(app), 3)
         route = f"a real click on {REACTION} in the picker"
     except Fail:
-        problems.append(f"A person coming from another app who clicked {REACTION} in the picker would see nothing happen: "
-                        "the click only brings the app forward (the picker's grid does not take the first click), so it "
-                        "takes a second click")
+        cell_query = f"path={cells[0]['path']}"
+        problems.append(f"A person who clicked {REACTION} in the picker would see nothing chosen and the picker still open: "
+                        f"{what_the_click_met(app, cell_query)}")
         app.ax("press", f"path={cells[0]['path']}", check=False)
         route = f"{REACTION} pressed through Accessibility after the real click chose nothing"
         try:
