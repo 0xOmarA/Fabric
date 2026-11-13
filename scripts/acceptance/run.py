@@ -100,8 +100,13 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if locked and spec.unlocked and backend == backends.OUTSIDE:
         print(f"SKIP {spec.id}: needs an unlocked screen for the outside driver, and the screen is locked", flush=True)
         return "skipped: needs an unlocked screen"
+    if backend == backends.IN_APP and spec.notifications:
+        print(f"SKIP {spec.id}: needs the authorised identity {kit.NOTIFYING}, whose copies never open the in-app "
+              f"driver's socket (a person runs that identifier), and the in-app driver was chosen "
+              f"({'the screen is locked' if locked else 'asked for'})", flush=True)
+        return "skipped: the in-app driver cannot drive the authorised identity"
     BACKEND_OF[spec.id] = backend
-    print(f"  {backends.describe(backend, locked)}", flush=True)
+    print(f"  {backends.describe(backend, locked, backends.OUTSIDE if compare else driver)}", flush=True)
     if locked and spec.unlocked:
         print(f"  {spec.id} is marked as needing an unlocked screen; it runs because the in-app driver reaches the "
               f"windows while locked (a row that needs pixels fails here and should say pixels=True)", flush=True)
