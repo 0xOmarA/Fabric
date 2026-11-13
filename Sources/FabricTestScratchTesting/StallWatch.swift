@@ -11,7 +11,9 @@ package import Foundation
 /// pass one to every test process); a process without one is not watched. The bound is `FABRIC_STALL_STACK_SECONDS`
 /// (scripts/test.sh sets it to four fifths of its watchdog's interval, so the dump lands before the watchdog stops the
 /// process), 240 s without it. The watch reads the stream's new lines once a second on the real clock, as the runner's
-/// watchdog does; what counts as a stall is `StallLedger`'s.
+/// watchdog does; what counts as a stall is `StallLedger`'s. When the runner names a file in `FABRIC_STALL_VERDICT`, the
+/// watch also writes its verdict there (`verdictRecord(_:verdict:)`), the file scripts/test.sh reads to run a starved
+/// call's unfinished tests again and scripts/test-target.sh reads when the process's console has no verdict.
 ///
 /// ```
 /// test process stall: no test ended for 240 s; the stack of the main thread:
@@ -24,11 +26,14 @@ package struct StallWatch: Equatable, Sendable {
     package let stream: URL
     /// How long no test may end while tests run.
     package let bound: Duration
+    /// Where the verdict of a stall is written for the runner, when it names a file.
+    package let verdictFile: URL?
 
-    /// A watch of `stream` that reports a stall once no test ended for `bound`.
-    package init(stream: URL, bound: Duration) {
+    /// A watch of `stream` that reports a stall once no test ended for `bound`, and writes its verdict to `verdictFile`.
+    package init(stream: URL, bound: Duration, verdictFile: URL? = nil) {
         self.stream = stream
         self.bound = bound
+        self.verdictFile = verdictFile
     }
 
     /// The bound when `FABRIC_STALL_STACK_SECONDS` names none.
@@ -36,8 +41,9 @@ package struct StallWatch: Equatable, Sendable {
     /// How long the report waits for a thread to write its stack.
     static let stackTimeoutMilliseconds: Int32 = 10_000
 
-    /// The watch `arguments` and `environment` ask for: the stream `--event-stream-output-path` names and the bound
-    /// `FABRIC_STALL_STACK_SECONDS` names (whole seconds, at least 1; otherwise `defaultBound`); nil without a stream.
+    /// The watch `arguments` and `environment` ask for: the stream `--event-stream-output-path` names, the bound
+    /// `FABRIC_STALL_STACK_SECONDS` names (whole seconds, at least 1; otherwise `defaultBound`) and the verdict file
+    /// `FABRIC_STALL_VERDICT` names (none when it is empty or unset); nil without a stream.
     package static func configured(arguments: [String], environment: [String: String]) -> StallWatch? {
         let option = "--event-stream-output-path"
         var path: String?
@@ -52,7 +58,8 @@ package struct StallWatch: Equatable, Sendable {
             return nil
         }
         let seconds = environment["FABRIC_STALL_STACK_SECONDS"].flatMap { Int64($0) }.flatMap { $0 >= 1 ? $0 : nil }
-        return StallWatch(stream: URL(filePath: path), bound: seconds.map { Duration.seconds($0) } ?? defaultBound)
+        let verdict = environment["FABRIC_STALL_VERDICT"].flatMap { $0.isEmpty ? nil : URL(filePath: $0) }
+        return StallWatch(stream: URL(filePath: path), bound: seconds.map { Duration.seconds($0) } ?? defaultBound, verdictFile: verdict)
     }
 
     /// Registers the calling thread with the stall dump, so `report(_:thread:to:)` can show its stack, and returns its
@@ -82,7 +89,10 @@ package struct StallWatch: Equatable, Sendable {
                     processorSeconds: Double(samples[samples.count - 1].microseconds - from.microseconds) / 1_000_000,
                     seconds: (now - from.instant) / .seconds(1), load: fabric_test_machine_load(),
                     processors: Int(fabric_test_machine_processors()))
-                Self.report(stall, thread: 0, usage: usage, to: STDERR_FILENO)
+                let verdict = Self.report(stall, thread: 0, usage: usage, to: STDERR_FILENO)
+                if let verdictFile {
+                    try? Data(Self.verdictRecord(stall, verdict: verdict).utf8).write(to: verdictFile, options: .atomic)
+                }
             }
         }
     }
@@ -90,8 +100,10 @@ package struct StallWatch: Equatable, Sendable {
     /// Writes `stall` to `descriptor`: a header, the stack of registered thread `thread` (`fabric_test_stall_dump`; the
     /// main thread is 0), written by that thread itself, every thread of the process with its run state, share of a
     /// processor and stack, read by the watch (`fabric_test_stall_dump_threads`), what `usage` and the threads' states
-    /// make of the stall (`StallVerdict`: busy, starved, parked or slow), and the tests started and not ended.
-    package static func report(_ stall: Stall, thread: Int32, usage: StallUsage, to descriptor: Int32) {
+    /// make of the stall (`StallVerdict`: busy, starved, parked or slow), and the tests started and not ended; returns
+    /// the verdict.
+    @discardableResult
+    package static func report(_ stall: Stall, thread: Int32, usage: StallUsage, to descriptor: Int32) -> StallVerdict {
         let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
         let seconds = stall.quiet.components.seconds
         let name = thread == 0 ? "the main thread" : "thread \(thread)"
@@ -107,8 +119,29 @@ package struct StallWatch: Equatable, Sendable {
         fabric_test_stall_dump_threads(descriptor)
         let verdict = usage.verdict(runningThreads: Int(fabric_test_stall_last_running_threads()))
         output.write(Data("test process stall: \(verdict.description)\n".utf8))
+        output.write(Data((runningLine(stall) + "\n").utf8))
+        return verdict
+    }
+
+    /// The report's line naming the tests started and not ended.
+    static func runningLine(_ stall: Stall) -> String {
         let count = stall.running.count == 1 ? "1 test" : "\(stall.running.count) tests"
-        output.write(Data("test process stall: \(count) started and not ended: \(stall.running.joined(separator: ", "))\n".utf8))
+        return "test process stall: \(count) started and not ended: \(stall.running.joined(separator: ", "))"
+    }
+
+    /// The verdict file's text (`FABRIC_STALL_VERDICT`), one item a line, the form scripts/lib/stall-stop.py writes too:
+    /// the verdict's word (busy, parked, starved or slow), the report's verdict line, its line of tests started and not
+    /// ended, and those tests' event-stream IDs, separated by tabs.
+    ///
+    /// ```
+    /// starved
+    /// test process stall: starved: 2 threads could run; the process used 32.7 s of processor in 240 s (14% ...
+    /// test process stall: 2 tests started and not ended: FabricUITests.ATests/a()/A.swift:3:5, FabricUITests.B...
+    /// FabricUITests.ATests/a()/A.swift:3:5<TAB>FabricUITests.BTests/b()/B.swift:9:5
+    /// ```
+    package static func verdictRecord(_ stall: Stall, verdict: StallVerdict) -> String {
+        [verdict.word, "test process stall: \(verdict.description)", runningLine(stall), stall.running.joined(separator: "\t")]
+            .map { $0 + "\n" }.joined()
     }
 }
 
@@ -169,6 +202,16 @@ package enum StallVerdict: Equatable, Sendable, CustomStringConvertible {
     case starved(StallUsage, runningThreads: Int)
     /// Threads could run and got little processor on a machine with processors to spare.
     case slow(StallUsage, runningThreads: Int)
+
+    /// The verdict's word, the first line of the verdict file: busy, parked, starved or slow.
+    package var word: String {
+        switch self {
+        case .busy: "busy"
+        case .parked: "parked"
+        case .starved: "starved"
+        case .slow: "slow"
+        }
+    }
 
     /// The verdict's line of the report.
     package var description: String {

@@ -5945,8 +5945,16 @@ one fault-proxy profile.
    lists the stop as a `HANG` failure of the call and every unfinished test of
    it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
    still pending for it; waits of no unfinished test are listed with the call.
-   A total run time is never limited, a hang is never an outcome, and nothing
-   retries. The
+   A total run time is never limited and a hang is never an outcome. The one
+   retry is a starved call's: when the stall watch's verdict file
+   (`<run>/stall-<label>.txt`, named in `FABRIC_STALL_VERDICT`: the verdict's
+   word, its line, the line of tests not ended and their IDs) says the process
+   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until the load
+   is below the processors (at most `FABRIC_STARVED_WAIT_SECONDS`, 600), runs
+   the call's unfinished tests once more as `<label>-rerun`
+   (`scripts/lib/starved-rerun.py`), and the report judges them by that rerun
+   and says STARVED on its first line; a rerun that starves too fails the run,
+   and a busy, parked or slow verdict stays a hang. The
    watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays

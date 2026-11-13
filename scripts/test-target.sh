@@ -29,7 +29,9 @@
 # stops one (scripts/lib/stall-stop.py). The test process's stall watch prints every thread's stack and a verdict four
 # fifths into that bound, and the process is stopped on the verdict: busy, parked or slow fail the bundle, naming the
 # tests that started and did not end; starved stops it too but says first "STARVED, NOT A TEST FAILURE ... run it
-# again", and a run whose only stopped bundles starved exits 75 (EX_TEMPFAIL), not 1.
+# again", and a run whose only stopped bundles starved exits 75 (EX_TEMPFAIL), not 1. The watch writes its verdict
+# into the file stall-stop.py writes when it stops the process (FABRIC_STALL_VERDICT, <run>/stall-<target>.txt), in the
+# form scripts/test.sh reads from its own calls' files: the verdict's word, its line, and the line of tests not ended.
 #
 # It is not a suite run: no run report, no history. Run it through the machine limiter, whose timeout
 # ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
@@ -114,6 +116,7 @@ for target in "${TARGETS[@]}"; do
         FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" \
         FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}" FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" \
         SDKROOT="$SDK" FABRIC_STALL_STACK_SECONDS="$STALL_STACK_SECONDS" FABRIC_TARGET_STALL_SECONDS="$STALL_SECONDS" \
+        FABRIC_STALL_VERDICT="$RUN_TMP/stall-$target.txt" \
         /usr/bin/python3 -I "$SCRIPT_DIR/lib/stall-stop.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt" \
         "$RUN_TMP/stall-$target.txt" -- \
         `# The loader paths are set here, after the stopper: /usr/bin/python3 is a system binary, and macOS drops every` \
