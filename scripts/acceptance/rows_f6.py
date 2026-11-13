@@ -38,7 +38,6 @@ import http.client
 import json
 import os
 import secrets
-import signal
 import socket
 import sqlite3
 import subprocess
@@ -346,18 +345,6 @@ def wait_owner(t: Row, what: str, owner: Callable[[], Optional[int]], pids: Call
                      for e in entries if e.get("category") in ("ownership", "launch", "agentAccess")]
         raise Fail(f"{failure}; the store's writers now {t.store_writers()}, agent job pid {t.agent_pid()}, processes "
                    f"{involved}; their ownership and launch log: {' | '.join(lines[-30:]) or 'nothing'}") from None
-
-
-def kill_app(t: Row, app: kit.App) -> None:
-    """The row's kill of its own app (kill -9): only a process the row launched that still runs the row's bundle, through
-    the runner's one guarded signal call."""
-    if app not in t.apps or not kit.executable(app.pid).startswith(os.path.realpath(t.bundle) + "/"):
-        raise kit.SignalRefused(f"refusing to kill pid {app.pid}: not a running app of this row's bundle")
-    try:
-        kit._send(app.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    t.wait(f"the app (pid {app.pid}) to end after kill -9", lambda: not app.alive(), 30)
 
 
 # MARK: The second user's numbered messages
@@ -769,7 +756,7 @@ def f6(t: Row) -> None:
 
     # 4. app -> agent by the row's kill of the app.
     def kill() -> int:
-        kill_app(t, second["app"])
+        second["app"].kill()  # the runner's kill -9 of an app the row launched (kit.App.kill)
         return wait_owner(t, "the agent to hold the store after the kill", lambda: agent_owns(t),
                           lambda: [second["app"].pid])
 

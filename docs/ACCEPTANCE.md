@@ -105,7 +105,7 @@ never as failed, whatever its marks say.
 | F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
 | F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
 | F5 | Every action is in the activity log; no message text in logs. | not automated yet |
-| F6 | It works whichever process owns the account. | not automated yet |
+| F6 | It works whichever process owns the account. | `scripts/acceptance.sh --only F6`; needs an unlocked screen (approval is driven through Accessibility). Recorded with `F6_SCOPE=read` (approved at Read Only; the send half waits for the in-app driver to reach the Agents pane): fails because the agent keeps the store open for writing beside the relaunched app while an approved client is connected (acceptance-defects/f6.md 1) |
 | F7 | Adding a tool is one definition and one test. | not automated yet |
 
 ## G. Calls (peer: aiortc)
