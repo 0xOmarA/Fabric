@@ -20,6 +20,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8` |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9` |
 | A10 | The session survives token refresh. | not automated yet |
+| A11 | Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that reaches the agent quits the app and keeps the agent. | `scripts/acceptance.sh --only A11` |
 
 ## B. Rooms and messages
 
@@ -91,7 +92,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| F1 | The server answers while the app is closed, in each protocol revision. | not automated yet |
+| F1 | The server answers while the app is closed, in each protocol revision. | `scripts/acceptance.sh --only F1` |
 | F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | not automated yet |
 | F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
 | F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
@@ -124,7 +125,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | I2 | Smooth scroll through ten thousand messages. | not automated yet; needs an unlocked screen (frames drawn while scrolling) |
 | I3 | First sync of a large account. | not automated yet |
 | I4 | Send echo. | not automated yet |
-| I5 | Idle wakeups of app and agent. | not automated yet |
+| I5 | Idle wakeups of app and agent. | `scripts/acceptance.sh --only I5` |
 
 ## J. Logging
 

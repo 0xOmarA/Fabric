@@ -222,6 +222,25 @@ def job(label: str) -> Optional[Dict[str, str]]:
     return found
 
 
+def process_usage(pid: int) -> Optional[Dict[str, float]]:
+    """`proc_pid_rusage(pid, RUSAGE_INFO_V4)` of a process of this user: its idle and interrupt wakeups, CPU time in
+    seconds and physical footprint in MB, or None when it is gone."""
+    import ctypes
+    lib = ctypes.CDLL("/usr/lib/libproc.dylib")
+    buffer = (ctypes.c_uint64 * 64)()
+    if lib.proc_pid_rusage(ctypes.c_int(pid), ctypes.c_int(4), ctypes.byref(buffer)) != 0:
+        return None
+    fields = list(buffer)[2:]
+
+    class Timebase(ctypes.Structure):
+        _fields_ = [("numer", ctypes.c_uint32), ("denom", ctypes.c_uint32)]
+
+    timebase = Timebase()
+    ctypes.CDLL("/usr/lib/libSystem.dylib").mach_timebase_info(ctypes.byref(timebase))
+    return {"idle": float(fields[2]), "interrupt": float(fields[3]),
+            "cpu": (fields[0] + fields[1]) * timebase.numer / timebase.denom / 1e9, "footprint": fields[7] / 1048576}
+
+
 # MARK: Bundles
 
 
@@ -379,6 +398,7 @@ class App:
     def __init__(self, row: "Row", pid: int):
         self.row = row
         self.pid = pid
+        self.asked: Optional[str] = None
 
     def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
         result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
@@ -436,8 +456,8 @@ class App:
 
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit although it cannot notify while closed (always on the identity without notification
-        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
+        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
@@ -450,7 +470,8 @@ class App:
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
                          and n.get("value")]
                 self.press("role=AXButton;exact=Quit Anyway")
-                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                self.asked = ' '.join(words)
+                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
                 answered = True
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
@@ -560,6 +581,22 @@ class Row:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
+
+    def quit_event(self, pid: int, logout: bool = False) -> None:
+        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
+        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
+        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
+        if result.returncode == 5:
+            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
+                             "nothing was sent or prompted")
+        if result.returncode != 0:
+            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
+
+    def usage(self, pid: int) -> Optional[Dict[str, float]]:
+        """The process's own counters (`proc_pid_rusage`, no privilege and nothing attached): idle and interrupt
+        wakeups, CPU time in seconds and the footprint in MB; None once it is gone."""
+        return process_usage(pid)
 
     def onscreen_windows(self, pid: int) -> int:
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
