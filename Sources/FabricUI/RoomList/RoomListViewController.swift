@@ -88,6 +88,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The account menu, which the list header's name and chevron open in the whole account, as Slack's workspace name
     /// opens its workspace menu; the window sets it.
     package var accountMenu: () -> NSMenu? = { nil }
+    /// The context menu of a room row or a section header (3.4.5); the window sets it.
+    package var rowMenu: (SidebarRow) -> NSMenu? = { _ in nil }
     /// The name the list header gives the whole account, as Slack's header names its workspace: the account's server;
     /// "Home" until the session sets it.
     package var workspaceName: String? {
@@ -126,6 +128,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
     /// layout (`HoverTracker`); exactly one row shows the hover look, or none.
     package let hover: HoverTracker<SidebarRowID>
+    /// The pointer's shape over the list: the pointing hand over the hovered row or header, which a click acts on, as
+    /// Slack shows it over its rows.
+    package let pointerCursor = PointerCursor()
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
     package private(set) var heights = RowHeightCache()
     /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
@@ -168,6 +173,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.backgroundColor = .clear
         table.selectionHighlightStyle = .regular
+        // Letters typed while the list has the keyboard never pick a conversation by name, as Slack's sidebar never does:
+        // the window hands them to the composer (`ShellWindow.typing`).
+        table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -191,6 +199,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onOpenKey = { [weak self] in
             self?.openUnderCursor() ?? false
+        }
+        table.rowMenu = { [weak self] index in
+            guard let self, self.rows.indices.contains(index) else {
+                return nil
+            }
+            return self.rowMenu(self.rows[index])
         }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
@@ -700,8 +714,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return rows.indices.contains(index) ? rows[index].id : nil
     }
 
-    /// Shows the hover look on the loaded row the hover is on and on no other.
+    /// Shows the hover look on the loaded row the hover is on and on no other, and the pointing hand while one is.
     private func showHover() {
+        if hover.current == nil {
+            pointerCursor.leave()
+        } else {
+            pointerCursor.follow(.pointingHand)
+        }
         table.enumerateAvailableRowViews { view, index in
             (view as? any HoverLook)?.showHover(rows.indices.contains(index) && rows[index].id == hover.current)
         }
@@ -1091,9 +1110,40 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onPress = { [weak self] in
                 self?.press(room) ?? false
             }
+            // VoiceOver's actions on the row are its context menu's items, read as the actions are asked for (3.4.5).
+            view.pressTarget.actions = { [weak self] in
+                guard let self, let index = self.rows.firstIndex(where: { $0.item?.id == room }) else {
+                    return nil
+                }
+                return Self.customActions(of: self.rowMenu(self.rows[index]))
+            }
             view.showHover(rows[row].id == hover.current)
             return view
         }
+    }
+
+    /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by
+    /// "Submenu: Item".
+    package static func customActions(of menu: NSMenu?) -> [NSAccessibilityCustomAction]? {
+        guard let menu else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        func add(_ menu: NSMenu, prefix: String) {
+            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && !item.isHidden {
+                if let submenu = item.submenu {
+                    add(submenu, prefix: prefix + item.title + ": ")
+                    continue
+                }
+                actions.append(
+                    NSAccessibilityCustomAction(name: prefix + item.title) {
+                        menu.performActionForItem(at: index)
+                        return true
+                    })
+            }
+        }
+        add(menu, prefix: "")
+        return actions.isEmpty ? nil : actions
     }
 
     /// Rows have no cell views.

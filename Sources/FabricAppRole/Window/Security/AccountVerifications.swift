@@ -286,6 +286,18 @@ package final class AccountVerifications {
         }
     }
 
+    /// Withdraws the flow `id` the user turned away from before its sheet mattered (Skip on first run while its request
+    /// was being sent): cancelled at the other side when open, its sheet taken away, never shown again.
+    package func withdraw(_ id: FlowID) {
+        closed.insert(id)
+        cancelIfOpen(id)
+        if let current = shown, current.flowID == id {
+            shown = nil
+            dismiss(current)
+        }
+        presentNext()
+    }
+
     /// Cancels `id` at the other side (`m.user`) when the last read has it open.
     private func cancelIfOpen(_ id: FlowID) {
         guard flows[id]?.phase.isOpen == true else {

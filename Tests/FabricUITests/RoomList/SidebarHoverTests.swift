@@ -211,4 +211,30 @@ struct SidebarHoverTests {
         #expect(lines.first.map { !$0.publicText.contains("hit nothing") && $0.publicText.contains("_NS") || $0.publicText.contains("View") } == true, "the hit view's class: \(lines.first?.publicText ?? "")")
         #expect(lines.allSatisfy { !$0.text.contains("busy") && !$0.text.contains("example.org") }, "\(lines.map(\.text))")
     }
+
+    /// Over a row the pointer is the pointing hand, as over anything a click acts on (Slack shows it over a hovered row);
+    /// moving to another row keeps it without setting it again; onto the capsule, where no row is hovered, it goes back
+    /// to the arrow, and leaving the list sets nothing more.
+    @Test func pointingHandWhileARowIsHovered() async throws {
+        // Arrange
+        let (window, store) = try await Self.scene()
+        let list = window.list
+        var shapes: [PointerShape] = []
+        list.pointerCursor.show = { shapes.append($0) }
+        let scroll = try #require(list.table.enclosingScrollView)
+        let shown = scroll.contentView.convert(scroll.contentView.bounds, to: nil)
+        let capsule = list.mentionsCapsule.convert(list.mentionsCapsule.bounds, to: nil)
+        let pointer = Pointer(list)
+
+        // Act
+        pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.6))
+        pointer.move(to: CGPoint(x: 60, y: shown.minY + shown.height * 0.4))
+        pointer.move(to: CGPoint(x: capsule.midX, y: capsule.midY))
+        pointer.leave()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(shapes == [.pointingHand, .arrow], "\(shapes)")
+    }
 }

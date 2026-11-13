@@ -416,6 +416,9 @@ package final class MainWindowController: NSWindowController {
             self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
+        menuBar.fillTags = { [weak self] menu in
+            self?.fillShownTags(menu)
+        }
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
@@ -428,6 +431,10 @@ package final class MainWindowController: NSWindowController {
         split.layoutChanged = { [weak self] in
             placeCards()
             self?.search?.presenter.followLayout()
+        }
+        let typingFocus = focus
+        window.typing = { event in
+            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -654,6 +661,9 @@ package final class MainWindowController: NSWindowController {
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
         }
+        session.list.rowMenu = { [weak self] row in
+            self?.sidebarMenu(for: row)
+        }
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()
@@ -744,6 +754,7 @@ package final class MainWindowController: NSWindowController {
         dropSearch()
         dismissSignInPage()
         shell.rail.showSpaces(nil)
+        shell.rail.mentionsTile?.tabCount = 0
         shell.rail.showNoAccount()
         settings?.showAccounts()
         clearInspector()
