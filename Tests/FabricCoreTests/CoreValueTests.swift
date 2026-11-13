@@ -114,6 +114,9 @@ struct CoreValueTests {
         #expect(paths.cachesRoot.path(percentEncoded: false).hasSuffix("/Library/Caches/Fabric Dev/"))
     }
 
+    // Process-wide arming exists in debug builds only (`CrashPoints`); the report suites' release build compiles this
+    // file without the test that arms.
+    #if DEBUG
     /// Crash tests depend on rules matching exactly the occurrence they name (BB-A4, PN-S4): an indexed
     /// `fail` rule fires only at that index and an unarmed point proceeds.
     @Test func armedFailRuleMakesOnlyItsOccurrenceFail() throws {
@@ -137,6 +140,7 @@ struct CoreValueTests {
         #expect(throws: CrashPointRuleError.malformed("x(1")) { try CrashPoints.parse("x(1") }
         #expect(CrashPoint("sync.afterSegment", index: 3).text == "sync.afterSegment(3)")
     }
+    #endif
 
     /// A typo in `FABRIC_CRASH_POINTS` must not let a crash test pass without its crash: the malformed value
     /// becomes a refusal at every point, which arming or disarming in process cannot undo, while an absent
