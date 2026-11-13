@@ -94,7 +94,7 @@ nonisolated package struct LaunchRings: Sendable {
                 try snapshot.query(SyncReceiptQuery.current, NoBindings()).first
             }.value
         } catch {
-            Log.voip.error("the sync position could not be read for the launch rings: \(String(describing: error), privacy: .public)")
+            Log.voip.error("the sync position could not be read for the launch rings: \(cases: error)")
             return nil
         }
     }
@@ -106,7 +106,7 @@ nonisolated package struct LaunchRings: Sendable {
                 try LedgerRings.open(in: snapshot)
             }.value
         } catch {
-            Log.voip.error("the open rings could not be read: \(String(describing: error), privacy: .public)")
+            Log.voip.error("the open rings could not be read: \(cases: error)")
             return []
         }
     }
