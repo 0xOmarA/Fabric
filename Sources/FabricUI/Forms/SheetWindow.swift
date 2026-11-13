@@ -48,6 +48,7 @@ package final class SheetWindow: NSWindow {
     }
 }
 
+/// Naming the sheet a view is the content of.
 extension View {
     /// Names the sheet this view is the content of `name` for Accessibility (`SheetWindow.name`): SwiftUI hosts a sheet
     /// in a window of its own, which AppKit leaves unnamed. Put it on a `.sheet`'s content.
@@ -61,10 +62,12 @@ private struct SheetNameMarker: NSViewRepresentable {
     /// The sheet's name.
     let name: String
 
+    /// The view that names the window.
     func makeNSView(context: Context) -> SheetNameView {
         SheetNameView(name: name)
     }
 
+    /// Hands a changed name to the view, which renames its window.
     func updateNSView(_ view: SheetNameView, context: Context) {
         view.name = name
     }
@@ -75,10 +78,16 @@ package final class SheetNameView: NSView {
     /// The name its window gets.
     package var name: String {
         didSet {
-            if let host, name != oldValue {
-                SheetWindow.name(host, name)
-            }
+            rename(from: oldValue)
         }
+    }
+
+    /// Gives the window the name, when it has changed from `old` and the view is in a window.
+    private func rename(from old: String) {
+        guard name != old, let window = host else {
+            return
+        }
+        SheetWindow.name(window, name)
     }
 
     /// The window it is in, as AppKit hands it over (`viewWillMove(toWindow:)`).
