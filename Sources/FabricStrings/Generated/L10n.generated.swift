@@ -1721,6 +1721,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label and tooltip of the composer's add button.
     case composerAdd
 
+    /// Tooltip and accessibility label of the formatting bar's "⋯" cell in a narrow box, which opens the formats that do not fit.
+    case composerMoreFormatting
+
     /// Accessibility label of the composer's formatting button; its tooltip says what a click does.
     case composerFormatting
 
@@ -6491,6 +6494,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerAdd:
             L10nTemplate(segments: [
                 .literal("Add"),
+            ])
+        case .composerMoreFormatting:
+            L10nTemplate(segments: [
+                .literal("More Formatting"),
             ])
         case .composerFormatting:
             L10nTemplate(segments: [
@@ -14964,6 +14971,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerAdd(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerAdd, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the formatting bar's "⋯" cell in a narrow box, which opens the formats that do not fit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMoreFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMoreFormatting, arguments: [])
     }
 
     /// Accessibility label of the composer's formatting button; its tooltip says what a click does.

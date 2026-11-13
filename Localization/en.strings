@@ -1829,6 +1829,9 @@
 /* Accessibility label and tooltip of the composer's add button. */
 "composerAdd" = "Add";
 
+/* Tooltip and accessibility label of the formatting bar's "⋯" cell in a narrow box, which opens the formats that do not fit. */
+"composerMoreFormatting" = "More Formatting";
+
 /* Accessibility label of the composer's formatting button; its tooltip says what a click does. */
 "composerFormatting" = "Formatting";
 
