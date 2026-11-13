@@ -2,6 +2,7 @@
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked] [--record] [--list]
+                             [--server tuwunel|synapse]
 
   --only ROW...   the rows to run (default: every automated row)
   --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
@@ -28,6 +29,9 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
                   backend is written, since the in-app backend can see what VoiceOver does not
   --list          list the automated rows and exit
+  --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
+                  .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
+                  template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
 
 Exit status: 0 every row passed, 1 a row failed, 2 the runner could not set up.
 """
@@ -205,6 +209,7 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--driver", choices=backends.CHOICES, default=backends.AUTO)
     parser.add_argument("--compare", action="store_true")
     parser.add_argument("--when-unlocked", action="store_true")
+    parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     args = parser.parse_args(argv)
 
     load_rows()
@@ -223,10 +228,11 @@ def main(argv: List[str]) -> int:
         return 2
 
     instance = kit.Instance(args.instance)
+    instance.homeserver = args.server
     try:
         instance.acquire()
-        print(f"instance {instance.number}: {instance.folder}, ports {instance.port_base}+, agent job {instance.label}",
-              flush=True)
+        print(f"instance {instance.number}: {instance.folder}, ports {instance.port_base}+, agent job {instance.label}, "
+              f"server {instance.homeserver}", flush=True)
         kit.build_driver()
         kit.check_accessibility()
         bundles = kit.build_bundles(args.no_build, instance)
@@ -270,7 +276,9 @@ def main(argv: List[str]) -> int:
         print("interrupted; cleaning up", file=sys.stderr)
     finally:
         instance.release(args.keep)
-    if args.record and results:
+    if args.record and results and args.server != "tuwunel":
+        print(f"not recorded, run on {args.server}: records are reserved for the tuwunel outside driver", flush=True)
+    elif args.record and results:
         inside = [r for r in results if BACKEND_OF.get(r) == backends.IN_APP]
         if inside:
             print(f"not recorded, run on the in-app driver: {' '.join(inside)}", flush=True)
