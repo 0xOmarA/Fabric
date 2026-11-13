@@ -200,7 +200,7 @@ struct SidebarMenuCapabilityTests {
 
             let session = try app.session
             let main = try app.window.window
-            #expect(NSApplication.shared.keyWindow !== main)
+            #expect(main?.isKeyWindow == false)
 
             // Act
             let roomAccepts = try await app.firstMouse(ofRoom: room)
@@ -315,7 +315,7 @@ extension CapabilityApp {
         guard
             let event = NSEvent.mouseEvent(
                 with: control ? .leftMouseDown : .rightMouseDown, location: location, modifierFlags: control ? [.control] : [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
                 pressure: 1)
         else {
             throw CapabilityFailure.noForm("a mouse event")
@@ -387,7 +387,7 @@ extension CapabilityApp {
         let location = view.convert(point, to: nil)
         guard
             let event = NSEvent.mouseEvent(
-                with: .leftMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
             let hit = content.hitTest(location)
         else {
