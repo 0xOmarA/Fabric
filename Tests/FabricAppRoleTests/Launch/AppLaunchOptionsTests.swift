@@ -81,6 +81,28 @@ struct AppLaunchOptionsTests {
         #expect(production.signalNamespace == BuildIdentity.bundleIdentifier)
     }
 
+    /// A production bundle never asks the acceptance runner to run its agent's `launchctl` commands: whatever the
+    /// environment names, it registers its agent the way it ships, through Service Management. A suite bundle on its
+    /// own data root that names its instance's socket hands its job's commands to the runner.
+    @Test func onlyASuiteBundleOnItsOwnRootAsksTheRunnerAndProductionRegistersAsItShips() {
+        // Arrange
+        let environment = [
+            "FABRIC_DATA_ROOT": "/private/tmp/fabric-acceptance/90/B2/root", AgentJobChoice.variable: "app.fabric.acceptance.90.agent",
+            LaunchctlExecutor.variable: "/private/tmp/fabric-acceptance/90/launchd/socket",
+        ]
+
+        // Act
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let shipping = production.agentJob.registration(bundle: .main, environment: environment)
+        let test = suite.agentJob.registration(bundle: .main, environment: environment) as? LaunchdJobRegistration
+
+        // Assert
+        #expect(production == .production)
+        #expect(shipping is ServiceManagementRegistration)
+        #expect(test?.executor == .runner(socket: URL(filePath: "/private/tmp/fabric-acceptance/90/launchd/socket", directoryHint: .notDirectory)))
+    }
+
     /// A suite bundle, which a test runs, plays and captures through silent stand-ins whatever its settings: its calls
     /// run on the suite bundle's media configuration, which opens no device, and its alert sounds are recorded, never
     /// played. The shipping app keeps the Mac's devices, and the suite key the call engine's gate refuses is the one the
