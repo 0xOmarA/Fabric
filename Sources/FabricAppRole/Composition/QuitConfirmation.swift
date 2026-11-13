@@ -199,9 +199,13 @@ extension MainWindowController {
     /// an open Details sheet waited unseen. Every signed-in account's sheets, menus, cards and suggestions that lose
     /// nothing go (`AccountUIScope.closeForQuit(everything:)`); with `everything` (the person chose to quit over a form or
     /// a question, or the session ends) its forms and questions too, and every other sheet on the main window (Export
-    /// Logs, an alert), each ended as Cancel ends it. Windows of their own stay (a call, verification, View Source,
-    /// Settings). Called before AppKit terminates and again before the notification question.
+    /// Logs, an alert), each ended as Cancel ends it. The verification sheet is closed through its own close, which
+    /// cancels its flow at the other device. Windows of their own stay (a call, View Source, Settings). Called before
+    /// AppKit terminates and again before the notification question.
     func clearForQuit(everything: Bool) {
+        // The verification sheet loses nothing: its own close ends it and cancels its flow at the other device, so
+        // nothing waits there for a Mac that quit. It goes first, since it may stand on the first-run pages.
+        verificationClose?()
         if let form, everything || form.kind.lossAtQuit == nil {
             closeForm()
         }

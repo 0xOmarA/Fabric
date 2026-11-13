@@ -199,10 +199,11 @@ struct SearchWindowTests {
     }
 
     /// The results card's width beside a chosen result follows the content area after an account switch: half of it,
-    /// clamped to 400 to 600 pt, as the window widens, as it narrows (leaving the conversation card its 400 pt), and as
-    /// the person shows the list pane the results took the place of, which narrows the content area. With the list pane
-    /// given way to the results, the content area is the window less the rail, so half of it is within 400 to 600 pt from
-    /// 1100 to 1280 pt.
+    /// clamped to 400 to 600 pt, as the window widens and as it narrows (leaving the conversation card its 400 pt). With
+    /// the list pane given way to the results, the content area is the window less the rail, so half of it is within 400
+    /// to 600 pt from 1100 to 1280 pt. When the person shows the list pane in a 1000 pt window, the list pane keeps its
+    /// 200 pt and the results card and the conversation card cannot both keep 400 beside it, so the chosen conversation
+    /// takes the results' place, as below 980 pt, and no pane is squeezed.
     @Test func resultsCardFollowsTheContentAreasWidth() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -227,7 +228,9 @@ struct SearchWindowTests {
         let hiddenForSearch = controller.split.listItem.isCollapsed
         controller.split.toggleListPane()
         Self.resize(window, to: NSSize(width: 1000, height: 800))
-        let shownList = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
+        let shownList = (
+            arrangement: search.presenter.arrangement, list: controller.split.listItem.viewController.view.frame.width,
+            conversation: controller.split.conversationItem.viewController.view.frame.width)
         let listShown = !controller.split.listItem.isCollapsed
         await open.close()
 
@@ -240,8 +243,9 @@ struct SearchWindowTests {
         #expect(conversation >= MainSplitViewController.contentMinimum)
         #expect(hiddenForSearch)
         #expect(listShown)
-        #expect(abs(shownList.0 - shownList.1) < 0.5, "\(shownList)")
-        #expect(shownList.1 <= narrow.1)
+        #expect(shownList.arrangement == .conversationOnly, "\(shownList)")
+        #expect(shownList.list >= MainSplitViewController.listMinimum)
+        #expect(shownList.conversation >= MainSplitViewController.contentMinimum)
     }
 
     /// The results take the list pane's place, as current Slack's results replace its sidebar (3.6.3): while they are

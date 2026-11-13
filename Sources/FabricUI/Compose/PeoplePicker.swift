@@ -159,7 +159,7 @@ package final class PeoplePicker {
 
     /// Adds `suggestion`'s chip, as a click, an Accessibility press, Return or Tab on its row does.
     package func choose(_ suggestion: PersonSuggestion) {
-        field.add(PersonToken(user: suggestion.user, name: suggestion.name))
+        field.add(PersonToken(user: suggestion.user, name: suggestion.name, photo: suggestion.photo))
         people?.clear()
         panel.isHidden = true
     }

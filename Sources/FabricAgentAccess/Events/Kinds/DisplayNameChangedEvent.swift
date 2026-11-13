@@ -63,7 +63,7 @@ package enum DisplayNameChangedEvent: AccessEventKind {
     }
 
     /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }

@@ -186,35 +186,51 @@ struct SetupFieldCentringTests {
         return 0.299 * colour.redComponent + 0.587 * colour.greenComponent + 0.114 * colour.blueComponent
     }
 
-    /// The Settings secure input (`PrefsSecureInput`: Enter Recovery Key…, the password sheets) in its 36 pt chrome,
-    /// holding a secret at rest and while editing.
+    /// Settings' inputs in their chrome: the secure input (`PrefsSecureInput`: Enter Recovery Key…, the password
+    /// sheets), the one-line text input (`PrefsTextInput`, and the status message, a session's rename and a row's
+    /// draft, which put a `TextField` in the same chrome) and the text area (`PrefsTextArea`), each empty with its
+    /// placeholder, holding text at rest and while editing.
     static func prefsReadings() throws -> [Reading] {
-        try ["bullets at rest", "bullets while editing"].map { state in
-            let host = NSHostingView(rootView: PrefsSecureInput("Recovery key", text: .constant(Self.secret)).frame(width: 320))
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 80), styleMask: [.borderless], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            defer { window.close() }
-            let content = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 80))
-            window.contentView = content
-            content.addSubview(host)
-            host.frame = NSRect(x: 20, y: 22, width: 320, height: PrefsFieldChrome.height)
-            content.layoutSubtreeIfNeeded()
-            let field = try #require(Self.secureField(in: host))
-            if state.contains("editing") {
-                window.makeFirstResponder(field)
-            }
-            WindowRenderer.settle(window, content)
-            return try Self.measure(content.convert(host.bounds, from: host), suffixLabel: nil, field: field, in: content, field: "Settings recovery key", state: state)
+        let secure = try ["bullets at rest", "bullets while editing"].map { state in
+            try Self.prefsReading(AnyView(PrefsSecureInput("Recovery key", text: .constant(Self.secret))), name: "Settings recovery key", state: state)
         }
+        let plain = try ["placeholder", "typed at rest", "editing"].flatMap { state in
+            let text = state == "placeholder" ? "" : Self.capitals
+            return [
+                try Self.prefsReading(AnyView(PrefsTextInput(Self.capitals, text: .constant(text))), name: "Settings text input", state: state),
+                try Self.prefsReading(AnyView(PrefsTextArea(Self.capitals, text: .constant(text))), name: "Settings text area", state: state),
+            ]
+        }
+        return secure + plain
     }
 
-    /// The first secure field under `view`.
-    static func secureField(in view: NSView) -> NSSecureTextField? {
+    /// `input` in a hosting view at its own height, measured in `state`.
+    static func prefsReading(_ input: AnyView, name: String, state: String) throws -> Reading {
+        let host = NSHostingView(rootView: input.frame(width: 320))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 100))
+        window.contentView = content
+        content.addSubview(host)
+        host.frame = NSRect(x: 20, y: 24, width: 320, height: host.fittingSize.height)
+        content.layoutSubtreeIfNeeded()
+        let field = try #require(Self.editableField(in: host), "no field in \(name)")
+        if state.contains("editing") {
+            window.makeFirstResponder(field)
+            field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
+        }
+        WindowRenderer.settle(window, content)
+        return try Self.measure(content.convert(host.bounds, from: host), suffixLabel: nil, field: field, in: content, field: name, state: state)
+    }
+
+    /// The first editable text field under `view`.
+    static func editableField(in view: NSView) -> NSTextField? {
         for subview in view.subviews {
-            if let field = subview as? NSSecureTextField {
+            if let field = subview as? NSTextField, field.isEditable {
                 return field
             }
-            if let found = secureField(in: subview) {
+            if let found = editableField(in: subview) {
                 return found
             }
         }

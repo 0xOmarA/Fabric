@@ -85,8 +85,10 @@ struct ClosedTimelineReleaseCompositionTests {
 
     /// Opening another room closes a room that showed an image row, a sticker and a custom emote: its timeline model is
     /// freed while the window stays open, the window holds no image or inline image interest, the session's image and
-    /// inline image sources run no task, and once the repository's 2 s linger for the abandoned downloads has passed the
-    /// app runs exactly as many tracked tasks as it did on the text room before, so the closed room's media reads ended.
+    /// inline image sources run no task, and once the repository's 2 s linger for the abandoned downloads has passed no
+    /// tracked task is alive that was not alive on the text room before, task by task by name, so the closed room's media
+    /// reads ended. A task of the text room that ends meanwhile is no leak: the health banner's delivery hold, which
+    /// waits 2 s before it shows new delivery facts, is pending on the text room and ends in the 3 s the test lets pass.
     @Test func closingARoomWithPicturesFreesItsTimelineAndEndsItsMediaReads() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 5, extra: Self.otherKinds + Self.pictures)
@@ -115,7 +117,22 @@ struct ClosedTimelineReleaseCompositionTests {
         #expect(heldBack == [0, 0])
         #expect(back.sourceTasks == 0)
         #expect(picturesFreed)
-        #expect(afterLinger.live == onText.live, "\(report)")
+        let outlived = SceneTasks.outlived(afterLinger.names, baseline: onText.names)
+        #expect(outlived.isEmpty, "alive after the linger and not on the text room: \(outlived) | \(report)")
+    }
+
+    /// The release check compares tasks by name: a task alive after the linger whose name was not alive before is
+    /// reported, and so is one more task of a name the baseline had; a task of the baseline that ended is not.
+    @Test func aTaskAliveOnlyAfterTheLingerIsReportedByName() {
+        // Arrange
+        let baseline = ["model", "model", "health.deliveryHold", "owner.loop"]
+        let later = ["model", "owner.loop", "model", "media.read", "owner.loop"]
+
+        // Act
+        let outlived = SceneTasks.outlived(later, baseline: baseline)
+
+        // Assert
+        #expect(outlived == ["media.read", "owner.loop"])
     }
 
     /// Showing a status in place of the account (a failed start, an unreadable store) hides the room shown: the window
@@ -216,17 +233,33 @@ struct ClosedTimelineReleaseCompositionTests {
 private struct SceneTasks {
     /// How the rest ended.
     let rested: SceneSettleEnd
-    /// The app's tracked tasks alive.
-    let live: Int
     /// The tasks of the session's image and inline image sources.
     let sourceTasks: Int
+    /// The names of the app's tracked tasks alive: running, parked at a tracked wait and waiting outside.
+    let names: [String]
 
     /// Lets the scene of `open` rest, then reads its tasks and those of `session`'s sources.
     static func read(_ open: OpenWindow, _ session: AccountSession) async -> SceneTasks {
         let rested = await open.scene.rest()
         return SceneTasks(
-            rested: rested, live: open.scene.time.activity.snapshot?.live ?? -1,
-            sourceTasks: session.mediaInterest.tasksRunning + session.inlineImages.tasksRunning)
+            rested: rested,
+            sourceTasks: session.mediaInterest.tasksRunning + session.inlineImages.tasksRunning,
+            names: open.scene.time.activity.snapshot.map { $0.running + $0.parked + $0.external } ?? [])
+    }
+
+    /// The names in `later` beyond their count in `baseline`, in `later`'s order: the tasks alive later that were not
+    /// alive in the baseline. A task of the baseline that ended is not one.
+    static func outlived(_ later: [String], baseline: [String]) -> [String] {
+        var left = Dictionary(baseline.map { ($0, 1) }, uniquingKeysWith: +)
+        var extra: [String] = []
+        for name in later {
+            if let count = left[name], count > 0 {
+                left[name] = count - 1
+            } else {
+                extra.append(name)
+            }
+        }
+        return extra
     }
 }
 

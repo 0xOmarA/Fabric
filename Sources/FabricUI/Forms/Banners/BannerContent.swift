@@ -71,7 +71,7 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .delivery(let problem):
             severity = Self.severity(of: problem)
             button = Self.button(for: problem)
-        case .offline, .ownershipBlocked, .sealingKeyWaiting:
+        case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount:
             severity = .waiting
             button = nil
         case .identityChanged:

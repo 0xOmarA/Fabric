@@ -30,7 +30,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
         .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
         .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation, .jumpToDate,
-        .showThreads,
+        .showThreads, .showMentions,
     ]
 
     /// The shell's command for `action` sent by `sender` (a View menu space reads its place from the item's tag).
@@ -93,7 +93,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .forgetConversation: return .forgetConversation
         case .jumpToDate: return .jumpToDate
         case .showThreads: return .threads
-        case .pasteAsFormattedMarkdown, .showMentions,
+        case .showMentions: return .mentions
+        case .pasteAsFormattedMarkdown,
             .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:
@@ -202,6 +203,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showUnread(_ sender: Any?) { run(.showUnread, sender) }
     /// View › Threads.
     @objc package func showThreads(_ sender: Any?) { run(.showThreads, sender) }
+    /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions.
+    @objc package func showMentions(_ sender: Any?) { run(.showMentions, sender) }
     /// View › Show Joins and Leaves.
     @objc package func toggleJoinsAndLeaves(_ sender: Any?) { run(.toggleJoinsAndLeaves, sender) }
     /// Conversation › Edit Last Message.

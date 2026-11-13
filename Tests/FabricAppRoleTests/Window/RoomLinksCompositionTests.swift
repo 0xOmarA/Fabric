@@ -253,33 +253,24 @@ struct RoomLinksCompositionTests {
         open.window.form?.window.contentViewController as? RoomPreviewPageController
     }
 
-    /// `matrix:u/…?action=chat` with nobody to reuse asks before starting a chat: cancelled, nothing is queued; agreed, the
-    /// direct chat is queued. A link the window sent to the profile instead never starts a chat, so the test waits for
-    /// the chat only when the link asked, and fails rather than waiting forever.
-    @Test func chatActionAsksBeforeStartingADirectChat() async throws {
+    /// `matrix:u/…?action=chat` with nobody to reuse opens New Message with that person in "To:" as a draft: nothing is
+    /// queued and nothing is asked, since the chat is created only by the first message.
+    @Test func chatActionOpensTheDraftAndQueuesNothing() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let carol = try UserId("@carol:fabric.test")
         let link = DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key)
-        open.scene.prompts.confirmation = .cancelled
-        let mark = LinkMark(open)
-        open.window.pane.navigate(link)
-        await Self.settle(open, since: mark, expecting: nil) { open.window.inspector.content == .profile(carol) }
-        let profileShown = open.window.inspector.content == .profile(carol)
-        let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
-        open.scene.prompts.confirmation = .confirmed
         open.window.pane.navigate(link)
-        if !profileShown {
-            try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
-        }
+        await open.scene.settle { open.window.newMessage?.pane.people == [carol] && open.window.pane.newConversationComposer != nil }
+        let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(!profileShown)
-        #expect(!intentsAfterCancel.contains("sync.openDM"))
-        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol), AppCopy.chatQuestion(carol)])
+        #expect(open.window.inspector.content != .profile(carol))
+        #expect(!intents.contains("sync.openDM"))
+        #expect(open.scene.prompts.confirmations.isEmpty)
     }
 
     /// `matrix:u/…?action=chat` with a direct chat already shared with that user (listed in `m.direct`, the two of them
@@ -310,25 +301,25 @@ struct RoomLinksCompositionTests {
         #expect(!intents.contains("sync.openDM"))
     }
 
-    /// A pill of a message whose `matrix:` URI asked for `action=chat` carries the intent when activated: the window asks
-    /// before starting a chat with nobody to reuse, rather than showing the profile a plain user pill opens.
-    @Test func chatPillActivationAsksBeforeStartingADirectChat() async throws {
+    /// A pill of a message whose `matrix:` URI asked for `action=chat` carries the intent when activated: with nobody to
+    /// reuse it opens the New Message draft with that person, rather than the profile a plain user pill opens, and queues
+    /// nothing.
+    @Test func chatPillActivationOpensTheDraft() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let carol = try UserId("@carol:fabric.test")
-        open.scene.prompts.confirmation = .cancelled
 
         // Act
-        let mark = LinkMark(open)
         open.window.pane.open(.mention(.user(carol), action: .chat), in: open.timelineKey)
-        await Self.settle(open, since: mark, expecting: nil) { open.window.inspector.content == .profile(carol) }
-        let profileShown = open.window.inspector.content == .profile(carol)
+        await open.scene.settle { open.window.newMessage?.pane.people == [carol] }
+        let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(!profileShown)
-        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol)])
+        #expect(open.window.inspector.content != .profile(carol))
+        #expect(!intents.contains("sync.openDM"))
+        #expect(open.scene.prompts.confirmations.isEmpty)
     }
 
     /// A `matrix:` URI handed to `application(_:open:)` reaches the production window for the shown account: a user URI

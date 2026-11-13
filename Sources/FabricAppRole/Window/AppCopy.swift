@@ -1,5 +1,5 @@
 package import FabricCallMedia
-package import FabricCore
+internal import FabricCore
 package import FabricMedia
 package import FabricPresentation
 package import FabricVoIP
@@ -60,8 +60,6 @@ nonisolated package enum AppCopy {
     package static let loadingRooms = "Loading rooms…"
     /// The banner of a running data migration.
     package static let migrationRunning = "Updating your messages for this version of Fabric. You can keep using Fabric meanwhile."
-    /// The title of the button that leaves a form for the one before it.
-    package static let back = "Back"
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
     /// The title of the Settings window.
@@ -72,16 +70,6 @@ nonisolated package enum AppCopy {
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
     package static let react = "React"
-    /// The question of File › New Message.
-    package static let newMessageQuestion = "New Message"
-    /// What File › New Message asks for.
-    package static let newMessageDetail = "Enter the Matrix ID of the person to write to, such as @alex:example.org."
-    /// What File › New Message says when the text is not a Matrix ID.
-    package static let newMessageInvalid = "That is not a Matrix ID. Enter one such as @alex:example.org."
-    /// The placeholder of the person field.
-    package static let newMessagePlaceholder = "@name:server"
-    /// The confirming button of File › New Message.
-    package static let newMessageConfirm = "Start Chat"
     /// The question of Room › Leave.
     package static let leaveQuestion = "Leave this room?"
     /// What Room › Leave does.
@@ -160,12 +148,6 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
-    /// The question of a `matrix:` link asking to chat with someone the account has no direct chat with.
-    package static func chatQuestion(_ user: UserId) -> String {
-        "Start a chat with \(user.rawValue)?"
-    }
-    /// What starting a chat from a link does.
-    package static let chatDetail = "Fabric will create a new direct chat and invite them."
     /// The standing bar's line for an invite (DESIGN C14).
     package static let invitedLine = "You're invited to this room."
     /// The standing bar's button that accepts an invite.

@@ -163,6 +163,12 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
+    /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
+    /// raw `bytes` (a download's ciphertext).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, bytes: [UInt8]) {
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer(status: status, body: bytes)) } })
+    }
+
     /// Answers every later `method` request whose path starts with `prefix` and that carries `authorization`, and the
     /// ones held now, with `status` and the JSON text `body`, before any other answer: one account's refusal on a path
     /// several accounts of the same user share (the account's one rollback-marker document).
@@ -1055,8 +1061,6 @@ final class ScriptedPrompts: WindowPrompting {
     var confirmation = PromptAnswer.confirmed
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
-    /// The answer to the person prompt.
-    var person = PersonAnswer.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
     var holds = false
     /// Where a held question or message begins its stand-in alert sheet on the window it was asked on, as `SheetPrompts`
@@ -1066,8 +1070,6 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var confirmations: [FabricAppRole.Confirmation] = []
     /// The reaction lists offered, in order.
     private(set) var reactionChoices: [[String]] = []
-    /// How often the person prompt was shown.
-    private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
     /// The restriction alerts the window showed, in order.
@@ -1129,17 +1131,6 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Times the composer's Add Link was asked.
     private(set) var linkPrompts = 0
-
-    /// Records the prompt and answers it, or holds it open.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        personPrompts += 1
-        guard holds else {
-            answer(person)
-            return .gone
-        }
-        let person = person
-        return hold("person", on: window) { _ in answer(person) }
-    }
 
     /// The conversation Forward…'s chooser picks; nil cancels it.
     var conversation: RoomId?

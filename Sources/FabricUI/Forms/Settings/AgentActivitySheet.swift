@@ -187,6 +187,16 @@ struct AgentAppSection: View {
                     }))
                 PrefsValueRow(AgentsCopy.accounts, value: detail.accounts.joined(separator: ", "))
                 PrefsValueRow(AgentsCopy.approved, value: detail.approved.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.timeNotKnown)
+                if let pushes = detail.pushes {
+                    PrefsCheckboxRow(
+                        AgentsCopy.pushEvents, help: AgentsCopy.pushEventsHelp,
+                        isOn: Binding(get: { pushes != .off }, set: { on in perform(.setPushes(app.id, on ? .referencesOnly : .off)) }))
+                    PrefsCheckboxRow(
+                        AgentsCopy.pushNames,
+                        isOn: Binding(get: { pushes == .withNamesAndText }, set: { on in perform(.setPushes(app.id, on ? .withNamesAndText : .referencesOnly)) })
+                    )
+                    .disabled(pushes == .off)
+                }
             }
             PrefsValueRow(AgentsCopy.lastUsed, value: detail.lastUsed.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.notUsedYet)
             PrefsText(AgentsCopy.activity, role: .prefsLabel, colour: .fixed(.bodyText)).padding(.bottom, 6)

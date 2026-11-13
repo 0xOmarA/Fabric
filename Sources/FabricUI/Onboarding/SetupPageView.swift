@@ -63,6 +63,8 @@ package final class SetupPageView: NSView {
     package var onAction: (SetupAction) -> Void = { _ in }
     /// What a field now holds, after each edit.
     package var onEdit: (SetupFieldID, String) -> Void = { _, _ in }
+    /// An entry a limited field refused (`SetupField.limit`): what it was, for the page to say.
+    package var onRefused: (SetupFieldID, RefusedEntry) -> Void = { _, _ in }
     /// The display options' contrast, which Fabric's own colours follow.
     package var contrast: ContrastSetting = .standard {
         didSet { rebuild() }
@@ -284,7 +286,8 @@ package final class SetupPageView: NSView {
     /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
     /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let view = SetupQuietButton(title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont)
+        let view = SetupQuietButton(
+            title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont, contrast: contrast)
         view.isEnabled = button.isEnabled
         bind(view, to: button.action)
         return view
@@ -450,7 +453,19 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? SetupSecureInput() : SetupTextInput()
+        let view: NSTextField
+        if field.kind == .secure {
+            let secure = SetupSecureInput()
+            if let limit = field.limit {
+                let id = field.id
+                secure.entryLimit = EntryLimit(characters: limit) { [weak self] refused in
+                    self?.onRefused(id, refused)
+                }
+            }
+            view = secure
+        } else {
+            view = SetupTextInput()
+        }
         view.isEditable = true
         view.isSelectable = true
         view.usesSingleLineMode = true
