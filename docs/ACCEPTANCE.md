@@ -159,6 +159,6 @@ never as failed, whatever its marks say.
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| L1 | kill -9 during a send: the message is sent once after relaunch. | not automated yet |
-| L2 | Offline: sends queue and go out on reconnect. | not automated yet |
+| L1 | kill -9 during a send: the message is sent once after relaunch. | `scripts/acceptance.sh --only L1`; needs an unlocked screen (the window is driven through Accessibility) |
+| L2 | Offline: sends queue and go out on reconnect. | `scripts/acceptance.sh --only L2`; needs an unlocked screen (the window is driven through Accessibility) |
 | L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3`; needs an unlocked screen (the window is driven through Accessibility) |
