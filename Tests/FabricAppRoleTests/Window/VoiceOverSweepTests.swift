@@ -86,10 +86,10 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(before.rail.map(\.label) == [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()])
         #expect(before.rail.map(\.selected) == [true, false, false])
-        #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
-        #expect(before.header.map(\.selected) == [true, false, false, false])
+        #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads()])
+        #expect(before.header.map(\.selected) == [true, false])
         #expect(after.rail.map(\.selected) == [false, true, false])
-        #expect(after.header.map(\.selected) == [false, true, false, false])
+        #expect(after.header.map(\.selected) == [false, true])
     }
 
     /// The members of the group named `group` in `window` as VoiceOver reads them now: label and selection.
