@@ -131,6 +131,8 @@ package final class MainWindowController: NSWindowController {
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
+    /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
+    var peopleTrust: PeopleTrustWatch?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
