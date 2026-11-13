@@ -1901,6 +1901,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Status line under the account's newest message while the keychain can't be written (DESIGN 3.12).
     case timelineWaitingKeychain
 
+    /// Delivery words of an own message the server is holding back for its rate limit: it is still on its way and goes by itself once the server's wait has passed (DESIGN 3.12.2).
+    case timelineSendingSlowed
+
     /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     case timelineFixTryAgain
 
@@ -2002,6 +2005,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5).
     case a11ySending
+
+    /// The ending of a pending message's VoiceOver label after 2 s while the server holds it back for its rate limit (DESIGN 3.12.5).
+    case a11ySendingSlowed
 
     /// The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5).
     case a11yNotDelivered
@@ -6415,6 +6421,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Waiting for the keychain"),
             ])
+        case .timelineSendingSlowed:
+            L10nTemplate(segments: [
+                .literal("Sending · The server asked Fabric to slow down"),
+            ])
         case .timelineFixTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
@@ -6577,6 +6587,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11ySending:
             L10nTemplate(segments: [
                 .literal("sending"),
+            ])
+        case .a11ySendingSlowed:
+            L10nTemplate(segments: [
+                .literal("sending, the server asked Fabric to slow down"),
             ])
         case .a11yNotDelivered:
             L10nTemplate(segments: [
@@ -14652,6 +14666,14 @@ package enum L10n {
         resolver.render(.timelineWaitingKeychain, arguments: [])
     }
 
+    /// Delivery words of an own message the server is holding back for its rate limit: it is still on its way and goes by itself once the server's wait has passed (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSendingSlowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSendingSlowed, arguments: [])
+    }
+
     /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     ///
     /// - Parameters:
@@ -14938,6 +14960,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11ySending(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11ySending, arguments: [])
+    }
+
+    /// The ending of a pending message's VoiceOver label after 2 s while the server holds it back for its rate limit (DESIGN 3.12.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11ySendingSlowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11ySendingSlowed, arguments: [])
     }
 
     /// The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5).

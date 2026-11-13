@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricJSON
 package import FabricStore
 
@@ -12,6 +12,15 @@ package enum IntentRecords {
         -> IntentLookup<IntentHeader>
     {
         IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
+    }
+
+    /// The failure class the last failed attempt of an intent's current step recorded, if it has one: what the window says
+    /// of a send that waits for a retry (a rate limit's wait is the server's, not a failure). A name this build does not
+    /// know reads as none.
+    package static func lastFailure(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureClassName?
+    {
+        try snapshot.query(IntentLastFailureQuery.byID, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
     }
 
     /// Whether the command whose intent is `id` was imported, by its `imported_command` tombstone (backbone 4.2): the

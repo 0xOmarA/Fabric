@@ -157,13 +157,24 @@ final class ScriptedEphemeralServer: RequestSender {
         state.withLock { $0.refusal = EphemeralRefusal(kind: kind, status: status) }
     }
 
+    /// Answers the next typing request 429 with `retryAfter` to wait, as a server's rate limit does.
+    func rateLimitNextTyping(retryAfter: Duration) {
+        state.withLock { $0.limit = retryAfter }
+    }
+
     /// Answers one request.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if let typing = endpoint as? SetTyping {
-            let refusal = state.withLock { state -> EphemeralRefusal? in
+            let (refusal, limit) = state.withLock { state -> (EphemeralRefusal?, Duration?) in
                 state.typing.append(ServedTyping(room: typing.roomId, typing: typing.request.typing, timeout: typing.request.timeout))
-                defer { state.refusal = nil }
-                return state.refusal
+                defer {
+                    state.refusal = nil
+                    state.limit = nil
+                }
+                return (state.refusal, state.limit)
+            }
+            if let limit {
+                throw .rateLimited(retryAfter: limit)
             }
             if let refusal {
                 throw .rejected(refusal.kind, status: refusal.status)
@@ -228,6 +239,8 @@ private struct EphemeralServerState {
     var parked: TrackedResumer<Void, Never>?
     /// A refusal for the next typing request.
     var refusal: EphemeralRefusal?
+    /// A rate limit's wait for the next typing request.
+    var limit: Duration?
 }
 
 /// A definitive rejection the server answers with.

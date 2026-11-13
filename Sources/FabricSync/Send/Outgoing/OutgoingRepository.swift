@@ -149,7 +149,7 @@ package struct OutgoingItem: Sendable, Equatable {
         queue =
             switch try IntentRecords.header(of: record.intent, in: snapshot) {
             case .noRow: .finished
-            case .found(let header): OutgoingQueueState(header)
+            case .found(let header): OutgoingQueueState(header, lastFailure: try IntentRecords.lastFailure(of: record.intent, in: snapshot))
             }
         source = .store
     }
@@ -173,6 +173,9 @@ package enum OutgoingQueueState: Sendable, Equatable {
     case waiting
     /// Running a step or waiting for its observation.
     case running
+    /// Waiting because the server refused its last attempt for its rate limit (429, `M_LIMIT_EXCEEDED`): it goes again
+    /// by itself once the wait the server named has passed, so it is on its way, never a failure.
+    case slowedByServer
     /// Parked for the user or for repair, with the reason.
     case parked(ParkReason)
     /// Failed for good, with the reason.
@@ -180,11 +183,12 @@ package enum OutgoingQueueState: Sendable, Equatable {
     /// The intent ended; the row waits for its placed event.
     case finished
 
-    /// The state of an intent row.
-    init(_ header: IntentHeader) {
+    /// The state of an intent row whose current step last failed with `lastFailure`, if it failed.
+    init(_ header: IntentHeader, lastFailure: FailureClassName?) {
         switch (header.state, header.parkReason, header.terminalReason) {
         case (.parked, .known(let reason), _): self = .parked(reason)
         case (.failed, _, .known(let reason)): self = .failed(reason)
+        case (.pending, _, _) where lastFailure == .rateLimited: self = .slowedByServer
         case (.pending, _, _): self = header.attempts > 0 ? .running : .waiting
         case (.awaitingObservation, _, _): self = .running
         case (.succeeded, _, _), (.cancelled, _, _), (.parked, _, _), (.failed, _, _): self = .finished
