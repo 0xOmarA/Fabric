@@ -373,37 +373,55 @@ class FirstSync:
         t = self.t
         app = t.launch(agent=False, extra_env={"FABRIC_APP_REPORT": str(self.report), "FABRIC_SIGNPOSTS": "on"})
         self.app = app
-        steps.sign_in(t, app, type("Through", (), {"url": self.proxy.url})(), self.user)
+        # The clock starts when the server lists the new device, before the first-run pages, which a person clicks
+        # through while the first sync runs: the store's marks are read by a poller of their own meanwhile.
+        steps.sign_in(t, app, type("Through", (), {"url": self.proxy.url})(), self.user, keep_first_run=True)
         start = time.monotonic()
         self.start_ns = uptime_ns()
         self.cpu["token"] = cpu_seconds(app.pid)
         want = joined(self.manifest)
         required = {"store60", "initialized", "all", "whole"}
         read_window = not kit.screen_locked() and not t.hidden
+        lock = threading.Lock()
+        stop = threading.Event()
+
+        def read_store() -> None:
+            while not stop.is_set():
+                now = time.monotonic() - start
+                count = listed(t)
+                seen = {"store60": count >= 60, "initialized": initialized(t), "all": count >= want}
+                with lock:
+                    for mark, reached in seen.items():
+                        if reached and mark not in self.marks:
+                            self.marks[mark] = now
+                    if "whole" not in self.marks and "initialized" in self.marks and whole(t):
+                        self.marks["whole"] = now
+                    if required <= set(self.marks):
+                        return
+                stop.wait(0.25)
+
+        poller = threading.Thread(target=read_store, name="first-sync-store", daemon=True)
+        poller.start()
+        steps.skip_first_run(t, app)
 
         def poll() -> bool:
             if not app.alive():
                 raise Fail(f"the app ended during its first sync (marks so far: {self.marks})")
-            now = time.monotonic() - start
-            count = listed(t)
-            if "store60" not in self.marks and count >= 60:
-                self.marks["store60"] = now
-            if "initialized" not in self.marks and initialized(t):
-                self.marks["initialized"] = now
-            if "all" not in self.marks and count >= want:
-                self.marks["all"] = now
-            if "whole" not in self.marks and "initialized" in self.marks and whole(t):
-                self.marks["whole"] = now
             if read_window and "window" not in self.marks and window_rooms(app) >= window_rows:
-                self.marks["window"] = time.monotonic() - start
-            return required <= set(self.marks)
+                with lock:
+                    self.marks["window"] = time.monotonic() - start
+            with lock:
+                return required <= set(self.marks)
 
         try:
             t.wait(f"the first sync of {want} rooms (60 listed, every room listed, store initialized, no snapshot "
                    f"pending)", poll, timeout, interval=0.5)
         except Fail:
+            stop.set()
             raise Fail(f"the first sync of {want} rooms did not finish within {timeout:g} s (store lists {listed(t)} "
                        f"rooms, initialized: {initialized(t)}, whole: {whole(t)}, marks {self.marks})") from None
+        stop.set()
+        poller.join(5)
         self.cpu["synced"] = cpu_seconds(app.pid)
         self.end_ns = uptime_ns()
         if "window" not in self.marks and read_window:
