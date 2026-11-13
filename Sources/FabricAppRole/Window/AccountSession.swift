@@ -85,6 +85,8 @@ package final class AccountSession {
     package let mediaInterest: RepositoryMediaInterest
     /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
     package let inlineImages: RepositoryInlineImages
+    /// The timeline's link previews and their images, from the account's media repository (ES 1.5.8).
+    package let linkPreviews: RepositoryLinkPreviews
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
@@ -213,6 +215,8 @@ package final class AccountSession {
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
+        linkPreviews = RepositoryLinkPreviews(
+            previews: surface.media.repository, files: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
@@ -235,7 +239,9 @@ package final class AccountSession {
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
             preferences: context.settings.preferences)
-        health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
+        health = AccountHealthBanner(
+            account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
+            fullAccount: { capabilities.current.tokenAccess == .member })
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -316,7 +322,7 @@ package final class AccountSession {
                 case .unnamed: return lookup
                 }
             } catch {
-                Log.ui.error("a member's stored name could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored name could not be read: \(cases: error)")
                 return lookup
             }
         }
@@ -348,7 +354,7 @@ package final class AccountSession {
                 case .unnamed: return profile
                 }
             } catch {
-                Log.ui.error("a member's stored profile could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a member's stored profile could not be read: \(cases: error)")
                 return profile
             }
         }
@@ -424,7 +430,7 @@ package final class AccountSession {
             capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
             creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
-            Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored server facts unreadable for capabilities: \(cases: error)")
         }
     }
 
@@ -740,7 +746,7 @@ package final class AccountSession {
             do {
                 try await selection.select(kept, of: account)
             } catch {
-                Log.ui.error("the selection could not be kept: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the selection could not be kept: \(cases: error)")
             }
         }
     }
@@ -785,7 +791,7 @@ package final class AccountSession {
                         do {
                             try await actions.accept(room)
                         } catch {
-                            Log.ui.error("an invite's acceptance could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's acceptance could not be recorded: \(cases: error)")
                         }
                     }
                 },
@@ -795,7 +801,7 @@ package final class AccountSession {
                         do {
                             end = try await actions.decline(room)
                         } catch {
-                            Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                            Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
                             inform(RoomAdminCopy.failure(.storage))
                             return
                         }
@@ -815,7 +821,7 @@ package final class AccountSession {
                             do {
                                 try await actions.knock(room, via: via, reason: text.isEmpty ? .none : .stated(text))
                             } catch {
-                                Log.ui.error("a request to join could not be recorded: \(String(describing: error), privacy: .public)")
+                                Log.ui.error("a request to join could not be recorded: \(cases: error)")
                                 inform(RoomAdminCopy.failure(.storage))
                             }
                         }

@@ -47,7 +47,7 @@ nonisolated package struct SignOutRisk: Sendable, Equatable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try read(in: snapshot) }.value
         } catch {
-            Log.backup.error("the keys a sign-out would lose could not be read: \(String(describing: error), privacy: .public)")
+            Log.backup.error("the keys a sign-out would lose could not be read: \(cases: error)")
             return nil
         }
     }

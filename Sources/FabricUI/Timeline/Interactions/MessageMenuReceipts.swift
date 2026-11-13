@@ -279,7 +279,7 @@ package final class MessageMenuReceipts {
     /// Whether `content` is a message: text, media, a location, a poll, or an encrypted message not shown yet.
     private static func isMessage(_ content: TimelineItemContent) -> Bool {
         switch content {
-        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable: true
+        case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice: true
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
             false
         }

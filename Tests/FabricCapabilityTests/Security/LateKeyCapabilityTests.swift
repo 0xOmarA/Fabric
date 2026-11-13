@@ -1,0 +1,69 @@
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A Mac that joins a conversation already under way, and a key that comes late, through the app as it ships against
+/// real tuwunel. Bob is a nio client whose sync key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`) encrypt with
+/// nio's own Megolm session and Olm channel: one send keeps the session's key from the new Mac, a later command sends
+/// it, so when the key arrives is decided by the peer and not by Fabric.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct LateKeyCapabilityTests {
+    /// Alice signs in on a new Mac while her phone and Bob talk; Bob's next message reaches the Mac without its key, and
+    /// the row says the key has not arrived yet, never Bob's words; once Bob's device sends the key, the same row shows
+    /// his words, and the message from before the Mac still says it predates it.
+    @Test func aNewMacShowsWaitingForALateKeyThenTheMessage() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let bob = try await peers.person(prefix: "bob", keyDelivery: true)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice)
+            let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
+            try await phone.sync()
+            try await bob.sync()
+            let before = try await bob.sendText("Before the new Mac", to: room)
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let mac = try app.device
+
+            // Act
+            let late = try await bob.nio.peer.send(
+                "ext_sync_send_withheld",
+                [
+                    "room": .string(room.rawValue), "count": 1, "bodies": ["After the Mac joined"], "user_id": .string(alice.userID.rawValue),
+                    "device_id": .string(mac.rawValue),
+                ])
+            let sent = try late.member("sent").elements()
+            let event = try #require(try sent.first?.decode(EventId.self, at: "event_id"))
+            let session = try #require(try sent.first?.decode(String.self, at: "session_id"))
+            try await app.settle("the late message waiting for its key") {
+                if case .undecryptable(_, .keyNotYetReceived) = (try? app.shownItem(event))?.content { true } else { false }
+            }
+            let waitingLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
+            let beforeRow = try app.shownItem(before)?.content
+            let released = try await bob.nio.peer.send(
+                "ext_sync_release_held",
+                ["session_ids": [.string(session)], "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
+            try await app.settle("the late message readable") { (try? app.shownMessages().contains { $0.event == event }) == true }
+
+            // Assert
+            #expect(waitingLabel.contains("hasn't shared the key to this message yet"))
+            #expect(!waitingLabel.contains("After the Mac joined"))
+            if case .undecryptable(_, let reason) = beforeRow {
+                #expect(reason == .sentBeforeThisDevice)
+            } else {
+                Issue.record("the message from before the Mac is not undecryptable: \(String(describing: beforeRow))")
+            }
+            #expect(try released.decode(Int.self, at: "released") == 1)
+            #expect(try app.shownMessages().first { $0.event == event }?.text == "After the Mac joined")
+        }
+    }
+}

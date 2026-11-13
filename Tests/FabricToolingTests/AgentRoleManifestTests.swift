@@ -30,7 +30,8 @@ struct AgentRoleManifestTests {
     }
 
     /// L15 on the checked-in repository: `Sources/Fabric/` passes the rule, and the dispatch file names nothing but
-    /// the two role libraries, `LaunchRole`, the command line and the two role entry points.
+    /// the two role libraries, `SuiteIsolation` (whose refusal of a test copy without its own data folder is the first
+    /// statement), `LaunchRole`, the command line and the two role entry points.
     @Test func dispatcherReferencesOnlyRoleEntryPoints() async throws {
         // Arrange
         let dispatch = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Sources/Fabric/main.swift"), encoding: .utf8)
@@ -42,7 +43,8 @@ struct AgentRoleManifestTests {
         // Assert
         #expect(lint.status == 0)
         #expect(!lint.standardOutput.contains("L15"))
-        #expect(names == ["AgentRole", "AppRole", "CommandLine", "FabricAgentRole", "FabricAppRole", "LaunchRole"])
+        #expect(names == ["AgentRole", "AppRole", "CommandLine", "FabricAgentRole", "FabricAppRole", "LaunchRole", "SuiteIsolation"])
+        #expect(dispatch.split(separator: "\n").first { !$0.isEmpty && !$0.hasPrefix("import ") } == "SuiteIsolation.refuseUnlessIsolated()")
         #expect(dispatch.contains("case .agent: AgentRole.run()"))
         #expect(dispatch.contains("case .app: AppRole.run()"))
     }

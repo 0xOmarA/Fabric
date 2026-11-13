@@ -76,7 +76,7 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
             case .exhausted(let resetsAt): return .refused(retryAfter: .milliseconds(max(1_000, resetsAt.milliseconds - now.milliseconds)))
             }
         } catch {
-            Log.agentAccess.error("an agent-access quota could not be charged: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access quota could not be charged: \(cases: error)")
             return .refused(retryAfter: .seconds(1))
         }
     }
@@ -89,7 +89,7 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
         do {
             try await store.refundAccessQuotas(Self.charges(of: receipt, at: at))
         } catch {
-            Log.agentAccess.error("an agent-access quota could not be given back: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access quota could not be given back: \(cases: error)")
         }
     }
 
@@ -119,7 +119,7 @@ package struct AgentStoreQuotas: DailyQuotaLedger, UploadQuota {
             case .exhausted(let resetsAt): return .refused(retryAfter: .milliseconds(max(1_000, resetsAt.milliseconds - now.milliseconds)))
             }
         } catch {
-            Log.agentAccess.error("an agent-access quota could not be charged: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an agent-access quota could not be charged: \(cases: error)")
             return .refused(retryAfter: .seconds(1))
         }
     }

@@ -312,7 +312,7 @@ package final class RepliesBarView: NSView {
         }
     }
 
-    /// Shows or hides the hover state (the row also calls this for a keyboard-selected root).
+    /// Shows or hides the hover state.
     package func setHovered(_ hovered: Bool) {
         guard hovered != self.hovered, style == .bar || !hovered else {
             return
@@ -327,14 +327,26 @@ package final class RepliesBarView: NSView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
 
+    /// The pointer is at `point` (window coordinates): the bar shows its hover where the pointer is over it and a click
+    /// there would reach it, so not under the next message's hover bar, which rises over this bar's lower part, nor under
+    /// anything else lying over it.
+    private func pointerIsAt(_ point: CGPoint) {
+        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point))
+    }
+
     /// The pointer entered.
     override package func mouseEntered(with event: NSEvent) {
-        setHovered(true)
+        pointerIsAt(event.locationInWindow)
+    }
+
+    /// The pointer moved over the bar, onto or off a part something else covers.
+    override package func mouseMoved(with event: NSEvent) {
+        pointerIsAt(event.locationInWindow)
     }
 
     /// The pointer left.
@@ -350,12 +362,14 @@ package final class RepliesBarView: NSView {
         onActivate()
     }
 
-    /// VoiceOver and Full Keyboard Access open the thread.
+    /// VoiceOver and Full Keyboard Access open the thread, once the press has been answered: the card opening changes
+    /// the window while the press waits for its answer (`TimelineMessageElement.afterAnswering`).
     override package func accessibilityPerformPress() -> Bool {
         guard style == .bar else {
             return false
         }
-        onActivate()
+        let activate = onActivate
+        TimelineMessageElement.afterAnswering { activate() }
         return true
     }
 

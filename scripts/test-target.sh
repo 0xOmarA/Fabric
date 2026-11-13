@@ -12,7 +12,8 @@
 # bundle and the library targets it depends on, and then runs each bundle the way scripts/test.sh's unit suite runs a
 # bundle: through SwiftPM's swiftpm-testing-helper, with the testing frameworks and the build's products on the
 # loader's paths, and with TMPDIR and the test scratch root in a folder of .build/test-tmp that is deleted when the run
-# ends. Arguments after `--` go to every bundle's helper as they are: --filter PATTERN, --skip PATTERN,
+# ends. The executables a target's tests start from the build products are built with it (`RUNTIME_EXECUTABLES`). Arguments
+# after `--` go to every bundle's helper as they are: --filter PATTERN, --skip PATTERN,
 # --repetitions N. A bundle that the filter leaves without tests says so and does not fail the run, unless no bundle
 # ran a test (exit 69, as Swift Testing exits). The opt-in suites stay off (their tests check FABRIC_OPT_IN_SUITE,
 # which this never sets); the calls and wire-bytes suites are skipped as `unit` skips them. --build-only builds and
@@ -49,9 +50,22 @@ for target in "${TARGETS[@]}"; do
     [[ -d "$REPO_ROOT/Tests/$target" || "$target" == FabricPlatformChecks ]] || fail "$target is not a test target (no Tests/$target)"
 done
 
+# The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]`, as scripts/test.sh's table of
+# the same name: FabricHost (through `HostExecutable` and FABRIC_HOST_BIN), the app beside it, and the programs a test
+# finds beside its own test bundle (the bridge). `swift build --target` builds none of them, so each is built with its
+# target, and a test never runs a program older than the code it checks or fails for one this folder never built;
+# FabricToolingTests' TestTargetProductsTests checks both tables against the targets' sources.
+RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge")
+
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 for target in "${TARGETS[@]}"; do
     swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --target $target failed"
+    for entry in "${RUNTIME_EXECUTABLES[@]}"; do
+        [[ "${entry%%:*}" == "$target" ]] || continue
+        for product in ${entry#*:}; do
+            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --product $product failed"
+        done
+    done
 done
 [[ $BUILD_ONLY -eq 0 ]] || exit 0
 BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"

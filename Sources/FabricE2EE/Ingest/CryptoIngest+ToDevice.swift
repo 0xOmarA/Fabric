@@ -35,6 +35,10 @@ extension CryptoIngest {
             }
         }
         summary.lateKeys = try decryption.decryptWaiting(waiting, in: &txn)
+        // Every sync response runs this step; a response with nothing to count writes no kept line (backbone 7.1).
+        guard summary.reportsAnything else {
+            return summary
+        }
         Log.crypto.notice(
             "to-device batch: \(summary.decrypted, privacy: .public) decrypted, \(summary.duplicates, privacy: .public) duplicates, \(summary.undecryptable, privacy: .public) undecryptable, \(summary.discarded, privacy: .public) discarded, \(summary.plaintext, privacy: .public) plaintext, \(summary.roomKeys, privacy: .public) room keys, \(summary.forwardedKeys, privacy: .public) forwarded keys, \(summary.withheldNotices, privacy: .public) withheld notices"
         )
@@ -74,7 +78,7 @@ extension CryptoIngest {
         switch try OlmSessionManager.decrypt(ciphertext, from: senderKey, account: account, in: &txn) {
         case .failed(let failure):
             summary.undecryptable += 1
-            Log.crypto.notice("olm message undecryptable: \(String(describing: failure), privacy: .public)")
+            Log.crypto.notice("olm message undecryptable: \(cases: failure)")
             _ = try repair.trigger(peer: senderKey, user: event.sender, at: context.serverTime, in: &txn)
         case .decrypted(let inbound):
             if case .oneTime = inbound.consumed {
@@ -99,7 +103,7 @@ extension CryptoIngest {
         case .success(let resolved):
             resolution = resolved
         case .failure(let rejection):
-            Log.crypto.notice("decrypted to-device payload refused: \(String(describing: rejection), privacy: .public)")
+            Log.crypto.notice("decrypted to-device payload refused: \(cases: rejection)")
             summary.discarded += 1
             return
         }

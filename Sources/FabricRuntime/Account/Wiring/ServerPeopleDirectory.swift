@@ -35,10 +35,13 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
     /// Up to `limit` people of the server's user directory matching `term`.
     package func searchDirectory(_ term: UserText, limit: Int) async throws(PeopleDirectoryFailure) -> [DirectoryPerson] {
         let request = SearchUserDirectoryRequest(searchTerm: term.revealForDisplay(), limit: Int64(clamping: limit))
-        let options = ReadOptions(base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()))
+        let options = ReadOptions(
+            base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()), retry: .waitOutRateLimits)
         do {
             let received = try await sender.read(SearchUserDirectory(request: request), scope: .account(account), options: options)
-            return received.value.results.map { DirectoryPerson(user: $0.userId, displayName: $0.displayName.map(UserText.init)) }
+            return received.value.results.map {
+                DirectoryPerson(user: $0.userId, displayName: $0.displayName.map(UserText.init), photo: $0.avatarUrl.flatMap { try? MxcUri($0) })
+            }
         } catch {
             throw Self.directoryFailure(error)
         }

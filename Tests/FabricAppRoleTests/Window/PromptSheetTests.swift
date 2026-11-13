@@ -1,6 +1,8 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricRichText
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -94,6 +96,43 @@ struct PromptSheetTests {
         #expect(afterInvalid.detail == AppCopy.newMessageInvalid)
         #expect(afterInvalid.people.isEmpty)
         #expect(people == [.person(try UserId("@alex:example.org"))])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// Add Link is Slack's Add link sheet: Text holding the selection and Link, labelled for VoiceOver, the focus in
+    /// Link since the text is there; an address Fabric can't link to keeps the sheet open and says why under the
+    /// fields; a usable one answers the words and the address once and ends the sheet.
+    @Test func addLinkAsksForTheWordsAndTheAddress() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        var links: [LinkAnswer] = []
+        _ = prompts.askForLink(text: "release notes", on: window) { links.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let words = try #require(sheet.fields.first)
+        let address = try #require(sheet.fields.last)
+
+        // Act
+        let labels = sheet.fields.map { $0.field.accessibilityLabel() }
+        let focused = sheet.window.initialFirstResponder === address.field
+        address.field.stringValue = "javascript:alert(1)"
+        sheet.confirmButton?.performClick(nil)
+        let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
+        words.field.stringValue = "notes"
+        address.field.stringValue = "https://example.org/notes"
+        sheet.confirmButton?.performClick(nil)
+
+        // Assert
+        #expect(sheet.fields.count == 2)
+        #expect(words.field.stringValue == "notes")
+        #expect(labels == [L10n.composerLinkText(), L10n.composerLinkAddress()])
+        #expect(focused)
+        #expect(sheet.confirmButton?.title == L10n.composerLinkApply())
+        #expect(afterInvalid.held == 1)
+        #expect(afterInvalid.error == L10n.composerLinkInvalid())
+        #expect(afterInvalid.links.isEmpty)
+        #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
         #expect(sheets.sheets.isEmpty)
     }
 

@@ -146,7 +146,7 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
             }
         case (.send, .withheld(let refusal)):
             Log.identity.notice(
-                "account operation \(Operation.kindID, privacy: .public) withheld by the server: \(String(describing: refusal), privacy: .public)")
+                "account operation \(Operation.kindID, privacy: .public) withheld by the server: \(cases: refusal)")
             return .failed(.notPermittedByServer)
         case (.send, .accepted):
             switch Operation.confirmation {

@@ -94,6 +94,8 @@ struct SendDriver: Sendable {
                 return .blocked(block)
             case .notEncrypted(let decision):
                 return .notEncrypted(decision)
+            case .failed(let failure):
+                throw SendDriverError.notSent("the shares could not be prepared: \(failure)")
             }
         }
     }

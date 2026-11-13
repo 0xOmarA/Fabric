@@ -152,7 +152,7 @@ extension LedgerOrigin {
     /// rebuild or an initial login's skeleton (which sets the horizon above everything it places).
     var writesArrivals: Bool {
         switch self {
-        case .stream, .gapFillPage, .visibleGap, .otherPagination: true
+        case .stream, .gapFillPage, .visibleGap, .otherPagination, .unignoreRefetch: true
         case .initialSkeleton, .job, .other: false
         }
     }

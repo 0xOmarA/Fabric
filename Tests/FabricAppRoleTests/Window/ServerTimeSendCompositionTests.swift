@@ -1,9 +1,11 @@
+import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -32,8 +34,11 @@ struct ServerTimeSendCompositionTests {
     nonisolated static let encryptedSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.encrypted/"
     /// Where a plaintext event would be sent.
     nonisolated static let plaintextSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.message/"
-    /// Where the identity gate's rollback marker is read and written, as the request path carries it.
-    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_marker."
+    /// Where the identity gate's rollback markers are read and written, as the request path carries it: the account's one
+    /// document of every device's marker (`app.fabric.rollback_markers`).
+    nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_markers"
+    /// The account's devices as the server lists them, which the gate's marker edit reads to drop departed devices.
+    nonisolated static let devicesPath = "/_matrix/client/v3/devices"
     /// The owner's key upload, the first answer of a launch.
     nonisolated static let keyUpload = "/_matrix/client/v3/keys/upload"
     /// One day.
@@ -118,19 +123,46 @@ struct ServerTimeSendCompositionTests {
         #expect(sessions.count == 3 && sessions[2] != sessions[1], "sessions \(sessions)")
     }
 
+    /// A session created on the server's clock is not used once the server's `Date` stops coming: after a relaunch
+    /// behind a proxy that drops it, the Mac's clock stands in and cannot tell that session's age, so the next send gets
+    /// a new session, well within the room's week-long period.
+    @Test func sessionFromTheServersClockRotatesOnceTheMacStandsIn() async throws {
+        // Arrange
+        let open = try await Self.launch(.dayBehind)
+        _ = try await Self.send("dated", in: open, expecting: 1)
+        await open.close()
+        Self.patterns.forEach { open.scene.server.shape($0, .withoutDate) }
+        let again = await Self.relaunch(open)
+
+        // Act
+        let sent = try await Self.send("undated", in: again, expecting: 2)
+        let sessions = Self.sessions(in: again)
+        let phases = (try? await again.session.surface.echoes.echoes(in: Self.room).map(\.phase)) ?? []
+        let seen = again.scene.server.exchanges.suffix(25).map { "\($0.request.method.rawValue) \($0.request.path) \($0.disposition)" }
+        await again.close()
+
+        // Assert
+        #expect(sent, "items \(phases), seen \(seen)")
+        #expect(sessions.count == 2 && sessions[0] != sessions[1])
+    }
+
     /// The requests the scene's server answers and their `Date` is shaped on.
     nonisolated static let patterns: [RequestPattern] = [
         RequestPattern(.get, pathPrefix: markerPrefix), RequestPattern(.put, pathPrefix: markerPrefix),
         RequestPattern(.post, keyUpload), RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/"),
         RequestPattern(.post, "/_matrix/client/v3/keys/query"), RequestPattern(.post, "/_matrix/client/v3/keys/claim"),
         RequestPattern(.put, pathPrefix: encryptedSend), RequestPattern(.get, "/_matrix/client/v3/room_keys/version"),
-        RequestPattern(.get, "/_matrix/client/v1/auth_metadata"),
+        RequestPattern(.get, "/_matrix/client/v1/auth_metadata"), RequestPattern(.get, devicesPath),
     ]
 
     /// The window over an encrypted room the account shares with Alice, whose device its store knows, every answer's
     /// `Date` shaped as `header` says, launched and owned, the key upload answered. The room rotates its session after
-    /// `rotationMilliseconds` when given, after the spec's week otherwise.
-    static func launch(_ header: Header, rotationMilliseconds: Int? = nil) async throws -> OpenWindow {
+    /// `rotationMilliseconds` when given, after the spec's week otherwise. With `markers` off nothing answers the identity
+    /// gate's marker, so the gate never confirms and the upload is not waited for; the requests of `held` get no answer
+    /// at all, and the upload is not waited for either.
+    static func launch(
+        _ header: Header, rotationMilliseconds: Int? = nil, markers: Bool = true, held: [RequestPattern] = []
+    ) async throws -> OpenWindow {
         let alice = try await AliceDevice.make()
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
@@ -140,10 +172,35 @@ struct ServerTimeSendCompositionTests {
         try await scene.join([SceneRoom(room: room, name: "Room 0", state: [encryption])], in: account.key)
         try await alice.know(in: scene, account: account.key)
         let server = scene.server
+        if markers {
+            answerMarkers(on: server)
+        }
+        serve(server, alice: alice, device: account.deviceId)
+        for pattern in patterns {
+            let shapings = pattern == RequestPattern(.post, keyUpload) ? header.shapings.first : header.shapings.later
+            shapings.forEach { server.shape(pattern, $0) }
+        }
+        held.forEach { server.hold($0) }
+        let open = await start(scene, account: account)
+        guard markers, held.isEmpty else {
+            return open
+        }
+        let upload = RequestPattern(.post, keyUpload)
+        await scene.settle { !server.exchanges(matching: upload).contains { $0.disposition == .parked } && !server.exchanges(matching: upload).isEmpty }
+        return open
+    }
+
+    /// Makes `server` keep the identity gate's rollback-marker document as a server keeps account data.
+    static func answerMarkers(on server: MemoryHomeserver) {
         let markers = MarkerRoute()
         for pattern in patterns.prefix(2) {
             server.addRoute(MemoryRoute("test.rollbackMarker", serving: pattern) { request, _ in markers.respond(to: request) })
         }
+    }
+
+    /// Makes `server` answer the key requests, the sends and the background reads of the scene from now on, as a
+    /// spec-following server with Alice's device listed, no one-time key to claim and the account's own `device` listed answers them.
+    static func serve(_ server: MemoryHomeserver, alice: AliceDevice, device: DeviceId) {
         server.addRoute(
             MemoryRoute("test.send", serving: RequestPattern(.put, pathPrefix: encryptedSend)) { request, _ in
                 .answer(.response(.ok(["event_id": .string(Self.eventId(of: request.path))])))
@@ -153,18 +210,11 @@ struct ServerTimeSendCompositionTests {
             .response(.ok(["one_time_keys": [:], "failures": [:]])),
             .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version")),
             .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")),
+            .response(.ok(["devices": [["device_id": device.jsonValue()]]])),
         ]
         for (pattern, outcome) in zip(patterns.dropFirst(2).filter({ $0 != RequestPattern(.put, pathPrefix: encryptedSend) }), outcomes) {
             server.answerAlways(pattern, with: outcome)
         }
-        for pattern in patterns {
-            let shapings = pattern == RequestPattern(.post, keyUpload) ? header.shapings.first : header.shapings.later
-            shapings.forEach { server.shape(pattern, $0) }
-        }
-        let open = await start(scene, account: account)
-        let upload = RequestPattern(.post, keyUpload)
-        await scene.settle { !server.exchanges(matching: upload).contains { $0.disposition == .parked } && !server.exchanges(matching: upload).isEmpty }
-        return open
     }
 
     /// The window of `account` launched on `scene` and owned.
@@ -176,6 +226,42 @@ struct ServerTimeSendCompositionTests {
         let open = OpenWindow(scene: scene, composition: composition, run: run, account: account, rooms: [room])
         await open.waitUntilOwned()
         return open
+    }
+
+    /// The window launched again on `open`'s scene after its run quit, as a person relaunches the app, and owned; what
+    /// the scene waits on when the account is not owned at rest.
+    static func relaunch(_ open: OpenWindow) async -> OpenWindow {
+        let milestones = RecordedMilestones()
+        let composition = open.scene.composition(recording: milestones)
+        let run = open.scene.launch(composition)
+        let again = OpenWindow(scene: open.scene, composition: composition, run: run, account: open.account, rooms: open.rooms)
+        let account = open.account.key
+        var owned = false
+        for _ in 0..<120 where !owned {
+            _ = await open.scene.settleEnding { milestones.index(of: "runtimeStarted") != nil }
+            if let coordinator = composition.process?.runtime.coordinator {
+                owned = await coordinator.runtime(of: account) != nil
+            }
+            if !owned {
+                await open.scene.time.advance(by: .seconds(1))
+            }
+        }
+        #expect(owned, "not owned after a relaunch (phase \(composition.phase), runtime started \(milestones.index(of: "runtimeStarted") != nil)): \(open.scene.time.report)")
+        return again
+    }
+
+    /// Submits a text message as the composer does and returns its transaction.
+    static func submit(_ body: String, in open: OpenWindow) async throws -> TransactionId {
+        let send = SendRoomEventCommand(
+            room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        return send.transaction
+    }
+
+    /// The encrypted sends of `transaction` the server received, retries included.
+    static func puts(of transaction: TransactionId, in open: OpenWindow) -> Int {
+        open.scene.server.exchanges(matching: RequestPattern(.put, encryptedSend + transaction.rawValue)).count
     }
 
     /// Submits a text message as the composer does and reports whether the server then received `count` messages

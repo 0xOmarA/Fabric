@@ -10,7 +10,7 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The threads panel composed into the production window (DC 8.5, 9.6; ES 1.8.2; threads_list.yaml): View › Threads
+/// The Threads tab composed into the production window (DC 8.5, 9.6; ES 1.8.2; threads_list.yaml): View › Threads
 /// builds `ThreadListModel` over the shown account's `LeaseThreads` (`AccountSurface.threads`), which asks the lease's
 /// `ThreadLoader` (`AccountRuntime.threadLoader`) for `GET /_matrix/client/v1/rooms/{roomId}/threads?include=all`
 /// with the account's credential; the page commits through the lease's writer and the panel's rows, read from the
@@ -40,10 +40,11 @@ struct ThreadListCompositionTests {
         }
         await open.waitUntilOwned()
         open.session.open(Self.room, origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == Self.room.rawValue }
 
         // Act
         open.window.perform(.threads)
-        let threads = open.window.inspector.shown as? ThreadListViewController
+        let threads = open.window.threadsTab
         await open.scene.settle {
             threads?.displayed.count == 1 || Self.cannotList(threads?.model?.fetch, requests: open.scene.transport.count(.get, Self.threadsPath))
         }

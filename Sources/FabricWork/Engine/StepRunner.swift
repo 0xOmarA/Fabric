@@ -262,7 +262,7 @@ struct StepRunner: Sendable {
                 effect: .bookkeeping)
             return AppliedTransition.entered(step: target)
         }
-        Log.intents.info("intent \(header.id.description, privacy: .public) rebased to \(target, privacy: .public)")
+        Log.intents.info("intent \(header.id, privacy: .public) rebased to \(target, privacy: .public)")
         return moved.completion(whenApplied: .advanced(.preparedHere))
     }
 

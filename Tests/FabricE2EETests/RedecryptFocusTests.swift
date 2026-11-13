@@ -30,7 +30,7 @@ struct RedecryptFocusTests {
     @Test func redecryptionTakesEveryShownTimelinesSessionsFirst() async throws {
         // Arrange
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "store")), account: Self.account)
-        let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, E2EEModule.self])
+        let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, E2EEModule.self, BindingStandInModule.self])
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: TestKey(), feed: ChangeFeed())

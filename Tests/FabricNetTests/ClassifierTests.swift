@@ -117,11 +117,12 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("write truncated", .transportError(.badServerResponse, .started), effect: .nonIdempotentWrite, expected: .failure(.outcomeUnknown(.truncatedResponse))),
     ]
 
-    /// Rate limits: status first, then the error code; the header wins over the body.
+    /// Rate limits: status first, then the error code; the longer of the header and the body.
     static let rateLimits: [ClassifierCase] = [
         row("nginx HTML 429 with Retry-After", response(429, headers: ["Content-Type": "text/html", "Retry-After": "30"], body: "<html>Too Many Requests</html>"), expected: .failure(.rateLimited(retryAfter: .seconds(30)))),
         row("tuwunel M_LIMIT_EXCEEDED", response(429, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":2000}"#), expected: .failure(.rateLimited(retryAfter: .milliseconds(2000)))),
         row("header wins over retry_after_ms", response(429, headers: ["Content-Type": "application/json", "Retry-After": "7"], body: #"{"errcode":"M_LIMIT_EXCEEDED","retry_after_ms":2000}"#), expected: .failure(.rateLimited(retryAfter: .seconds(7)))),
+        row("retry_after_ms longer than the header", response(429, headers: ["Content-Type": "application/json", "Retry-After": "10"], body: #"{"errcode":"M_LIMIT_EXCEEDED","retry_after_ms":12500}"#), expected: .failure(.rateLimited(retryAfter: .milliseconds(12_500)))),
         row("M_LIMIT_EXCEEDED with status 400", response(400, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_LIMIT_EXCEEDED"}"#), expected: .failure(.rateLimited(retryAfter: nil))),
         row("bare 429", response(429), expected: .failure(.rateLimited(retryAfter: nil))),
     ]

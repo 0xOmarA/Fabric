@@ -159,7 +159,10 @@ package struct QueryKeysKind: IntentKind {
         case (.changesUnavailable, _):
             try TrackedUserStore.markAllDirty(in: &txn)
         case (.devices(let result, let validation), .querying(let batch)):
+            // The own list's answer may make this device's key requests answerable (`KeyReRequests`).
+            let before = try KeyReRequests.askable(of: device, in: txn)
             _ = try DeviceQueryApplication.apply(result, to: batch, validation: validation, in: &txn)
+            try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: device, in: txn), in: &txn)
             try answers.deviceListsAnswered(batch.map(\.user), in: &txn)
         case (.devices, .idle), (.devices, .changesSince):
             return .failed(.localFault)

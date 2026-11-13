@@ -31,7 +31,7 @@ extension MainWindowController {
                 do {
                     try await actions.redact(event, in: timeline.room, reason: .none)
                 } catch {
-                    Log.ui.error("a deletion could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a deletion could not be recorded: \(cases: error)")
                 }
             }
         }
@@ -54,7 +54,7 @@ extension MainWindowController {
             do {
                 try await actions.retryOutgoing(transaction, in: timeline.room)
             } catch {
-                Log.ui.error("a retry could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a retry could not be recorded: \(cases: error)")
             }
         }
     }
@@ -69,7 +69,7 @@ extension MainWindowController {
             do {
                 try await actions.discardOutgoing(transaction, in: timeline.room)
             } catch {
-                Log.ui.error("an unsent message could not be dropped: \(String(describing: error), privacy: .public)")
+                Log.ui.error("an unsent message could not be dropped: \(cases: error)")
             }
         }
     }
@@ -88,7 +88,7 @@ extension MainWindowController {
             do throws(StoreFailure) {
                 people = try await held.people()
             } catch {
-                Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the people a held message waits for could not be read: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 return
             }
@@ -153,7 +153,7 @@ extension MainWindowController {
                 try await actions.sendAnyway(transaction, in: timeline.room, accepting: users)
                 self?.statistics.heldSendsReleased += 1
             } catch {
-                Log.ui.error("Send Anyway could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("Send Anyway could not be recorded: \(cases: error)")
                 ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
             }
         }
@@ -221,6 +221,8 @@ extension MainWindowController {
             switch await session.surface.links.directChat(with: user) {
             case .existing(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .unreadable:
+                session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
                 guard self.offered(.startDirectChat, in: session) else {
                     return

@@ -21,6 +21,9 @@ internal import Synchronization
 ///    removed only when it is a socket;
 /// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
+/// Once it listens, it tells the application an assistive client reads it (`SuiteDriverCommands.announceClient`), as
+/// VoiceOver does, so SwiftUI has built the accessibility tree of its hosted content before the first request.
+///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
 /// order it arrived; an action that follows its answer runs in the main queue's next turn, so the next request sees
@@ -63,22 +66,22 @@ package final class SuiteDriverListener: Sendable {
     /// The socket's path.
     package let socket: URL
 
-    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application;
-    /// refuses as `Refusal` says.
+    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application and
+    /// switching `attention`'s stand-in, if it has one; refuses as `Refusal` says.
     @MainActor
-    package static func start(socket: URL, root: URL, bundle: Bundle) throws(Refusal) -> SuiteDriverListener {
+    package static func start(socket: URL, root: URL, bundle: Bundle, attention: AttentionReading = .observed) throws(Refusal) -> SuiteDriverListener {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             throw .notATestCopy
         }
         guard !Channel.allCases.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
             throw .personalIdentity
         }
-        return try SuiteDriverListener(socket: socket, root: root)
+        return try SuiteDriverListener(socket: socket, root: root, attention: attention)
     }
 
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
-    init(socket: URL, root: URL) throws(Refusal) {
+    init(socket: URL, root: URL, attention: AttentionReading) throws(Refusal) {
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
         let defaults = Channel.allCases.compactMap { try? FabricPaths.standard(for: $0).root.path(percentEncoded: false) }
@@ -127,7 +130,7 @@ package final class SuiteDriverListener: Sendable {
                 return
             }
             connection.start(queue: queue)
-            Self.receive(on: connection, buffer: Data(), pid: pid)
+            Self.receive(on: connection, buffer: Data(), pid: pid, attention: attention)
         }
         listener.stateUpdateHandler = { state in
             switch state {
@@ -139,12 +142,13 @@ package final class SuiteDriverListener: Sendable {
                 }
                 restricted.flag.withLock { $0 = true }
             case .failed(let error):
-                Log.platform.error("the suite driver's socket failed: \(String(describing: error), privacy: .public)")
+                Log.platform.error("the suite driver's socket failed: \(cases: error)")
             case .setup, .waiting, .cancelled: break
             @unknown default: break
             }
         }
         listener.start(queue: queue)
+        SuiteDriverCommands.announceClient(to: NSApplication.shared)
         Log.platform.notice("the suite driver listens in the data root")
     }
 
@@ -165,28 +169,28 @@ package final class SuiteDriverListener: Sendable {
     }
 
     /// Reads one request line from `connection`, after the bytes already in `buffer`, and answers it.
-    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t) {
+    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t, attention: AttentionReading) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
             var buffer = buffer
             if let data {
                 buffer.append(data)
             }
             if let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid)
+                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid, attention: attention)
             } else if complete || error != nil || buffer.count > requestLimit {
-                handle(buffer, on: connection, pid: pid)
+                handle(buffer, on: connection, pid: pid, attention: attention)
             } else {
-                receive(on: connection, buffer: buffer, pid: pid)
+                receive(on: connection, buffer: buffer, pid: pid, attention: attention)
             }
         }
     }
 
     /// Answers the request `line` on the main thread and sends the answer.
-    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t) {
+    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t, attention: AttentionReading) {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let outcome = SuiteDriverCommands.answer(argv, pid: pid) { NSApplication.shared }
+                let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
                 send(outcome.answer, on: connection)
                 if let then = outcome.then {
                     DispatchQueue.main.async {

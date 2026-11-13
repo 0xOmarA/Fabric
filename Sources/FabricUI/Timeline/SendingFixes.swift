@@ -61,6 +61,10 @@ nonisolated package struct SendingFixes: Equatable {
                 reasons: [L10n.timelineReasonResourceLimit(server: server)] + named, fixes: administrator + [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.noAnswer):
             self.init(reasons: [L10n.timelineReasonNoAnswer()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.serverNotAnswering):
+            self.init(reasons: [L10n.timelineReasonServerNotAnswering()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
+        case .failed(.identityUnconfirmed):
+            self.init(reasons: [L10n.timelineReasonIdentityUnconfirmed()], fixes: [.tryAgain], then: [.deleteUnsent] + copy)
         case .failed(.encryptionUnsupported):
             self.init(reasons: [L10n.timelineReasonEncryption()], fixes: [], then: [.deleteUnsent] + copy)
         case .failed(.notJoined), .failed(.targetGone):
@@ -127,10 +131,10 @@ nonisolated package struct SendingFixes: Equatable {
     /// The reason line of a message the trust policy paused for `people`.
     private static func held(by people: [UserText]) -> String {
         switch people.count {
-        case 0: L10n.timelineReasonNewDeviceUnknown()
-        case 1: L10n.timelineReasonNewDeviceOne(person: people[0])
-        case 2: L10n.timelineReasonNewDeviceTwo(first: people[0], second: people[1])
-        default: L10n.timelineReasonNewDeviceMany(count: people.count)
+        case 0: L10n.timelineReasonIdentityChangedUnknown()
+        case 1: L10n.timelineReasonIdentityChangedOne(person: people[0])
+        case 2: L10n.timelineReasonIdentityChangedTwo(first: people[0], second: people[1])
+        default: L10n.timelineReasonIdentityChangedMany(count: people.count)
         }
     }
 }

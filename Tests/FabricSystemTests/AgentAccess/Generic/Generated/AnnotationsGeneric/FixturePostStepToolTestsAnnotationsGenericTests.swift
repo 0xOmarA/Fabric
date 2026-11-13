@@ -9,11 +9,9 @@ import Testing
 
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// `AnnotationsGeneric` over `FixturePostStepToolTests.toolCases`.
-/// Each body arranges, acts and asserts, and builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant,
-/// so the suite runs side by side with every other generated suite, without `.serialized`. Each case holds one of
-/// the generic cases' slots while it runs (`.genericCaseSlot`): the tenants share the farm's one tuwunel, and with
-/// every generated case free to start at once the `system` run failed tests of other suites (agent access 17.5,
-/// CR-W12-113).
+/// Each body arranges, acts and asserts in a started world it leases from `GenericWorlds`, one that never ran its case,
+/// and uses that world alone while the case holds one of the generic cases' slots (`.genericCaseSlot`), so the suite
+/// runs side by side with every other generated suite, without `.serialized`.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct FixturePostStepToolTestsAnnotationsGenericTests {
     /// `AnnotationsGeneric.annotationsTellTheTruth` over each case and era.

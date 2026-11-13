@@ -12,10 +12,11 @@ Sources/FabricTestHarness/Process/ManagedProcess.swift:launch  # harness: the ha
 Sources/FabricTestHarness/Seeded/SeedCache.swift:seed  # own-server: builds a seeded template once per tree on a server the seed script fills and stops
 Sources/FabricTestHarness/Support/BlockingCommand.swift:run  # harness: the harness's blocking command runner for setup tools on a thread of its own
 Sources/FabricTestHarness/Support/CommandRunner.swift:run  # harness: the harness's command runner for setup tools
+Sources/FabricTestScratch/HeldDescriptors.swift:held  # oracle: lsof, the kernel's list of this process's open files, says which descriptors on a store can write
+Sources/FabricTestScratch/HeldDescriptors.swift:named  # oracle: lsof names the files this process holds open, deleted ones under their last name
 Tests/FabricAPITests/Support/SpecFixtures.swift:run  # oracle: Python and Ruby readers of the Matrix spec, which share no code with Fabric
 Tests/FabricAccountTests/CodeIdentity/ClientMeasurementTests.swift:systemTableMeasuresRealProcesses  # real-process: the system's code-identity table measures a real child (/bin/sleep)
 Tests/FabricAccountTests/HostIdentityTests.swift:output  # oracle: read-only system tools (ioreg, sysctl) vouch for the host identity Fabric reads
-Tests/FabricAccountTests/KeychainSuiteTests.swift:launch  # tooling: runs scripts/bundle.sh, whose signed bundle the keychain suite needs
 Tests/FabricAgentAccessTests/FreeTextEncoderCompilerTests.swift:typecheck  # oracle: the real compiler type-checks AA-T20's compile fixtures against the test build's modules
 Tests/FabricCallMediaTests/Support/NegotiationRig.swift:launch  # oracle: the aiortc call peer (`LinePeer`, of the renegotiation and media rigs) is the WebRTC counterpart
 Tests/FabricCallMediaTests/Support/PowerAssertions.swift:held  # oracle: pmset, the system's own record of the power assertions the engine took

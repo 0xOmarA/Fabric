@@ -128,7 +128,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
                 return (try? view.decode(String.self, at: JSONKey("type"))) == "m.space"
             }.value
         } catch {
-            Log.ui.error("a room's type could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's type could not be read: \(cases: error)")
             return false
         }
     }
@@ -166,7 +166,7 @@ nonisolated private struct CommandInviter: RoomInviting {
         do {
             receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .invite(invitee)), lane: .serial(.room(room))))
         } catch {
-            Log.ui.error("an invitation could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("an invitation could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
@@ -206,7 +206,7 @@ nonisolated private struct CommandReporter: Reporting {
         do {
             receipt = try await commands.submit(try RoomCommands.command(RoomAdminCommand(action), lane: .independent))
         } catch {
-            Log.ui.error("a report could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a report could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         switch await follower.end(of: IntentID(receipt.id), shownBy: IntentStateOnly()) {
@@ -260,7 +260,7 @@ nonisolated package struct SpacePlacing: Sendable {
         do {
             decision = try await readers.read(decide).value
         } catch {
-            Log.ui.error("a space placement could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space placement could not be read: \(cases: error)")
             return .failed(.storage)
         }
         guard case .plan(let plan) = decision else {
@@ -275,7 +275,7 @@ nonisolated package struct SpacePlacing: Sendable {
                 _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
             }
         } catch {
-            Log.ui.error("a space placement could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space placement could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
         return .queued(plan.parent)
@@ -389,7 +389,7 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             _ = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(child.id))))
             return .queued
         } catch {
-            Log.ui.error("a join or knock could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a join or knock could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }

@@ -270,6 +270,16 @@ package final class AccountUIScope {
         }
     }
 
+    /// Shows the restriction alert `alert` on `window` for the account and calls `answer` with the button pressed, while
+    /// the account is signed in.
+    package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) {
+        ask(.message) { [prompts] answered in
+            prompts.alert(alert, on: window) { button in
+                answered { answer(button) }
+            }
+        }
+    }
+
     /// Offers the reactions of `choices` on `window` for the account; as `confirm`.
     package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
         ask(.question) { [prompts] answered in
@@ -310,6 +320,15 @@ package final class AccountUIScope {
     package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
         ask(.question) { [prompts] answered in
             prompts.askForPerson(on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
+    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askForLink(text: text, on: window) { choice in
                 answered { answer(choice) }
             }
         }
@@ -494,6 +513,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case settingsPanes
     /// The quit alert, while it names the account.
     case quitQuestion
+    /// The first-run pages after the account's sign-in (`FirstRunCoordinator`), a sheet on its window.
+    case firstRun
     /// A question on a window.
     case question
     /// A message on a window.

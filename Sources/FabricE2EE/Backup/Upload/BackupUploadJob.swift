@@ -118,7 +118,7 @@ package struct BackupUploadJob: DeferredJob {
         switch output {
         case .trust(let trust):
             try BackupStateStore.setTrust(trust, in: &txn)
-            Log.backup.info("backup trust re-evaluated: \(String(describing: trust), privacy: .public)")
+            Log.backup.info("backup trust re-evaluated: \(cases: trust)")
             return .progressed(processed: 0)
         case .notCurrent(let version, let answer):
             try BackupStateStore.setTrust(.notApplicable, in: &txn)

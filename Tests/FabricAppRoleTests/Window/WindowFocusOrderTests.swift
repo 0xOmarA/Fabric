@@ -17,14 +17,14 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowFocusOrderTests {
-    /// With a conversation shown and the right card open on its threads, F6 from the composer visits the rail's account
+    /// With a conversation shown and the right card open on its members, F6 from the composer visits the rail's account
     /// tile, the list, the transcript, the right card and the composer again, and ⇧F6 the same regions backwards; with
     /// the right card closed F6 passes over it. Each F6 is a key-down sent to the window, which no view sees.
     @Test func f6CyclesTheFiveRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
-        open.window.perform(.threads)
+        open.window.perform(.members)
         let window = try #require(open.window.window)
         let composer = try #require(open.window.pane.composer?.textView)
         let rightCardOpen = open.window.split.isRightCardShown
@@ -147,7 +147,7 @@ struct WindowFocusOrderTests {
 
     /// With Keyboard Navigation on, every control takes focus (3.0, 3.32.5): Tab from the composer stops at every
     /// enabled button the window draws (the rail's tiles, the toolbar band's Help, the list header's Filter and New
-    /// Message, the conversation header's star, name, facepile, capsules and tabs, the composer's own buttons) on its
+    /// Message, the conversation header's star, name, facepile, capsules and shown tabs, the composer's own buttons) on its
     /// way round the loop back to the composer, and ⇧Tab walks the same stops in reverse. Turned off, the same window
     /// stops at none of them.
     @Test func tabWithKeyboardNavigationStopsAtEveryControl() async throws {
@@ -174,7 +174,7 @@ struct WindowFocusOrderTests {
         let named: [NSView] = [
             open.window.shell.rail.accountTile, open.window.toolbar.band.help, open.session.list.header.filter, open.session.list.header.newMessage,
             header.star, header.titleButton, header.facepileButton,
-        ] + header.tabs
+        ] + header.tabs.filter { !$0.isHidden }
         #expect(forward.last === composer, "\(forward.map { type(of: $0) })")
         #expect(named.allSatisfy { view in forward.contains { $0 === view } }, "\(forward.map { type(of: $0) })")
         let missed = buttons.filter { button in !forward.contains { $0 === button } }
@@ -192,7 +192,7 @@ struct WindowFocusOrderTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
-        open.window.perform(.threads)
+        open.window.perform(.members)
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let composer = try #require(open.window.pane.composer?.textView)

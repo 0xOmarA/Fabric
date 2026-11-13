@@ -15,12 +15,12 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SuiteFileChoiceTests {
     /// A bundle without the suite mark ignores the setting: its requests go to the system panels.
-    @Test func productionBundleIgnoresTheChooseFolder() {
+    @Test func productionBundleIgnoresTheChooseFolder() throws {
         // Arrange
         let environment = [FileChoiceSource.variable: "/Users/someone/choose"]
 
         // Act
-        let options = AppLaunchOptions.read(bundle: Bundle(for: ChooseBundleMarker.self), arguments: ["Fabric"], environment: environment)
+        let options = try AppLaunchOptions.read(bundle: Bundle(for: ChooseBundleMarker.self), arguments: ["Fabric"], environment: environment)
 
         // Assert
         #expect(options.files == .panels)
@@ -38,8 +38,9 @@ struct SuiteFileChoiceTests {
             try Data(name.utf8).write(to: folder.appending(path: name))
         }
         let environment = [FileChoiceSource.variable: folder.path(percentEncoded: false)]
-        let options = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
-        let relative = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [FileChoiceSource.variable: "choose"], benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated(environment), benchmarks: .excluded)
+        let relative = try AppLaunchOptions.suite(
+            arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([FileChoiceSource.variable: "choose"]), benchmarks: .excluded)
         try #require(options.files == .folder(URL(filePath: folder.path(percentEncoded: false), directoryHint: .isDirectory)))
         let scene = try AppScene()
         var sceneParts = scene.parts

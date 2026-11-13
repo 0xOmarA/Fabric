@@ -663,8 +663,10 @@ struct FocusSourceTests {
         #expect(unskipped.isEmpty, "\(unskipped)")
     }
 
-    /// The opt-in keychain suite, whose self-tests read and write the login keychain, skips whenever the run asks for
-    /// the built-in display, as the platform suite's custody checks do: a Keychain dialog comes forward.
+    /// An opt-in keychain suite, whose tests would read and write the login keychain, skips whenever the run asks for
+    /// the built-in display, as the platform suite's custody checks do: a Keychain dialog comes forward. The signed
+    /// bundle's keychain self-tests are gone (nothing in the app dispatched them, and a test copy may not use the login
+    /// keychain), so no such suite is left, and one added later is held to the same rule.
     @Test func theKeychainSuiteIsSkippedUnderTheRequest() throws {
         // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricAccountTests")
@@ -676,7 +678,6 @@ struct FocusSourceTests {
         let unskipped = suites.filter { !$0.1.contains(#/\{\s*WindowScreenRequest\.allowsActivation\(ProcessInfo\.processInfo\.environment\)\s*\}/#) }.map(\.0)
 
         // Assert
-        #expect(suites.map(\.0) == ["Tests/FabricAccountTests/KeychainSuiteTests.swift"])
         #expect(unskipped.isEmpty, "\(unskipped)")
     }
 

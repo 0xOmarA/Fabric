@@ -119,6 +119,7 @@ package final class WindowHealth {
             return
         }
         relay.target = session.health.actions
+        window?.restrictionAlerts.observe(session.health.restriction, of: session)
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),
@@ -154,10 +155,7 @@ package final class WindowHealth {
         wording: HealthWording, standing: StreamStanding = .answering(.live), pathOffline: Bool = false
     ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
         let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
-            guard case .delivery(let problem) = fact, let content = NotificationsBannerContent.of(problem) else {
-                return nil
-            }
-            return DrawnBanner(fact: fact, content: content)
+            NotificationsBannerContent.of(fact).map { DrawnBanner(fact: fact, content: $0) }
         }.first
         let unrestricted = if case .unrestricted = restriction { true } else { false }
         let drawn = drawnCardAndLines(

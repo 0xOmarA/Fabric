@@ -109,6 +109,7 @@ package final class ThreadCardController: NSViewController {
         }
         container.addSubview(composerSurface)
         composerSurface.overlayHost = container
+        container.dropSurface = composerSurface
         header.onClose = { [weak self] in
             self?.onClose()
         }
@@ -346,7 +347,7 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload, .dismissNotice:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice:
             fallback?.perform(action, on: item, in: key)
         }
     }
@@ -430,8 +431,9 @@ nonisolated package enum ThreadRoomKind: Sendable, Hashable {
     case unknown
 }
 
-/// The card's view: Escape closes the card when nothing inside answered it.
-final class ThreadCardView: NSView {
+/// The card's view: Escape closes the card when nothing inside answered it, and files dropped on it go to the thread's
+/// message box (`ConversationDropView`).
+final class ThreadCardView: ConversationDropView {
     /// Called on Escape.
     var onEscape: () -> Void = {}
 

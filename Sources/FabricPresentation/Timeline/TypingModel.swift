@@ -153,7 +153,7 @@ nonisolated private struct TypingRead: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("the typing list could not be named: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the typing list could not be named: \(cases: error)")
             return []
         }
     }

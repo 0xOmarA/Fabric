@@ -1,0 +1,129 @@
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPlatform
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestTime
+import FabricUI
+import Foundation
+import Testing
+
+/// A test copy's stand-in person (`FABRIC_SUITE_ATTENTION`) through the production composition: the window's attention
+/// publisher, the receipt gate and the account's send path run their real code on the stand-in's facts, so an
+/// acceptance row can open a conversation "in front of" the copy and see the read receipt reach the server, then switch
+/// the stand-in to idle and see none for what arrives next. The scene's window stays off screen, never key and never in
+/// an active application: without the stand-in, nothing here would ever be receipted. Messages come in `/sync` answers
+/// of the scene's in-process homeserver, which receives the receipts and answers them, and the clock is the scene's.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SuiteAttentionCompositionTests {
+    /// The conversation Alice writes in.
+    nonisolated static let room = "!read:fabric.test"
+
+    /// Attended: the room opened with Alice's message on screen is receipted (`m.read`) once the message was on screen
+    /// for the gate's dwell. Switched to idle: her next message, on screen for ten times the dwell, is not. Switched back
+    /// to attended: it is receipted one dwell later.
+    @Test func attendedOpeningReceiptsAndIdleSendsNothing() async throws {
+        // Arrange
+        let standIn = SuiteAttention(.attended)
+        let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
+
+        // Act
+        await open.scene.time.advance(by: AttentionFacts.seenDwell)
+        await open.scene.settle { Self.receipts(open.scene).count == 1 }
+        let attended = Self.receipts(open.scene)
+        standIn.set(.idle)
+        try await Self.deliver("second", from: "s0", to: "s1", open)
+        await open.scene.time.advance(by: AttentionFacts.seenDwell * 10)
+        _ = await open.scene.rest()
+        let idle = Self.receipts(open.scene)
+        standIn.set(.attended)
+        await open.scene.time.advance(by: AttentionFacts.seenDwell)
+        await open.scene.settle { Self.receipts(open.scene).count == 2 }
+        let back = Self.receipts(open.scene)
+        await open.quit()
+
+        // Assert
+        #expect(attended == ["m.read $first"])
+        #expect(idle == ["m.read $first"])
+        #expect(back == ["m.read $first", "m.read $second"])
+    }
+
+    /// Idle from launch: the room opened with Alice's message on screen gets no receipt however long it stays; once the
+    /// stand-in attends, the message is receipted one dwell later.
+    @Test func idleOpeningSendsNothingUntilTheStandInAttends() async throws {
+        // Arrange
+        let standIn = SuiteAttention(.idle)
+        let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
+
+        // Act
+        await open.scene.time.advance(by: AttentionFacts.seenDwell * 10)
+        _ = await open.scene.rest()
+        let idle = Self.receipts(open.scene)
+        standIn.set(.attended)
+        await open.scene.time.advance(by: AttentionFacts.seenDwell)
+        await open.scene.settle { !Self.receipts(open.scene).isEmpty }
+        let attended = Self.receipts(open.scene)
+        await open.quit()
+
+        // Assert
+        #expect(idle == [])
+        #expect(attended == ["m.read $first"])
+    }
+
+    /// The receipts the server received, as `<type> <event>`, in arrival order.
+    static func receipts(_ scene: AppScene) -> [String] {
+        scene.serverRequests.filter { $0.request.method == .post && $0.request.path.contains("/receipt/") }.sorted { $0.id < $1.id }.map { exchange in
+            let parts = exchange.request.path.split(separator: "/").suffix(2).map { String($0).removingPercentEncoding ?? String($0) }
+            return parts.joined(separator: " ")
+        }
+    }
+
+    /// A scene reading attention through `standIn`, signed in, with the room joined by its first `/sync` holding Alice's
+    /// `messages`, the room open in the window with her messages shown. The server answers every receipt and read marker.
+    static func openRoom(standIn: SuiteAttention, messages: [String]) async throws -> StandInRoom {
+        let scene = try AppScene(wire: .homeserver, attention: .standIn(standIn))
+        _ = try await scene.signIn()
+        let empty = ServerResponse.ok(try JSONDocument.parse(Array("{}".utf8)).root.decode(JSONValue.self))
+        scene.server.answerAlways(RequestPattern(.post, pathPrefix: "/_matrix/client/v3/rooms/"), with: .response(empty))
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: room, messages: messages, joining: true)))
+        await scene.settle { scene.syncParked(from: "s0") }
+        let window = try #require(composition.window)
+        let session = try #require(window.session)
+        let roomId = try RoomId(room)
+        await scene.settled { session.open(roomId, origin: .keyboard) }
+        await scene.settle { window.timeline.displayed.count >= messages.count }
+        return StandInRoom(scene: scene, composition: composition, run: run)
+    }
+
+    /// Answers the `/sync` from `since` with Alice's `message`, moving to `next`, and waits until the window shows it.
+    static func deliver(_ message: String, from since: String, to next: String, _ open: StandInRoom) async throws {
+        #expect(open.scene.answerSync(from: since, with: try AppScene.syncResponse(next: next, room: room, messages: [message], joining: false)))
+        let event = try EventId("$" + message)
+        let window = try #require(open.composition.window)
+        await open.scene.settle { open.scene.syncParked(from: next) && window.timeline.displayed.contains { $0.id == .item(.event(event)) } }
+    }
+}
+
+/// A running scene with the room open.
+struct StandInRoom {
+    /// The scene.
+    let scene: AppScene
+    /// The composition.
+    let composition: AppComposition
+    /// Its run.
+    let run: Task<AppRunEnd, Never>
+
+    /// Quits the app.
+    func quit() async {
+        _ = await scene.quit(composition, run: run)
+    }
+}

@@ -275,6 +275,7 @@ package final class SettingsPanes {
     /// list says the list can't be read; it never empties the rows nor moves a chosen account row away.
     package func showAccounts() {
         publishAccounts()
+        followLinkPreviewReach()
         let read = window.accounts
         tasks.spawn { [weak self] in
             let reading = await read()
@@ -461,7 +462,7 @@ package final class SettingsPanes {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
             } catch {
-                Log.ui.error("the encrypted history choice could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the encrypted history choice could not be recorded: \(cases: error)")
                 figure.value = facts
             }
         }
@@ -494,7 +495,7 @@ package final class SettingsPanes {
                     usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
                     keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
             } catch {
-                Log.ui.error("the storage report could not be read: \(String(describing: error), privacy: .public)")
+                Log.ui.error("the storage report could not be read: \(cases: error)")
             }
         }
     }
@@ -928,12 +929,21 @@ package final class SettingsPanes {
         }
     }
 
+    /// Shows whether the link preview rows have anything to set, as the window now knows the accounts and their servers:
+    /// read again each time Settings shows, so a server learnt to offer no previews takes the rows away.
+    private func followLinkPreviewReach() {
+        var facts = local.facts
+        facts.linkPreviews = window.linkPreviewReach()
+        local.show(facts)
+    }
+
     /// Reads the cameras, the capture permissions and the media cache's use, without asking for any permission.
     private func measure() {
         let cameras = window.cameras.cameras()
         let camera = Self.permission(window.captureAccess.authorization(for: .camera))
         let microphone = Self.permission(window.captureAccess.authorization(for: .microphone))
-        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring))
+        let reach = window.linkPreviewReach()
+        local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: .measuring, linkPreviews: reach))
         let caches = window.mediaCaches()
         tasks.spawn { [weak self] in
             var total: Int64 = 0
@@ -947,7 +957,13 @@ package final class SettingsPanes {
                     }
                 }
             }
-            self?.local.show(SettingsMachineFacts(cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total)))
+            guard let self else {
+                return
+            }
+            self.local.show(
+                SettingsMachineFacts(
+                    cameras: cameras, camera: camera, microphone: microphone, mediaCache: failed ? .unreadable : .measured(total),
+                    linkPreviews: self.local.facts.linkPreviews))
         }
     }
 

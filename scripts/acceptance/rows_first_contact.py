@@ -206,7 +206,7 @@ class Connections:
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
-        return [p for p in kit.processes_under(self.t.folder) if kit.executable(p).startswith(prefix)]
+        return [p for p in kit.processes_under(self.t.app_folder) if kit.executable(p).startswith(prefix)]
 
     def _poll(self) -> None:
         pids: List[int] = []
@@ -1062,12 +1062,13 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "relaunch"
     proxy.set_stage(stage)
     links.stage = stage
-    app = t.launch()
+    app = t.launch(attention="idle")
     app.wait_for("the main window after relaunch", 90, role="AXRadioButton", label="Home")
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, f"relaunched on the same data folder, idle {waited:.0f} s")
 
-    # Stage rooms: open several rooms and scroll (the receipt gate as in a test copy: never attended).
+    # Stage rooms: open several rooms and scroll, someone looking at the window (the copy's attention stand-in attends
+    # from the first room the row opened until the stage ends, so receipts may go out only for those rooms, only here).
     stage = "rooms"
     proxy.set_stage(stage)
     links.stage = stage
@@ -1080,11 +1081,16 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
             t.note(f"could not open “{name}”: {failure}")
             continue
         c.opened.append(a.rooms[key])
+        if len(c.opened) == 1:
+            app.set_attention("attended")
         pages = scroll(t, app, 4)
         opened.append(f"{name} ({pages} pages up)")
     waited = idle(t, proxy, stage, minimum=20)
-    judge.stage(stage, f"opened and scrolled {', '.join(opened)}; idle {waited:.0f} s; receipts gated (test copy, "
-                       f"never the active app)")
+    app.set_attention("idle")
+    receipted = sorted({c.names.get(r, r) for r in c.opened for q in proxy.seen(stage)
+                        if f"/rooms/{r}/receipt/" in q["path"]})
+    judge.stage(stage, f"opened and scrolled {', '.join(opened)} with the stand-in attending; idle {waited:.0f} s; "
+                       f"receipts sent in {', '.join(receipted) or 'none of them'}")
 
     # Stage settings: every pane, nothing changed.
     stage = "settings"

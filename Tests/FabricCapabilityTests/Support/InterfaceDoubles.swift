@@ -6,6 +6,7 @@ import FabricCore
 import FabricPlatform
 import FabricPresentation
 import FabricProtocol
+import FabricRichText
 import FabricUI
 import FabricVoIP
 import QuartzCore
@@ -182,10 +183,18 @@ final class ScriptedPrompts: WindowPrompting {
     var confirmation = PromptAnswer.confirmed
     /// The answer to the person prompt (New Message's "To:").
     var person = PersonAnswer.cancelled
+    /// The address the user types into the composer's Add Link, keeping the words the prompt starts with; nil cancels.
+    var linkAddress: String?
+    /// The selections Add Link was asked with, in order.
+    private(set) var linkTexts: [String] = []
     /// The questions asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
     /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
     var reaction: String?
     /// The reactions each choice offered, in order.
@@ -232,6 +241,24 @@ final class ScriptedPrompts: WindowPrompting {
     /// Answers the person prompt with `person`.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         answer(person)
+        return .gone
+    }
+
+    /// Records the selection and answers with `link`.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkTexts.append(text)
+        guard let address = linkAddress, let url = try? LinkURL(address) else {
+            answer(.cancelled)
+            return .gone
+        }
+        answer(.link(url, text: text))
+        return .gone
+    }
+
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
         return .gone
     }
 

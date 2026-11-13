@@ -145,7 +145,7 @@ package struct ImportBundleJob: DeferredJob {
             }
             try PendingBundleStore.setState(.expired, room: bundle.room, inviter: bundle.inviter, in: &txn)
             held.drop(bundle)
-            Log.crypto.notice("history bundle unusable (\(String(describing: reason), privacy: .public)); marked expired")
+            Log.crypto.notice("history bundle unusable (\(cases: reason)); marked expired")
             return .progressed(processed: 0)
         case .copies(let result):
             guard try isStillImporting(result.bundle, in: txn) else {
@@ -188,7 +188,7 @@ package struct ImportBundleJob: DeferredJob {
             }
             held.keep(result)
             Log.crypto.info(
-                "history bundle waits for its senders (\(String(describing: wait), privacy: .public)): \(imported, privacy: .public) of \(result.copies.count, privacy: .public) sessions stored so far, \(unattributable, privacy: .public) without a known sender"
+                "history bundle waits for its senders (\(cases: wait)): \(imported, privacy: .public) of \(result.copies.count, privacy: .public) sessions stored so far, \(unattributable, privacy: .public) without a known sender"
             )
             return .progressed(processed: imported)
         }

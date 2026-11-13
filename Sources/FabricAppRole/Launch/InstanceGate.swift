@@ -154,7 +154,7 @@ package enum ActivatorRun {
     package static func run(yielder: any InterfaceYielding, signals: any ProcessSignals) -> ActivatorOutcome {
         let outcome = yielder.yieldToRunningInterface()
         signals.post(.activationRequested)
-        Log.launch.notice("this launch is an activator: \(String(describing: outcome), privacy: .public); exiting without a window")
+        Log.launch.notice("this launch is an activator: \(cases: outcome); exiting without a window")
         return outcome
     }
 }

@@ -97,7 +97,7 @@ nonisolated package enum TimelineRowMetrics {
         case .outgoing: .echo
         case .media(let media) where media.kind == .file || media.kind == .audio: .file
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
-        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported: .notice
+        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
@@ -162,7 +162,7 @@ nonisolated package enum TimelineRowMetrics {
     /// root's replies bar (3.9, "Root removed").
     package static func drawsInteractions(_ item: TimelineItem) -> Bool {
         switch item.content {
-        case .message, .media, .location, .poll, .redacted: true
+        case .message, .media, .location, .poll, .redacted, .fromUnverifiedDevice: true
         case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
             .boundary, .daySeparator, .readMarker:
             false
@@ -171,13 +171,14 @@ nonisolated package enum TimelineRowMetrics {
 
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
-    /// (the reaction pills wrap at it).
+    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text.
     package static func height(
-        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
+        previews: CGFloat = 0
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
-            return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
+            return eventHeight(of: item, body: CGFloat(textHeight) + previews, textWidth: textWidth)
         case .echo:
             if case .outgoing(let echo) = item.content, case .notice(let title, let text) = SendingState(echo) {
                 return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), textWidth: textWidth)

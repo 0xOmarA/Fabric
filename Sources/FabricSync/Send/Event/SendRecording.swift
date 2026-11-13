@@ -85,7 +85,9 @@ struct SendRecording {
         switch failure {
         case .userLimited: code = SendFailure.userLimitCode
         case .resourceLimited: code = SendFailure.resourceLimitCode
-        case .rejected, .noAnswer, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: return .failed(.localFault)
+        case .rejected, .noAnswer, .serverNotAnswering, .identityUnconfirmed, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone,
+            .localFault:
+            return .failed(.localFault)
         }
         try OutgoingRows.setPhase(.failed(failure), of: record, in: &txn)
         return .failed(SendCodes.terminal(code))

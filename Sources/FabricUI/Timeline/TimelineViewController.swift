@@ -98,6 +98,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
+    var pointerReport: PointerReport?
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer.
     package var pointerSource: (() -> CGPoint?)?
@@ -129,6 +131,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let tasks: ModelTasks
     /// The timeline shown.
     package private(set) var model: TimelineModel?
+    /// Whether the rows are reported to the attention publisher: not while another tab of the conversation card covers
+    /// them (Threads, Pins or Files, DESIGN.md 3.7.3), when nothing of the timeline is on screen to be seen.
+    package private(set) var attention = TimelineAttention.reported
     /// The rows the table shows.
     package internal(set) var displayed: [TimelineItem] = [] {
         didSet { displayedChanged() }
@@ -260,6 +265,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.people?.onPhoto = { [weak self] photo in
             self?.photoArrived(photo)
         }
+        environment.previews?.onCards = { [weak self] row in
+            self?.previewsChanged(for: row)
+        }
         newMessagesPill.button.target = self
         newMessagesPill.button.action = #selector(jumpToLatestRows(_:))
         newMessagesPill.isHidden = true
@@ -350,6 +358,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
             environment.people?.releaseAll()
+            environment.previews?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -368,6 +377,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
+    /// Reports the rows again, or stops reporting them while another tab covers the timeline: set aside, the publisher
+    /// is told no row is visible and every row's dwell starts again once the timeline is back, so a row left on screen
+    /// under the Threads tab never counts as seen (PN 1.11.3). The model, the rows and the scroll position stay.
+    package func setAttention(_ attention: TimelineAttention) {
+        guard attention != self.attention else {
+            return
+        }
+        self.attention = attention
+        visibility.reset()
+        reportVisibility()
+    }
+
     /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
     /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
@@ -381,8 +402,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
+        environment.previews?.releaseAll()
         table.reloadData()
-        environment.publisher.timelineChanged(.none)
+        environment.publisher.timelineChanged(.none, in: environment.slot)
     }
 
     /// The number of the timeline's own gap requests in flight (tests and diagnostics).
@@ -471,7 +493,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 case .thread: ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: threadRoot))
                 case .main: model.rows
                 }
-            return (ReplyAdjacency.marked(rows), environment.today.today())
+            // Messages from devices their senders have not cross-signed collapse until shown (`UnverifiedDeviceHold`).
+            let held = UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices)
+            return (ReplyAdjacency.marked(held), environment.today.today())
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -566,7 +590,39 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
         return TimelineRowMetrics.height(
-            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale)
+            of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+    }
+
+    /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
+    /// cards, so nothing is reserved while they load.
+    func previewsHeight(of item: TimelineItem, textWidth: CGFloat) -> CGFloat {
+        guard let cards = environment.previews?.cards(for: item.id), !cards.isEmpty else {
+            return 0
+        }
+        return LinkPreviewCardLayout.height(of: cards, column: textWidth, scale: previewScale)
+    }
+
+    /// The text size of the cards: the step nearest the transcript's body size.
+    var previewScale: TranscriptScale {
+        let points = environment.textLayout.style.textSize.points
+        return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
+    }
+
+    /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
+    /// row the reader reads keeps its place (a card arriving above the viewport moves nothing in view) and a list pinned
+    /// to the newest message stays pinned.
+    func previewsChanged(for row: TimelineRowID) {
+        guard let model, let width = layoutWidth, let index = index(of: row) else {
+            return
+        }
+        keepingReadingPlace(of: model) {
+            heights[row] = height(of: displayed[index], width: width, key: model.key)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+            reconfigure(rows: IndexSet(integer: index))
+        }
+        statistics.previewUpdates += 1
+        rowHeightsChanged()
     }
 
     /// The configuration of the row at `index`.
@@ -578,7 +634,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TimelineRowConfiguration(
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
-            image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:])
+            image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
+            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale)
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -936,9 +993,10 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         (rowView as? TimelineRowView)?.joinedTable()
     }
 
-    /// Rows have no cell views; the row view draws everything.
+    /// The row view draws everything; its one cell view, which draws nothing, is where Accessibility finds the message
+    /// and its parts (`TimelineRowCell`).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        nil
+        tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
     }
 
     /// Keyboard focus follows the selected row while the table is first responder.
@@ -962,6 +1020,9 @@ package struct TimelineEnvironment {
     package let textLayout: TimelineTextLayout
     /// The attention publisher of the window.
     package let publisher: AttentionPublisher
+    /// Which of the window's timelines this one is for the publisher: the conversation card's history, or the thread
+    /// card's thread, whose seen rows the receipt gate receipts in that thread (PN 1.11.3, `threading.md`).
+    package let slot: TimelineSlot
     /// The continuous clock visibility instants are read from.
     package let clock: any InstantClock
     /// New-message announcements.
@@ -993,6 +1054,8 @@ package struct TimelineEnvironment {
     /// The accessibility display settings the timeline's own drawing follows (a search jump's flash fades at once under
     /// Reduce Motion): the window's, so a window built with fixed settings never reads this Mac's.
     package let options: DisplayOptionsSource
+    /// The link previews of the rows (ES 1.5.8), when previews are shown; without it no row asks for one.
+    package let previews: TimelineLinkPreviews?
 
     /// An environment from its parts.
     package init(
@@ -1001,8 +1064,10 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared
+        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation, previews: TimelineLinkPreviews? = nil
     ) {
+        self.slot = slot
+        self.previews = previews
         self.census = census
         self.today = today
         self.people = people
@@ -1020,6 +1085,14 @@ package struct TimelineEnvironment {
         self.locale = locale
         self.typing = typing
     }
+}
+
+/// Whether a timeline's rows are reported to the attention publisher.
+nonisolated package enum TimelineAttention: Sendable, Equatable {
+    /// Its visible rows are reported, as on screen.
+    case reported
+    /// Another tab covers it: it reports no row.
+    case setAside
 }
 
 /// Why Show Original's event could not be brought into view (DESIGN 3.8.6 keeps not found and not loaded apart).
@@ -1066,6 +1139,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var olderRequests = 0
     /// Requests for gaps inside the window.
     package var gapRequests = 0
+    /// Rows measured again because their link previews arrived or one was hidden.
+    package var previewUpdates = 0
 }
 
 /// Whether the controller asked for a frame that has not run.

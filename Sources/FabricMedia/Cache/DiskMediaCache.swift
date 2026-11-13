@@ -282,7 +282,7 @@ package actor DiskMediaCache {
         do {
             rows = try readEntryCount(opened)
         } catch {
-            Log.media.error("indexed media files not counted: \(String(describing: error), privacy: .public)")
+            Log.media.error("indexed media files not counted: \(cases: error)")
             return
         }
         entries.moved(from: countedEntries, to: rows)

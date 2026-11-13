@@ -44,7 +44,7 @@ extension DecryptionService {
         switch outcome {
         case .rejected(let rejection):
             Log.crypto.fault(
-                "session copy refused (\(String(describing: rejection), privacy: .public)) for \(text.rawValue, privacy: .private(mask: .hash))"
+                "session copy refused (\(cases: rejection)) for \(text.rawValue, privacy: .private(mask: .hash))"
             )
             return outcome
         case .stored, .improved:

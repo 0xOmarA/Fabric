@@ -158,7 +158,7 @@ package struct VerificationService: Sendable {
         let step = flow.state.applying(input, context: context)
         let transition = step.transition
         guard case .applied = transition.disposition else {
-            Log.verification.debug("verification input not applied: \(String(describing: transition.disposition), privacy: .public)")
+            Log.verification.debug("verification input not applied: \(cases: transition.disposition)")
             if step.state != flow.state {
                 let remembered = StoredFlow(
                     identity: flow.identity, state: step.state, startedAt: flow.startedAt, expiresAt: flow.expiresAt, secrets: flow.secrets)

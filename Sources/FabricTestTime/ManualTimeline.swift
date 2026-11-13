@@ -6,6 +6,7 @@
 /// before it, and two members woken in one source's advance would run at once. A timeline instead steps them together:
 ///
 /// ```
+/// await `settle`
 /// while some sleeper of any source is due within what is left of the advance:
 ///     move every clock that moves to that sleeper's deadline; wake that one sleeper; await `settle`
 /// move every clock the rest of the way; await `settle`
@@ -25,14 +26,21 @@
 /// ```
 package enum ManualTimeline {
     /// Moves every source of `moves` by `duration` as its motion says (a negative duration moves nothing), waking the
-    /// due sleepers one at a time across all of them, and awaits `settle` after each wake and once at the end. The
-    /// first failure of `settle` ends the advance where it is. Call it from an untracked task (the test).
+    /// due sleepers one at a time across all of them, and awaits `settle` before the first step, after each wake and
+    /// once at the end. The first failure of `settle` ends the advance where it is. Call it from an untracked task (the
+    /// test).
+    ///
+    /// Every step starts once `settle` returned, the first one too, as a source's own advance starts at quiescence
+    /// (`ManualTimeSource.advance(by:order:)`): work a stimulus started just before (an in-process member's stop path,
+    /// its store writes on their own threads) reaches the waits `settle` counts as rest, and arms the timers it arms,
+    /// while every clock still reads the time it started at, never at whatever point of the advance its tasks ran.
     package static func advance<Failure: Error>(
         _ moves: [TimelineMove], by duration: Duration, order: WakeOrder,
         settle: () async throws(Failure) -> Void
     ) async throws(Failure) {
         var remaining = max(duration, .zero)
         let clocks = moves.flatMap(\.clocks)
+        try await settle()
         while true {
             await ClockSteps.probe(clocks)
             let step = ClockSteps.step(over: clocks, within: remaining) { nextDue(in: moves, within: remaining, order: order) }

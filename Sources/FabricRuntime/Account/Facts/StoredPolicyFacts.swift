@@ -33,7 +33,7 @@ package struct StoredPolicyFacts: StoredServerFactsSource {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             policy = AccountManagementPolicy(stored)
         } catch {
-            Log.store.error("the server facts could not be read for the account policy: \(String(describing: error), privacy: .public)")
+            Log.store.error("the server facts could not be read for the account policy: \(cases: error)")
             policy = .unknown
         }
         switch access {
@@ -54,7 +54,7 @@ extension StoredPolicyFacts: StoredUploadLimitSource {
             }
             return .bytes(size)
         } catch {
-            Log.store.error("the server facts could not be read for the upload limit: \(String(describing: error), privacy: .public)")
+            Log.store.error("the server facts could not be read for the upload limit: \(cases: error)")
             return .unknown
         }
     }

@@ -15,27 +15,12 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarReachTests {
-    /// The order a pointer move's exit and enter events arrive in. AppKit gives no promise, so each path runs in both.
-    enum Order: CaseIterable, CustomStringConvertible {
-        /// The areas left first.
-        case exitsFirst
-        /// The areas entered first.
-        case entersFirst
-
-        var description: String {
-            switch self {
-            case .exitsFirst: "exits first"
-            case .entersFirst: "enters first"
-            }
-        }
-    }
-
     /// The pointer goes from the hovered row into the bar's lower half, across the line between the rows into its upper
     /// half, over the row before: the bar stays where it was, its row keeps its hover look and the row under the bar takes
     /// none. Every cell is hit over its full height, its part over the row before included, and a press on the Reply cell
     /// at its top acts on the bar's message.
-    @Test(arguments: Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
-    func barStaysAcrossTheRowLineAndItsTopHalfActsOnItsMessage(order: Order, direction: LayoutDirection) async throws {
+    @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
+    func barStaysAcrossTheRowLineAndItsTopHalfActsOnItsMessage(order: PointerPath.Order, direction: LayoutDirection) async throws {
         // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
@@ -58,8 +43,7 @@ struct HoverBarReachTests {
                 missed.append("\(cell) at \(y)")
             }
         }
-        let target = try #require(scene.hitCell(at: CGPoint(x: x, y: cell.maxY - 1)), "\(seen)")
-        target.performClick(nil)
+        let target = try #require(pointer.press(at: CGPoint(x: x, y: cell.maxY - 1)) as? HoverCellButton, "\(seen)")
         let barAfter = scene.barFrame()
         let performed = scene.window.actions.performed
         await scene.close()
@@ -75,8 +59,8 @@ struct HoverBarReachTests {
     }
 
     /// Leaving the bar upward, over the row before, hands that row the hover at once and the bar moves above it.
-    @Test(arguments: Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
-    func leavingTheBarUpwardHoversTheRowAbove(order: Order, direction: LayoutDirection) async throws {
+    @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
+    func leavingTheBarUpwardHoversTheRowAbove(order: PointerPath.Order, direction: LayoutDirection) async throws {
         // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
@@ -103,8 +87,8 @@ struct HoverBarReachTests {
     /// Leaving the bar sideways over the row before hands that row the hover; leaving it sideways over its own row changes
     /// nothing; leaving it to where no row is (past the window's edge) takes the bar away and every row's hover look. The
     /// pointer leaves past the bar's end nearest the card's edge: its trailing end, the left in a right-to-left language.
-    @Test(arguments: Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
-    func leavingTheBarSidewaysFollowsWhatIsUnderThePointer(order: Order, direction: LayoutDirection) async throws {
+    @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
+    func leavingTheBarSidewaysFollowsWhatIsUnderThePointer(order: PointerPath.Order, direction: LayoutDirection) async throws {
         // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
@@ -172,6 +156,35 @@ struct HoverBarReachTests {
         #expect(long.hovered == under.id, "\(long.state)")
         #expect(abs(long.bar.maxY - (underFrame.maxY + FabricMetric[.hoverBarRise])) < 0.5, "\(long.bar) over \(underFrame)")
     }
+
+    /// The bar's emoji draw pressed where the account gave that reaction on the bar's own message: moving the pointer
+    /// from a message the account did not react to onto one it reacted 👀 to, and back, the same three emoji show over
+    /// each and only the reacted message's 👀 draws pressed (C51).
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func barDrawsPressedTheReactionsOfItsOwnMessage(direction: LayoutDirection) async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: direction, ownReaction: "👀")
+        let pointer = PointerPath(window: scene.window.window, order: .exitsFirst)
+        let upper = scene.upperRowFrame()
+
+        // Act
+        var seen: [String] = []
+        for (name, point) in [
+            ("lower", scene.inLowerRowAwayFromBar), ("upper", CGPoint(x: upper.midX, y: upper.maxY - 4)), ("lower again", scene.inLowerRowAwayFromBar),
+            ("upper again", CGPoint(x: upper.midX, y: upper.maxY - 4)),
+        ] {
+            pointer.move(to: point)
+            seen.append("\(name): \(scene.state()), pressed \(scene.pressedEmoji())")
+        }
+        await scene.close()
+
+        // Assert
+        #expect(
+            seen == [
+                "lower: \(scene.hoveredLower), pressed []", "upper: \(scene.hoveredUpper), pressed [\"👀\"]",
+                "lower again: \(scene.hoveredLower), pressed []", "upper again: \(scene.hoveredUpper), pressed [\"👀\"]",
+            ], "\(seen)")
+    }
 }
 
 /// Messages from two people taking turns in a timeline window; `lower` is the one at the middle of the window, far enough
@@ -183,8 +196,9 @@ struct HoverScene {
     let upper: TimelineItem
     let lower: TimelineItem
 
-    /// The scene in `direction` with `messages` messages, the rows laid out.
-    static func make(direction: LayoutDirection, messages: Int = 2) async throws -> HoverScene {
+    /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, a thread
+    /// reply to the first with `threadOnFirst` (so it draws its replies bar), the rows laid out.
+    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOnFirst: Bool = false) async throws -> HoverScene {
         let store = try await ListsStore.make()
         let room = try RoomId("!reach:example.org")
         try await store.join(room, name: "Reach", members: [ListsStore.alice, ListsStore.bob])
@@ -192,7 +206,21 @@ struct HoverScene {
             (0..<messages).map { index in
                 ListsMessage("$m\(index)", in: room, from: index.isMultiple(of: 2) ? ListsStore.alice : ListsStore.bob, body: "message \(index)",
                     at: 1_699_950_000_000 + Int64(index) * 400_000)
-            })
+            }
+                + (ownReaction.map { key in
+                    [
+                        ListsMessage(
+                            "$own", in: room, from: ListsStore.me, type: "m.reaction",
+                            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$m0","key":"\#(key)"}}"#, at: 1_699_950_000_000 + Int64(messages) * 400_000)
+                    ]
+                } ?? [])
+                + (threadOnFirst
+                    ? [
+                        ListsMessage(
+                            "$reply", in: room, from: ListsStore.bob, type: "m.room.message",
+                            content: #"{"msgtype":"m.text","body":"in thread","m.relates_to":{"rel_type":"m.thread","event_id":"$m0","is_falling_back":true,"m.in_reply_to":{"event_id":"$m0"}}}"#,
+                            at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
+                    ] : []))
         let window = TimelineWindow(store: store)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         _ = await window.show(room)
@@ -217,6 +245,13 @@ struct HoverScene {
         clip.scroll(to: CGPoint(x: clip.bounds.minX, y: clip.bounds.minY - points))
         window.timeline.scrollView.reflectScrolledClipView(clip)
         window.layout()
+    }
+
+    /// The emoji cells the bar draws pressed, in its order.
+    func pressedEmoji() -> [String] {
+        window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.compactMap { button in
+            if case .emoji(let key) = button.barCell, button.isPressedLook { key } else { nil }
+        }
     }
 
     /// The item of the row under `point`.
@@ -263,12 +298,7 @@ struct HoverScene {
 
     /// The bar cell the window's views hit at `point`, as a press there reaches it.
     func hitCell(at point: CGPoint) -> HoverCellButton? {
-        guard let content = window.window.contentView else {
-            return nil
-        }
-        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
-        let local = content.convert(point, from: nil)
-        guard let hit = content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY)) else {
+        guard let hit = PointerPath(window: window.window).view(at: point) else {
             return nil
         }
         return window.timeline.hoverBar.cellButtons.compactMap { $0 as? HoverCellButton }.first { hit === $0 || hit.isDescendant(of: $0) }
@@ -313,100 +343,5 @@ enum LayoutDirection: CaseIterable, CustomStringConvertible {
         case .leftToRight: "left to right"
         case .rightToLeft: "right to left"
         }
-    }
-}
-
-/// A pointer moved through a window in-process, as AppKit tracks it: at each point the views' tracking areas (the
-/// `mouseEnteredAndExited` ones of every shown view, each over its rect or, with `inVisibleRect`, its visible rect) are
-/// measured (clipped to what shows of the view), and each owner whose area the pointer left gets `mouseExited` and each whose area it entered gets
-/// `mouseEntered`, with the point as the event's location, exits and enters in `order`. Nothing reaches the screen or the
-/// real pointer.
-@MainActor
-final class PointerPath {
-    let window: NSWindow
-    let order: HoverBarReachTests.Order
-    /// The owners whose area holds the pointer.
-    private var inside: Set<ObjectIdentifier> = []
-
-    init(window: NSWindow, order: HoverBarReachTests.Order) {
-        self.window = window
-        self.order = order
-    }
-
-    /// Moves the pointer to `point` (window coordinates).
-    func move(to point: CGPoint) {
-        let areas = trackedViews()
-        let now = Set(areas.filter { $0.rect.contains(point) }.map { ObjectIdentifier($0.owner) })
-        let exited = areas.filter { inside.contains(ObjectIdentifier($0.owner)) && !now.contains(ObjectIdentifier($0.owner)) }
-        let entered = areas.filter { !inside.contains(ObjectIdentifier($0.owner)) && now.contains(ObjectIdentifier($0.owner)) }
-        inside = now
-        let exits = {
-            for area in exited {
-                if let event = self.event(.mouseExited, at: point) {
-                    area.owner.mouseExited(with: event)
-                }
-            }
-        }
-        let enters = {
-            for area in entered {
-                if let event = self.event(.mouseEntered, at: point) {
-                    area.owner.mouseEntered(with: event)
-                }
-            }
-        }
-        switch order {
-        case .exitsFirst:
-            exits()
-            enters()
-        case .entersFirst:
-            enters()
-            exits()
-        }
-        window.layoutIfNeeded()
-    }
-
-    /// Every shown view's enter and exit tracking area, as AppKit measures it now.
-    private func trackedViews() -> [(owner: NSResponder, rect: CGRect)] {
-        guard let content = window.contentView else {
-            return []
-        }
-        var found: [(owner: NSResponder, rect: CGRect)] = []
-        func visit(_ view: NSView) {
-            guard !view.isHidden else {
-                return
-            }
-            view.updateTrackingAreas()
-            for area in view.trackingAreas where area.options.contains(.mouseEnteredAndExited) {
-                guard let owner = area.owner as? NSResponder else {
-                    continue
-                }
-                // A window that never showed reports every view's visible rect as the window's, so the part shown is
-                // measured here: the area clipped by its scroll view's clip view and the window's content.
-                var rect = view.convert(area.options.contains(.inVisibleRect) ? view.bounds : area.rect, to: nil)
-                if let clip = view.enclosingScrollView?.contentView {
-                    rect = rect.intersection(clip.convert(clip.bounds, to: nil))
-                }
-                rect = rect.intersection(content.convert(content.bounds, to: nil))
-                if !rect.isEmpty {
-                    found.append((owner, rect))
-                }
-            }
-            view.subviews.forEach(visit)
-        }
-        visit(content)
-        return found
-    }
-
-    /// An event at `point` for `type`'s handler.
-    private func event(_ type: NSEvent.EventType, at point: CGPoint) -> NSEvent? {
-        // A mouse-moved event carries the location the handlers read; an enter-exit event's constructor takes a raw
-        // pointer of user data.
-        let event = NSEvent.mouseEvent(
-            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-            clickCount: 0, pressure: 0)
-        if event == nil {
-            Issue.record("no \(type) event at \(point)")
-        }
-        return event
     }
 }

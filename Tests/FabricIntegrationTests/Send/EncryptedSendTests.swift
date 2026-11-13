@@ -269,7 +269,7 @@ struct EncryptedSendTests {
     @Sendable
     private static func atOrPastCustodyGate(_ phase: OutgoingPhase?) -> Bool {
         switch phase {
-        case .waiting(.custodyMirrorWritable), .waiting(.keyShares), .sending, .sent, .none: true
+        case .waiting(.custodyMirrorWritable), .waiting(.keyShares), .waiting(.serverAnswer), .waiting(.identityCheck), .sending, .sent, .none: true
         case .waiting(.ownJoinObserved), .waiting(.encryptionKnown), .waiting(.completeMembership), .waiting(.targetSent), .queued, .uploading,
             .blocked, .failed, .withdrawn:
             false

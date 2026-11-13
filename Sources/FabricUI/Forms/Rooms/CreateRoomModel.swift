@@ -1,3 +1,4 @@
+internal import FabricAPI
 package import FabricCore
 package import FabricSync
 internal import FabricProtocol
@@ -25,6 +26,9 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     package let addressLocalPart: String?
     /// The people invited at creation.
     package let invitees: [UserId]
+    /// The email addresses invited (DESIGN 3.17.4): each is looked up at the account's identity server, and one bound
+    /// to nobody is invited by address (`invite_3pid`).
+    package let emailInvitees: [String]
     /// Whether this is a space.
     package let isSpace: Bool
     /// Who may join besides invited people: the visibility's rule, or the members of a space (`restricted`, R052).
@@ -38,8 +42,9 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     /// A spec of its parts.
     package init(
         name: String, topic: String?, visibility: RoomVisibility, encrypted: Bool, addressLocalPart: String?, invitees: [UserId], isSpace: Bool,
-        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = []
+        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = [], emailInvitees: [String] = []
     ) {
+        self.emailInvitees = emailInvitees
         self.name = name
         self.topic = topic
         self.visibility = visibility
@@ -72,11 +77,19 @@ nonisolated package struct RoomCreationOffer: Sendable, Equatable {
     package let spaceMembers: CreationOption
     /// Whether people can be named co-creators (`additional_creators`, version 12 on).
     package let coCreators: CreationOption
+    /// Whether email addresses can be invited: an identity server chosen and its terms accepted (DESIGN 3.17.4).
+    package let emailInvitees: CreationOption
 
     /// An offer of its parts.
-    package init(spaceMembers: CreationOption, coCreators: CreationOption) {
+    package init(spaceMembers: CreationOption, coCreators: CreationOption, emailInvitees: CreationOption = .notOffered) {
         self.spaceMembers = spaceMembers
         self.coCreators = coCreators
+        self.emailInvitees = emailInvitees
+    }
+
+    /// This offer with email addresses offered or not.
+    package func invitingByEmail(_ offered: Bool) -> RoomCreationOffer {
+        RoomCreationOffer(spaceMembers: spaceMembers, coCreators: coCreators, emailInvitees: offered ? .offered : .notOffered)
     }
 
     /// What a server creating rooms in `versions` offers.
@@ -107,6 +120,9 @@ nonisolated package enum RoomCreationOutcome: Sendable, Equatable {
 
 /// Why a room was not created before anything was queued.
 nonisolated package enum RoomCreationRefusal: Sendable, Equatable {
+    /// The email addresses could not be looked up or invited (the identity server is off, its terms are not accepted,
+    /// or it did not answer).
+    case emailInvitationsUnavailable
     /// The server lists no room version with what the room needs (a space-members rule, co-creators).
     case versionNotOffered
     /// The room cannot be placed in the space it is created in (`SpacePlacement`).
@@ -172,8 +188,8 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     private let runner: AttemptRunner<RoomCreationOutcome>
     /// What the form may offer beyond a plain room on the account's server: the view shows the space-members choice
     /// and the Co-creator option only when offered (owner decision 3), and a submission that uses one not offered is
-    /// refused.
-    package let offer: RoomCreationOffer
+    /// refused. The composition sets it again once it read the account's identity server (email invitees).
+    package var offer: RoomCreationOffer
 
     /// A form creating rooms through `creator`, offering `offer`.
     package init(creator: any RoomCreating, offer: RoomCreationOffer, time: TimeSource) {
@@ -225,9 +241,12 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
             problems.append(problem)
         }
         var people: [UserId] = []
+        var emails: [String] = []
         for entry in PeopleEntries.split(invitees) {
             if let user = try? UserId(entry) {
                 people.append(user)
+            } else if offer.emailInvitees == .offered, let address = try? ThreePidAddress(email: entry) {
+                emails.append(address.address)
             } else {
                 problems.append(.inviteeInvalid(entry))
             }
@@ -257,7 +276,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
             CreateRoomSpec(
                 name: trimmedName, topic: trimmedTopic.isEmpty ? nil : trimmedTopic, visibility: visibility, encrypted: fields.encrypted,
                 addressLocalPart: trimmedAddress.isEmpty ? nil : trimmedAddress, invitees: people, isSpace: fields.isSpace, joining: fields.joining,
-                place: fields.place, coCreators: coCreators))
+                place: fields.place, coCreators: coCreators, emailInvitees: emails))
     }
 
     /// Submits the form of a plain room.

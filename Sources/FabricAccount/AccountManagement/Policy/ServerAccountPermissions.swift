@@ -47,7 +47,7 @@ package struct ServerAccountPermissions: Sendable {
             do throws(NetworkFailure) {
                 policy = policy.filling(from: try await fetch([fact], trace: trace))
             } catch {
-                Log.identity.notice("a server fact could not be read for the account policy: \(String(describing: error), privacy: .public)")
+                Log.identity.notice("a server fact could not be read for the account policy: \(cases: error)")
             }
         }
         return policy
