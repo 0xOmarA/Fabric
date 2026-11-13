@@ -104,16 +104,16 @@ struct SetupPointerTests {
         disabled.isEnabled = false
 
         // Act
-        let rest = try Self.inkedRows(of: forgot)
+        let rest = try Self.inkedPixels(of: forgot)
         forgot.pointerHoverChanged(true)
         tryAgain.pointerHoverChanged(true)
-        let hovered = try Self.inkedRows(of: forgot)
+        let hovered = try Self.inkedPixels(of: forgot)
         disabled.pointerHoverChanged(true)
         window.close()
 
         // Assert
         #expect(forgot.isUnderlined && tryAgain.isUnderlined)
-        #expect(hovered > rest, "rows with ink: \(rest) at rest, \(hovered) hovered")
+        #expect(hovered > rest, "pixels with ink: \(rest) at rest, \(hovered) hovered")
         #expect(links.allSatisfy { $0.acceptsFirstMouse(for: nil) })
         #expect(!disabled.isUnderlined)
     }
@@ -208,14 +208,14 @@ struct SetupPointerTests {
         return [colour.redComponent, colour.greenComponent, colour.blueComponent].reduce(0) { ($0 << 8) | Int(($1 * 255).rounded()) }
     }
 
-    /// How many pixel rows of `view`'s drawing hold ink.
-    static func inkedRows(of view: NSView) throws -> Int {
+    /// How many pixels of `view`'s drawing hold ink.
+    static func inkedPixels(of view: NSView) throws -> Int {
         let cached = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: cached)
         let bitmap = try #require(cached.converting(to: .sRGB, renderingIntent: .default))
-        return (0..<bitmap.pixelsHigh).filter { y in
-            (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }
-        }.count
+        return (0..<bitmap.pixelsHigh).reduce(0) { count, y in
+            count + (0..<bitmap.pixelsWide).filter { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }.count
+        }
     }
 
     /// Every view under `view`.
