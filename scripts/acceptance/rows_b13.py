@@ -231,7 +231,9 @@ def b13(t: Row) -> None:
     # The app offers the new room, and joining it through the app works.
     offers = controls(app, ["new room", "New Conversation", "upgraded", "Go to"])
     t.check(bool(offers), f"the old room offers the new one: {', '.join(offers) or 'no button, link or menu item'}")
-    query = next(n for n in app.tree() if f"{n['role']} “" in offers[0])
+    # The control is picked by its own label: a test on the role alone held for every button of the window, and the row
+    # pressed the first one, the rail's own-account button (AXError -25204), not the offer.
+    query = next(n for n in app.tree() if offers[0] == f"{n['role']} “{plain(' '.join(n.get(k) or '' for k in ('title', 'description', 'value'))).strip()}”")
     app.press(f"role={query['role']};exact={query.get('title') or query.get('description')}")
     started = time.monotonic()
     t.wait("the server to show alice joined to the new room", lambda: alice.user_id in bob.joined_members(new_room), 30)
