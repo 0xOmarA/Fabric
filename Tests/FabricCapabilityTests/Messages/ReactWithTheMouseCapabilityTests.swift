@@ -34,7 +34,7 @@ struct ReactWithTheMouseCapabilityTests {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(
                 NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
             if type == .leftMouseDown {
                 hit.mouseDown(with: event)
