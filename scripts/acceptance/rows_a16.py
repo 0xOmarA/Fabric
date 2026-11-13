@@ -28,6 +28,23 @@ FIRST_CLICK_MEANING = ("this was a first click on a window that is not in front,
 SECOND = "Basic Path Two"
 
 
+def what_the_click_met(app: kit.App, query: str) -> str:
+    """Why a real click at the middle of `query`'s element did what it did, read in the app (`axdrive first-click`, in-app):
+    the view the window's own hit test finds there and whether it takes a first click. A view that does not is the code
+    that swallowed the click: the click only brings Fabric to the front, as for a person coming from another app."""
+    result = app.ax("first-click", query, check=False, backend=kit.backends.IN_APP)
+    lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+    if result.returncode != 0 or not lines:
+        return f"what the click met could not be read in the app ({(result.stderr.strip() or 'no answer')[:160]})"
+    summary, chain = lines[0], lines[1:]
+    views = " in ".join(f"{c['class']}{' (takes a first click)' if c.get('acceptsFirstMouse') else ''}" for c in chain)
+    if summary.get("delivered"):
+        return (f"the window's hit test finds {summary.get('hit')}, which takes a first click, so the mouse-down reached it "
+                f"({views}); what it then did with the click is the fault, not the window being behind")
+    return (f"the window's hit test finds {summary.get('hit')}, which does not take a first click, so AppKit drops the "
+            f"mouse-down ({views}); {FIRST_CLICK_MEANING}")
+
+
 def keyboard(app: kit.App) -> Optional[Dict[str, Any]]:
     """The element that has the keyboard in the app (its focused element), or None."""
     result = app.ax("focused", check=False)
@@ -126,8 +143,12 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
     try:
         offered = t.wait("Edit in what the right-click opened", lambda: [
             n for n in app.tree() if n["role"] in ("AXButton", "AXMenuItem") and n["path"] not in before
-            and (n.get("title") or n.get("description") or "").lower().startswith("edit")], 5)
-        app.ax("press", f"path={offered[0]['path']}")
+            and (n.get("title") or n.get("description") or "").lower().startswith("edit")]
+            or [n for n in (menu_items(app) if open_menus(app) else []) if n["title"].lower().startswith("edit")], 5)
+        if offered[0].get("popup") or offered[0]["role"] == "AXMenuItem":
+            press_menu_item(app, offered[0])
+        else:
+            app.ax("press", f"path={offered[0]['path']}")
         return f"{offered[0].get('title') or offered[0].get('description')} in what a real right-click on the message opened"
     except Fail:
         if open_menus(app) and not close_menu(t, app):
@@ -208,12 +229,33 @@ def open_menus(app: kit.App) -> List[Dict[str, Any]]:
     return [w for w in kit.windows() if w["pid"] == app.pid and w["layer"] == POPUP_MENU_LAYER]
 
 
+def menu_items(app: kit.App) -> List[Dict[str, Any]]:
+    """The items of the copy's open context menu: from the windows' tree when the menu belongs to an element there (a
+    table's menu), otherwise from the driver's hit test inside the menu's own window (`axdrive popup-menu`), for a menu
+    the app pops up for a view outside the tree; those are marked "popup"."""
+    items = [n for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+    if items:
+        return items
+    result = app.ax("popup-menu", check=False)
+    return [dict(json.loads(line), popup=True) for line in result.stdout.splitlines()
+            if result.returncode == 0 and line.startswith("{") and json.loads(line).get("title")]
+
+
+def press_menu_item(app: kit.App, item: Dict[str, Any]) -> None:
+    """Chooses `item` of the open menu as a person's choice does (AXPress on the item)."""
+    if item.get("popup"):
+        app.ax("popup-menu", "--press", item["title"])
+    else:
+        app.ax("press", f"path={item['path']}")
+
+
 def close_menu(t: Row, app: kit.App) -> bool:
     """Closes the copy's open context menu: AXCancel on its menus, then, if it is still open after 2 s, a real left
     click on the copy's own window's title bar, as a person dismisses a menu (never a key, never a click outside the
     copy). True when no menu window of the copy is left."""
     for node in [n for n in app.tree() if n["role"] == "AXMenu"]:
         app.ax("action", f"path={node['path']}", "AXCancel", check=False)
+    app.ax("popup-menu", "--cancel", check=False)
     try:
         t.wait("the menu to close after AXCancel", lambda: not open_menus(app), 2)
         return True
@@ -241,7 +283,7 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
         t.wait(f"the menu of {what} after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked {what} would see no menu") from None
-    shown = [n.get("title") for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+    shown = [n.get("title") for n in menu_items(app)]
     if not close_menu(t, app):
         raise Fail(f"The menu of {what} stayed open: neither AXCancel nor a click on the window's title bar closed it, "
                    f"so a person would have to press Escape")
@@ -318,13 +360,13 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked the message “{text}” to react would see no menu") from None
-    items = [n for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+    items = menu_items(app)
     choice = next((n for n in items if n["title"].lower().startswith(ADD_REACTION)), None)
     if choice is None:
         close_menu(t, app)
         raise Fail(f"A person who right-clicked the message “{text}” would see a menu without Add reaction… "
                    f"({[n['title'] for n in items]})")
-    app.ax("press", f"path={choice['path']}")
+    press_menu_item(app, choice)
     try:
         t.wait("the menu to close after Add reaction…", lambda: not open_menus(app), 5)
     except Fail:
@@ -406,7 +448,7 @@ def a16(t: Row) -> None:
         t.note(f"a real click on the message box: {evidence}")
     except Fail:
         failures.append(f"step 2: A person who clicked the message box would have no cursor in it and their typing "
-                        f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}; {FIRST_CLICK_MEANING}")
+                        f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}; {what_the_click_met(app, BOX)}")
 
     # 3. Text in, Send with a real click: in the timeline and at the server.
     original = f"basic path one {int(time.time())}"
@@ -435,7 +477,7 @@ def a16(t: Row) -> None:
         opened = True
     except Fail:
         failures.append(f"step 4: A person who clicked “{SECOND}” in the sidebar would still see “{FIRST}”: the click "
-                        f"did not open it; {FIRST_CLICK_MEANING}")
+                        f"did not open it; {what_the_click_met(app, f'role=AXCell;label={SECOND}')}")
         opened = False
         # The rest of the path still runs: the conversation is opened through Accessibility, and the keyboard check of
         # this step, which needs the click to have opened it, is not made.
@@ -449,7 +491,7 @@ def a16(t: Row) -> None:
             t.note(f"a real click on “{SECOND}” in the sidebar opened it and {evidence}")
         except Fail:
             failures.append(f"step 4: A person who switched to “{SECOND}” would have to click the message box before "
-                            f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}; {FIRST_CLICK_MEANING}")
+                            f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}")
     last = f"basic path two {int(time.time())}"
     send(t, app, second, alice, last, f"“{SECOND}”")
 

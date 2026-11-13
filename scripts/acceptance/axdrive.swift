@@ -41,6 +41,10 @@
 //                                           the same with the right button
 //   axdrive drag <pid> <query> --from X,Y --to X,Y [--modifiers ...]
 //                                           left down at --from, dragged events, left up at --to, within the match
+//   axdrive popup-menu <pid> [--press <title> | --cancel]
+//                                           the app's open context menu, found by a hit test inside its menu window:
+//                                           its items as tree lines, or the press of the first item whose title starts
+//                                           with <title>, or AXCancel on it
 //   axdrive pointer                         prints where the real pointer is (x y, top-left global coordinates)
 //   axdrive focused <pid>                   the element that has the keyboard in the app as a tree line (path "-"), with
 //                                           its selected text range; status 3 when nothing has it
@@ -1154,6 +1158,77 @@ case "focused":
         line["selectedRange"] = [range.location, range.length]
     }
     print(json(line))
+case "popup-menu":
+    // The context menu the app shows now (its window at the pop-up menu level, 101), found by Accessibility's hit test
+    // inside that window: a menu the app pops up for a view outside the tree (NSMenu.popUpContextMenu) is the child of no
+    // window and so missing from `tree`. Prints the menu's items as tree lines (paths "m/<index>"); with --press <title>
+    // performs AXPress on the first item whose title starts with <title> (ignoring case), as a person's choice; with
+    // --cancel performs AXCancel on the menu. Status 3 when the app shows no pop-up menu, 4 when the hit test inside it
+    // finds no menu, 5 when no item matches --press.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive popup-menu <pid> [--press <title> | --cancel]")
+    }
+    var pressTitle: String?
+    var cancel = false
+    var rest = Array(arguments.dropFirst(2))
+    while let option = rest.first {
+        rest.removeFirst()
+        switch option {
+        case "--press" where !rest.isEmpty:
+            pressTitle = rest.removeFirst()
+        case "--cancel":
+            cancel = true
+        default:
+            fail(64, "usage: axdrive popup-menu <pid> [--press <title> | --cancel]")
+        }
+    }
+    let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    let menuWindows = list.filter {
+        ($0[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid && ($0[kCGWindowLayer as String] as? Int) == 101
+    }
+    guard let bounds = menuWindows.compactMap({ entry -> CGRect? in
+        guard let dictionary = entry[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: dictionary as CFDictionary)
+    }).first else {
+        fail(3, "the app shows no pop-up menu")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    // Points down the middle of the window, from the top: the first that lands in an element under a menu.
+    var menu: AXUIElement?
+    var y = bounds.minY + 10
+    while menu == nil, y < bounds.maxY {
+        var hit: AXUIElement?
+        if AXUIElementCopyElementAtPosition(application, Float(bounds.midX), Float(y), &hit) == .success, var element = hit {
+            for _ in 0..<6 {
+                if text(element, kAXRoleAttribute) == "AXMenu" {
+                    menu = element
+                    break
+                }
+                guard let parent = attribute(element, kAXParentAttribute) else { break }
+                element = parent as! AXUIElement
+            }
+        }
+        y += 12
+    }
+    guard let menu else {
+        fail(4, "the hit test inside the app's pop-up menu window (\(Int(bounds.width))×\(Int(bounds.height))) found no menu")
+    }
+    let items = (attribute(menu, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    if cancel {
+        let answer = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+        print("cancel \(answer.rawValue)")
+    } else if let pressTitle {
+        guard let item = items.first(where: { text($0, kAXTitleAttribute).lowercased().hasPrefix(pressTitle.lowercased()) }) else {
+            fail(5, "no item of the pop-up menu starts with \(pressTitle)")
+        }
+        let answer = AXUIElementPerformAction(item, kAXPressAction as CFString)
+        print("pressed \(text(item, kAXTitleAttribute)) \(answer.rawValue)")
+    } else {
+        for (index, item) in items.enumerated() {
+            print(json(fullEntry(of: Node(element: item, path: "m/\(index)", depth: 1, values: Values(item, treeAttributes)))))
+        }
+    }
 case "pointer":
     // Where the real pointer is (top-left global coordinates): a read, for checking that a real click did not move it.
     let location = CGEvent(source: nil)?.location ?? .zero
