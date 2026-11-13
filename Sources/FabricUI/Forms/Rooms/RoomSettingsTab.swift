@@ -561,7 +561,7 @@ package final class RoomSettingsTabController: NSViewController {
             self?.editSheet = nil
         }
         if let window = FormKit.window(of: view), window.isVisible {
-            presentAsSheet(sheet)
+            presentSheet(sheet)
         }
     }
 
@@ -652,8 +652,7 @@ package final class RoomSettingsTabController: NSViewController {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
-        SheetWindow.name(alert.window, alert.messageText)
-        alert.beginSheetModal(for: window) { response in
+        SheetWindow.begin(alert, on: window) { response in
             answer(response == .alertFirstButtonReturn)
         }
     }

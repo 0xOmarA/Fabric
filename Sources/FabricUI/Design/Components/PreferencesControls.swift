@@ -499,33 +499,43 @@ package struct PrefsSecureInput: View {
     @Binding var text: String
     /// The content type: `.password` for a current password, `.newPassword` where the system offers a strong one.
     let content: NSTextContentType?
+    /// The most it takes and who hears of a larger entry (a recovery key field); nil takes any length.
+    let limit: EntryLimit?
     /// Whether the field has focus.
     @FocusState private var focused: Bool
 
-    /// A secure field for `text`, labelled `label`.
-    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil) {
+    /// A secure field for `text`, labelled `label`, taking at most `limit`.
+    package init(_ label: String, text: Binding<String>, content: NSTextContentType? = nil, limit: EntryLimit? = nil) {
         self.label = label
         _text = text
         self.content = content
+        self.limit = limit
     }
 
     /// The field: AppKit's secure field inside Slack's chrome, since SwiftUI's `SecureField` never hands a value set
     /// through Accessibility (a password manager's fill, Voice Control, the acceptance runner) to its binding, which
     /// left a sheet's Continue disabled with the password filled in.
     package var body: some View {
-        PrefsSecureField(label: label, text: $text, content: content, focused: $focused).prefsField(focused: focused)
+        PrefsSecureField(label: label, text: $text, content: content, limit: limit, focused: $focused).prefsField(focused: focused)
     }
 }
 
-/// The secure field of `PrefsSecureInput`: an `AccessibleSecureField`, borderless, in the chrome's font and ink, whose
-/// typed and Accessibility-set text reach `text` alike, and whose editing reaches `focused`.
+/// The secure field of `PrefsSecureInput`: an `AccessibleSecureField`, borderless, in the chrome's ink, whose typed and
+/// Accessibility-set text reach `text` alike, and whose editing reaches `focused`.
 struct PrefsSecureField: NSViewRepresentable {
+    /// The bullets' font: the system font, whose bullets AppKit's secure cell and secure field editor draw on the line's
+    /// centre, so the chrome centres them with the insertion point (Lato's sat 1.5 pt low, measured at 2x); 13 pt keeps
+    /// them the size Lato's 15 pt drew.
+    static let secretFont = FabricFont.prefsSecret
+
     /// What VoiceOver reads it as.
     let label: String
     /// The text.
     @Binding var text: String
     /// The content type the system's password suggestions read.
     let content: NSTextContentType?
+    /// The most it takes, and who hears of a larger entry.
+    let limit: EntryLimit?
     /// Whether the field is being edited, which draws the chrome's focus look.
     var focused: FocusState<Bool>.Binding
 
@@ -535,12 +545,13 @@ struct PrefsSecureField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = FabricFont.font(.prefsBody)
+        field.font = Self.secretFont
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
+        field.entryLimit = limit
         field.stringValue = text
         return field
     }

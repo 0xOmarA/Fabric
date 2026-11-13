@@ -50,7 +50,7 @@ extension MainWindowController: MenuCommandHandling {
             messageTimeline.model != nil && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
-        case .searchAllRooms, .search, .home, .directMessages:
+        case .searchAllRooms, .search, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
         case .findInConversation:
             session?.shownRoom != nil && lockedSlots.state == .active && conversationHasMessages
@@ -126,6 +126,7 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation: findInConversation()
         case .home: session?.chooseScope(.all)
         case .directMessages: session?.chooseView(.directMessages)
+        case .mentions: showMentionsView()
         case .toggleInspector: toggleDetails()
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
@@ -248,9 +249,11 @@ extension MainWindowController: MenuCommandHandling {
     /// annotation, qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
     func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
+            Log.ui.notice("React on a message of an account the window does not show; nothing asked")
             return
         }
         let actions = session.actions
+        let ui = session.ui
         let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
         session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
@@ -258,10 +261,10 @@ extension MainWindowController: MenuCommandHandling {
             }
             let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
-                do {
+                await ChosenReaction.record {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
-                } catch {
-                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
+                } otherwiseTell: { message in
+                    ui.inform(message, on: self?.window)
                 }
             }
         }
@@ -575,7 +578,7 @@ extension MainWindowController: MenuCommandHandling {
     /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
     /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
     /// controller's, so the form is titled in one place.
-    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+    static func formSheet(for controller: NSViewController, titled title: String?) -> SheetWindow {
         if let title {
             controller.title = title
         }
@@ -717,6 +720,19 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+
+    /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
+    /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
+    /// asking.
+    var lossAtQuit: String? {
+        switch self {
+        case .createRoom: AppCopy.quitLosesNewRoom
+        case .invite: AppCopy.quitLosesInvitations
+        case .report: AppCopy.quitLosesReport
+        case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
+        case .directory, .spaceExplorer, .roomPreview: nil
+        }
+    }
 
     /// Whether the form is a sign-in page (an authentication stage, re-authentication), whose sheet takes the size the
     /// page asks for (`FormHosting.dialogWindow`).

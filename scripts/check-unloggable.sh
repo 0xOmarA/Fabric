@@ -93,6 +93,11 @@ for folder in "${MODULES_DIRS[@]}"; do
     [[ -d "$folder" ]] && folder="$(cd "$folder" && pwd -P)"
     SEARCH+=(-I "$folder")
 done
+# The C modules the Swift modules import (FabricCore's FabricCrashFile): each C target that checks in a module map
+# beside its header, which a client's compiler must find to load a module that imports it.
+for map in "$REPO_ROOT"/Sources/*/include/module.modulemap; do
+    [[ -f "$map" ]] && SEARCH+=(-I "$(dirname "$map")")
+done
 FLAGS=(-typecheck -swift-version 6 -package-name "$PACKAGE_NAME" "${SEARCH[@]}" -diagnostic-style llvm
     -enable-upcoming-feature ExistentialAny -enable-upcoming-feature InternalImportsByDefault
     -enable-upcoming-feature MemberImportVisibility -continue-building-after-errors)

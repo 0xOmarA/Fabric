@@ -108,6 +108,11 @@ package struct MarkerImport: Sendable {
             Log.sync.notice("fully-read command ignored: the event is not placed in the room's main timeline")
             return
         }
+        try fullyRead(placed, room: room, source: source, in: &txn)
+    }
+
+    /// Imports a fully-read marker at the placed event `placed` of `room`, unless the stored marker is at or after it.
+    func fullyRead(_ placed: PlacedMarkerEvent, room: RoomId, source: MarkerSource, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .ahead = try MarkerAdvance.ofFullyRead(target: placed, in: txn) else {
             Log.sync.notice("fully-read command ignored: the stored marker is at or after the target, or not placed")
             return
@@ -183,10 +188,10 @@ package struct MarkerImport: Sendable {
         switch source {
         case .command(let command):
             _ = try creator.insert(NewIntent<PublishMarkerKind>(command: command, payload: payload, key: payload.key), in: &txn)
-        case .carriedOver:
+        case .carriedOver, .alongside:
             _ = try creator.insert(
                 NewIntent<PublishMarkerKind>(
-                    id: IntentID.random(), payload: payload, key: payload.key, source: .internalWork, dependencies: [], trace: TraceID.random()),
+                    id: IntentID.random(), payload: payload, key: payload.key, source: source.intentSource, dependencies: [], trace: source.trace),
                 in: &txn)
         }
     }
@@ -199,11 +204,14 @@ enum MarkerSource {
     case command(ImportedCommandContext)
     /// The carry of a retired guest store.
     case carriedOver
+    /// A second marker the same command moves (Mark as Read's read marker beside its receipt): an intent of its own,
+    /// since the command's own intent publishes the first.
+    case alongside(ImportedCommandContext)
 
     /// The intent's source.
     var intentSource: IntentSource {
         switch self {
-        case .command(let command): .command(command.origin)
+        case .command(let command), .alongside(let command): .command(command.origin)
         case .carriedOver: .internalWork
         }
     }
@@ -211,7 +219,7 @@ enum MarkerSource {
     /// The intent's trace.
     var trace: TraceID {
         switch self {
-        case .command(let command): command.trace
+        case .command(let command), .alongside(let command): command.trace
         case .carriedOver: TraceID.random()
         }
     }
@@ -259,23 +267,26 @@ struct MarkReadHandler: CommandHandler {
     }
 }
 
-/// Imports `MarkRoomReadCommand`: an unthreaded receipt at the newest placed event not sent by the account.
+/// Imports `MarkRoomReadCommand`: an unthreaded receipt at the newest placed event not sent by the account, which covers
+/// the main timeline and every thread, with the room's read marker (`m.fully_read`) moved to the same event.
 struct MarkRoomReadHandler: CommandHandler {
     /// The payload.
     typealias Payload = MarkRoomReadCommand
     /// The shared import.
     let markers: MarkerImport
 
-    /// Imports the receipt at the room's newest event from another user. When there is none, or the stored own
-    /// receipt already covers it, no receipt is sent, but the marked-unread flag is still reset exactly as opening
-    /// the room resets it (PN 1.11.3 Marked unread row), so Mark as Read always clears the mark.
+    /// Imports the receipt and the read marker at the room's newest event from another user. When there is none, or
+    /// the stored own receipt already covers it, no receipt is sent, but the marked-unread flag is still reset exactly
+    /// as opening the room resets it (PN 1.11.3 Marked unread row), so Mark as Read always clears the mark.
     func handle(_ command: ImportedCommand<MarkRoomReadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let source = MarkerSource.command(command.context)
-        if let newest = try markers.newestEventFromOthers(in: command.payload.room, txn: txn),
-            case .ahead = try markers.receipt(
+        if let newest = try markers.newestEventFromOthers(in: command.payload.room, txn: txn) {
+            let receipt = try markers.receipt(
                 command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, source: source, in: &txn)
-        {
-            return
+            try markers.fullyRead(newest, room: command.payload.room, source: .alongside(command.context), in: &txn)
+            if case .ahead = receipt {
+                return
+            }
         }
         try markers.markedUnread(room: command.payload.room, flag: .no, source: source, in: &txn)
     }

@@ -70,6 +70,31 @@ final class FakeTransfers: TransferSender, Sendable {
         switch resolved {
         case .gated:
             throw .localFault(.unclassifiedTransportOutcome)
+        case .resuming(let gate):
+            let rest = await gate.bytes()
+            let partial = target.destination.deletingLastPathComponent()
+                .appending(path: ".\(target.destination.lastPathComponent).download", directoryHint: .notDirectory)
+            do {
+                let handle = try FileHandle(forWritingTo: partial)
+                try handle.seekToEnd()
+                try handle.write(contentsOf: rest)
+                try handle.close()
+                try FileManager.default.moveItem(at: partial, to: target.destination)
+            } catch {
+                throw .localFault(.unclassifiedTransportOutcome)
+            }
+            let size = (try? FileManager.default.attributesOfItem(atPath: target.destination.path(percentEncoded: false))[.size] as? NSNumber)?
+                .uint64Value ?? 0
+            return DownloadReceipt(file: target.destination, byteCount: size, contentType: nil, serverDate: .unknown(.notReportedByServer))
+        case .installedThenHeld(let data, let gate):
+            do {
+                try data.write(to: target.destination, options: .atomic)
+            } catch {
+                throw .localFault(.unclassifiedTransportOutcome)
+            }
+            _ = await gate.bytes()
+            return DownloadReceipt(
+                file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
         case .bytes(let data):
             do {
                 try data.write(to: target.destination, options: .atomic)
@@ -103,6 +128,13 @@ enum FakeAnswer: Sendable {
     case hold
     /// Whatever `gate` is opened with, once it is.
     case gated(FakeGate)
+    /// A download continuing the partial file already beside its destination (`.<name>.download`): once `gate` opens,
+    /// its bytes are appended to that file, which then moves into place, as the coordinator installs a download. A
+    /// partial file deleted meanwhile fails the download, as the rename of a real one would.
+    case resuming(FakeGate)
+    /// These bytes installed at the destination at once, then the answer held until `gate` opens: the moment between a
+    /// download's file reaching its final name and the repository indexing it (the hash check of an attachment).
+    case installedThenHeld(Data, FakeGate)
 }
 
 /// An answer the test opens when it chooses: each download waiting on it gets the bytes then.

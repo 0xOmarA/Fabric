@@ -1022,7 +1022,8 @@ package final class FormSheetView: FormSurfaceView {
 }
 
 /// A view controller showing one `FormSheetView` at a time, sized to it: a stepped sheet swaps its view for the next
-/// step's and the window follows the new height.
+/// step's and the window follows the new height. Whatever window shows it, a `SheetWindow` or the one AppKit builds
+/// for `presentSheet(_:)`, is named by the shown sheet's title (`SheetWindow.name`), so VoiceOver reads what opened.
 package class FormSheetController: NSViewController {
     /// The sheet shown.
     package private(set) var sheet: FormSheetView?
@@ -1062,6 +1063,7 @@ package class FormSheetController: NSViewController {
         sheet.close.action = #selector(closePressed)
         view.layoutSubtreeIfNeeded()
         preferredContentSize = sheet.fittingSize
+        nameWindow()
         if let firstResponder, let window = hostWindow {
             window.makeFirstResponder(firstResponder)
             if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
@@ -1073,6 +1075,20 @@ package class FormSheetController: NSViewController {
     /// The window showing the sheet.
     package var hostWindow: NSWindow? {
         isViewLoaded ? FormKit.window(of: view) : nil
+    }
+
+    /// Names the window about to show the sheet.
+    override package func viewWillAppear() {
+        super.viewWillAppear()
+        nameWindow()
+    }
+
+    /// Names the window showing the sheet by the shown sheet's title, while both exist.
+    private func nameWindow() {
+        guard let title = sheet?.titleLabel.stringValue, !title.isEmpty, let window = hostWindow else {
+            return
+        }
+        SheetWindow.name(window, title)
     }
 
     /// The close × was pressed.

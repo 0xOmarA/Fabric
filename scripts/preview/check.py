@@ -53,8 +53,10 @@ DRIVER_GATE = re.compile(r"static func start\([^)]*\)\s*throws\(Refusal\)\s*->\s
 # Debug-only code a release executable must not hold: the crash points' environment reader and process-wide arming,
 # which `#if DEBUG` keeps out of release builds (branch crash-points-debug-only; the symbols as `swift-demangle` prints
 # them, from .build/acceptance-scout/suite-settings-for-preview.txt). CrashPoint, CrashPointArming,
-# CrashPoints.withRules/withScope and LogoutCrashPoint stay in release builds and read no environment.
-DEBUG_ONLY_STRINGS = ["FABRIC_CRASH_POINTS"]
+# CrashPoints.withRules/withScope and LogoutCrashPoint stay in release builds and read no environment. The test copy's
+# crash file (Sources/FabricCrashFile, backbone 1.6.1) is debug-only too: its signal handlers, their installer and the
+# account they write; a crash of the owner's app stays the system's, with its normal report.
+DEBUG_ONLY_STRINGS = ["FABRIC_CRASH_POINTS", "fabric test crash: "]
 DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("CrashPoints.environmentVariable", re.compile(r"\bFabricCore\.CrashPoints\.environmentVariable\b")),
     ("CrashPoints.arm(", re.compile(r"\bFabricCore\.CrashPoints\.arm\(")),
@@ -63,6 +65,10 @@ DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
     ("CrashPoints.(environmentArming in _)", re.compile(r"\bCrashPoints\.\(environmentArming in _")),
     ("CrashPoints.(arming in _)", re.compile(r"\bCrashPoints\.\(arming in _")),
     ("CrashPoint.(debugReach in _)", re.compile(r"\bCrashPoint\.\(debugReach in _")),
+    ("CrashPoints.trap(at:)", re.compile(r"\bCrashPoints\.trap\(at:")),
+    ("fabric_crash_file_install", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_install\b")),
+    ("fabric_crash_file_trap", re.compile(r"(?<![A-Za-z0-9])_?fabric_crash_file_trap\b")),
+    ("handleCrash (the crash file's signal handler)", re.compile(r"(?<![A-Za-z0-9])_?handleCrash\b")),
 ]
 
 # The channel the executable was compiled as: `BuildIdentity.channel`'s getter returns the case's index in the
@@ -140,8 +146,9 @@ def check_debug_only(app: Path) -> None:
         report(False, "no debug-only code in the executable", f"the executable could not be read, so nothing is shown: {error}")
         return
     report(not found, "no debug-only code in the executable",
-           f"the string {DEBUG_ONLY_STRINGS[0]} and the crash points' environment reader and arming "
-           f"({', '.join(label for label, _ in DEBUG_ONLY_SYMBOLS)}) are absent from strings -a and the demangled "
+           f"the strings {', '.join(repr(text) for text in DEBUG_ONLY_STRINGS)}, the crash points' environment reader "
+           f"and arming and the test copy's crash file ({', '.join(label for label, _ in DEBUG_ONLY_SYMBOLS)}) are "
+           "absent from strings -a and the demangled "
            "symbols" if not found else "the release executable holds debug-only code: " + "; ".join(found))
 
 

@@ -2177,9 +2177,22 @@ CREATE TABLE media_meta (
 | originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
 | previews | 128 MiB | own pool over budget | URL preview images |
 
-Writes go to `tmp/<random>`, are renamed into place, then indexed; a launch
-sweep (after the first frame, off-main) deletes files without rows and rows
-without files, so a kill at any point leaves a consistent cache. Access
+Downloads write `.<hex>.download` beside their file and imports write
+`tmp/<hex>.<random>`; both are renamed into place, then indexed. A launch
+sweep deletes files without rows and rows without files, so a kill at any
+point leaves a consistent cache, deletes what a killed import left in `tmp/`,
+and trims partial `.download` files, oldest first, until they fit in 1 GiB.
+It never touches a resource this process is writing: a download claims its
+resource on the cache before its request goes out and an import before it
+writes, the claim ends when the bytes are indexed, and a failed or cancelled
+download keeps it for the life of the process because it may resume. Claimed
+files neither go nor count against the 1 GiB, and the sweep and the claims
+run on the cache's actor, so a sweep sees a write either claimed or not yet
+begun. It runs once per account session, after the first frame, as a
+background task of the session's scope (`AccountSession.startWatching()`),
+and lists the account's cache folder, its `tmp/` and `Fabric/` (1.5.6),
+never the user's temporary folder. Without it nothing bounds the partial
+downloads interrupted transfers leave. Access
 sequence updates are batched in memory and flushed every 30 s. Eviction
 removes least-recently-used entries until the pool is at 80% of budget, 200
 rows per transaction, off-main. Budget eviction of re-downloadable bytes is
@@ -2301,9 +2314,30 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric-<pid>/<random>` with mode 0600 for decode, Quick Look,
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
   AVFoundation, Open With and save. Temporary plaintext is deleted when its
-  consumer closes, at quit, and by the launch sweep. The cache holds only
+  consumer closes (a viewer window closing, a decode or a save ending). Each
+  account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
+  that no consumer has closed, and deletes them all when the account's surface
+  closes (sign-out, removal) and when the app quits, whichever way (the menu,
+  the Dock, a quit event, the end of the session at log out): once every
+  account yielded to the background part, the app closes its media viewers and
+  deletes what every account's media still hold, before it ends
+  (`AppComposition.closeMediaAtQuit`). A copy saved with Save to File… is the
+  user's file elsewhere and stays. `TMPDIR/Fabric/` is Fabric's own folder
+  (`PlaintextFolders`): `0700`, kept out of backups, holding one `0700` folder
+  per process. A process's folder is never deleted whole while it runs, since
+  the process holds several accounts' areas and the send pipeline's upload
+  plaintext in it; a process runtime deletes the folders of processes that no
+  longer run, listing `TMPDIR/Fabric/` only, so a crash or a kill leaves a copy
+  behind only until the next launch of the app or the agent
+  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). No sweep, removal or
+  creation lists the user's temporary folder itself, which every app shares
+  (53,614 entries on one Mac, where listing it held a launch up to a minute);
+  the one exception is a pass that removes the `TMPDIR/Fabric-<pid>/` folders
+  of builds before this layout, run with the start-up sweep and never on a
+  path a person waits on (`TemporaryPlaintextRoot.sweepLegacy`). The background part opens no
+  media and writes no decrypted copy. The cache holds only
   ciphertext for encrypted media, and outgoing media is staged only as
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
@@ -2359,11 +2393,49 @@ package enum PreparedThumbnail: Sendable, Equatable {
 
 Preparation (`@concurrent`, off-main, before the command is submitted): sniff
 the type and compute post-orientation dimensions from the user's source file;
-strip GPS metadata from still images with a lossless metadata rewrite
-(`CGImageDestinationCopyImageSource`, `kCGImageMetadataShouldExcludeGPS`) into
-memory (up to 64 MiB) or a 0600 file under `TMPDIR/Fabric-<pid>/` deleted when
-the next stage finishes; keep original bytes for animated formats (MEDIA-11);
-generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
+remove the location from every picture, video and recording, and send nothing
+that keeps one (ES 1.5.7, as built in `picture-location` and `media-tracks`):
+- A location is coordinates (GPS in EXIF, any XMP name that starts with "gps" or
+  holds "latitude" or "longitude", QuickTime `©xyz` and location keys, 3GPP
+  `loci`) or a place's name (IPTC and XMP city, region, country, sublocation,
+  location, the creator's address); FabricAPI's `LocationNames` is the one list.
+- A still picture is written in turn by ImageIO's lossless copy with every
+  location property removed from its metadata, by a hand rewrite of its
+  container that keeps only image chunks (`ContainerStrip`: PNG, GIF, WebP;
+  the image data byte for byte, the orientation in a one-field EXIF block), by
+  a re-encode keeping its other metadata, and by a re-encode with only its
+  orientation. A picture of several frames (an animation, a multi-page TIFF) is
+  sent as it is when it carries no location (MEDIA-11), else rewritten by
+  `ContainerStrip`, else every frame re-encoded with its delay and the loop
+  count, so it stays an animation.
+- A video or recording is staged as it is when it carries no location, else
+  exported by AVFoundation with its sharing filter
+  (`AVMetadataItemFilter.forSharing()`), passthrough into its own container,
+  then for a video into a QuickTime movie, and for a recording re-encoded as an
+  AAC `.m4a`.
+- Every result is staged and then checked by `LocationGate`, which alone turns
+  `StagedCiphertext` into the `CheckedCiphertext` a `StagedUpload` is built
+  from, so no staged file reaches a send unchecked. The gate decrypts the
+  file's first 32 bytes alone to read its signature; a picture or media is
+  then read back whole through its key, its hash checked first, while a plain
+  file is read no further. It picks its check by the file's bytes, not by what
+  the caller calls it: `LocationCheck` for a picture's signature (every TIFF
+  structure, XML name, IPTC record, PNG text chunk inflated, JPEG extended XMP,
+  HEIF metadata item, and the bytes a TIFF file does not reference),
+  `MediaLocationCheck` for a movie's or sound's (the box tree with every track's
+  kind read from the file's own track table: picture, sound, timecode and
+  Apple's metadata pass, subtitles, captions, text and chapter tracks do not;
+  WAVE, AIFF and MPEG audio pass only without metadata chunks or tags; Matroska,
+  WebM, Ogg, FLAC, AVI, Core Audio and AMR are not read). Metadata the check
+  cannot read counts as a location. A result that keeps one is deleted and the
+  next way tried; when none is clean nothing is uploaded and the composer
+  says why ("Fabric couldn't remove where this picture was taken, so it wasn't
+  sent.", or "Fabric can't check this kind of picture for location details yet,
+  so it wasn't sent.", with video, recording or file in place of picture).
+- A plain file whose bytes match no picture or media signature is sent as it
+  is.
+
+Generate the thumbnail with ImageIO (images) or `AVAssetImageGenerator`
 (video) at most 800 × 600, JPEG quality 0.8, in memory, skipped when not
 smaller than the original; then stream each result through EI's
 `AttachmentCipher` (fresh key and IV per file) into `staging/` under a
@@ -4281,7 +4353,10 @@ PN owns the startup state machine; ES guarantees the UI side:
    (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05). ES names neither the
    argument's spelling nor the parser's type; both are the backbone's. The
    agent role creates no `NSApplication` (PN 1.2.4) and nothing below runs. In the UI role,
-   `AppRole.run()`: `NSApplication.shared` with activation policy `.accessory`
+   `AppRole.run()`: `FabricApplication.shared`, Fabric's `NSApplication`
+   subclass, named before anything else touches the shared application so that
+   AppKit's `terminate:` and the quit Apple event are its own and Quit is
+   answered while a sheet is open (backbone 3.3, App quits), with activation policy `.accessory`
    (no Dock tile, menu bar or switcher entry, but able to be active and to
    yield activation), installs PN's `NotificationResponseRouter` as the
    `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
@@ -4310,7 +4385,8 @@ PN owns the startup state machine; ES guarantees the UI side:
    PN's and EI's 50 ms budget; rows needing it show placeholders until it
    arrives.
 5. After the first frame: runtime start (ownership, sync), launch sweep of the
-   media cache, server-facts job, prefetch of visible avatars.
+   media cache (per account, when its session starts watching; 1.5.3),
+   server-facts job, prefetch of visible avatars.
    AppKit activates the app before the process is open and the first frame
    drawn; an activation heard during the launch is kept and handed to the
    runtime when it starts (`ProcessRuntime.activated()`, PN 1.8.1), so the
@@ -4630,7 +4706,7 @@ App `Info.plist` keys:
 |-----|-------|-----|
 | `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
-| `NSPrincipalClass` | `NSApplication` | |
+| `NSPrincipalClass` | `NSApplication` | AppKit reads it only when it starts the app itself; Fabric's `main` names `FabricApplication.shared` first, so the shared application is Fabric's subclass (`AppRole.run()` above) |
 | `LSUIElement` | absent | the UI role is a regular application; the agent role selects its role before anything else and never creates `NSApplication`, so LaunchServices does not know it and it never shows a Dock tile, menu bar or switcher entry (PN 1.2.4, row A14) |
 | `FabricBuildID` | 32 hex digits per assembly (PN 1.2.2) | the registration stamp; one value, because there is one bundle |
 | `NSHighResolutionCapable` | true | |
@@ -6247,7 +6323,7 @@ fails no test (CR-W13-26).
 | MEDIA-08 URL previews | `PreviewPolicy` | I `encryptedRoomMakesNoPreviewRequests`; I `previewFailureLeavesMessageRendered` |
 | MEDIA-09 galleries inconsistent | DC query plus durable redaction eviction marks | I `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` |
 | MEDIA-10 local echo re-downloaded | Staged-file import into the cache | I `sentImageIsNotDownloadedAgainAfterRoomSwitch` |
-| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
+| MEDIA-11 animated images | Animation after decoding, one policy, original bytes on send when they carry no location (else the container rewritten without its metadata, frames and timing kept) | U `animationPolicyHonoursAutoplayAndReduceMotion`; I `pastedGifIsSentByteIdentical` |
 | MEDIA-12 avatars | Avatar pool offline; DC's avatar derivation | S `offlineLaunchRendersAllRoomListAvatarsFromCache` |
 | RENDER-03 Markdown surprises | Receiver never interprets `body`; visible shortcuts; no `formatted_body` for plain messages | U golden composer corpus |
 | RENDER-04 edits lose formatting | Lossless round trip of the subset | U round-trip property test |

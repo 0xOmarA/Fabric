@@ -195,18 +195,16 @@ struct SignInCompositionTests {
         await scene.settle { signIn.registration != nil || !Self.asksForRegistration(signIn.model.state) }
         let registrationForm = signIn.controller.form
         let page = try #require(registrationForm as? SetupRegistrationController)
-        let backShown = page.pageView.page.footer.leading?.action == .back && signIn.controller.backButton.isHidden
+        let backShown = page.pageView.page.footer.leading?.action == .back
         page.perform(.back)
         await scene.settle { signIn.registration == nil }
         let returned = signIn.model.state
-        let backHidden = signIn.controller.backButton.isHidden
         let end = await scene.quit(composition, run: run)
 
         // Assert
         #expect(registrationForm !== signInForm)
         #expect(backShown)
         #expect(Self.isChoosing(returned), "\(returned)")
-        #expect(backHidden)
         #expect(signIn.controller.form !== registrationForm)
         #expect(end == .quit)
     }

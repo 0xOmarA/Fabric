@@ -20,8 +20,8 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
     static let all: [ManifestViolation] = [
         ManifestViolation(
             name: "upward edge from FabricCore to FabricProtocol",
-            original: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"])"#,
-            replacement: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricProtocol"])"#,
+            original: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricCrashFile"])"#,
+            replacement: #"Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON", "FabricCrashFile", "FabricProtocol"])"#,
             expectedMessage: "layering violation: FabricCore -> FabricProtocol"),
         ManifestViolation(
             name: "FabricUI added to FabricAgentRole",

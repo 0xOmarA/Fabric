@@ -3,8 +3,9 @@ import FabricJSON
 import FabricTestHarness
 
 /// One trigger per event kind built (agent access 17.6): what a counterpart does at the server that makes Fabric's
-/// production composition produce the kind for alice, never through a Fabric host. Each fires once per call and
-/// settles, so the owner has read the news before a `wait_for_events` reads it. The fixtures' kinds come with their
+/// production composition produce the kind for alice, never through a Fabric host. Each fires once per call and ends
+/// with `counterpartActed()`, so the owner has read the news and an agent that observes the app's commits has heard of
+/// them before a `wait_for_events` reads it. The fixtures' kinds come with their
 /// fixtures (`fixture_bumped`, `fixture_reacted`, `fixture_device_ping` and `fixture_account_data`, W12.7m).
 enum EventTrigger: String, Sendable, CaseIterable, CustomStringConvertible {
     /// nio's bob sends a text in the plain room: `message`.
@@ -35,7 +36,7 @@ enum EventTrigger: String, Sendable, CaseIterable, CustomStringConvertible {
 }
 
 extension MCPScenario {
-    /// Fires `trigger` once at the server, then settles, so the owner has read its news.
+    /// Fires `trigger` once at the server, then `counterpartActed()`.
     func fire(_ trigger: EventTrigger) async throws {
         let alice = world.alice.user.userID.rawValue
         let count = await parts.freshName()
@@ -69,7 +70,7 @@ extension MCPScenario {
             try await carol.join(world.plainRoom)
             try await carol.leave(world.plainRoom)
         }
-        try await settle()
+        try await counterpartActed()
     }
 
     /// The kinds of the events a `wait_for_events` from `cursor` returns at once through `client`, in order, and the

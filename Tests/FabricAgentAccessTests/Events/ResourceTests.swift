@@ -207,7 +207,8 @@ struct ResourceTests {
     }
 
     /// `resources/updated` is coalesced to one per URI per second on the injected clock: a second change within the
-    /// second goes when the second ends, once.
+    /// second goes when the second ends, once. Each message changes two URIs (the account's events resource and its
+    /// conversation list), and each is coalesced on its own.
     @Test func updatesOfOneURIAreCoalescedPerSecond() async throws {
         // Arrange
         let world = CommandWorld()
@@ -230,16 +231,30 @@ struct ResourceTests {
             await server.journalChanged(AccessWorld.aliceKey)
         }
         await world.time.advance(by: .milliseconds(999))
-        let withinTheSecond = received.all.count
+        let withinTheSecond = Self.updates(in: received.all)
         await world.time.advance(by: .milliseconds(1))
-        let afterTheSecond = received.all.count
+        let afterTheSecond = Self.updates(in: received.all)
         consumer.cancel()
         await consumer.value
 
         // Assert
-        #expect(withinTheSecond == 1)
-        #expect(afterTheSecond == 2)
+        #expect(withinTheSecond == [Self.events: 1, Self.conversations: 1])
+        #expect(afterTheSecond == [Self.events: 2, Self.conversations: 2])
         await world.finish()
+    }
+
+    /// Alice's events resource.
+    private static let events = "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/events"
+    /// Alice's conversation list.
+    private static let conversations = "fabric://account/\(URITemplate.percentEncode(AccessWorld.alice.rawValue))/conversations"
+
+    /// How many `resources/updated` each URI got in `changes`.
+    private static func updates(in changes: [ServerChange]) -> [String: Int] {
+        changes.reduce(into: [:]) { counts, change in
+            if case .resourceUpdated(let uri) = change {
+                counts[uri, default: 0] += 1
+            }
+        }
     }
 
     /// AA-T9's `person_blocked` leg: a person the account ignores is refused before anything is planned, the error's

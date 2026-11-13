@@ -179,10 +179,11 @@ nonisolated package struct AppProcess: Sendable {
             bindings: StoreBindingReader(profile: .app), signals: signals, systemEvents: system.systemEvents, presenter: system.presenter,
             authorization: AuthorizationMonitor(presenter: system.presenter, role: .interface, presence: system.inputIdle, time: system.time, sink: board),
             board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
-            renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current,
+            renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: system.temporary,
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
-            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness)
+            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
+            plaintextSweep: system.plaintextSweep)
     }
 
     /// The localised words projections insert into previews and notification texts.
@@ -203,12 +204,17 @@ nonisolated package struct RegistryHomeservers: AccountEndpoints {
         self.registry = registry
     }
 
-    /// The homeserver of `account`, or `notRegistered` when its row is gone or the registry cannot be read.
+    /// The homeserver of `account`; `notRegistered` only when the registry says its row is gone, and `unreadable` while
+    /// the registry cannot be read, which says nothing about the account.
     package func homeserver(of account: AccountKey) async -> HomeserverLookup {
-        guard case .found(let row) = try? await registry.account(account) else {
-            return .notRegistered
+        do {
+            switch try await registry.account(account) {
+            case .found(let row): return .found(row.homeserver)
+            case .confirmedAbsent: return .notRegistered
+            }
+        } catch {
+            return .unreadable
         }
-        return .found(row.homeserver)
     }
 }
 

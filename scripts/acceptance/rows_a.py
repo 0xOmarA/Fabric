@@ -306,6 +306,59 @@ def dock_reading(tile: Optional[dict]) -> str:
     return f"item “{tile['title']}” {state}{badge}"
 
 
+@row("A15", "Quit ends the app while the first-run pages show, also while Verify this Mac waits for another device, "
+            "and the other device sees the request cancelled", unlocked=True)
+def a15(t: Row) -> None:
+    """The owner's ⌘Q on 2026-11-13: after a sign-in a sheet is always up (the first-run pages, then the verification
+    sheet in front of them while it waits for another device), and AppKit refused every quit while one was attached
+    ("App termination blocked by modal sheet"). Quit Fabric by its menu with each up: the app ends within the bound, which
+    the app's own log confirms. Closing the verification sheet cancels its request at the other device (the flow of
+    verify-other-device), so the other device, a matrix-nio peer with the verification rows' driver, must get the
+    request's m.key.verification.cancel after the Quit."""
+    from rows_d4 import NioHost
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch()
+    steps.sign_in(t, app, server, alice, keep_first_run=True)
+    page = t.wait("the first-run pages after signing in", lambda: steps.first_run_page(app), 60)
+    took = app.quit(timeout=20)
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, app.pid), 15)
+    t.check(termination < 2, f"with the first-run page “{page}” open, Quit Fabric by its menu ended the app "
+                             f"{took:.1f} s after the press (its own log: terminate: to Termination complete in "
+                             f"{termination:.2f} s)")
+    host = NioHost(t)
+    phone = host.open(bob, "bob's phone")
+    phone.call("ext_ei_verify_identity", password=bob.password)
+    t.new_root()
+    second = t.launch()
+    mac = steps.sign_in(t, second, server, bob, keep_first_run=True)
+    t.wait("Verify this Mac", lambda: steps.first_run_page(second) == "Verify this Mac", 90)
+    phone.drain()
+    events: list = []
+
+    def at_phone(kind: str, match) -> Optional[dict]:
+        events.extend(e for e in phone.drain() if e.get("sender") == bob.user_id)
+        return next((e for e in events if e.get("type") == kind and match(e.get("content", {}))), None)
+
+    second.press("role=AXButton;exact=Use Another Device")
+    request = t.wait("the Mac's verification request at bob's other device",
+                     lambda: at_phone("m.key.verification.request", lambda c: c.get("from_device") == mac), 30, interval=0.5)
+    txn = request["content"].get("transaction_id")
+    waiting = "Waiting for the other device to accept"
+    t.wait("the verification sheet to wait for the other device", lambda: steps.shows(second, waiting), 30)
+    pressed = time.monotonic()
+    took = second.quit(timeout=20)
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, second.pid), 15)
+    t.check(termination < 2, f"with the verification sheet waiting for bob's other device (“{waiting}…”), Quit "
+                             f"Fabric by its menu ended the app {took:.1f} s after the press (its own log: terminate: to "
+                             f"Termination complete in {termination:.2f} s)")
+    cancel = t.wait("the request's cancel at bob's other device",
+                    lambda: at_phone("m.key.verification.cancel", lambda c: c.get("transaction_id") == txn), 30, interval=0.5)
+    t.check(cancel is not None, f"bob's other device got the Mac's request {txn} and, {time.monotonic() - pressed:.1f} s after the Quit "
+                  f"was pressed, its m.key.verification.cancel (code {cancel['content'].get('code')}, reason "
+                  f"“{cancel['content'].get('reason')}”)")
+
+
 @row("A13", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric reaches "
             "only the app, and the agent keeps running")
 def a13(t: Row) -> None:
