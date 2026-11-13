@@ -12,6 +12,16 @@
 // `backtrace_symbols_fd`, which walk the thread's frames and print them (symbols through `dladdr`) to the descriptor
 // without allocating, and `write`, which tells the waiting caller the stack is written. Nothing here is linked into the
 // app: the manifest keeps every test-support target out of the bundled executable's closure (G4).
+//
+// It also makes the process's first font requests one at a time, before any main-actor test. When the first Core Text
+// font requests of a fresh process come from several threads at once, a thread can block forever in libFontRegistry's
+// synchronous request to `fontd` (FabricTextLayout's `FontRegistryWarmUp` records it). That warm-up runs on Fabric's
+// first layout only, and AppKit's own font requests (a text field, a label made by a main-actor test) never pass
+// through it. So as the bundle loads, a thread of its own makes the system font and typesets the maths sample
+// `FontRegistryWarmUp` typesets, and a block queued on the main queue, which runs before any main-actor work the tests
+// enqueue, waits for it. When the warm-up does not finish within FABRIC_FONT_WARMUP_SECONDS (60 unless set), the
+// process writes "test process: the font server did not answer the process's first font request in N s" and the
+// requesting thread's stack, and exits with status 70, rather than leaving every main-actor test unfinished.
 #ifndef FABRIC_TEST_STALL_H
 #define FABRIC_TEST_STALL_H
 
@@ -28,5 +38,11 @@ int fabric_test_stall_register_current_thread(void);
 /// it is written, 0 when it is not written within `timeoutMilliseconds` (the thread never ran the handler, say with the
 /// signal blocked), and -1 when no thread has that number or the dump is not installed. One dump runs at a time.
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds);
+
+/// 1 once the process's font warm-up finished, 0 before.
+int fabric_test_fonts_warmed(void);
+
+/// 1 once the main queue's wait for the font warm-up saw it finish, 0 before.
+int fabric_test_fonts_gated(void);
 
 #endif

@@ -25,6 +25,12 @@ package struct StallWatch: Equatable, Sendable {
     /// How long no test may end while tests run.
     package let bound: Duration
 
+    /// A watch of `stream` that reports a stall once no test ended for `bound`.
+    package init(stream: URL, bound: Duration) {
+        self.stream = stream
+        self.bound = bound
+    }
+
     /// The bound when `FABRIC_STALL_STACK_SECONDS` names none.
     package static let defaultBound = Duration.seconds(240)
     /// How long the report waits for a thread to write its stack.
@@ -133,4 +139,18 @@ package struct StreamTail {
 @_cdecl("fabric_test_stall_watch")
 func watchForStalls() {
     StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)?.run()
+}
+
+/// The font warm-up every test process makes as its bundle loads (FabricTestStall): the process's first font requests,
+/// one at a time, finished before any main-actor test runs.
+package enum FontWarmUp {
+    /// Whether the warm-up finished.
+    package static var finished: Bool {
+        fabric_test_fonts_warmed() == 1
+    }
+
+    /// Whether the main queue waited for the warm-up and saw it finish: true for any main-actor work the tests run.
+    package static var gatedTheMainQueue: Bool {
+        fabric_test_fonts_gated() == 1
+    }
 }

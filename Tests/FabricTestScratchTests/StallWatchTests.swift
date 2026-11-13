@@ -104,6 +104,22 @@ struct StallWatchTests {
         #expect(lines.contains { $0.contains("parkedForTheStallDump") })
     }
 
+    /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:
+    /// the main queue waited for the warm-up and saw it finish before it ran main-actor work.
+    @MainActor @Test func theFontWarmUpFinishesBeforeAnyMainActorTest() {
+        // Arrange
+        let main = Thread.isMainThread
+
+        // Act
+        let finished = FontWarmUp.finished
+        let gated = FontWarmUp.gatedTheMainQueue
+
+        // Assert
+        #expect(main)
+        #expect(finished)
+        #expect(gated)
+    }
+
     /// One line of an event stream as Swift Testing writes it.
     static func event(_ kind: String, _ test: String) -> String {
         #"{"kind":"event","payload":{"instant":{"absolute":1,"since1970":1},"kind":"\#(kind)","messages":[],"testID":"\#(test)"},"version":"6.4.0"}"#
