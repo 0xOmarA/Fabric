@@ -2482,7 +2482,6 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Verified | `checkmark.seal.fill` | after names in headers (13), device rows (13), the verification done step (48); a corner badge on the server notices room | `accent`, monochrome | 3.14.1, [C28], [C35] |
 | Devices | `laptopcomputer`, `desktopcomputer`, `iphone`, `laptopcomputer.and.iphone` | device rows (17), own-device health lines (13), "Use Another Device" in sign-in | hierarchical, `listMeta` in lines | 3.14.1, [C36], 3.22 |
 | Recovery key, QR | `key.fill`, `qrcode`, `qrcode.viewfinder` | security sheets and choice rows | 17 | 3.14.1 |
-| New Message row | `person.crop.circle` | the New Message row in Direct Messages | 17, `listSelectedText` | [C34]; [S17] |
 | Retry | `arrow.clockwise` | inline errors with Try Again | 12 regular | revision 2 |
 | Offline | `wifi.slash` | the tier 1 health line | 13, `listMeta` | [C36] |
 | Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, monochrome, every layer in the kind's glyph role) | | [C36], [C37] |
@@ -3609,8 +3608,7 @@ with a 2 pt cut-out. Five kinds:
 
 #### C34 Sidebar row (owner W14.4)
 
-Seven variants: compact (the default [D5]), standard, icon-only, Mentions row, the "N more" row, the New Message row
-and the skeleton row. The surface rules (which section, which state, which action) are 3.4.4 to 3.4.9 and 3.5.
+Six variants: compact (the default [D5]), standard, icon-only, Mentions row, the "N more" row and the skeleton row. The surface rules (which section, which state, which action) are 3.4.4 to 3.4.9 and 3.5.
 
 Compact row:
 
@@ -3753,9 +3751,6 @@ Mentions row ([Mentions row], 76 pt, 3.5.6):
 "N more" row (3.5.4): 28 pt; `plus` at 14.5 pt in `listMeta` in the glyph column; "4 more conversations to join"
 ("1 more conversation to join") in 14 pt `listMeta` from x 42; `listHover` on hover; a button. Icon-only: `plus`
 alone, the text as tooltip.
-
-New Message row ([S17]): the selected pill, `person.crop.circle` at 17 pt in `listSelectedText` in the glyph column,
-"New Message" or "New Message to Ava Chen" in Semibold, first in Direct Messages while the New Message pane is open.
 
 Skeleton row [C38]: compact, a 20 pt `listSkeleton` block (radius 5) in the glyph column and one 8 pt bar (radius 4)
 from x 42, 60, 45, 70 and 55 percent of the name column wide in turn; standard, a 36 pt block (radius 8) and bars of
@@ -7461,11 +7456,11 @@ Additions of CR-W14-22:
 - Checks: `alertButtonsFollowTheHIGOrder`; `destructiveButtonsAreNamedAndMarked`;
   `messageAlertsShowThePreviewCard`; `reasonFieldIsFirstResponder`;
   `questionsAreSlacksConfirmDialogs`, `messagesHaveOneGreenOK`,
-  `newMessageAsksAgainInPlace`, `destructiveQuestionsGiveUpReturn` (the
+  `destructiveQuestionsGiveUpReturn` (the
   window's prompts: no `NSAlert` view, Lato throughout, Slack's checkbox,
   Cancel then the filled action); render of each catalogue alert, and of
   the window's prompts (s30 `prompt-leave`, `prompt-remove-guest` beside
-  `states/051`, `prompt-inform` beside `states/058`, `prompt-new-message`).
+  `states/051`, `prompt-inform` beside `states/058`).
 
 #### C69 Preferences rows (owner W14.1 for the rows, W14.9 for each pane's content; replaces C18's Settings form)
 
@@ -8148,7 +8143,7 @@ Every item is centred on x 36.
 | No account | the sign-in window instead [S22] |
 | First sync | the rail's account tile, tabs, + and avatar at once; two skeleton space tiles until the space hierarchy is read; list skeleton rows [S4]; "Loading conversations…" in the footer [C36 Health line]; the conversation card's text-only empty state "No Conversation Selected" [C38 Empty, loading and locked states] |
 | No conversation selected | the conversation card holds only "No Conversation Selected" (17 pt Bold, `metaText`, centred): no header, no composer. The toolbar is unchanged |
-| New Message | the conversation card shows the New Message pane in its overlay slot [S17]; the list shows a selected "New Message" row at the top of Direct Messages [C34 Sidebar row] |
+| New Message | the New Message pane takes the conversation card's header in its overlay slot, the conversation with the chosen people under it [S17]; the list keeps its selection (Slack shows no New Message row) |
 | Store cannot open | [S31]'s full-page state replaces the list pane and the cards: one card from 8 pt after the rail to the trailing gutter, holding a centred 48 pt `externaldrive.badge.exclamationmark`, a 22 pt Bold headline, one sentence and its actions. The toolbar is hidden (`window.toolbar?.isVisible = false`). The rail shows only the account tile, so another account can be chosen [S19] |
 | Account locked (the window's account is `session(.restricted(.locked))`, [S20]; CR-W14-25) | W14.13's two locked views in place of the list pane's contents and the conversation card, hosted from `LockedAccountSlots.sidebar` and `.pane`, which the shell reads from the account's `SessionPresentation` (ES 1.4.2); no composer and no right card. Disabled: the search field, Back and Forward, the rail's tabs, space tiles and +, File > New Message, New Group or Room…, Create Space… and Browse Public Rooms…, View's view, scope and filter items [S5], and Edit > Find's Search, Find in Conversation, Find Next and Find Previous, since the list and conversation they act on are not drawn. The account tile still switches accounts. From the first frame after a relaunch while the stored lock holds; back to the list, as it was, when the session is `active` again |
 | Offline | the normal window plus the footer line [C36 Health line] |
@@ -8487,7 +8482,6 @@ Marks [C29 Marks: unread, counts and presence], from the room's unread state as 
 | Degraded | the triangle, with the reason in its tooltip |
 | Leaving… | a grey suffix "Leaving…" in `listMeta` after the name |
 | Held (left, removed, banned) | no unread mark; the row at `listMuted`; the suffix "left", "removed" or "banned" in `listMeta`; the reason in the tooltip |
-| New Message | selected, a generic `person.crop.circle` glyph, "New Message" or "New Message to Ava Chen", at the top of Direct Messages |
 | Keyboard focus | 2.4's focus ring, inset 2 pt, radius 6 |
 
 Standard row, Slack's list with previews (its DMs list, sidebar/009 and 011),
@@ -13706,18 +13700,22 @@ the name character counter and lowercase name rules, "DM with external people".
 #### 3.17.1 New Message
 
 Where it opens: ⌘N, the list header's New Message button (`square.and.pencil`, 3.4.2), New Message in the rail's +
-menu (3.3.4), a `chat` link (3.17.6), and the profile entry points 3.13 gives. The conversation card shows the New
-Message pane, its header in the card's header slot and its body in the card's overlay slot (3.3.3), and the right card
-closes.
+menu (3.3.4), a `chat` link (3.17.6), and the profile entry points 3.13 gives. The New Message pane takes the place of
+the conversation card's header (the card's overlay slot over the whole card, 3.3.3); under it the card shows the
+conversation with the people chosen (below), and the right card closes. Nothing is created on the server before the
+first message is sent. The rule this follows: nothing another person can see happens because someone looked at, searched
+for or selected something. So every route to a person (a search result's "Message <person>", a profile card's or person
+page's Message, a member list, a mention, a link to a person, a `chat` link) opens the conversation they share or, with
+none, this pane with them in "To:" as a draft.
 
 - Header, [C35] with the hard edge:
   - Title row, 44 pt: "New Message" in 17 pt Bold (`headerTitle`), 20 pt from the card's leading edge. No trailing
     items.
-  - To row, 34 pt with one line of chips: "To:" in 13 pt `metaText` at 20 pt, the people token field from 8 pt after
-    it to 48 pt before the card's trailing edge, and the people picker button (`plus`, 15 pt plain symbol in a 24 pt
-    cell with a `rowHover` fill on hover, radius 6) 12 pt from the trailing edge. Each further line of chips adds
-    26 pt, up to three lines (86 pt); past that the field scrolls inside the row. The hard edge moves with the row's
-    bottom.
+  - To row, 34 pt with one line of chips: "To:" in 13 pt `metaText` at 20 pt and the people token field from 8 pt
+    after it to 20 pt before the card's trailing edge. Slack's To row has no people picker button (`people/069`,
+    `composer/049`), so neither does Fabric's. Each further line of chips adds 26 pt; the hard edge moves with the
+    row's bottom. A line under the hard edge says why Return did not move on (nobody chosen, a chip that finds no
+    one) or, for a suspended account, that it cannot start a conversation.
 - People token field (also used by 3.16.5, 3.17.2 and 3.17.3): Fabric's own view, because `NSTokenField` cannot draw
   an avatar in a token. An `NSView` lays the chips in wrapping lines and ends with an `NSTextView` for the text being
   typed. A chip, as Slack's (`channel-management/016`, measured at its 1.85x): 32 pt tall, radius 4,
@@ -13729,47 +13727,63 @@ closes.
   edge). A click elsewhere on the chip opens its menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
-- Suggestions: typing shows [C63]'s suggestions panel (2.9.1 layer 4's menu-style panel: a borderless child panel in
-  2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight
-  rows before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt,
-  the name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
+- Suggestions: typing shows [C63]'s suggestions panel (2.9.9's opaque form (R12), 12 pt radius) attached under the
+  field's leading edge over the conversation, 360 pt wide, with at most eight rows. Rows are 32 pt: 8 pt padding, the
+  person's 20 pt [C28] (their picture: the directory's `avatar_url`, else a shared room's member event), 8 pt, the
+  name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` on every row (the forms of 3.17.2 and 3.17.3 show
+  it only when two suggestions share a name). A full Matrix ID nobody found is offered as its own row, as typed. A
+  search that finds no one ends the list with "No one found. Type their full Matrix ID, such as @name:example.org.",
+  and a directory that cannot be searched with "The people directory couldn't be searched. Type their full Matrix
+  ID, such as @name:example.org." A row is a button: a click, ↓ and Return, Tab, or an Accessibility press chooses it,
+  and VoiceOver reads the name and the user ID. The
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
   and the system's menus do. Known people come first (people with a direct conversation, then members of shared
   rooms), then directory results (`POST /user_directory/search`, `users.yaml`). While the directory read is out, a 28
   pt row with Slack's 16 pt arc spinner (`SlackSpinnerView`, `spinnerArc`, `search/031`; never the system's) and
   "Searching example.org…" in 13 pt `metaText` ends the list; its
   results take its place.
-- The people picker (`plus`): [C66]'s popover list frame (300 pt wide, up to 420 pt tall) with a search field in place
-  of its title row and the same rows, known people first, then the directory. Choosing a row adds its chip and keeps
-  the popover open. Its last row is Find on Another Network… (3.17.5).
-- Body: empty, or, when the chosen people match an existing conversation, that conversation's history scrolled to its
-  newest message, with rows as 3.8 draws them.
-- Composer: [C55] at the card's foot. No placeholder while no one is chosen; then 3.11.5's forms: "Message Ava Chen"
-  for one person, and for several the name the list will compute for the group, "Message Ava, Ben and Chloé". When the
-  chips match an existing conversation, the placeholder is that conversation's own, " (not encrypted)" included where
-  3.11.5 adds it.
-- Sending: one person creates the direct conversation, or reuses the existing one (`dm.md`, DC 9.5's
-  `DirectRooms.existing`, joined or invited); several people create a private, encrypted group (invite only, with
-  `m.room.encryption`), named later from its details (3.13). The pane becomes that conversation: the header turns into
-  the conversation header (3.7) and the New Message row into the conversation's row, selected.
-- List: while the pane shows, the New Message row of 3.4.4 ([C34]) sits selected at the top of Direct Messages with
-  its generic `person.crop.circle` glyph, reading "New Message"; once a person is chosen it reads "New Message to Ava
-  Chen", and "New Message to Ava Chen and 2 others" when more are chosen.
-- Cancelling: Escape (with the suggestions closed, since Escape first closes them, 3.0) or choosing another row
-  removes the pane and the row and restores the previous selection. The typed text is dropped.
+- Under the header, for the people chosen: nothing while nobody is chosen or a chip finds no one. When they share a
+  conversation, that conversation itself: its history scrolled to its newest message and its own composer (or its
+  standing bar, [C60], where the account cannot send there). One person's conversation is their direct chat by the
+  reuse rule (`DirectChatChoices`: a joined chat `m.direct` lists under that person with that person its only other
+  member, newest first; then a pending direct invitation from them; then an invited chat). Several people's is a
+  joined group with no name or address, not direct and not a space, whose other joined or invited members are exactly
+  them, newest first (`GroupConversations`); a group whose member list the server sent only partly is never reused.
+  With no such conversation, the draft: [C55]'s composer at the card's foot, its placeholder naming the people
+  ("Message Ava Chen and Ben Ito"), and where the messages would be one centred line in `emptyTitle` saying what
+  sending will do: "You and Ava Chen haven't talked yet. Sending your first message invites them to a direct chat.",
+  and for several people "You, Ava Chen and Ben Ito haven't talked as a group yet. Sending your first message creates
+  the conversation and invites them."
+- Return in the emptied To field moves the cursor to that composer.
+- Sending: in an existing conversation the message goes there. Otherwise the first send creates the conversation with
+  the message travelling in the creation, so it is sent once the room exists and never without it: one person's
+  encrypted direct chat (`OpenDMCommand`, `m.direct` updated), or several people's private, encrypted group (invite
+  only, `CreateRoomCommand` version 3), named later from its details (3.13). Attachment chips go once the room exists,
+  through the same file send and location check as any composer's. The pane becomes that conversation: the card's
+  header returns as that conversation's (3.7). A creation the server refuses, or the inbox could not record, keeps the
+  pane: the text and the chips are back in the composer and its notice says why.
+- Suspended account (3.20.5): a new conversation would only be refused, so the line under the To row says "Your account
+  is suspended, so you can't start a conversation until example.org lifts the suspension." and no composer for a new
+  conversation is offered; an existing conversation still shows, and a send there waits as 3.20.5 says.
+- Slack shows no "New Message" row in the list while its New message pane is open (`composer/049`, `people/069`), so
+  Fabric's list keeps its selection as it was.
+- Cancelling: Escape (with the suggestions closed, since Escape first closes them, 3.0) removes the pane and shows the
+  conversation shown before it opened. Choosing another conversation removes the pane too. The typed text is dropped
+  and nothing was created.
 
 States: user directory slow (known people first, the "Searching example.org…" row, directory results appended); a chip
-that finds no one (grey, "No one with this ID"); creating failed (the text stays in the composer and the the weather
-line (3.21.1) sits under the To row with `RoomAdminCopy`'s sentence and Try Again; `M_USER_LIMIT_EXCEEDED` gives
-3.21.3's limit line with Learn More and no Try Again).
+that finds no one (grey, "No one with this ID"); creating failed (the text and the chips stay in the composer, whose
+notice gives `RoomAdminCopy`'s sentence).
 
-Checks: `newMessageShowsTheToRowInTheCardHeader` (was `newMessageReplacesToolbarItemsWithToField`: the card's title
-row reads New Message with the To row under it, the toolbar keeps its items, and the list holds the selected New
-Message row); `newMessagePaneGeometryMatchesSpec` (was `toFieldGeometryMatchesReference`: sidecars give the 44 pt
-title row, a 34 pt To row growing by 26 pt per line to 86 pt, 24 pt chips and 32 pt suggestion rows);
-`newMessageCreatesOrReusesTheDirectChat`; `newMessageEscapeRestoresTheSelection`; renders of the empty pane, typing
-with suggestions, a chosen person with a matched conversation's history, several chips over two lines and a grey chip,
-light and dark.
+Checks: `NewMessagePaneTests` (suggestions chosen by a click, ↓ and Return and an Accessibility press; name and ID on
+every row; the typed ID offered; empty and failed searches; chips with pictures; Return in the emptied field);
+`NewConversationComposerTests` (the first send hands the message and the chips to the starter; a refused or unrecorded
+start puts both back); `NewMessageCapabilityTests` against tuwunel (a name chosen and the first message makes the
+chat, nothing before it at tuwunel or in the other person's sync; several people make a group; leaving without
+writing creates nothing; a refused creation keeps the pane and the text; a located picture goes through the location
+check; a suspended account says so and offers no new conversation; a read-only chat shows its line; a name that finds
+no one); `DirectChatReuseCapabilityTests` (the existing chat shows and its message goes there, nothing created; the
+person left, the chat grew or the account left: a new one). Still to come: renders of the pane, light and dark.
 
 #### 3.17.2 New Group or Room and Create Space
 
@@ -13985,8 +13999,9 @@ leaves the chip grey with no help text, and the sheet asks again at the next ema
 
 VoiceOver: a chip reads its name and "Matrix ID", "email address" or "phone number"; a grey chip reads its help text
 after its name; an email suggestion reads "Invite alice@example.org by email"; a co-creator chip reads "Alice Chen,
-co-creator", and its menu item reads "Co-creator, checked"; a radio reads its label then its line; the New Message row
-reads "New Message, selected"; the step reads as part of the sheet's footer ("Step 2 of 3").
+co-creator", and its menu item reads "Co-creator, checked"; a radio reads its label then its line; a New Message
+suggestion reads the name and the Matrix ID ("Ava Chen, @ava:example.org"); the step reads as part of the sheet's footer
+("Step 2 of 3").
 
 Checks (W14.10, beyond those above): `emailTokenFindsTheBoundPerson`; `unboundEmailInvitesByEmail` (production
 composition with a FixtureHTTP identity server); `unboundPhoneNumberOffersNoInvitation` (the FixtureHTTP identity
@@ -14018,7 +14033,8 @@ list with the reason above); `KeyViewLoopAudit`; `AccessibilityAudit`.
 
 Critic rubric, [S17]: New Message is a pane in the conversation card with "New Message" in the title row and the To
 row under it, never a toolbar change; chips are light blue rounded rectangles with avatars; suggestions are 32 pt rows
-with the accent highlight; the selected New Message row sits at the top of Direct Messages; the create sheet has
+with the accent highlight; the list keeps its selection while New Message shows (Slack has no New Message row); the
+create sheet has
 Slack's anatomy (22 pt title, close ×, step count at the leading end of the footer, outlined Back and a green Next or
 Create) and the join-rule radios carry grey lines; Add People's title carries the join-rule glyph and its results are
 rows, not alerts; no red appears on any of these surfaces.
@@ -14890,7 +14906,9 @@ Each names the fact that gates it (owner decision 15); none is drawn without tha
 - Suspended account (`session(.restricted(.suspended))`). Gating fact: the server answered a request of the account
   with `403 M_USER_SUSPENDED` (account suspension, v1.13), which W12.1's repair reports to `RestrictionBoard`. The
   spec leaves what a suspended user may do to the server ("deliberately left as an implementation detail") and only
-  recommends what to forbid, so Fabric disables nothing for a suspension. Every control stays as it is, and a refusal
+  recommends what to forbid, so Fabric disables nothing for a suspension except New Message's new conversations (3.17.1:
+  its line says the account is suspended and it offers no composer for a conversation that does not exist, since
+  creating one would only be refused; an existing conversation still shows). Every other control stays as it is, and a refusal
   shows where its action shows its result: a refused send is the [S12] waiting status "Waiting · Account Suspended"
   (CR-W14-26), which sends by itself when the suspension ends; a refused Settings operation ends in the Account
   Suspended alert of 3.24.8; any other refused action shows its surface's weather line (3.21).
