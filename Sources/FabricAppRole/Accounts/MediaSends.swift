@@ -179,7 +179,8 @@ nonisolated extension MediaPreparationFailure {
     package init(_ failure: AttachmentPreparationFailure) {
         switch failure {
         case .unreadable: self = .unreadable
-        case .locationNotRemovable: self = .locationNotRemovable
+        case .locationNotRemovable: self = .locationNotRemovable(.picture)
+        case .locationNotCheckable: self = .locationNotCheckable(.picture)
         case .tooLarge(let limit): self = .tooLarge(limit: limit)
         case .full: self = .storage(.full)
         case .io: self = .storage(.io)

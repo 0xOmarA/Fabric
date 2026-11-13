@@ -138,6 +138,7 @@ package struct AttachmentPreparer: Sendable {
             }
         var refused: [String] = []
         var anyWritten = false
+        var found = false
         for way in ways where !way.reencodes || budget.allowsReencoding(pixels: image.facts.pixels) {
             guard let candidate = try write(way, of: image, from: opened) else {
                 continue
@@ -151,15 +152,16 @@ package struct AttachmentPreparer: Sendable {
                 return candidate.staged
             }
             refused.append("\(way): \(traces.map(\.description).sorted().joined(separator: ", "))")
+            found = found || traces.contains(where: \.isFound)
             if !candidate.isSource {
                 candidate.staged.remove()
             }
         }
         guard anyWritten else {
-            throw .unreadable
+            throw .locationNotCheckable
         }
         Log.media.error("a picture was not sent: every way kept a location: \(refused, privacy: .public)")
-        throw .locationNotRemovable
+        throw found ? .locationNotRemovable : .locationNotCheckable
     }
 
     /// `image` written `way` into a new staged file (or, for `.original` from staged ciphertext, that ciphertext itself),
@@ -336,6 +338,9 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
     /// No way of writing the picture left it without a location (or the only ways that would were re-encodes the agent's
     /// budget does not allow, `file_not_prepared(locationNotRemovable)`, AA 7.7); it is never sent with its location.
     case locationNotRemovable
+    /// ImageIO reads the picture, but no way of writing it gave a file the location check could read (a format ImageIO
+    /// cannot write, metadata the check cannot read); it is not sent.
+    case locationNotCheckable
 
     /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {

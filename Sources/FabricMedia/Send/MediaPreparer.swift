@@ -1,7 +1,10 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricCrypto
 internal import FabricProtocol
 package import Foundation
+package import UniformTypeIdentifiers
+internal import os
 
 /// Makes a user-chosen video or audio file ready for a send command, off the main actor, before the command exists
 /// (ES 1.5.7, C91): the half of the preparation that needs AVFoundation, which the agent cannot link (G3, CR-W12-60).
@@ -26,12 +29,30 @@ package struct MediaPreparer: Sendable {
     package let mediaConfig: Knowledge<MediaConfig>
     /// Where staging counts its cipher chunks and open files (backbone 6.4).
     private let census: ResourceCensus
+    /// Where an export without location is written before it is staged.
+    private let temporary: TemporaryPlaintextArea
+    /// The exports tried when a file carries a location, for a video (`true`) or a recording of `type`.
+    private let exports: @Sendable (_ video: Bool, _ type: UTType?) -> [LocationExport]
 
-    /// A preparer staging into `staging`, counting its staging's cipher chunks and open files in `census`.
-    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone()) {
+    /// A preparer staging into `staging`, counting its staging's cipher chunks and open files in `census`, writing
+    /// exports into `temporary`.
+    package init(
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone(),
+        temporary: TemporaryPlaintextArea = .current
+    ) {
+        self.init(staging: staging, mediaConfig: mediaConfig, census: census, temporary: temporary, exports: LocationExport.ways)
+    }
+
+    /// A preparer whose exports are `exports` (a test leaves them out to reach the refusal).
+    package init(
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus, temporary: TemporaryPlaintextArea,
+        exports: @escaping @Sendable (_ video: Bool, _ type: UTType?) -> [LocationExport]
+    ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
         self.census = census
+        self.temporary = temporary
+        self.exports = exports
     }
 
     /// The plan of sending the video or audio file at `source`, named `name` by the user's system (an untrusted leaf
@@ -45,25 +66,25 @@ package struct MediaPreparer: Sendable {
         }
         let originalSize = try Self.size(of: source)
         try checkLimit(originalSize)
-        let mimeType = try Self.mimeType(sniffed.type)
-        let fileName = SafeFileName(untrusted: name, sniffedExtension: sniffed.type.pathExtension)
         switch sniffed {
         case .video(let video):
             let rendered = await PosterFrame.render(ofVideo: source, originalBytes: originalSize)
-            let content = try stageFile(source)
+            let clean = try await stageWithoutLocation(source, sniffed: video.type, name: name, located: .video)
+            let content = clean.content
             return .prepared(
                 try Self.completing(content) { () throws(MediaPreparationFailure) in
                     MediaPlan(
-                        content: content, kind: .video, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
-                        geometry: video.geometry, duration: video.duration, thumbnail: try stage(rendered), name: fileName)
+                        content: content, kind: .video, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.file.byteCount),
+                        geometry: video.geometry, duration: video.duration, thumbnail: try stage(rendered), name: clean.name)
                 })
         case .audio(let audio):
-            let content = try stageFile(source)
+            let clean = try await stageWithoutLocation(source, sniffed: audio.type, name: name, located: .recording)
+            let content = clean.content
             return .prepared(
                 try Self.completing(content) { () throws(MediaPreparationFailure) in
                     MediaPlan(
-                        content: content, kind: .audio, mimeType: mimeType, size: try Self.byteCount(content.file.byteCount),
-                        geometry: .none, duration: audio.duration, thumbnail: .unavailable(.notApplicable), name: fileName)
+                        content: content, kind: .audio, mimeType: try Self.mimeType(clean.type), size: try Self.byteCount(content.file.byteCount),
+                        geometry: .none, duration: audio.duration, thumbnail: .unavailable(.notApplicable), name: clean.name)
                 })
         }
     }
@@ -81,6 +102,58 @@ package struct MediaPreparer: Sendable {
         } catch {
             content.remove()
             throw error
+        }
+    }
+
+    /// The file at `source` staged without where it was made: as it is when the staged bytes, read back through the
+    /// attachment key by `MediaLocationCheck` (not by AVFoundation), carry no location; otherwise each export in turn,
+    /// staged and checked the same way, a result that still carries one deleted. When none is clean nothing stays
+    /// staged and the preparation fails: `locationNotRemovable` when a location was found, `locationNotCheckable` when
+    /// the check could only not read the file.
+    private func stageWithoutLocation(
+        _ source: URL, sniffed: SniffedType, name: String, located: LocatedMedia
+    ) async throws(MediaPreparationFailure) -> CleanMedia {
+        let original = try stageFile(source)
+        let traces = try Self.traces(of: original)
+        if traces.isEmpty {
+            return CleanMedia(content: original, type: sniffed, name: SafeFileName(untrusted: name, sniffedExtension: sniffed.pathExtension))
+        }
+        original.remove()
+        var found = traces.contains(where: \.isFound)
+        let type = try? source.resourceValues(forKeys: [.contentTypeKey]).contentType
+        for export in exports(located == .video, type) {
+            guard let exported = try await export.run(source, in: temporary) else {
+                continue
+            }
+            defer { exported.close() }
+            try checkLimit(try Self.size(of: exported.url))
+            let staged = try stageFile(exported.url)
+            let left = try Self.traces(of: staged)
+            if left.isEmpty {
+                Log.media.notice("a file was staged from an export without its location")
+                let exportedType = SniffedType(uniformType: export.uniformType)
+                return CleanMedia(content: staged, type: exportedType, name: Self.renamed(name, to: export.pathExtension))
+            }
+            staged.remove()
+            found = found || left.contains(where: \.isFound)
+        }
+        Log.media.error("a file was not sent: no export removed its location (\(traces.count, privacy: .public) traces in the original)")
+        throw found ? .locationNotRemovable(located) : .locationNotCheckable(located)
+    }
+
+    /// `name` with `pathExtension` in place of its own, for a file whose container an export changed.
+    private static func renamed(_ name: String, to pathExtension: String) -> SafeFileName {
+        let base = (name as NSString).deletingPathExtension
+        return SafeFileName(untrusted: "\(base.isEmpty ? "file" : base).\(pathExtension)", sniffedExtension: .known(pathExtension))
+    }
+
+    /// What `MediaLocationCheck` finds in the plaintext of `staged`, read back from its file through the attachment's
+    /// key.
+    private static func traces(of staged: StagedCiphertext) throws(MediaPreparationFailure) -> Set<LocationTrace> {
+        do {
+            return try MediaLocationCheck.traces(ofStaged: staged)
+        } catch {
+            throw error == .hashMismatch ? .cipher : .unreadable
         }
     }
 
@@ -107,9 +180,12 @@ package struct MediaPreparer: Sendable {
         }
     }
 
-    /// Stages a rendered poster with its own key and IV.
+    /// Stages a rendered poster with its own key and IV, unless `LocationCheck` finds a location in it.
     private func stage(_ rendered: RenderedThumbnail) throws(MediaPreparationFailure) -> PreparedThumbnail {
         switch rendered {
+        case .rendered(let data, _) where !LocationCheck.traces(in: data).isEmpty:
+            Log.media.error("a video's poster was left out: it carried a location")
+            return .unavailable(.renderingFailed)
         case .rendered(let data, let size):
             do {
                 return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census), size)
@@ -170,8 +246,11 @@ package enum MediaPreparationFailure: Error, Sendable, Equatable {
     case storage(MediaStorageFailure)
     /// The attachment cipher failed.
     case cipher
-    /// Where the picture was taken could not be removed from it, so it is not sent.
-    case locationNotRemovable
+    /// A location was found in the picture, video or recording and no way of writing it removed it, so it is not sent.
+    case locationNotRemovable(LocatedMedia)
+    /// The file's container is not one the location check reads, and no way of writing it made one that is, so it is
+    /// not sent.
+    case locationNotCheckable(LocatedMedia)
 
     /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {
@@ -182,4 +261,24 @@ package enum MediaPreparationFailure: Error, Sendable, Equatable {
         case .io: self = .storage(.io)
         }
     }
+}
+
+/// What a file whose location could not be removed is, for the sentence that says so.
+package enum LocatedMedia: Sendable, Equatable {
+    /// A picture.
+    case picture
+    /// A video.
+    case video
+    /// A sound recording.
+    case recording
+}
+
+/// A file staged without location, its type and the name it is sent under.
+private struct CleanMedia {
+    /// The staged file.
+    let content: StagedCiphertext
+    /// Its type (the export's when one was made).
+    let type: SniffedType
+    /// Its name.
+    let name: SafeFileName
 }

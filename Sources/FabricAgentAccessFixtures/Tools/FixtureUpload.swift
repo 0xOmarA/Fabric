@@ -126,6 +126,7 @@ enum FixtureUpload: CommandTool {
         } catch {
             switch error {
             case .locationNotRemovable: throw .fileNotPrepared(.locationNotRemovable)
+            case .locationNotCheckable: throw .fileNotPrepared(.unreadableImage)
             case .unreadable, .cipher: throw .fileNotPrepared(.unreadableImage)
             case .tooLarge(let limit): throw .tooLarge(bytes: limit)
             case .full: throw .accountUnavailable(.storageFull)
