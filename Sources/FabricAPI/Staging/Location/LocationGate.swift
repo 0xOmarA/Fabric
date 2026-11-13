@@ -31,7 +31,7 @@ package enum LocationGate {
             throw .file(error)
         }
         guard traces.isEmpty else {
-            throw traces.contains(where: \.isFound) ? .found(traces.count) : .unreadable(traces.count)
+            throw traces.contains(where: \.isFound) ? .found(traces) : .unreadable(traces)
         }
         return CheckedCiphertext(staged)
     }
@@ -86,10 +86,10 @@ package struct CheckedCiphertext: Sendable, Equatable {
 
 /// Why `LocationGate` did not admit a staged file.
 package enum LocationRefusal: Error, Sendable, Equatable {
-    /// It carries a location (this many traces of one, or of metadata the check cannot read).
-    case found(Int)
-    /// It holds metadata the check cannot read (this many traces), and no location the check could read.
-    case unreadable(Int)
+    /// It carries a location (these traces of one, and of metadata the check cannot read).
+    case found(Set<LocationTrace>)
+    /// It holds metadata the check cannot read (these traces), and no location the check could read.
+    case unreadable(Set<LocationTrace>)
     /// The staged file could not be read back.
     case file(AttachmentRangeFailure)
 }
